@@ -12,6 +12,13 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - Rune Studio editor shell: projects home, local autosave, `.rune` import/export, canvas, layer tree, inspector.
 - `node.updateProps` accepts `unset` to remove optional props.
 - Property-based and fuzz test suite for `@rune/document`.
+- One-command local API (`pnpm api:dev`) with an embedded Postgres; OpenAPI contract with drift test.
+- Studio sign-in and cloud sync with revision conflicts resolved by the user.
+- Style inspector, drag-and-drop layer tree, inline text editing, structural shortcuts.
+- `@rune/patterns` section library (14 responsive sections) in the Insert menu.
+
+### Changed
+- AI is optional and scheduled last (ADR-0015); the roadmap was reordered and CI guards that nothing depends on an AI SDK.
 
 ### Fixed
 - AI actors could change locked elements through `token.delete` with `reassignTo`.
