@@ -1,3 +1,4 @@
+import { PATTERN_CATEGORIES, PATTERNS } from "@rune/patterns";
 import {
   ArrowLeft,
   Download,
@@ -22,8 +23,20 @@ import {
 } from "../store/editor-store.ts";
 import { Button, IconButton, Menu, MenuItem, Segmented } from "../ui/primitives.tsx";
 import { ThemeToggle } from "../ui/ThemeToggle.tsx";
-import { starterSection } from "./starter.ts";
+import { insertPattern } from "./insert-pattern.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
+
+const CATEGORY_LABEL: Record<(typeof PATTERN_CATEGORIES)[number], string> = {
+  navigation: "Navigation",
+  hero: "Hero",
+  "social-proof": "Proof",
+  features: "Features",
+  pricing: "Pricing",
+  faq: "FAQ",
+  cta: "Call to action",
+  contact: "Contact",
+  footer: "Footer",
+};
 
 const SAVE_TEXT = { saved: "Saved", saving: "Saving…", error: "Save failed" } as const;
 
@@ -38,18 +51,9 @@ export function TopBar() {
   const canRedo = useEditor(selectCanRedo);
   const get = store.getState;
 
-  const insertSection = () => {
-    const s = get();
-    const rootId = s.doc.pages[s.activePageId]?.rootId;
-    if (!rootId) return;
-    const r = s.dispatch(
-      [{ type: "node.insert", params: { parentId: rootId, node: starterSection() } }],
-      { label: "Insert section" },
-    );
-    if (r.ok) {
-      const added = get().doc.nodes[rootId]?.children.at(-1);
-      if (added) get().select(added);
-    } else console.error("Insert failed", r.error);
+  const insertSection = (patternId: string) => {
+    const r = insertPattern(store, patternId);
+    if (!r.ok) console.error("Insert failed", r.message);
   };
 
   const exportRune = async () => {
@@ -89,9 +93,19 @@ export function TopBar() {
           </Button>
         }
       >
-        <MenuItem icon={LayoutPanelTop} onAction={insertSection}>
-          Starter section
-        </MenuItem>
+        {PATTERN_CATEGORIES.flatMap((category) =>
+          PATTERNS.filter((p) => p.category === category).map((p) => (
+            <MenuItem
+              key={p.id}
+              id={p.id}
+              icon={LayoutPanelTop}
+              hint={CATEGORY_LABEL[category]}
+              onAction={() => insertSection(p.id)}
+            >
+              {p.name}
+            </MenuItem>
+          )),
+        )}
       </Menu>
       <div className="spacer" />
       <Segmented<Viewport>

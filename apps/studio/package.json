@@ -14,6 +14,7 @@
   "dependencies": {
     "@rune/compiler": "workspace:*",
     "@rune/document": "workspace:*",
+    "@rune/patterns": "workspace:*",
     "fflate": "0.8.4",
     "idb": "8.0.4",
     "immer": "catalog:",
