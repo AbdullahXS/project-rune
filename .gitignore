@@ -26,3 +26,6 @@ backend/var/
 backend/.devdb/
 playwright-report/
 test-results/
+
+# scratch temp dir (EPERM workaround)
+.tmp/
