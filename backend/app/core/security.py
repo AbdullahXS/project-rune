@@ -1,0 +1,92 @@
+"""Password hashing (argon2id), access JWTs and opaque refresh tokens."""
+
+import hashlib
+import secrets
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+
+_hasher = PasswordHasher()  # argon2id defaults (RFC 9106 low-memory profile)
+# Verified against when the user does not exist, so timing doesn't reveal account existence.
+_DUMMY_HASH = _hasher.hash("rune-dummy-password-for-timing")
+
+ALGORITHM = "HS256"
+
+
+class TokenError(Exception):
+    pass
+
+
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+def verify_password(password_hash: str | None, password: str) -> tuple[bool, str | None]:
+    """Returns (ok, new_hash_if_rehash_needed). Always does one argon2 verify."""
+    try:
+        _hasher.verify(password_hash or _DUMMY_HASH, password)
+    except (VerificationError, InvalidHashError):
+        return False, None
+    if password_hash is None:
+        return False, None
+    new_hash = hash_password(password) if _hasher.check_needs_rehash(password_hash) else None
+    return True, new_hash
+
+
+def create_access_token(
+    user_id: uuid.UUID, secret: str, ttl_seconds: int, now: datetime | None = None
+) -> str:
+    now = now or datetime.now(UTC)
+    payload = {
+        "sub": str(user_id),
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(seconds=ttl_seconds)).timestamp()),
+        "jti": uuid.uuid4().hex,
+        "typ": "access",
+    }
+    return jwt.encode(payload, secret, algorithm=ALGORITHM)
+
+
+def decode_access_token(token: str, secret: str) -> dict[str, Any]:
+    try:
+        payload = jwt.decode(
+            token,
+            secret,
+            algorithms=[ALGORITHM],
+            options={"require": ["sub", "exp", "iat", "jti", "typ"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise TokenError(str(exc)) from exc
+    if payload.get("typ") != "access":
+        raise TokenError("wrong token type")
+    try:
+        uuid.UUID(payload["sub"])
+    except (ValueError, TypeError) as exc:
+        raise TokenError("bad subject") from exc
+    return payload
+
+
+def new_refresh_token() -> str:
+    return secrets.token_urlsafe(48)
+
+
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+# CSRF: cookie-authenticated, state-changing requests must carry this header.
+CSRF_HEADER = "X-Rune-CSRF"
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def csrf_ok(method: str, used_cookie_auth: bool, header_value: str | None) -> bool:
+    """A cross-site form/img/navigation cannot set custom headers; a cross-origin fetch/XHR
+    that sets one triggers a CORS preflight, which only our allow-listed origins pass.
+    So presence of the header proves the request came from our own origin's script."""
+    if method.upper() in SAFE_METHODS or not used_cookie_auth:
+        return True
+    return header_value == "1"

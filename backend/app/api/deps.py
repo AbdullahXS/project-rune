@@ -1,0 +1,124 @@
+"""Request dependencies: DB session, settings, rate limiting, isolated authentication."""
+
+import uuid
+from collections.abc import AsyncIterator
+from typing import Annotated
+
+from fastapi import Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import security
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.core.rate_limit import SlidingWindowLimiter
+from app.db.session import session_scope
+from app.models import User
+from app.repositories import users as user_repo
+
+ACCESS_COOKIE = "rune_access"
+REFRESH_COOKIE = "rune_refresh"
+
+
+def get_settings_dep(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
+
+
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    async for session in session_scope(request.app.state.session_factory):
+        yield session
+
+
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+
+def client_ip(request: Request) -> str:
+    # X-Forwarded-For is deliberately not trusted here; configure the proxy layer at deploy time.
+    return request.client.host if request.client else "unknown"
+
+
+def _extract_access(request: Request) -> tuple[str | None, bool]:
+    """Returns (token, came_from_cookie). Bearer header wins over cookie."""
+    header = request.headers.get("authorization", "")
+    if header[:7].lower() == "bearer " and header[7:].strip():
+        return header[7:].strip(), False
+    cookie = request.cookies.get(ACCESS_COOKIE)
+    return (cookie, True) if cookie else (None, False)
+
+
+def enforce_csrf(request: Request, used_cookie: bool) -> None:
+    if not security.csrf_ok(request.method, used_cookie, request.headers.get(security.CSRF_HEADER)):
+        raise AppError(403, "csrf_failed", f"Missing {security.CSRF_HEADER}: 1 header")
+
+
+def _rate_limit(kind: str):
+    async def dep(request: Request, settings: SettingsDep) -> None:
+        if not settings.rate_limit_enabled:
+            return
+        ip = client_ip(request)
+        limiter: SlidingWindowLimiter = request.app.state.limiter
+        if kind == "auth":
+            key, limit = f"auth:{request.url.path}:{ip}", settings.rate_limit_auth_per_minute
+        else:
+            token, _ = _extract_access(request)
+            who = ""
+            if token:
+                try:
+                    who = security.decode_access_token(token, settings.jwt_secret)["sub"]
+                except security.TokenError:
+                    who = ""
+            key, limit = f"gen:{ip}:{who}", settings.rate_limit_default_per_minute
+        allowed, retry_after = limiter.hit(key, limit)
+        if not allowed:
+            raise AppError(
+                429,
+                "rate_limited",
+                "Too many requests",
+                {"retry_after": retry_after},
+                headers={"Retry-After": str(retry_after)},
+            )
+
+    return dep
+
+
+default_rate_limit = _rate_limit("default")
+auth_rate_limit = _rate_limit("auth")
+
+
+async def current_user(request: Request, session: SessionDep, settings: SettingsDep) -> User:
+    token, used_cookie = _extract_access(request)
+    if not token:
+        raise AppError(401, "not_authenticated", "Authentication required")
+    try:
+        payload = security.decode_access_token(token, settings.jwt_secret)
+    except security.TokenError as exc:
+        raise AppError(401, "invalid_token", "Invalid or expired access token") from exc
+    enforce_csrf(request, used_cookie)
+    user = await user_repo.get_by_id(session, uuid.UUID(payload["sub"]))
+    if user is None:
+        raise AppError(401, "invalid_token", "Invalid or expired access token")
+    return user
+
+
+CurrentUser = Annotated[User, Depends(current_user)]
+
+
+async def read_json_body(request: Request, settings: SettingsDep) -> bytes:
+    """Read the raw body with a hard cap: reject on Content-Length first, then while streaming."""
+    limit = settings.max_document_bytes + 4096  # envelope overhead
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        raise AppError(413, "payload_too_large", "Request body too large")
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > limit:
+            raise AppError(413, "payload_too_large", "Request body too large")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+RawBody = Annotated[bytes, Depends(read_json_body)]

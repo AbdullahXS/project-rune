@@ -1,0 +1,73 @@
+import uuid
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+ProjectKind = Literal["website", "ui", "graphic"]
+SnapshotReasonLiteral = Literal["manual", "auto", "pre_ai"]
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    kind: ProjectKind = "website"
+    folder: str | None = Field(default=None, max_length=200)
+    document: dict[str, Any] | None = None
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    folder: str | None = Field(default=None, max_length=200)
+
+
+class ProjectSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    kind: str
+    folder: str | None
+    schema_version: int
+    revision: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectOut(ProjectSummary):
+    document: dict[str, Any]
+
+
+class ProjectPage(BaseModel):
+    items: list[ProjectSummary]
+    next_cursor: str | None = None
+
+
+class DocumentPut(BaseModel):
+    base_revision: int = Field(ge=1)
+    document: dict[str, Any]
+
+
+class RevisionOut(BaseModel):
+    revision: int
+    updated_at: datetime
+
+
+class SnapshotCreate(BaseModel):
+    label: str = Field(default="", max_length=200)
+    reason: SnapshotReasonLiteral = "manual"
+
+
+class SnapshotSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    revision: int
+    label: str
+    reason: str
+    created_by: uuid.UUID
+    created_at: datetime
+
+
+class SnapshotOut(SnapshotSummary):
+    document: dict[str, Any]

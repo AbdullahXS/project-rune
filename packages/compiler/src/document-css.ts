@@ -1,4 +1,4 @@
-import type { RuneDocument, RuneNode, VisualDNA } from "@rune/document";
+import type { RuneDocument, RuneNode, StyleProps, VisualDNA } from "@rune/document";
 import { compileStyleProps, type StyleContext } from "./style-css.ts";
 import { compileTokens } from "./tokens-css.ts";
 
@@ -55,12 +55,18 @@ export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssPart
   const base: string[] = [];
   if (node.type === "root") base.push("min-height:100%");
   base.push(...compileStyleProps(set?.base ?? {}, ctx));
+  // A hidden node stays hidden at every size and state: drop `display` from the overrides
+  // instead of relying on `!important`.
+  const overrides = (props: StyleProps | undefined) => {
+    const decls = compileStyleProps(props ?? {}, ctx);
+    return node.hidden ? decls.filter((d) => !d.startsWith("display:")) : decls;
+  };
   if (node.hidden) base.push("display:none");
   return {
     base: block(sel, base),
-    hover: block(`${sel}:hover`, compileStyleProps(set?.hover ?? {}, ctx)),
-    tablet: block(sel, compileStyleProps(set?.tablet ?? {}, ctx)),
-    mobile: block(sel, compileStyleProps(set?.mobile ?? {}, ctx)),
+    hover: block(`${sel}:hover`, overrides(set?.hover)),
+    tablet: block(sel, overrides(set?.tablet)),
+    mobile: block(sel, overrides(set?.mobile)),
   };
 }
 

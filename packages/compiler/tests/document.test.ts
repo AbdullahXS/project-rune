@@ -88,6 +88,15 @@ describe("compilePageCss", () => {
   it("hidden becomes display:none", () => {
     expect(css).toContain(`.r-${ids.text}{color:#000000;display:none;}`);
   });
+  it("keeps hidden nodes hidden even when a breakpoint sets display", () => {
+    const { doc: d, pageId: pid, ids: i } = build();
+    const node = d.nodes[i.text as string] as RuneNode;
+    node.style.mobile = { display: "flex", color: "#111111" };
+    const out = compilePageCss(d, pid, { mode: "canvas" });
+    const mobile = out.slice(out.indexOf("@media (max-width:640px)"));
+    expect(mobile).toContain(`.r-${i.text}{color:#111111;}`);
+    expect(mobile).not.toContain("display:flex");
+  });
   it("is deterministic and mode-identical", () => {
     expect(compilePageCss(doc, pageId, { mode: "canvas" })).toBe(css);
     expect(compilePageCss(doc, pageId, { mode: "export" })).toBe(css);

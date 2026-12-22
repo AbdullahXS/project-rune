@@ -1,0 +1,100 @@
+"""App factory. Routers are thin; see services/ for logic and repositories/ for SQL."""
+
+import re
+import time
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+import structlog
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api.routes import auth, health, projects, snapshots
+from app.core.config import Settings, get_settings
+from app.core.errors import error_body, register_error_handlers
+from app.core.logging import configure_logging, get_logger
+from app.core.rate_limit import SlidingWindowLimiter
+from app.core.security import CSRF_HEADER
+from app.db.session import create_engine, create_session_factory
+
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.app_env)
+    engine = create_engine(settings.database_url)  # lazy: no connection until first use
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        get_logger().info("startup", env=settings.app_env)
+        yield
+        await engine.dispose()
+
+    app = FastAPI(title="Rune API", version="0.1.0", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.session_factory = create_session_factory(engine)
+    app.state.limiter = SlidingWindowLimiter()
+
+    register_error_handlers(app)
+
+    @app.middleware("http")
+    async def request_context(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        incoming = request.headers.get("x-request-id", "")
+        request_id = incoming if _REQUEST_ID_RE.match(incoming) else uuid.uuid4().hex
+        structlog.contextvars.clear_contextvars()
+        structlog.contextvars.bind_contextvars(request_id=request_id)
+        start = time.perf_counter()
+        try:
+            declared = request.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > settings.max_document_bytes + 1_048_576:
+                response: Response = JSONResponse(
+                    error_body("payload_too_large", "Request body too large"), status_code=413
+                )
+            else:
+                response = await call_next(request)
+        except Exception as exc:
+            get_logger().error(
+                "unhandled_exception",
+                path=request.url.path,
+                error_type=type(exc).__name__,
+                exc_info=exc,
+            )
+            response = JSONResponse(
+                error_body("internal_error", "Internal server error"), status_code=500
+            )
+        response.headers["X-Request-ID"] = request_id
+        get_logger().info(
+            "request",
+            method=request.method,
+            path=request.url.path,
+            status=response.status_code,
+            duration_ms=round((time.perf_counter() - start) * 1000, 1),
+        )
+        return response
+
+    # Added last => outermost, so CORS headers also appear on error responses and preflights.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", CSRF_HEADER, "X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
+    )
+
+    app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(projects.router)
+    app.include_router(snapshots.router)
+    return app
+
+
+def app_from_env() -> FastAPI:
+    """uvicorn entrypoint: `uvicorn app.main:app_from_env --factory`."""
+    return create_app()
