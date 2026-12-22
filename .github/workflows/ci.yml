@@ -42,6 +42,15 @@ jobs:
       - name: Schema drift check
         run: pnpm schemas && test -z "$(git status --porcelain -- packages/document/schemas)"
 
+      # ADR-0015: AI is optional. No app or package may depend on an AI SDK, and the
+      # studio must build with no AI environment variables at all.
+      - name: AI-optional guard
+        run: |
+          if grep -nE '"(@anthropic-ai/[a-z-]+|openai|@google/generative-ai|@google/genai|@mistralai/[a-z-]+|cohere-ai|ollama)"' apps/*/package.json packages/*/package.json; then
+            echo "AI SDKs must not be dependencies (ADR-0015)"; exit 1
+          fi
+          env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY pnpm --filter @rune/studio build
+
   backend:
     name: Backend (Python)
     runs-on: ubuntu-latest
