@@ -1,4 +1,4 @@
-import type { RuneDocument } from "@rune/document";
+import type { RuneDocument, VisualDNA } from "@rune/document";
 
 /**
  * Link between a local project and its cloud copy. Absent on local-only projects and on every
@@ -29,6 +29,16 @@ export interface ProjectSummary {
   cloud?: CloudLink;
 }
 
+/** A saved brand identity (Visual DNA) that can be applied to any project. */
+export interface BrandKit {
+  id: string;
+  name: string;
+  /** Stored as written; callers validate with `VisualDNASchema` before use (storage is a trust boundary). */
+  dna: VisualDNA;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PlatformAdapter {
   projects: {
     list(): Promise<ProjectSummary[]>;
@@ -45,6 +55,13 @@ export interface PlatformAdapter {
       id: string,
       update: (summary: ProjectSummary) => CloudLink | null | undefined,
     ): Promise<ProjectSummary | undefined>;
+    remove(id: string): Promise<void>;
+  };
+  kits: {
+    /** Newest first. */
+    list(): Promise<BrandKit[]>;
+    get(id: string): Promise<BrandKit | undefined>;
+    put(kit: BrandKit): Promise<void>;
     remove(id: string): Promise<void>;
   };
   files: {

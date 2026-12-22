@@ -1,11 +1,15 @@
 import type { RuneDocument } from "@rune/document";
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
-import type { CloudLink, PlatformAdapter, ProjectSummary } from "./types.ts";
+import type { BrandKit, CloudLink, PlatformAdapter, ProjectSummary } from "./types.ts";
 
 interface RuneDB extends DBSchema {
   documents: { key: string; value: unknown };
   summaries: { key: string; value: ProjectSummary };
+  kits: { key: string; value: BrandKit };
 }
+
+/** IndexedDB schema version. 1: documents + summaries. 2: adds the `kits` store. */
+export const DB_VERSION = 2;
 
 async function saveFile(blob: Blob, suggestedName: string): Promise<void> {
   const picker = (
@@ -51,10 +55,16 @@ function openFile(accept: string[]): Promise<File | null> {
 export function createWebPlatform(dbName = "rune"): PlatformAdapter {
   let dbPromise: Promise<IDBPDatabase<RuneDB>> | undefined;
   const db = () => {
-    dbPromise ??= openDB<RuneDB>(dbName, 1, {
-      upgrade(database) {
-        database.createObjectStore("documents");
-        database.createObjectStore("summaries", { keyPath: "id" });
+    dbPromise ??= openDB<RuneDB>(dbName, DB_VERSION, {
+      upgrade(database, oldVersion) {
+        // Additive, per-version steps: existing stores and their data are never recreated.
+        if (oldVersion < 1) {
+          database.createObjectStore("documents");
+          database.createObjectStore("summaries", { keyPath: "id" });
+        }
+        if (oldVersion < 2) {
+          database.createObjectStore("kits", { keyPath: "id" });
+        }
       },
     });
     return dbPromise;
@@ -122,6 +132,21 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
           tx.objectStore("summaries").delete(id),
           tx.done,
         ]);
+      },
+    },
+    kits: {
+      async list() {
+        const all = await (await db()).getAll("kits");
+        return all.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+      },
+      async get(id) {
+        return (await db()).get("kits", id);
+      },
+      async put(kit) {
+        await (await db()).put("kits", kit);
+      },
+      async remove(id) {
+        await (await db()).delete("kits", id);
       },
     },
     files: { save: saveFile, open: openFile },

@@ -1,6 +1,7 @@
-import { FileText } from "lucide-react";
+import { FileText, Palette } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../ui/primitives.tsx";
+import { DnaDrawer } from "./dna/DnaDrawer.tsx";
 import { LayerTree } from "./layers/LayerTree.tsx";
 import { useEditor, useEditorStore } from "./store-context.tsx";
 
@@ -10,9 +11,16 @@ export function LeftPanel() {
   const pageId = useEditor((s) => s.activePageId);
   const mode = useEditor((s) => s.mode);
   const [showLayers, setShowLayers] = useState(false);
+  const [dnaOpen, setDnaOpen] = useState(false);
   const layersVisible = mode === "advanced" || showLayers;
   return (
     <aside className="panel panel-left" aria-label="Pages and layers">
+      <section className="panel-section">
+        <Button onPress={() => setDnaOpen((v) => !v)} aria-expanded={dnaOpen}>
+          <Palette size={14} aria-hidden /> Design system
+        </Button>
+        {dnaOpen ? <DnaDrawer onClose={() => setDnaOpen(false)} /> : null}
+      </section>
       <section className="panel-section">
         <h2 className="panel-title">Pages</h2>
         <ul
