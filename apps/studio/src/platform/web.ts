@@ -1,0 +1,97 @@
+import type { RuneDocument } from "@rune/document";
+import { type DBSchema, type IDBPDatabase, openDB } from "idb";
+import type { PlatformAdapter, ProjectSummary } from "./types.ts";
+
+interface RuneDB extends DBSchema {
+  documents: { key: string; value: unknown };
+  summaries: { key: string; value: ProjectSummary };
+}
+
+async function saveFile(blob: Blob, suggestedName: string): Promise<void> {
+  const picker = (
+    window as unknown as {
+      showSaveFilePicker?: (o: { suggestedName: string }) => Promise<{
+        createWritable(): Promise<{ write(b: Blob): Promise<void>; close(): Promise<void> }>;
+      }>;
+    }
+  ).showSaveFilePicker;
+  if (picker) {
+    try {
+      const handle = await picker({ suggestedName });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      // Any other picker failure: fall through to the download link.
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = suggestedName;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function openFile(accept: string[]): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept.join(",");
+    input.addEventListener("change", () => resolve(input.files?.[0] ?? null), { once: true });
+    input.addEventListener("cancel", () => resolve(null), { once: true });
+    input.click();
+  });
+}
+
+export function createWebPlatform(dbName = "rune"): PlatformAdapter {
+  let dbPromise: Promise<IDBPDatabase<RuneDB>> | undefined;
+  const db = () => {
+    dbPromise ??= openDB<RuneDB>(dbName, 1, {
+      upgrade(database) {
+        database.createObjectStore("documents");
+        database.createObjectStore("summaries", { keyPath: "id" });
+      },
+    });
+    return dbPromise;
+  };
+
+  return {
+    projects: {
+      async list() {
+        const all = await (await db()).getAll("summaries");
+        return all.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+      },
+      async get(id) {
+        return (await db()).get("documents", id);
+      },
+      async put(doc: RuneDocument) {
+        const tx = (await db()).transaction(["documents", "summaries"], "readwrite");
+        await Promise.all([
+          tx.objectStore("documents").put(doc, doc.id),
+          tx.objectStore("summaries").put({
+            id: doc.id,
+            name: doc.meta.name,
+            kind: doc.meta.kind,
+            updatedAt: new Date().toISOString(),
+            pageCount: doc.pageOrder.length,
+          }),
+          tx.done,
+        ]);
+      },
+      async remove(id) {
+        const tx = (await db()).transaction(["documents", "summaries"], "readwrite");
+        await Promise.all([
+          tx.objectStore("documents").delete(id),
+          tx.objectStore("summaries").delete(id),
+          tx.done,
+        ]);
+      },
+    },
+    files: { save: saveFile, open: openFile },
+  };
+}

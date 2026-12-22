@@ -188,7 +188,10 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
       out.push({ code: "missing-asset", message: `Font ${key} has source "asset" but no assetId` });
     }
     if (font.assetId && !has(doc.assets, font.assetId)) {
-      out.push({ code: "missing-asset", message: `Font ${key} uses missing asset ${font.assetId}` });
+      out.push({
+        code: "missing-asset",
+        message: `Font ${key} uses missing asset ${font.assetId}`,
+      });
     }
   }
   for (const ref of doc.dna.illustration.palette) {

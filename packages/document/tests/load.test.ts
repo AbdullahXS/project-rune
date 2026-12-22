@@ -190,7 +190,11 @@ describe("fuzz: loaders never throw", () => {
 describe("font asset integrity", () => {
   it("rejects a font token pointing at a missing asset", async () => {
     const { createDocument, sequentialIds, validateDocument } = await import("../src/index.ts");
-    const doc = createDocument({ name: "f", ids: sequentialIds(), now: "2026-01-01T00:00:00.000Z" });
+    const doc = createDocument({
+      name: "f",
+      ids: sequentialIds(),
+      now: "2026-01-01T00:00:00.000Z",
+    });
     const body = doc.dna.font.body as { assetId?: string; source: string };
     body.source = "asset";
     body.assetId = "a_missing001";

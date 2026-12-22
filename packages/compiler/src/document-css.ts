@@ -54,6 +54,8 @@ export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssPart
   // NOTE: node.motion is intentionally NOT compiled in v0 (Phase 6).
   const base: string[] = [];
   if (node.type === "root") base.push("min-height:100%");
+  // Buttons with an href render as <a>; never inherit link underlines (user styles still win).
+  if (node.type === "button") base.push("text-decoration:none");
   base.push(...compileStyleProps(set?.base ?? {}, ctx));
   // A hidden node stays hidden at every size and state: drop `display` from the overrides
   // instead of relying on `!important`.
