@@ -646,6 +646,25 @@ textarea.input {
 .tree-chevron svg {
   transition: transform var(--dur);
 }
+/* Drag handle: required by React Aria for keyboard/screen-reader drag; quiet until hover/focus. */
+.tree-drag {
+  width: 12px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-left: -4px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0;
+  cursor: grab;
+}
+.tree-row:hover .tree-drag,
+.tree-drag[data-focus-visible] {
+  opacity: 1;
+}
 .tree-item[data-expanded] .tree-chevron svg {
   transform: rotate(90deg);
 }

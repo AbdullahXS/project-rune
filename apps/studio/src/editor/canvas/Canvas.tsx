@@ -44,9 +44,18 @@ export function Canvas() {
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const ro = new ResizeObserver(([entry]) => setAvailable(entry?.contentRect.width ?? 0));
+    // Rescaling can change scrollbars and thus the observed width; defer to avoid a resize loop.
+    let raf = 0;
+    const ro = new ResizeObserver(([entry]) => {
+      const width = entry?.contentRect.width ?? 0;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setAvailable(width));
+    });
     ro.observe(wrap);
-    return () => ro.disconnect();
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, []);
 
   const css = useMemo(() => {
@@ -191,12 +200,19 @@ export function Canvas() {
 
   useEffect(() => {
     if (!frameDoc) return;
-    const ro = new ResizeObserver(() => measure.current());
+    // Measuring resizes the iframe, which would re-trigger the observer in the same frame
+    // ("ResizeObserver loop completed…"); defer to the next animation frame instead.
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => measure.current());
+    });
     ro.observe(frameDoc.body);
     const fonts = frameDoc.fonts;
     const onFonts = () => measure.current();
     fonts?.addEventListener("loadingdone", onFonts);
     return () => {
+      cancelAnimationFrame(raf);
       ro.disconnect();
       fonts?.removeEventListener("loadingdone", onFonts);
     };

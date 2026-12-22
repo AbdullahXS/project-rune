@@ -4,6 +4,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  GripVertical,
   Lock,
   MoreHorizontal,
   Pencil,
@@ -129,6 +130,9 @@ function LayerRow({
         setMenuOpen(true);
       }}
     >
+      <RacButton slot="drag" className="tree-drag" aria-label={`Drag ${label}`}>
+        <GripVertical size={12} aria-hidden />
+      </RacButton>
       {hasChildItems ? (
         <RacButton slot="chevron" className="tree-chevron">
           <ChevronRight size={12} aria-hidden />
