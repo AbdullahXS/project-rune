@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { commit, validateDocument } from "../src/index.ts";
 import { failCode, fixture, insert, mustCommit, strictCommit } from "./helpers.ts";
 
@@ -765,5 +765,56 @@ describe("AI locks", () => {
     );
     expect(r.ok).toBe(true);
     if (r.ok) expect(Object.values(r.doc.nodes).filter((n) => n.locked).length).toBe(1);
+  });
+});
+
+describe("node.updateProps unset", () => {
+  const withButton = () => {
+    const { doc, rootId } = seedDoc();
+    const d = mustCommit(doc, [
+      {
+        type: "node.insert",
+        params: {
+          parentId: "n_sec0000002",
+          node: { id: "n_btn0000001", type: "button", props: { href: "https://example.com" } },
+        },
+      },
+    ]);
+    return { doc: d, rootId };
+  };
+
+  it("removes an optional prop via unset", () => {
+    const { doc } = withButton();
+    const d = mustCommit(doc, [
+      { type: "node.updateProps", params: { nodeId: "n_btn0000001", unset: ["href"] } },
+    ]);
+    expect("href" in (d.nodes.n_btn0000001?.props ?? {})).toBe(false);
+    expect(validateDocument(d).ok).toBe(true);
+  });
+
+  it("treats an undefined value as removal and never stores undefined", () => {
+    const { doc } = withButton();
+    const d = mustCommit(doc, [
+      { type: "node.updateProps", params: { nodeId: "n_btn0000001", props: { href: undefined } } },
+    ]);
+    expect(Object.hasOwn(d.nodes.n_btn0000001?.props ?? {}, "href")).toBe(false);
+  });
+
+  it("refuses to unset a required prop and leaves the document untouched", () => {
+    const { doc } = withButton();
+    expect(
+      failCode(doc, [
+        { type: "node.updateProps", params: { nodeId: "n_btn0000001", unset: ["label"] } },
+      ]),
+    ).toBe("INVALID_RESULT");
+  });
+
+  it("rejects malformed unset keys", () => {
+    const { doc } = withButton();
+    expect(
+      failCode(doc, [
+        { type: "node.updateProps", params: { nodeId: "n_btn0000001", unset: ["__proto__"] } },
+      ]),
+    ).toBe("INVALID_PARAMS");
   });
 });

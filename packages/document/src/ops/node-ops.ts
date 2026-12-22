@@ -223,13 +223,28 @@ export const nodeDuplicate = defineOp({
 
 export const nodeUpdateProps = defineOp({
   type: "node.updateProps",
-  summary: "Merge new values into a node's type-specific props (text, href, level, assetId…).",
-  params: z.strictObject({ nodeId: NodeIdSchema, props: z.record(z.string(), z.unknown()) }),
+  summary:
+    "Merge new values into a node's type-specific props (text, href, level, assetId…) and/or remove optional props listed in unset.",
+  params: z.strictObject({
+    nodeId: NodeIdSchema,
+    props: z.record(z.string(), z.unknown()).optional(),
+    unset: z
+      .array(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/))
+      .max(64)
+      .optional(),
+  }),
   actors: ALL_ACTORS,
   apply(draft, p, ctx) {
     const node = getNode(draft, p.nodeId);
     assertEditable(draft, node.id, ctx);
-    Object.assign(node.props, structuredClone(p.props));
+    const props = node.props as Record<string, unknown>;
+    for (const [key, value] of Object.entries(structuredClone(p.props ?? {}))) {
+      // An undefined value means "remove"; never store undefined in the document.
+      if (value === undefined) delete props[key];
+      else props[key] = value;
+    }
+    for (const key of p.unset ?? []) delete props[key];
+    // Removing a required prop fails validation here and rolls back the whole transaction.
     assertValidNode(draft, node);
   },
 });
