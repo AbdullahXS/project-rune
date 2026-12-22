@@ -1,7 +1,7 @@
-import { commit, createDocument, createId, loadDocument, type RuneDocument } from "@rune/document";
+import { commit, createId, loadDocument, type RuneDocument } from "@rune/document";
 import { CloudUpload, FileUp, Moon, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Form, Label as RacLabel, Radio, RadioGroup } from "react-aria-components";
+import { Form } from "react-aria-components";
 import { api, type RemoteProjectSummary } from "../../api/client.ts";
 import { navigate } from "../../app/router.ts";
 import { getPlatform, type ProjectSummary } from "../../platform/index.ts";
@@ -15,67 +15,7 @@ import { unpackRune } from "../rune-file.ts";
 import { ConflictDialog } from "../sync/ConflictDialog.tsx";
 import { SyncBadge } from "../sync/SyncBadge.tsx";
 import { KIND_LABEL, timeAgo } from "./format.ts";
-
-type Kind = RuneDocument["meta"]["kind"];
-
-function NewProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<Kind>("website");
-  const [busy, setBusy] = useState(false);
-  const create = async () => {
-    const trimmed = name.trim();
-    if (!trimmed || busy) return;
-    setBusy(true);
-    const doc = createDocument({ name: trimmed, kind });
-    await getPlatform().projects.put(doc);
-    navigate({ name: "editor", id: doc.id });
-  };
-  return (
-    <Dialog title="New project" isOpen={open} onOpenChange={(o) => !o && onClose()}>
-      <Form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void create();
-        }}
-        style={{ display: "flex", flexDirection: "column", gap: 16 }}
-      >
-        <TextField
-          label="Name"
-          value={name}
-          onChange={setName}
-          autoFocus
-          maxLength={200}
-          isRequired
-        />
-        <RadioGroup value={kind} onChange={(v) => setKind(v as Kind)} className="field">
-          <RacLabel className="field-label">Kind</RacLabel>
-          <div className="row" style={{ marginTop: 4 }}>
-            {(["website", "ui", "graphic"] as const).map((k) => (
-              <Radio key={k} value={k} className="btn" style={{ cursor: "default" }}>
-                {({ isSelected }) => (
-                  <span
-                    style={{
-                      color: isSelected ? "var(--accent)" : undefined,
-                      fontWeight: isSelected ? 600 : 500,
-                    }}
-                  >
-                    {KIND_LABEL[k]}
-                  </span>
-                )}
-              </Radio>
-            ))}
-          </div>
-        </RadioGroup>
-        <div className="dialog-actions">
-          <Button onPress={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" isDisabled={!name.trim() || busy}>
-            Create project
-          </Button>
-        </div>
-      </Form>
-    </Dialog>
-  );
-}
+import { NewProjectDialog } from "./NewProjectDialog.tsx";
 
 function RenameDialog({
   project,

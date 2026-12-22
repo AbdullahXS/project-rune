@@ -104,12 +104,15 @@ export function Dialog({
   onOpenChange,
   children,
   isDismissable = true,
+  wide = false,
 }: {
   title: string;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
   isDismissable?: boolean;
+  /** Roomier dialog for galleries. */
+  wide?: boolean;
 }) {
   return (
     <ModalOverlay
@@ -119,7 +122,7 @@ export function Dialog({
       isDismissable={isDismissable}
     >
       <Modal>
-        <RacDialog className="dialog">
+        <RacDialog className={wide ? "dialog dialog-wide" : "dialog"}>
           <Heading slot="title">{title}</Heading>
           {children}
         </RacDialog>

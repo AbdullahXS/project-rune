@@ -7,6 +7,7 @@ import { SOCIAL_PROOF_PATTERNS } from "./patterns/social-proof.ts";
 import { PATTERN_CATEGORIES, type PatternCategory, type PatternDefinition } from "./types.ts";
 
 export { createKit, type Kit } from "./kit.ts";
+export * from "./templates.ts";
 export * from "./types.ts";
 
 /** Page order: header first, footer last. */

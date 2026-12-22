@@ -4,22 +4,10 @@ import { createPortal } from "react-dom";
 import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
 import { handleEditorKey } from "../shortcuts.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { FRAME_SHELL, upsert } from "./frame.ts";
 import { beginInlineEdit, editableText, type InlineEditHandle } from "./inline-edit.ts";
 import { RenderNode } from "./render.tsx";
 
-// No sandbox attribute: a no-scripts sandbox also blocks the editor's own listeners that React
-// attaches to the portal container. Instead the frame document forbids every script via CSP, so
-// nothing in page content can execute, while the parent (same origin) still drives it.
-const FRAME_CSP = [
-  "default-src 'none'",
-  "script-src 'none'",
-  "style-src 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src https://fonts.gstatic.com data:",
-  "img-src https: data: blob:",
-  "form-action 'none'",
-  "base-uri 'none'",
-].join("; ");
-const FRAME_SHELL = `<!doctype html><html data-rune-shell="1"><head><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"></head><body></body></html>`;
 /** Space kept around the page inside the canvas area when scaling to fit. */
 const STAGE_PADDING = 48;
 // Appended after the compiled CSS so the page grows with its content inside the iframe.
@@ -32,16 +20,6 @@ interface Box {
   w: number;
   h: number;
   tag: string;
-}
-
-function upsert<K extends "style" | "link">(doc: Document, tag: K, id: string) {
-  let el = doc.getElementById(id) as HTMLElementTagNameMap[K] | null;
-  if (!el) {
-    el = doc.createElement(tag);
-    el.id = id;
-    doc.head.append(el);
-  }
-  return el;
 }
 
 export function Canvas() {
