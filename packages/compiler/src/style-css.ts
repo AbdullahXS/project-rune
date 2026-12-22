@@ -1,4 +1,19 @@
-import { isTokenRef, parseTokenPath, type StyleProps } from "@rune/document";
+import {
+  ALIGN_CONTENT_VALUES,
+  BORDER_STYLE_VALUES,
+  isTokenRef,
+  JUSTIFY_ITEMS_VALUES,
+  JUSTIFY_SELF_VALUES,
+  LIST_STYLE_POSITION_VALUES,
+  LIST_STYLE_TYPE_VALUES,
+  OVERFLOW_WRAP_VALUES,
+  parseTokenPath,
+  type StyleProps,
+  TEXT_WRAP_VALUES,
+  TRANSITION_PROPERTIES,
+  WHITE_SPACE_VALUES,
+  WORD_BREAK_VALUES,
+} from "@rune/document";
 import { tokenVar } from "./tokens-css.ts";
 
 export interface StyleContext {
@@ -39,8 +54,25 @@ export function safeCssUrl(raw: string): string | null {
   return raw.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("<", "\\3c ");
 }
 
-type Kind = "raw" | "num" | "px" | "length" | "space" | "radius" | "color";
+type Kind = "raw" | "num" | "px" | "length" | "space" | "radius" | "color" | "enum";
 type Decl = readonly [key: keyof StyleProps, prop: string, kind: Kind];
+
+/** Allow-lists for `enum` declarations: the value must be one of these exact keywords. */
+const ENUMS: Partial<Record<keyof StyleProps, readonly string[]>> = {
+  overflowWrap: OVERFLOW_WRAP_VALUES,
+  wordBreak: WORD_BREAK_VALUES,
+  whiteSpace: WHITE_SPACE_VALUES,
+  textWrap: TEXT_WRAP_VALUES,
+  listStyleType: LIST_STYLE_TYPE_VALUES,
+  listStylePosition: LIST_STYLE_POSITION_VALUES,
+  alignContent: ALIGN_CONTENT_VALUES,
+  justifyItems: JUSTIFY_ITEMS_VALUES,
+  justifySelf: JUSTIFY_SELF_VALUES,
+  borderTopStyle: BORDER_STYLE_VALUES,
+  borderRightStyle: BORDER_STYLE_VALUES,
+  borderBottomStyle: BORDER_STYLE_VALUES,
+  borderLeftStyle: BORDER_STYLE_VALUES,
+};
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 const d = (key: keyof StyleProps, kind: Kind, prop = kebab(key)): Decl => [key, prop, kind];
@@ -53,6 +85,10 @@ const BEFORE_BACKGROUND: Decl[] = [
   d("justifyContent", "raw"),
   d("alignItems", "raw"),
   d("alignSelf", "raw"),
+  d("alignContent", "enum"),
+  d("justifyItems", "enum"),
+  d("justifySelf", "enum"),
+  d("order", "num"),
   d("flexGrow", "num"),
   d("flexShrink", "num"),
   // gridColumns / gridColumnSpan handled separately
@@ -92,11 +128,34 @@ const AFTER_TEXT_STYLE: Decl[] = [
   d("textAlign", "raw"),
   d("textDecoration", "raw"),
   d("fontStyle", "raw"),
+  d("overflowWrap", "enum"),
+  d("wordBreak", "enum"),
+  d("whiteSpace", "enum"),
+  d("textWrap", "enum"),
+  d("listStyleType", "enum"),
+  d("listStylePosition", "enum"),
   d("color", "color"),
   d("borderWidth", "px"),
   d("borderStyle", "raw"),
   d("borderColor", "color"),
   d("borderRadius", "radius"),
+  // Longhands come after the shorthands above so they override them.
+  d("borderTopWidth", "px"),
+  d("borderRightWidth", "px"),
+  d("borderBottomWidth", "px"),
+  d("borderLeftWidth", "px"),
+  d("borderTopStyle", "enum"),
+  d("borderRightStyle", "enum"),
+  d("borderBottomStyle", "enum"),
+  d("borderLeftStyle", "enum"),
+  d("borderTopColor", "color"),
+  d("borderRightColor", "color"),
+  d("borderBottomColor", "color"),
+  d("borderLeftColor", "color"),
+  d("borderTopLeftRadius", "radius"),
+  d("borderTopRightRadius", "radius"),
+  d("borderBottomRightRadius", "radius"),
+  d("borderBottomLeftRadius", "radius"),
   // boxShadow handled separately
   d("opacity", "num"),
   d("objectFit", "raw"),
@@ -128,8 +187,87 @@ function decl(props: StyleProps, [key, prop, kind]: Decl): string | null {
     case "color":
       out = color(v);
       break;
+    case "enum":
+      out = typeof v === "string" && ENUMS[key]?.includes(v) ? v : null;
+      break;
   }
   return out === null ? null : `${prop}:${out}`;
+}
+
+const TRACK_LENGTH = /^(?:\d{1,5}(?:\.\d{1,3})?(?:px|%|rem|em|vw|vh|svh|dvh)|auto)$/;
+
+function trackLength(v: unknown): string | null {
+  if (typeof v === "number") return Number.isFinite(v) && v >= 0 ? `${v}px` : null;
+  return typeof v === "string" && TRACK_LENGTH.test(v) ? v : null;
+}
+
+function fr(v: unknown): string | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const n = (v as { fr?: unknown }).fr;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? `${n}fr` : null;
+}
+
+function gridTrack(v: unknown): string | null {
+  if (typeof v === "object" && v !== null && !Array.isArray(v) && "min" in v) {
+    const { min, max } = v as { min?: unknown; max?: unknown };
+    const lo = trackLength(min);
+    const hi = fr(max) ?? trackLength(max);
+    return lo !== null && hi !== null ? `minmax(${lo}, ${hi})` : null;
+  }
+  return fr(v) ?? trackLength(v);
+}
+
+/** `grid-template-columns` value, or null when absent/invalid/empty. Invalid tracks drop the whole list. */
+function gridTemplateColumns(v: unknown): string | null {
+  if (!Array.isArray(v) || v.length === 0 || v.length > 12) return null;
+  const tracks = v.map(gridTrack);
+  return tracks.every((t): t is string => t !== null) ? tracks.join(" ") : null;
+}
+
+const TRANSITION_PROPS: readonly string[] = TRANSITION_PROPERTIES;
+const EASING_KEYWORDS = ["linear", "ease", "ease-in", "ease-out", "ease-in-out"];
+
+function time(v: unknown): string | null {
+  if (typeof v === "number") return Number.isInteger(v) && v >= 0 ? `${v}ms` : null;
+  return tokenOf(v, "duration");
+}
+
+function transitionList(v: unknown): string | null {
+  if (!Array.isArray(v) || v.length === 0 || v.length > 4) return null;
+  const items: string[] = [];
+  for (const t of v as Record<string, unknown>[]) {
+    if (typeof t !== "object" || t === null) continue;
+    const prop = typeof t.property === "string" && TRANSITION_PROPS.includes(t.property);
+    const duration = time(t.duration);
+    const easing =
+      typeof t.easing === "string"
+        ? EASING_KEYWORDS.includes(t.easing)
+          ? t.easing
+          : null
+        : tokenOf(t.easing, "easing");
+    if (!prop || duration === null || easing === null) continue;
+    const delay = t.delay === undefined ? null : time(t.delay);
+    items.push(`${t.property} ${duration} ${easing}${delay === null ? "" : ` ${delay}`}`);
+  }
+  return items.length > 0 ? items.join(", ") : null;
+}
+
+function transformString(v: unknown): string | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const t = v as Record<string, unknown>;
+  const parts: string[] = [];
+  for (const [key, fn] of [
+    ["translateX", "translateX"],
+    ["translateY", "translateY"],
+  ] as const) {
+    const l = t[key] === undefined ? null : length(t[key]);
+    if (l !== null && l !== "auto") parts.push(`${fn}(${l})`);
+  }
+  const inRange = (x: unknown, lo: number, hi: number): x is number =>
+    typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
+  if (inRange(t.scale, 0.1, 4)) parts.push(`scale(${t.scale})`);
+  if (inRange(t.rotate, -360, 360)) parts.push(`rotate(${t.rotate}deg)`);
+  return parts.length > 0 ? parts.join(" ") : null;
 }
 
 function textStyleDecls(ref: unknown): string[] {
@@ -193,7 +331,10 @@ export function compileStyleProps(props: StyleProps, ctx: StyleContext = {}): st
     if (s !== null) out.push(s);
   };
   for (const row of BEFORE_BACKGROUND) push(decl(props, row));
-  if (typeof props.gridColumns === "number") {
+  // `gridTemplateColumns` wins over `gridColumns`: only one grid-template-columns is emitted.
+  const tracks = gridTemplateColumns(props.gridTemplateColumns);
+  if (tracks !== null) out.push(`grid-template-columns:${tracks}`);
+  else if (typeof props.gridColumns === "number") {
     out.push(`grid-template-columns:repeat(${props.gridColumns}, minmax(0, 1fr))`);
   }
   if (typeof props.gridColumnSpan === "number")
@@ -209,6 +350,10 @@ export function compileStyleProps(props: StyleProps, ctx: StyleContext = {}): st
   for (const row of AFTER_TEXT_STYLE.slice(0, 3)) push(decl(props, row));
   if (typeof props.letterSpacing === "number") out.push(`letter-spacing:${props.letterSpacing}em`);
   for (const row of AFTER_TEXT_STYLE.slice(3)) push(decl(props, row));
+  const transition = transitionList(props.transition);
+  if (transition !== null) out.push(`transition:${transition}`);
+  const transform = transformString(props.transform);
+  if (transform !== null) out.push(`transform:${transform}`);
   if (props.boxShadow === "none") out.push("box-shadow:none");
   else {
     const shadow = tokenOf(props.boxShadow, "shadow");

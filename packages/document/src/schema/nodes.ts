@@ -25,7 +25,7 @@ export const NODE_PROPS_SCHEMAS = {
     tag: z.enum(["section", "header", "footer", "nav", "main", "aside"]).optional(),
   }),
   frame: z.strictObject({
-    tag: z.enum(["div", "ul", "ol", "li", "article", "figure"]).optional(),
+    tag: z.enum(["div", "ul", "ol", "li", "article", "figure", "nav", "aside"]).optional(),
   }),
   text: z.strictObject({
     text: PlainText,

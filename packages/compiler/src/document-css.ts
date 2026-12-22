@@ -23,6 +23,8 @@ const PRELUDE = [
   "body{min-height:100%}",
   "img{max-width:100%;display:block}",
   "button,a{font:inherit;color:inherit}",
+  // Static transitions are decoration: switch them all off for users who ask for reduced motion.
+  "@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none !important}}",
 ].join("\n");
 
 const block = (selector: string, decls: string[]): string | null =>
