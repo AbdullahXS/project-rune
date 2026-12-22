@@ -57,10 +57,11 @@ export const tokenUpsert = defineOp({
   },
 });
 
-function collectRefs(draft: DocDraft, path: string): TokenRef[] {
-  const refs: TokenRef[] = [];
-  forEachTokenRef(asDoc(draft), (ref) => {
-    if (ref.token === path) refs.push(ref);
+function collectRefs(draft: DocDraft, path: string): { ref: TokenRef; nodeId?: string }[] {
+  const refs: { ref: TokenRef; nodeId?: string }[] = [];
+  forEachTokenRef(asDoc(draft), (ref, where) => {
+    if (ref.token === path)
+      refs.push({ ref, ...(where.kind === "node" && { nodeId: where.nodeId }) });
   });
   return refs;
 }
@@ -71,7 +72,7 @@ export const tokenDelete = defineOp({
     "Delete a token. Fails if anything uses it, unless reassignTo names another token of the same group to use instead.",
   params: z.strictObject({ path: TokenPathSchema, reassignTo: TokenPathSchema.optional() }),
   actors: ALL_ACTORS,
-  apply(draft, p) {
+  apply(draft, p, ctx) {
     const target = parseTokenPath(p.path);
     if (!target || resolveToken(asDoc(draft).dna, p.path) === undefined) {
       throw new OpError("NOT_FOUND", `Token "${p.path}" does not exist`);
@@ -98,7 +99,9 @@ export const tokenDelete = defineOp({
       throw new OpError("IN_USE", `Token "${p.path}" is used ${uses} time(s)`);
     }
     if (p.reassignTo !== undefined) {
-      for (const ref of refs) ref.token = p.reassignTo;
+      // Reassigning rewrites node data, so the AI may not do it to locked nodes.
+      for (const { nodeId } of refs) if (nodeId !== undefined) assertEditable(draft, nodeId, ctx);
+      for (const { ref } of refs) ref.token = p.reassignTo;
       const newKey = (parseTokenPath(p.reassignTo) as { key: string }).key;
       for (const text of fontUsers) text.font = newKey;
     }

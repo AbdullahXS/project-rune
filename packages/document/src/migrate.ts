@@ -64,7 +64,11 @@ export function loadDocument(
       };
     }
     try {
-      doc = step.migrate(doc);
+      const migrated: unknown = step.migrate(doc);
+      if (typeof migrated !== "object" || migrated === null || Array.isArray(migrated)) {
+        throw new Error("migration did not return an object");
+      }
+      doc = migrated as Record<string, unknown>;
     } catch (error) {
       return {
         ok: false,

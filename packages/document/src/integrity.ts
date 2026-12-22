@@ -183,6 +183,14 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
       out.push({ code: "unresolved-token", message: `Text style ${key} uses unknown font` });
     }
   }
+  for (const [key, font] of Object.entries(doc.dna.font)) {
+    if (font.source === "asset" && !font.assetId) {
+      out.push({ code: "missing-asset", message: `Font ${key} has source "asset" but no assetId` });
+    }
+    if (font.assetId && !has(doc.assets, font.assetId)) {
+      out.push({ code: "missing-asset", message: `Font ${key} uses missing asset ${font.assetId}` });
+    }
+  }
   for (const ref of doc.dna.illustration.palette) {
     if (!isTokenRef(ref) || resolveToken(doc.dna, ref.token) === undefined) {
       out.push({ code: "unresolved-token", message: `Palette token ${ref.token} does not exist` });
