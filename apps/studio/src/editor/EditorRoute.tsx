@@ -1,10 +1,12 @@
 import { type LoadResult, loadDocument } from "@rune/document";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { navigate } from "../app/router.ts";
 import { getPlatform } from "../platform/index.ts";
 import { bindPageLifecycle, createEditorStore, type EditorStore } from "../store/editor-store.ts";
+import { getSyncEngine } from "../sync/instance.ts";
 import { Button } from "../ui/primitives.tsx";
 import { Editor } from "./Editor.tsx";
+import { ReopenEditorContext } from "./reopen-context.tsx";
 import { EditorStoreContext } from "./store-context.tsx";
 
 type State =
@@ -44,7 +46,10 @@ function Recovery({
 
 export function EditorRoute({ id }: { id: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
+  const [epoch, setEpoch] = useState(0);
+  const reopen = useCallback(() => setEpoch((e) => e + 1), []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: epoch forces a reload from storage
   useEffect(() => {
     let cancelled = false;
     let store: EditorStore | undefined;
@@ -56,7 +61,16 @@ export function EditorRoute({ id }: { id: string }) {
       if (raw === undefined) return setState({ status: "missing" });
       const loaded = loadDocument(raw);
       if (!loaded.ok) return setState({ status: "recovery", raw, failure: loaded });
-      store = createEditorStore({ doc: loaded.doc, save: (doc) => platform.projects.put(doc) });
+      const sync = getSyncEngine();
+      store = createEditorStore({
+        doc: loaded.doc,
+        // Local storage stays the source of truth; a linked project is pushed after it is saved.
+        save: async (doc) => {
+          await platform.projects.put(doc);
+          void sync.notifyLocalChange(doc.id);
+        },
+      });
+      void sync.notifyLocalChange(id);
       unbind = bindPageLifecycle(store);
       setState({ status: "ready", store });
     })().catch((error) => {
@@ -71,7 +85,7 @@ export function EditorRoute({ id }: { id: string }) {
         store.dispose();
       }
     };
-  }, [id]);
+  }, [id, epoch]);
 
   switch (state.status) {
     case "loading":
@@ -98,9 +112,11 @@ export function EditorRoute({ id }: { id: string }) {
       return <Recovery id={id} raw={state.raw} failure={state.failure} />;
     case "ready":
       return (
-        <EditorStoreContext.Provider value={state.store}>
-          <Editor />
-        </EditorStoreContext.Provider>
+        <ReopenEditorContext.Provider value={reopen}>
+          <EditorStoreContext.Provider value={state.store}>
+            <Editor />
+          </EditorStoreContext.Provider>
+        </ReopenEditorContext.Provider>
       );
   }
 }

@@ -9,4 +9,4 @@ export function getPlatform(): PlatformAdapter {
   return platform;
 }
 
-export type { PlatformAdapter, ProjectSummary } from "./types.ts";
+export type { CloudLink, PlatformAdapter, ProjectSummary } from "./types.ts";

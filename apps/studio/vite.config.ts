@@ -4,7 +4,18 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { port: 5173 },
+  server: {
+    port: 5173,
+    // Same-origin API in dev, so HttpOnly cookies just work. The backend serves /auth/*, /projects/*
+    // with no prefix; its cookie paths ("/" and "/auth") are moved under /api so the browser sends them.
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:8000",
+        rewrite: (path) => path.replace(/^\/api/, ""),
+        cookiePathRewrite: { "/auth": "/api/auth", "/": "/api" },
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],

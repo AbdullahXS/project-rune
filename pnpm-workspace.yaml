@@ -9,6 +9,7 @@ catalog:
   vitest: 5.1.2
   fast-check: 5.0.1
   "@types/node": ^24.0.0
+  openapi-typescript: 7.13.0
 
 minimumReleaseAgeExclude:
   - immer@11.2.26

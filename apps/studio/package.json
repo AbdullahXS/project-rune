@@ -8,7 +8,8 @@
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "api:types": "openapi-typescript ../../backend/openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@rune/compiler": "workspace:*",
@@ -17,6 +18,7 @@
     "idb": "8.0.4",
     "immer": "catalog:",
     "lucide-react": "1.95.0",
+    "openapi-fetch": "0.17.0",
     "react": "19.3.1",
     "react-aria-components": "1.23.0",
     "react-dom": "19.3.1",
@@ -30,6 +32,7 @@
     "@vitejs/plugin-react": "6.4.0",
     "fake-indexeddb": "^6",
     "jsdom": "^27",
+    "openapi-typescript": "catalog:",
     "tailwindcss": "4.3.5",
     "typescript": "catalog:",
     "vite": "8.4.5",

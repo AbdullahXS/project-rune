@@ -1,6 +1,6 @@
 import type { RuneDocument } from "@rune/document";
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
-import type { PlatformAdapter, ProjectSummary } from "./types.ts";
+import type { CloudLink, PlatformAdapter, ProjectSummary } from "./types.ts";
 
 interface RuneDB extends DBSchema {
   documents: { key: string; value: unknown };
@@ -69,19 +69,51 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
       async get(id) {
         return (await db()).get("documents", id);
       },
-      async put(doc: RuneDocument) {
+      async put(doc: RuneDocument, options) {
         const tx = (await db()).transaction(["documents", "summaries"], "readwrite");
+        const summaries = tx.objectStore("summaries");
+        const existing = await summaries.get(doc.id);
+        const summary: ProjectSummary = {
+          id: doc.id,
+          name: doc.meta.name,
+          kind: doc.meta.kind,
+          updatedAt: new Date().toISOString(),
+          pageCount: doc.pageOrder.length,
+        };
+        const cloud =
+          options?.cloud === undefined
+            ? existing?.cloud && {
+                ...existing.cloud,
+                dirtySinceSync: true,
+                changeSeq: (existing.cloud.changeSeq ?? 0) + 1,
+              }
+            : options.cloud;
+        if (cloud) summary.cloud = cloud;
         await Promise.all([
           tx.objectStore("documents").put(doc, doc.id),
-          tx.objectStore("summaries").put({
-            id: doc.id,
-            name: doc.meta.name,
-            kind: doc.meta.kind,
-            updatedAt: new Date().toISOString(),
-            pageCount: doc.pageOrder.length,
-          }),
+          summaries.put(summary),
           tx.done,
         ]);
+      },
+      async getSummary(id) {
+        return (await db()).get("summaries", id);
+      },
+      async updateCloud(id, update) {
+        const tx = (await db()).transaction("summaries", "readwrite");
+        const existing = await tx.store.get(id);
+        if (!existing) {
+          await tx.done;
+          return undefined;
+        }
+        const next = update(existing);
+        let result: ProjectSummary = existing;
+        if (next !== undefined) {
+          const { cloud: _drop, ...rest } = existing;
+          result = next === null ? rest : { ...rest, cloud: next satisfies CloudLink };
+          await tx.store.put(result);
+        }
+        await tx.done;
+        return result;
       },
       async remove(id) {
         const tx = (await db()).transaction(["documents", "summaries"], "readwrite");

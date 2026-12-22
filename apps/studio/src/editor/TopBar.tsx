@@ -10,7 +10,9 @@ import {
   Undo2,
 } from "lucide-react";
 import { navigate } from "../app/router.ts";
+import { AccountMenu } from "../features/auth/AccountMenu.tsx";
 import { packRune, runeFileName } from "../features/rune-file.ts";
+import { EditorSyncStatus } from "../features/sync/EditorSyncStatus.tsx";
 import { getPlatform } from "../platform/index.ts";
 import {
   type EditorMode,
@@ -28,6 +30,7 @@ const SAVE_TEXT = { saved: "Saved", saving: "Saving…", error: "Save failed" } 
 export function TopBar() {
   const store = useEditorStore();
   const name = useEditor((s) => s.doc.meta.name);
+  const projectId = useEditor((s) => s.doc.id);
   const mode = useEditor((s) => s.mode);
   const viewport = useEditor((s) => s.viewport);
   const saveState = useEditor((s) => s.saveState);
@@ -121,8 +124,10 @@ export function TopBar() {
         <span className="save-dot" aria-hidden />
         {SAVE_TEXT[saveState]}
       </span>
+      <EditorSyncStatus projectId={projectId} projectName={name} flush={() => get().flush()} />
       <IconButton icon={Download} label="Export .rune" onPress={() => void exportRune()} />
       <ThemeToggle />
+      <AccountMenu />
     </header>
   );
 }

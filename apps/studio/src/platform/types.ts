@@ -1,5 +1,24 @@
 import type { RuneDocument } from "@rune/document";
 
+/**
+ * Link between a local project and its cloud copy. Absent on local-only projects and on every
+ * project stored before cloud sync existed, so readers must treat it as optional.
+ */
+export interface CloudLink {
+  /** Backend project id. */
+  remoteId: string;
+  /** Cloud revision this local copy was last in sync with (sent as `base_revision`). */
+  baseRevision: number;
+  /** ISO time of the last successful push or pull. */
+  lastSyncedAt: string;
+  /** Local edits exist that the cloud does not have yet. */
+  dirtySinceSync: boolean;
+  /** Incremented on every local write of a linked project; lets a push detect edits made while it ran. */
+  changeSeq: number;
+  /** The cloud moved on while this copy had unsynced edits; needs an explicit resolution. */
+  conflict?: boolean;
+}
+
 export interface ProjectSummary {
   id: string;
   name: string;
@@ -7,6 +26,7 @@ export interface ProjectSummary {
   /** ISO time of the last write through the persistence layer (not `meta.updatedAt`). */
   updatedAt: string;
   pageCount: number;
+  cloud?: CloudLink;
 }
 
 export interface PlatformAdapter {
@@ -14,7 +34,17 @@ export interface PlatformAdapter {
     list(): Promise<ProjectSummary[]>;
     /** Raw stored value (unvalidated) so a damaged project can still be offered for recovery. */
     get(id: string): Promise<unknown | undefined>;
-    put(doc: RuneDocument): Promise<void>;
+    /**
+     * Writes the document and its summary. A linked project keeps its link and is marked dirty,
+     * unless `cloud` is given: a `CloudLink` replaces the link, `null` removes it.
+     */
+    put(doc: RuneDocument, options?: { cloud?: CloudLink | null }): Promise<void>;
+    getSummary(id: string): Promise<ProjectSummary | undefined>;
+    /** Atomic read-modify-write of the link (return `null` to unlink). No-op for unknown projects. */
+    updateCloud(
+      id: string,
+      update: (summary: ProjectSummary) => CloudLink | null | undefined,
+    ): Promise<ProjectSummary | undefined>;
     remove(id: string): Promise<void>;
   };
   files: {
