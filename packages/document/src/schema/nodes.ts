@@ -1,0 +1,114 @@
+import { z } from "zod";
+import { AssetIdSchema, NodeIdSchema, SafeHrefSchema } from "./primitives.ts";
+import { MotionSpecSchema, StyleSetSchema } from "./style.ts";
+
+export const NODE_TYPES = [
+  "root",
+  "section",
+  "frame",
+  "text",
+  "heading",
+  "image",
+  "button",
+  "link",
+  "vector",
+  "icon",
+  "divider",
+] as const;
+export type NodeType = (typeof NODE_TYPES)[number];
+
+const PlainText = z.string().max(10000);
+
+export const NODE_PROPS_SCHEMAS = {
+  root: z.strictObject({}),
+  section: z.strictObject({
+    tag: z.enum(["section", "header", "footer", "nav", "main", "aside"]).optional(),
+  }),
+  frame: z.strictObject({
+    tag: z.enum(["div", "ul", "ol", "li", "article", "figure"]).optional(),
+  }),
+  text: z.strictObject({
+    text: PlainText,
+    tag: z.enum(["p", "span", "small", "blockquote", "figcaption", "li"]).optional(),
+  }),
+  heading: z.strictObject({ text: z.string().max(500), level: z.number().int().min(1).max(6) }),
+  image: z.strictObject({ assetId: AssetIdSchema.nullable() }),
+  button: z.strictObject({
+    label: z.string().max(200),
+    href: SafeHrefSchema.optional(),
+    variant: z.enum(["primary", "secondary", "ghost"]).optional(),
+  }),
+  link: z.strictObject({
+    text: z.string().max(500),
+    href: SafeHrefSchema,
+    newTab: z.boolean().optional(),
+  }),
+  vector: z.strictObject({ assetId: AssetIdSchema.nullable() }),
+  icon: z.strictObject({ assetId: AssetIdSchema.nullable() }),
+  divider: z.strictObject({}),
+} as const satisfies Record<NodeType, z.ZodType>;
+
+export type NodeProps<T extends NodeType> = z.infer<(typeof NODE_PROPS_SCHEMAS)[T]>;
+
+/** Props a freshly inserted node gets before the caller's props are merged over them. */
+export const DEFAULT_PROPS: { [T in NodeType]: NodeProps<T> } = {
+  root: {},
+  section: { tag: "section" },
+  frame: {},
+  text: { text: "" },
+  heading: { text: "", level: 2 },
+  image: { assetId: null },
+  button: { label: "Button" },
+  link: { text: "Link", href: "#" },
+  vector: { assetId: null },
+  icon: { assetId: null },
+  divider: {},
+};
+
+export const A11ySchema = z.strictObject({
+  label: z.string().max(300).optional(),
+  alt: z.string().max(1000).optional(),
+  decorative: z.boolean().optional(),
+});
+export type A11y = z.infer<typeof A11ySchema>;
+
+const baseShape = {
+  id: NodeIdSchema,
+  parentId: NodeIdSchema.nullable(),
+  children: z.array(NodeIdSchema).max(2000),
+  name: z.string().max(120).optional(),
+  hidden: z.boolean().optional(),
+  /** Locked nodes (and their descendants) cannot be changed by AI operations. */
+  locked: z.boolean().optional(),
+  style: StyleSetSchema,
+  motion: MotionSpecSchema.optional(),
+  a11y: A11ySchema.optional(),
+};
+
+const nodeOf = <T extends NodeType>(type: T) =>
+  z.strictObject({ ...baseShape, type: z.literal(type), props: NODE_PROPS_SCHEMAS[type] });
+
+export const NodeSchema = z.discriminatedUnion("type", [
+  nodeOf("root"),
+  nodeOf("section"),
+  nodeOf("frame"),
+  nodeOf("text"),
+  nodeOf("heading"),
+  nodeOf("image"),
+  nodeOf("button"),
+  nodeOf("link"),
+  nodeOf("vector"),
+  nodeOf("icon"),
+  nodeOf("divider"),
+]);
+export type RuneNode = z.infer<typeof NodeSchema>;
+
+/** Containment rules. Pages hold sections; sections and frames hold content; the rest are leaves. */
+export function canContain(parent: NodeType, child: NodeType): boolean {
+  if (child === "root") return false;
+  if (parent === "root") return child === "section";
+  if (parent === "section" || parent === "frame") return child !== "section";
+  return false;
+}
+
+export const isContainerType = (t: NodeType) => t === "root" || t === "section" || t === "frame";

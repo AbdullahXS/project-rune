@@ -1,0 +1,20 @@
+{
+  "name": "@rune/compiler",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Compiles Rune documents to CSS (and later HTML/React/SVG). Shared by the canvas and export.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@rune/document": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "@rune/document",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Rune document model: schema, operations, transactions, history, migrations, validation.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schemas/*": "./schemas/*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "schemas": "node scripts/emit-schemas.ts"
+  },
+  "dependencies": {
+    "immer": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

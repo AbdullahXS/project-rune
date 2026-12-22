@@ -1,0 +1,22 @@
+{
+  "name": "project-rune",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "biome check . && pnpm -r typecheck",
+    "format": "biome check --write .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "schemas": "pnpm --filter @rune/document schemas",
+    "dev": "pnpm --filter @rune/studio dev",
+    "build": "pnpm -r build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "typescript": "catalog:"
+  }
+}
