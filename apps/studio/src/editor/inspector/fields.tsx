@@ -1,0 +1,506 @@
+import {
+  ColorValueSchema,
+  LengthSchema,
+  RadiusValueSchema,
+  SpaceValueSchema,
+  type StyleKey,
+  type StyleProps,
+  type TokenGroup,
+} from "@rune/document";
+import { RotateCcw } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
+import { DraftInput } from "./DraftInput.tsx";
+import { type StyleChange, useStyleCtx } from "./style-context.tsx";
+import { TARGET_LABEL } from "./style-target.ts";
+import { listTokens, tokenName } from "./tokens-list.ts";
+import {
+  formatLength,
+  type LengthRules,
+  type LengthValue,
+  type NumberRules,
+  parseLength,
+  parseNumber,
+  stepLength,
+  stepNumber,
+} from "./units.ts";
+
+// ── row ───────────────────────────────────────────────────────────────────────
+
+export interface RowApi {
+  run(change: StyleChange): void;
+  setError(message: string | null): void;
+}
+
+/** One labelled property: state (set / inherited / unset), reset control and inline error. */
+export function PropRow({
+  label,
+  short,
+  keys,
+  children,
+  wide,
+}: {
+  /** Accessible name of the property, also used for the reset button. */
+  label: string;
+  /** Visible label, defaults to `label`. */
+  short?: string;
+  keys: StyleKey[];
+  children: (api: RowApi) => ReactNode;
+  wide?: boolean;
+}) {
+  const ctx = useStyleCtx();
+  const [error, setError] = useState<string | null>(null);
+  const states = keys.map((k) => ctx.resolve(k));
+  const anySet = states.some((s) => s.state === "set");
+  const inherited = states.find((s) => s.state === "inherited");
+  const state = anySet ? "set" : inherited ? "inherited" : "unset";
+  const group = keys.join(",");
+
+  const run = (change: StyleChange) => {
+    setError(ctx.apply(change, `Style ${label}`, group));
+  };
+
+  return (
+    <div className="si-row" data-state={state} data-wide={wide ? "" : undefined}>
+      <div className="si-label">
+        <span className="si-name">{short ?? label}</span>
+        {state === "inherited" && inherited?.source ? (
+          <span className="si-state" title={`Inherited from ${TARGET_LABEL[inherited.source]}`}>
+            from {TARGET_LABEL[inherited.source]}
+          </span>
+        ) : null}
+        {state === "set" ? (
+          <span className="si-dot" role="img" aria-label={`Set at ${TARGET_LABEL[ctx.target]}`} />
+        ) : null}
+      </div>
+      <div className="si-control">{children({ run, setError })}</div>
+      {anySet ? (
+        <button
+          type="button"
+          className="si-reset"
+          aria-label={`Reset ${label.toLowerCase()}`}
+          title={`Reset at ${TARGET_LABEL[ctx.target]}`}
+          onClick={() => run({ unset: keys.filter((_, i) => states[i]?.state === "set") })}
+        >
+          <RotateCcw size={12} strokeWidth={1.75} aria-hidden />
+        </button>
+      ) : (
+        <span className="si-reset-slot" />
+      )}
+      {error ? (
+        <p className="si-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+const one = (key: StyleKey, value: unknown): StyleChange => ({
+  set: { [key]: value } as StyleProps,
+});
+const clear = (key: StyleKey): StyleChange => ({ unset: [key] });
+
+// ── length (+ tokens) ─────────────────────────────────────────────────────────
+
+export const SPACE_RULES: LengthRules = { schema: SpaceValueSchema };
+export const SIZE_RULES: LengthRules = { schema: LengthSchema, allowAuto: false };
+export const RADIUS_RULES: LengthRules = {
+  schema: RadiusValueSchema,
+  units: ["px", "%", "rem"],
+};
+
+type TokenRef = { token: string };
+const isTokenRef = (v: unknown): v is TokenRef =>
+  typeof v === "object" && v !== null && typeof (v as TokenRef).token === "string";
+
+/** Length input with optional token picker. Token names are shown instead of raw values. */
+export function LengthInput({
+  label,
+  value,
+  inherited,
+  rules,
+  tokenGroup,
+  placeholder,
+  onCommit,
+  onError,
+}: {
+  label: string;
+  /** Set at this target. */
+  value: LengthValue | TokenRef | undefined;
+  /** Value inherited from a wider target (shown as placeholder). */
+  inherited?: unknown;
+  rules: LengthRules;
+  tokenGroup?: Extract<TokenGroup, "space" | "radius">;
+  placeholder?: string;
+  onCommit: (v: LengthValue | TokenRef | undefined) => void;
+  onError: (m: string | null) => void;
+}) {
+  const { dna } = useStyleCtx();
+  const [forceCustom, setForceCustom] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const tokens = tokenGroup ? listTokens(dna, tokenGroup) : [];
+  const token = isTokenRef(value) ? value : undefined;
+  const showToken = token !== undefined && !forceCustom;
+  const inheritedText = isTokenRef(inherited)
+    ? (tokenName(inherited) ?? "")
+    : formatLength(inherited as LengthValue | undefined);
+
+  return (
+    <div className="si-pair">
+      {showToken ? (
+        <input
+          className="input si-input si-token"
+          aria-label={label}
+          value={tokenName(token) ?? ""}
+          readOnly
+        />
+      ) : (
+        <DraftInput<LengthValue>
+          label={label}
+          value={isTokenRef(value) ? undefined : value}
+          placeholder={placeholder ?? inheritedText}
+          inputRef={inputRef}
+          inputMode="text"
+          toText={formatLength}
+          parse={(t) => parseLength(t, rules)}
+          step={(t, d, s) => stepLength(t || inheritedText, d, s, rules)}
+          onCommit={(v) => onCommit(v)}
+          onError={onError}
+        />
+      )}
+      {tokens.length > 0 ? (
+        <select
+          className="input si-select si-tokenpick"
+          aria-label={`${label} token`}
+          value={showToken && token ? token.token : ""}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === "") {
+              setForceCustom(true);
+              queueMicrotask(() => inputRef.current?.focus());
+              return;
+            }
+            setForceCustom(false);
+            onError(null);
+            onCommit({ token: v });
+          }}
+        >
+          <option value="">{token ? "Custom value" : "Token"}</option>
+          {tokens.map((t) => (
+            <option key={t.path} value={t.path}>
+              {t.key} ({t.detail})
+            </option>
+          ))}
+        </select>
+      ) : null}
+    </div>
+  );
+}
+
+/** Property row for a single length / token property. */
+export function LengthRow({
+  label,
+  short,
+  prop,
+  rules,
+  tokenGroup,
+}: {
+  label: string;
+  short?: string;
+  prop: StyleKey;
+  rules: LengthRules;
+  tokenGroup?: Extract<TokenGroup, "space" | "radius">;
+}) {
+  const ctx = useStyleCtx();
+  const r = ctx.resolve(prop);
+  return (
+    <PropRow label={label} {...(short ? { short } : {})} keys={[prop]}>
+      {(h) => (
+        <LengthInput
+          label={label}
+          value={r.state === "set" ? (r.value as LengthValue | TokenRef) : undefined}
+          inherited={r.state === "inherited" ? r.value : undefined}
+          rules={rules}
+          {...(tokenGroup ? { tokenGroup } : {})}
+          onCommit={(v) => h.run(v === undefined ? clear(prop) : one(prop, v))}
+          onError={h.setError}
+        />
+      )}
+    </PropRow>
+  );
+}
+
+// ── numbers ───────────────────────────────────────────────────────────────────
+
+export function NumberRow({
+  label,
+  short,
+  prop,
+  rules,
+  step = 1,
+  unit,
+  scale = 1,
+}: {
+  label: string;
+  short?: string;
+  prop: StyleKey;
+  rules: NumberRules;
+  step?: number;
+  unit?: string;
+  /** Display = stored * scale (opacity is stored 0..1, shown 0..100). */
+  scale?: number;
+}) {
+  const ctx = useStyleCtx();
+  const r = ctx.resolve(prop);
+  const show = (n: number) => String(Number((n * scale).toFixed(4)));
+  return (
+    <PropRow label={label} {...(short ? { short } : {})} keys={[prop]}>
+      {(h) => (
+        <div className="si-pair">
+          <DraftInput<number>
+            label={label}
+            value={r.state === "set" ? (r.value as number) : undefined}
+            placeholder={r.state === "inherited" ? show(r.value as number) : ""}
+            inputMode="decimal"
+            toText={show}
+            parse={(t) => {
+              const p = parseNumber(t, rules);
+              return p.ok ? { ok: true, value: Number((p.value / scale).toFixed(4)) } : p;
+            }}
+            step={(t, d, s) => {
+              const p = stepNumber(
+                t || (r.state === "inherited" ? show(r.value as number) : ""),
+                d,
+                s,
+                step,
+                rules,
+              );
+              return p.ok ? { ok: true, value: Number((p.value / scale).toFixed(4)) } : p;
+            }}
+            onCommit={(v) => h.run(v === undefined ? clear(prop) : one(prop, v))}
+            onError={h.setError}
+          />
+          {unit ? <span className="si-unit">{unit}</span> : null}
+        </div>
+      )}
+    </PropRow>
+  );
+}
+
+// ── enums ─────────────────────────────────────────────────────────────────────
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+export function EnumRow({
+  label,
+  short,
+  prop,
+  options,
+}: {
+  label: string;
+  short?: string;
+  prop: StyleKey;
+  options: Option[];
+}) {
+  const ctx = useStyleCtx();
+  const r = ctx.resolve(prop);
+  const text = (v: unknown) => options.find((o) => o.value === String(v))?.label ?? String(v);
+  return (
+    <PropRow label={label} {...(short ? { short } : {})} keys={[prop]}>
+      {(h) => (
+        <select
+          className="input si-select"
+          aria-label={label}
+          value={r.state === "set" ? String(r.value) : ""}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === "") return h.run(clear(prop));
+            const orig = options.find((o) => o.value === v);
+            h.run(one(prop, prop === "fontWeight" && orig ? Number(v) : v));
+          }}
+        >
+          <option value="">
+            {r.state === "inherited" ? `Inherited (${text(r.value)})` : "Not set"}
+          </option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </PropRow>
+  );
+}
+
+export const opts = (values: string[]): Option[] =>
+  values.map((v) => ({ value: v, label: v.replace(/-/g, " ") }));
+
+// ── token select (text style, font, shadow) ───────────────────────────────────
+
+export function TokenRow({
+  label,
+  short,
+  prop,
+  group,
+  extra,
+}: {
+  label: string;
+  short?: string;
+  prop: StyleKey;
+  group: TokenGroup;
+  /** Non-token literal choices, e.g. `none` for shadows. */
+  extra?: Option[];
+}) {
+  const ctx = useStyleCtx();
+  const r = ctx.resolve(prop);
+  const tokens = listTokens(ctx.dna, group);
+  const encode = (v: unknown) => (isTokenRef(v) ? v.token : v === undefined ? "" : String(v));
+  const name = (v: unknown) => (isTokenRef(v) ? (tokenName(v) ?? "") : String(v));
+  return (
+    <PropRow label={label} {...(short ? { short } : {})} keys={[prop]}>
+      {(h) => (
+        <select
+          className="input si-select"
+          aria-label={label}
+          value={r.state === "set" ? encode(r.value) : ""}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === "") return h.run(clear(prop));
+            const literal = extra?.find((o) => o.value === v);
+            h.run(one(prop, literal ? v : { token: v }));
+          }}
+        >
+          <option value="">
+            {r.state === "inherited" ? `Inherited (${name(r.value)})` : "Not set"}
+          </option>
+          {extra?.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+          {tokens.map((t) => (
+            <option key={t.path} value={t.path}>
+              {t.key} ({t.detail})
+            </option>
+          ))}
+        </select>
+      )}
+    </PropRow>
+  );
+}
+
+// ── colour ────────────────────────────────────────────────────────────────────
+
+type ColorVal = string | TokenRef;
+
+/** Accepts `#abc`, `abc`, `#aabbcc`, `#aabbccdd` and `transparent`; validated by the document schema. */
+export function parseColor(
+  input: string,
+): { ok: true; value: string } | { ok: false; error: string } {
+  const t = input.trim();
+  const text = /^[0-9a-fA-F]{3,8}$/.test(t)
+    ? `#${t}`
+    : t.toLowerCase() === "transparent"
+      ? "transparent"
+      : t;
+  return ColorValueSchema.safeParse(text).success && typeof text === "string"
+    ? { ok: true, value: text }
+    : { ok: false, error: "Use a hex colour such as #3d5afe, or pick a token." };
+}
+
+export function ColorPicker({
+  label,
+  value,
+  inherited,
+  onPick,
+  onError,
+}: {
+  label: string;
+  value: ColorVal | undefined;
+  inherited?: unknown;
+  onPick: (v: ColorVal) => void;
+  onError: (m: string | null) => void;
+}) {
+  const { dna } = useStyleCtx();
+  const tokens = listTokens(dna, "color");
+  const current = value ?? (inherited as ColorVal | undefined);
+  const currentToken = isTokenRef(current) ? current.token : undefined;
+  const display =
+    current === undefined ? "None" : isTokenRef(current) ? (tokenName(current) ?? "") : current;
+  return (
+    <div className="si-color">
+      <fieldset className="si-swatches" aria-label={`${label} tokens`}>
+        {tokens.map((t) => (
+          <button
+            key={t.path}
+            type="button"
+            className="si-swatch"
+            style={{ background: t.swatch }}
+            aria-label={t.key}
+            aria-pressed={value !== undefined && currentToken === t.path}
+            title={`${t.key} ${t.detail}`}
+            onClick={() => {
+              onError(null);
+              onPick({ token: t.path });
+            }}
+          />
+        ))}
+        <button
+          type="button"
+          className="si-swatch si-swatch-none"
+          aria-label="transparent"
+          aria-pressed={value === "transparent"}
+          title="transparent"
+          onClick={() => {
+            onError(null);
+            onPick("transparent");
+          }}
+        />
+      </fieldset>
+      <div className="si-pair">
+        <DraftInput<string>
+          label={`${label} custom value`}
+          value={typeof value === "string" ? value : undefined}
+          placeholder={display}
+          toText={(v) => v}
+          parse={parseColor}
+          onCommit={(v) => v !== undefined && onPick(v)}
+          onError={onError}
+        />
+        <span className="si-valuename" title="Current value">
+          {display}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function ColorRow({
+  label,
+  short,
+  prop,
+}: {
+  label: string;
+  short?: string;
+  prop: StyleKey;
+}) {
+  const ctx = useStyleCtx();
+  const r = ctx.resolve(prop);
+  return (
+    <PropRow label={label} {...(short ? { short } : {})} keys={[prop]} wide>
+      {(h) => (
+        <ColorPicker
+          label={label}
+          value={r.state === "set" ? (r.value as ColorVal) : undefined}
+          inherited={r.state === "inherited" ? r.value : undefined}
+          onPick={(v) => h.run(one(prop, v))}
+          onError={h.setError}
+        />
+      )}
+    </PropRow>
+  );
+}

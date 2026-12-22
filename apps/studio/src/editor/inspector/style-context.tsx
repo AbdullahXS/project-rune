@@ -1,0 +1,28 @@
+import type { RuneNode, StyleKey, StyleProps, StyleTarget, VisualDNA } from "@rune/document";
+import { createContext, useContext } from "react";
+import type { EditorMode, Viewport } from "../../store/editor-store.ts";
+import type { ValueState } from "./style-target.ts";
+
+export interface StyleChange {
+  set?: StyleProps;
+  unset?: StyleKey[];
+}
+
+export interface StyleCtx {
+  node: RuneNode;
+  dna: VisualDNA;
+  target: StyleTarget;
+  viewport: Viewport;
+  mode: EditorMode;
+  resolve(key: StyleKey): ValueState;
+  /** Dispatches `node.updateStyle`; returns an error message or null. */
+  apply(change: StyleChange, label: string, group: string): string | null;
+}
+
+export const StyleContext = createContext<StyleCtx | null>(null);
+
+export function useStyleCtx(): StyleCtx {
+  const c = useContext(StyleContext);
+  if (!c) throw new Error("StyleContext is missing");
+  return c;
+}

@@ -2,6 +2,7 @@ import type { Operation } from "@rune/document";
 import { useEffect, useState } from "react";
 import { Label, ListBox, ListBoxItem, Popover, Select, SelectValue } from "react-aria-components";
 import { Button, TextField } from "../ui/primitives.tsx";
+import { StyleInspector } from "./inspector/StyleInspector.tsx";
 import { contentKey, contentOf, typeLabel } from "./node-meta.tsx";
 import { useEditor, useEditorStore } from "./store-context.tsx";
 
@@ -191,6 +192,7 @@ export function Inspector() {
         ) : null}
         {isLocked ? <p className="hint">This element is locked.</p> : null}
       </section>
+      <StyleInspector key={node.id} node={node} />
       {mode === "advanced" ? (
         <section className="panel-section">
           <h2 className="panel-title">Details</h2>
