@@ -9,12 +9,14 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p .",
+    "e2e": "playwright test",
     "api:types": "openapi-typescript ../../backend/openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@rune/compiler": "workspace:*",
     "@rune/document": "workspace:*",
     "@rune/patterns": "workspace:*",
+    "@rune/presets": "workspace:*",
     "fflate": "0.8.4",
     "idb": "8.0.4",
     "immer": "catalog:",
@@ -27,6 +29,7 @@
     "zustand": "5.1.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",

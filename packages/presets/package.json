@@ -1,0 +1,23 @@
+{
+  "name": "@rune/presets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Curated, non-AI Visual DNA presets (palettes, type, spacing, radius), contrast tools and brand-kit diffing. Pure TypeScript.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@rune/document": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
