@@ -1,0 +1,338 @@
+import { z } from "zod";
+import type { A11y, RuneNode } from "../schema/nodes.ts";
+import {
+  A11ySchema,
+  canContain,
+  DEFAULT_PROPS,
+  NODE_TYPES,
+  type NodeType,
+} from "../schema/nodes.ts";
+import { NodeIdSchema } from "../schema/primitives.ts";
+import {
+  type MotionSpec,
+  MotionSpecSchema,
+  STYLE_KEYS,
+  STYLE_TARGETS,
+  type StyleKey,
+  StylePropsSchema,
+  type StyleSet,
+  StyleSetSchema,
+} from "../schema/style.ts";
+import {
+  ALL_ACTORS,
+  assertEditable,
+  assertValidNode,
+  type DocDraft,
+  defineOp,
+  getNode,
+  type OpContext,
+  OpError,
+  plainCopy,
+  subtreeIds,
+} from "./core.ts";
+
+/** Upper bound on nodes created by a single insert/duplicate. */
+export const MAX_SUBTREE_NODES = 2000;
+
+// ── node.insert ───────────────────────────────────────────────────────────────
+
+export interface NodeSpec {
+  id?: string;
+  type: Exclude<NodeType, "root">;
+  name?: string;
+  props?: Record<string, unknown>;
+  style?: Partial<StyleSet>;
+  motion?: MotionSpec;
+  a11y?: A11y;
+  hidden?: boolean;
+  children?: NodeSpec[];
+}
+
+const INSERTABLE_TYPES = NODE_TYPES.filter((t) => t !== "root") as [
+  Exclude<NodeType, "root">,
+  ...Exclude<NodeType, "root">[],
+];
+
+/** A nested description of nodes to create. Props are validated per type when the node is built. */
+export const NodeSpecSchema: z.ZodType<NodeSpec> = z.lazy(() =>
+  z.strictObject({
+    id: NodeIdSchema.optional(),
+    type: z.enum(INSERTABLE_TYPES),
+    name: z.string().max(120).optional(),
+    props: z.record(z.string(), z.unknown()).optional(),
+    style: StyleSetSchema.partial().optional(),
+    motion: MotionSpecSchema.optional(),
+    a11y: A11ySchema.optional(),
+    hidden: z.boolean().optional(),
+    children: z.array(NodeSpecSchema).max(500).optional(),
+  }),
+);
+
+function buildSubtree(
+  draft: DocDraft,
+  spec: NodeSpec,
+  parentId: string,
+  parentType: NodeType,
+  ctx: OpContext,
+  used: Set<string>,
+): string {
+  if (used.size >= MAX_SUBTREE_NODES) {
+    throw new OpError("LIMIT", `Cannot create more than ${MAX_SUBTREE_NODES} nodes at once`);
+  }
+  if (!canContain(parentType, spec.type)) {
+    throw new OpError("INVALID_TARGET", `A ${spec.type} cannot be placed inside a ${parentType}`);
+  }
+  const id = spec.id ?? ctx.ids("n");
+  if (Object.hasOwn(draft.nodes, id) || used.has(id)) {
+    throw new OpError("CONFLICT", `Node id ${id} is already in use`);
+  }
+  used.add(id);
+
+  const children = (spec.children ?? []).map((child) =>
+    buildSubtree(draft, child, id, spec.type, ctx, used),
+  );
+  const node = {
+    id,
+    type: spec.type,
+    parentId,
+    children,
+    props: { ...structuredClone(DEFAULT_PROPS[spec.type]), ...structuredClone(spec.props ?? {}) },
+    style: { base: {}, ...structuredClone(spec.style ?? {}) },
+    ...(spec.name !== undefined && { name: spec.name }),
+    ...(spec.hidden && { hidden: true }),
+    ...(spec.motion && { motion: structuredClone(spec.motion) }),
+    ...(spec.a11y && { a11y: structuredClone(spec.a11y) }),
+  } as RuneNode;
+  assertValidNode(draft, node);
+  draft.nodes[id] = node;
+  return id;
+}
+
+export const nodeInsert = defineOp({
+  type: "node.insert",
+  summary: "Create a node (with optional nested children) inside a parent at an index.",
+  params: z.strictObject({
+    parentId: NodeIdSchema,
+    index: z.number().int().min(0).optional(),
+    node: NodeSpecSchema,
+  }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const parent = getNode(draft, p.parentId);
+    assertEditable(draft, parent.id, ctx);
+    const index = p.index ?? parent.children.length;
+    if (index > parent.children.length) {
+      throw new OpError("INVALID_TARGET", `Index ${index} is out of range`);
+    }
+    const id = buildSubtree(draft, p.node, parent.id, parent.type, ctx, new Set());
+    parent.children.splice(index, 0, id);
+  },
+});
+
+// ── node.delete / move / duplicate ────────────────────────────────────────────
+
+export const nodeDelete = defineOp({
+  type: "node.delete",
+  summary: "Delete a node and everything inside it.",
+  params: z.strictObject({ nodeId: NodeIdSchema }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    if (node.type === "root" || node.parentId === null) {
+      throw new OpError("INVALID_TARGET", "Page roots are deleted with page.delete");
+    }
+    assertEditable(draft, node.id, ctx, "subtree");
+    const parent = getNode(draft, node.parentId);
+    const ids = subtreeIds(draft, node.id);
+    parent.children.splice(parent.children.indexOf(node.id), 1);
+    for (const id of ids) delete draft.nodes[id];
+  },
+});
+
+export const nodeMove = defineOp({
+  type: "node.move",
+  summary:
+    "Move a node to a new parent and index (index counts positions after the node is removed).",
+  params: z.strictObject({
+    nodeId: NodeIdSchema,
+    parentId: NodeIdSchema,
+    index: z.number().int().min(0).optional(),
+  }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    if (node.parentId === null) throw new OpError("INVALID_TARGET", "Page roots cannot be moved");
+    const target = getNode(draft, p.parentId);
+    if (subtreeIds(draft, node.id).includes(target.id)) {
+      throw new OpError("INVALID_TARGET", "A node cannot be moved inside itself");
+    }
+    if (!canContain(target.type, node.type)) {
+      throw new OpError(
+        "INVALID_TARGET",
+        `A ${node.type} cannot be placed inside a ${target.type}`,
+      );
+    }
+    assertEditable(draft, node.id, ctx, "subtree");
+    assertEditable(draft, target.id, ctx);
+    const source = getNode(draft, node.parentId);
+    source.children.splice(source.children.indexOf(node.id), 1);
+    const index = p.index ?? target.children.length;
+    if (index > target.children.length) {
+      throw new OpError("INVALID_TARGET", `Index ${index} is out of range`);
+    }
+    target.children.splice(index, 0, node.id);
+    node.parentId = target.id;
+  },
+});
+
+export const nodeDuplicate = defineOp({
+  type: "node.duplicate",
+  summary: "Deep-copy a node and insert the copy right after the original.",
+  params: z.strictObject({ nodeId: NodeIdSchema, newId: NodeIdSchema.optional() }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const original = getNode(draft, p.nodeId);
+    if (original.parentId === null) {
+      throw new OpError("INVALID_TARGET", "Page roots cannot be duplicated");
+    }
+    const parent = getNode(draft, original.parentId);
+    assertEditable(draft, parent.id, ctx);
+    if (subtreeIds(draft, original.id).length > MAX_SUBTREE_NODES) {
+      throw new OpError("LIMIT", `Cannot duplicate more than ${MAX_SUBTREE_NODES} nodes`);
+    }
+    const clone = (id: string, parentId: string, newId?: string): string => {
+      const copy = plainCopy(getNode(draft, id)) as RuneNode;
+      const cloneId = newId ?? ctx.ids("n");
+      if (Object.hasOwn(draft.nodes, cloneId)) {
+        throw new OpError("CONFLICT", `Node id ${cloneId} is already in use`);
+      }
+      copy.id = cloneId;
+      copy.parentId = parentId;
+      // A copy made by the AI never inherits a lock it isn't allowed to set.
+      if (ctx.actor === "ai") delete copy.locked;
+      draft.nodes[cloneId] = copy;
+      copy.children = copy.children.map((child) => clone(child, cloneId));
+      return cloneId;
+    };
+    const copyId = clone(original.id, parent.id, p.newId);
+    parent.children.splice(parent.children.indexOf(original.id) + 1, 0, copyId);
+  },
+});
+
+// ── property updates ──────────────────────────────────────────────────────────
+
+export const nodeUpdateProps = defineOp({
+  type: "node.updateProps",
+  summary: "Merge new values into a node's type-specific props (text, href, level, assetId…).",
+  params: z.strictObject({ nodeId: NodeIdSchema, props: z.record(z.string(), z.unknown()) }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    assertEditable(draft, node.id, ctx);
+    Object.assign(node.props, structuredClone(p.props));
+    assertValidNode(draft, node);
+  },
+});
+
+export const nodeUpdateStyle = defineOp({
+  type: "node.updateStyle",
+  summary:
+    "Set and/or unset style properties of a node for one target: base (all sizes), tablet, mobile or hover.",
+  params: z.strictObject({
+    nodeId: NodeIdSchema,
+    target: z.enum(STYLE_TARGETS),
+    set: StylePropsSchema.optional(),
+    unset: z.array(z.enum(STYLE_KEYS as [StyleKey, ...StyleKey[]])).optional(),
+  }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    assertEditable(draft, node.id, ctx);
+    const style = node.style;
+    style[p.target] ??= {};
+    const props = style[p.target] as Record<string, unknown>;
+    if (p.set) Object.assign(props, structuredClone(p.set));
+    for (const key of p.unset ?? []) delete props[key];
+    if (p.target !== "base" && Object.keys(props).length === 0) delete style[p.target];
+    assertValidNode(draft, node);
+  },
+});
+
+export const nodeUpdateMotion = defineOp({
+  type: "node.updateMotion",
+  summary: "Replace a node's motion presets (entrance, hover, scroll, loop); null removes them.",
+  params: z.strictObject({ nodeId: NodeIdSchema, motion: MotionSpecSchema.nullable() }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    assertEditable(draft, node.id, ctx);
+    if (p.motion === null || Object.keys(p.motion).length === 0) delete node.motion;
+    else node.motion = structuredClone(p.motion);
+    assertValidNode(draft, node);
+  },
+});
+
+export const nodeUpdateA11y = defineOp({
+  type: "node.updateA11y",
+  summary: "Merge accessibility metadata (label, alt text, decorative flag) into a node.",
+  params: z.strictObject({ nodeId: NodeIdSchema, a11y: A11ySchema }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    assertEditable(draft, node.id, ctx);
+    node.a11y = { ...(node.a11y ?? {}), ...p.a11y };
+    assertValidNode(draft, node);
+  },
+});
+
+export const nodeRename = defineOp({
+  type: "node.rename",
+  summary: "Rename a node in the layer list; null clears the custom name.",
+  params: z.strictObject({ nodeId: NodeIdSchema, name: z.string().max(120).nullable() }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    assertEditable(draft, node.id, ctx);
+    if (p.name === null || p.name === "") delete node.name;
+    else node.name = p.name;
+  },
+});
+
+export const nodeSetHidden = defineOp({
+  type: "node.setHidden",
+  summary: "Hide or show a node.",
+  params: z.strictObject({ nodeId: NodeIdSchema, hidden: z.boolean() }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    assertEditable(draft, node.id, ctx);
+    if (p.hidden) node.hidden = true;
+    else delete node.hidden;
+  },
+});
+
+export const nodeSetLocked = defineOp({
+  type: "node.setLocked",
+  summary: "Lock or unlock a node against AI changes (user only).",
+  params: z.strictObject({ nodeId: NodeIdSchema, locked: z.boolean() }),
+  actors: ["user", "system"],
+  apply(draft, p) {
+    const node = getNode(draft, p.nodeId);
+    if (p.locked) node.locked = true;
+    else delete node.locked;
+  },
+});
+
+export const NODE_OPS = [
+  nodeInsert,
+  nodeDelete,
+  nodeMove,
+  nodeDuplicate,
+  nodeUpdateProps,
+  nodeUpdateStyle,
+  nodeUpdateMotion,
+  nodeUpdateA11y,
+  nodeRename,
+  nodeSetHidden,
+  nodeSetLocked,
+] as const;

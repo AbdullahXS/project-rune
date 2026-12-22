@@ -1,0 +1,108 @@
+# Development guide
+
+This guide covers setting up a local development environment for Project Rune. The project is in Phase 1; some steps below refer to files and scripts that are being created now. Where something does not exist yet, this guide says so.
+
+## Prerequisites
+
+| Tool | Version | Notes |
+|---|---|---|
+| Node.js | 24 LTS | Required by `engines` in the root `package.json`. |
+| pnpm | 12.30.1 | Pinned by the `packageManager` field. Install with `corepack enable` (preferred) or `npm i -g pnpm@12.30.1`. |
+| Python | 3.12 | On Windows, `py -3.12` selects the interpreter. |
+| uv | latest | Python project and dependency manager for `backend/`. |
+| PostgreSQL | 17 | Native install (EDB installer or `winget`) **or** a Neon dev branch. |
+| Git | current | Required. |
+| Rust + MSVC Build Tools | stable | **Not needed yet.** Only for the Tauri desktop app (Phase 8). |
+| Docker | — | Optional. Not required for development. |
+
+## Install
+
+```bash
+corepack enable            # or: npm i -g pnpm@12.30.1
+pnpm install               # installs all workspace packages
+cd backend && uv sync && cd ..   # Python dependencies (once backend/ exists)
+```
+
+Use `pnpm install --frozen-lockfile` when you want to be sure the lockfile is not changed.
+
+## Environment files
+
+Secrets live only in local `.env` files, which are git-ignored. Example files are committed.
+
+```bash
+cp backend/.env.example backend/.env                # DATABASE_URL, JWT_SECRET, STORAGE_*, optional AI keys
+cp apps/studio/.env.example apps/studio/.env        # VITE_API_URL only; never put secrets here
+```
+
+AI features work without API keys: in development they fall back to a fake provider. Real providers are enabled by adding their keys to `backend/.env`.
+
+## Database
+
+Create the development and test databases (PostgreSQL 17), then apply migrations:
+
+```bash
+createdb rune_dev
+createdb rune_test
+cd backend && uv run alembic upgrade head && cd ..
+```
+
+On Windows, `createdb` is in the PostgreSQL `bin` directory. Add it to `PATH` or run it with its full path. Use the same database names in `backend/.env` (`rune_dev`) and in `TEST_DATABASE_URL` for tests (`rune_test`).
+
+## Running locally
+
+Use two terminals:
+
+```bash
+# terminal 1: the editor (studio) at http://localhost:5173
+pnpm dev
+
+# terminal 2: the API at http://localhost:8000
+cd backend && uv run fastapi dev app/main.py
+```
+
+## Quality gates
+
+Run these before opening a pull request. CI runs the same checks.
+
+```bash
+# Web workspace
+pnpm check                 # Biome check + typecheck across packages
+pnpm test                  # Vitest across packages and the studio
+
+# Backend
+cd backend
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest -q
+```
+
+CI also runs `pnpm exec biome ci .` (read-only, stricter), and `pnpm schemas` followed by a `git diff` check that fails when generated schemas are out of date.
+
+End-to-end tests (Playwright, planned under `tests/e2e/`) are not wired to a root script yet.
+
+## Regenerating schemas
+
+The JSON Schema for the document model is generated from the Zod schema in `@rune/document` (ADR-0013). After changing the schema, regenerate and commit the output:
+
+```bash
+pnpm schemas
+git diff -- packages/document/schemas
+```
+
+Do not edit the generated files by hand.
+
+## Builds
+
+```bash
+pnpm build                 # packages and the studio production build
+```
+
+The desktop build (`pnpm --filter desktop tauri build`) is planned for Phase 8.
+
+## Troubleshooting (Windows)
+
+- **Shells.** Commands in this guide use POSIX syntax. Run them in Git Bash, or translate them for PowerShell (for example, `cd backend && uv run ...` becomes two commands, or `Set-Location backend; uv run ...`). Mixing shells can leave `PATH` or environment variables different from what you expect.
+- **Long paths.** `node_modules` nests deeply, which can exceed the 260-character Windows path limit. Enable long paths: `git config --global core.longpaths true`, and set `LongPathsEnabled` to `1` under `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem` (needs administrator rights, then a reboot). If installs still fail, move the repository closer to the drive root.
+- **Line endings.** The repository uses LF (see `.editorconfig` and `.gitattributes`). If Git converts files to CRLF, check `core.autocrlf`.
+- **Port in use.** If `5173` or `8000` is taken, stop the other process or change the port in the relevant config.
+- **pnpm version mismatch.** If pnpm refuses to run, run `corepack enable` again, or reinstall with `npm i -g pnpm@12.30.1`. The version is read from `package.json`.

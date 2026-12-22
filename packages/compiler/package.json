@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Compiles Rune documents to CSS (and later HTML/React/SVG). Shared by the canvas and export.",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p ."

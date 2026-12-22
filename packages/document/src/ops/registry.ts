@@ -1,0 +1,31 @@
+import { z } from "zod";
+import type { Actor, OperationDef } from "./core.ts";
+import { DOC_OPS } from "./doc-ops.ts";
+import { NODE_OPS } from "./node-ops.ts";
+
+/** Every operation the editor, AI, importer and Quality Lab may perform. */
+export const OPERATIONS: readonly OperationDef[] = [...NODE_OPS, ...DOC_OPS];
+
+const BY_TYPE = new Map<string, OperationDef>(OPERATIONS.map((op) => [op.type, op]));
+if (BY_TYPE.size !== OPERATIONS.length) throw new Error("Duplicate operation type in registry");
+
+export const getOperation = (type: string): OperationDef | undefined => BY_TYPE.get(type);
+
+export const operationsFor = (actor: Actor) => OPERATIONS.filter((op) => op.actors.includes(actor));
+
+/** Wire format of an operation. `params` are validated against the operation's schema on commit. */
+export interface Operation {
+  type: string;
+  params?: unknown;
+}
+
+/** Union schema of every operation (`{ type, params }`) — exported as JSON Schema for the backend/AI. */
+export function operationSchema(actor?: Actor) {
+  const ops = actor ? operationsFor(actor) : OPERATIONS;
+  const variants = ops.map((op) =>
+    z
+      .strictObject({ type: z.literal(op.type), params: op.params })
+      .meta({ description: op.summary }),
+  );
+  return z.discriminatedUnion("type", variants as [(typeof variants)[number], ...typeof variants]);
+}

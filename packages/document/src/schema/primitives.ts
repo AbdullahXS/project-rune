@@ -69,6 +69,8 @@ export const EasingValueSchema = z.union([
 export const SafeHrefSchema = z
   .string()
   .max(2048)
-  .regex(/^(?:https?:\/\/[^\s<>"']+|mailto:[^\s<>"']+|tel:[+\d\s().-]+|#[A-Za-z0-9_-]*|\/[^\s<>"']*)$/);
+  .regex(
+    /^(?:https?:\/\/[^\s<>"']+|mailto:[^\s<>"']+|tel:[+\d\s().-]+|#[A-Za-z0-9_-]*|\/[^\s<>"']*)$/,
+  );
 
 export const IsoDateTimeSchema = z.iso.datetime();

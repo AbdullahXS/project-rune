@@ -1,6 +1,6 @@
 import type { VisualDNA } from "./schema/dna.ts";
-import { TOKEN_GROUPS, type TokenGroup, type TokenRef } from "./schema/primitives.ts";
 import type { RuneDocument } from "./schema/document.ts";
+import { TOKEN_GROUPS, type TokenGroup, type TokenRef } from "./schema/primitives.ts";
 
 export interface TokenPath {
   group: TokenGroup;
