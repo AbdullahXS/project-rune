@@ -1,0 +1,23 @@
+{
+  "name": "@rune/patterns",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Responsive, token-driven section patterns (header, hero, features, pricing, FAQ, footer…) that build NodeSpec subtrees for node.insert.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@rune/document": "workspace:*"
+  },
+  "devDependencies": {
+    "@rune/compiler": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
