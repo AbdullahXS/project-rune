@@ -56,9 +56,11 @@ Use two terminals:
 # terminal 1: the editor (studio) at http://localhost:5173
 pnpm dev
 
-# terminal 2: the API at http://localhost:8000
-cd backend && uv run fastapi dev app/main.py
+# terminal 2: the API at http://127.0.0.1:8000
+pnpm api:dev
 ```
+
+`pnpm api:dev` runs `uv run python -m app.dev` in `backend/`: it needs no `.env` and no installed PostgreSQL. It starts an embedded Postgres in `backend/.devdb/` (or uses `DATABASE_URL` if set), generates a local `JWT_SECRET` there if none is set, applies migrations and serves with reload. After changing API routes or schemas, run `cd backend && uv run python -m app.openapi_export` and commit `backend/openapi.json` (a unit test fails on drift).
 
 ## Quality gates
 

@@ -41,17 +41,37 @@
         "title": "AuthOut",
         "type": "object"
       },
-      "HTTPValidationError": {
+      "ErrorBody": {
         "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "title": "Detail",
-            "type": "array"
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "title": "Details"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
           }
         },
-        "title": "HTTPValidationError",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "ErrorEnvelope": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorEnvelope",
         "type": "object"
       },
       "LoginIn": {
@@ -318,6 +338,60 @@
         "title": "RegisterIn",
         "type": "object"
       },
+      "RevisionConflictBody": {
+        "properties": {
+          "code": {
+            "const": "revision_conflict",
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/RevisionConflictDetails"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details"
+        ],
+        "title": "RevisionConflictBody",
+        "type": "object"
+      },
+      "RevisionConflictDetails": {
+        "properties": {
+          "base_revision": {
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "current_revision": {
+            "title": "Current Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "current_revision",
+          "base_revision"
+        ],
+        "title": "RevisionConflictDetails",
+        "type": "object"
+      },
+      "RevisionConflictEnvelope": {
+        "description": "409 body of PUT /projects/{id}/document: the server's current revision is in details.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/RevisionConflictBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "RevisionConflictEnvelope",
+        "type": "object"
+      },
       "RevisionOut": {
         "properties": {
           "revision": {
@@ -482,46 +556,6 @@
         ],
         "title": "UserOut",
         "type": "object"
-      },
-      "ValidationError": {
-        "properties": {
-          "ctx": {
-            "title": "Context",
-            "type": "object"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "title": "Location",
-            "type": "array"
-          },
-          "msg": {
-            "title": "Message",
-            "type": "string"
-          },
-          "type": {
-            "title": "Error Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError",
-        "type": "object"
       }
     }
   },
@@ -533,7 +567,7 @@
   "paths": {
     "/auth/login": {
       "post": {
-        "operationId": "login_auth_login_post",
+        "operationId": "auth_login",
         "requestBody": {
           "content": {
             "application/json": {
@@ -559,11 +593,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Login",
@@ -574,7 +618,7 @@
     },
     "/auth/logout": {
       "post": {
-        "operationId": "logout_auth_logout_post",
+        "operationId": "auth_logout",
         "requestBody": {
           "content": {
             "application/json": {
@@ -600,11 +644,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Logout",
@@ -615,7 +669,7 @@
     },
     "/auth/me": {
       "get": {
-        "operationId": "me_auth_me_get",
+        "operationId": "auth_me",
         "responses": {
           "200": {
             "content": {
@@ -626,6 +680,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Me",
@@ -636,7 +710,7 @@
     },
     "/auth/refresh": {
       "post": {
-        "operationId": "refresh_auth_refresh_post",
+        "operationId": "auth_refresh",
         "requestBody": {
           "content": {
             "application/json": {
@@ -669,11 +743,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Refresh",
@@ -684,7 +768,7 @@
     },
     "/auth/register": {
       "post": {
-        "operationId": "register_auth_register_post",
+        "operationId": "auth_register",
         "requestBody": {
           "content": {
             "application/json": {
@@ -710,11 +794,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Register",
@@ -725,7 +819,7 @@
     },
     "/health": {
       "get": {
-        "operationId": "health_health_get",
+        "operationId": "health",
         "responses": {
           "200": {
             "content": {
@@ -734,7 +828,7 @@
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "title": "Response Health Health Get",
+                  "title": "Response Health",
                   "type": "object"
                 }
               }
@@ -750,7 +844,7 @@
     },
     "/health/ready": {
       "get": {
-        "operationId": "ready_health_ready_get",
+        "operationId": "health_ready",
         "responses": {
           "200": {
             "content": {
@@ -769,7 +863,7 @@
     },
     "/projects": {
       "get": {
-        "operationId": "list_projects_projects_get",
+        "operationId": "projects_list",
         "parameters": [
           {
             "in": "query",
@@ -811,15 +905,35 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "List Projects",
@@ -828,7 +942,7 @@
         ]
       },
       "post": {
-        "operationId": "create_project_projects_post",
+        "operationId": "projects_create",
         "responses": {
           "201": {
             "content": {
@@ -839,6 +953,36 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Create Project",
@@ -849,7 +993,7 @@
     },
     "/projects/{project_id}": {
       "delete": {
-        "operationId": "delete_project_projects__project_id__delete",
+        "operationId": "projects_delete",
         "parameters": [
           {
             "in": "path",
@@ -866,15 +1010,35 @@
           "204": {
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Delete Project",
@@ -883,7 +1047,7 @@
         ]
       },
       "get": {
-        "operationId": "get_project_projects__project_id__get",
+        "operationId": "projects_get",
         "parameters": [
           {
             "in": "path",
@@ -907,15 +1071,35 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Get Project",
@@ -924,7 +1108,7 @@
         ]
       },
       "patch": {
-        "operationId": "update_project_projects__project_id__patch",
+        "operationId": "projects_update",
         "parameters": [
           {
             "in": "path",
@@ -958,15 +1142,35 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Update Project",
@@ -977,7 +1181,7 @@
     },
     "/projects/{project_id}/document": {
       "put": {
-        "operationId": "put_document_projects__project_id__document_put",
+        "operationId": "projects_put_document",
         "parameters": [
           {
             "in": "path",
@@ -1001,15 +1205,55 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Project not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionConflictEnvelope"
+                }
+              }
+            },
+            "description": "base_revision is stale; error.details.current_revision is the server's revision"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Put Document",
@@ -1020,7 +1264,7 @@
     },
     "/projects/{project_id}/snapshots": {
       "get": {
-        "operationId": "list_snapshots_projects__project_id__snapshots_get",
+        "operationId": "snapshots_list",
         "parameters": [
           {
             "in": "path",
@@ -1053,22 +1297,42 @@
                   "items": {
                     "$ref": "#/components/schemas/SnapshotSummary"
                   },
-                  "title": "Response List Snapshots Projects  Project Id  Snapshots Get",
+                  "title": "Response Snapshots List",
                   "type": "array"
                 }
               }
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "List Snapshots",
@@ -1077,7 +1341,7 @@
         ]
       },
       "post": {
-        "operationId": "create_snapshot_projects__project_id__snapshots_post",
+        "operationId": "snapshots_create",
         "parameters": [
           {
             "in": "path",
@@ -1111,15 +1375,35 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Create Snapshot",
@@ -1130,7 +1414,7 @@
     },
     "/projects/{project_id}/snapshots/{snapshot_id}": {
       "get": {
-        "operationId": "get_snapshot_projects__project_id__snapshots__snapshot_id__get",
+        "operationId": "snapshots_get",
         "parameters": [
           {
             "in": "path",
@@ -1164,15 +1448,35 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
           }
         },
         "summary": "Get Snapshot",

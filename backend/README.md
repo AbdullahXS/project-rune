@@ -13,6 +13,24 @@ uv run uvicorn app.main:app_from_env --factory --reload   # http://localhost:800
 ```
 Needs a PostgreSQL 14+ reachable at `DATABASE_URL` (`postgresql+asyncpg://...`).
 
+## One-command dev server
+```bash
+uv run python -m app.dev        # or, from the repo root: pnpm api:dev
+```
+Serves http://127.0.0.1:8000 (docs at `/docs`) with reload, after running `alembic upgrade head`.
+Uses `DATABASE_URL` if set; otherwise starts an embedded Postgres (pgserver) with its data in
+`backend/.devdb/pgdata` (persistent, git-ignored). If `JWT_SECRET` is unset, one is generated into
+`backend/.devdb/jwt_secret` (git-ignored, never printed). Refuses to run with `APP_ENV=prod`.
+
+## OpenAPI contract
+`openapi.json` is checked in and drift-tested. After changing routes or schemas, regenerate it:
+```bash
+uv run python -m app.openapi_export
+```
+Operation IDs are `<tag>_<action>` (e.g. `auth_login`, `projects_put_document`). Errors use the
+`{"error": {code, message, details}}` envelope; the 409 of `PUT /projects/{id}/document` is typed
+(`RevisionConflictEnvelope`, `error.details.current_revision`).
+
 ## Test / lint
 ```bash
 uv run ruff check . && uv run ruff format --check .

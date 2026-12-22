@@ -13,7 +13,8 @@
     "test": "pnpm -r test",
     "schemas": "pnpm --filter @rune/document schemas",
     "dev": "pnpm --filter @rune/studio dev",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "api:dev": "cd backend && uv run python -m app.dev"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

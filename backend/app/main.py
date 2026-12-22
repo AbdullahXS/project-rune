@@ -15,6 +15,7 @@ from app.api.routes import auth, health, projects, snapshots
 from app.core.config import Settings, get_settings
 from app.core.errors import error_body, register_error_handlers
 from app.core.logging import configure_logging, get_logger
+from app.core.openapi import AUTHED_ERRORS, COMMON_ERRORS, unique_id
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import CSRF_HEADER
 from app.db.session import create_engine, create_session_factory
@@ -33,7 +34,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         await engine.dispose()
 
-    app = FastAPI(title="Rune API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Rune API",
+        version="0.1.0",
+        lifespan=lifespan,
+        generate_unique_id_function=unique_id,
+    )
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
@@ -89,9 +95,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(health.router)
-    app.include_router(auth.router)
-    app.include_router(projects.router)
-    app.include_router(snapshots.router)
+    app.include_router(auth.router, responses=COMMON_ERRORS)
+    app.include_router(projects.router, responses=AUTHED_ERRORS)
+    app.include_router(snapshots.router, responses=AUTHED_ERRORS)
     return app
 
 

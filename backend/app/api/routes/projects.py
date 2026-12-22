@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from app.api.deps import CurrentUser, RawBody, SessionDep, SettingsDep, default_rate_limit
 from app.core.errors import AppError
+from app.schemas.common import ErrorEnvelope, RevisionConflictEnvelope
 from app.schemas.project import (
     DocumentPut,
     ProjectCreate,
@@ -82,7 +83,17 @@ async def update_project(
     return ProjectSummary.model_validate(project)
 
 
-@router.put("/{project_id}/document")
+@router.put(
+    "/{project_id}/document",
+    responses={
+        404: {"model": ErrorEnvelope, "description": "Project not found"},
+        409: {
+            "model": RevisionConflictEnvelope,
+            "description": "base_revision is stale; error.details.current_revision is the "
+            "server's revision",
+        },
+    },
+)
 async def put_document(
     project_id: uuid.UUID,
     user: CurrentUser,

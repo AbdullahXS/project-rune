@@ -23,5 +23,6 @@ Thumbs.db
 .claude/settings.local.json
 # local data
 backend/var/
+backend/.devdb/
 playwright-report/
 test-results/
