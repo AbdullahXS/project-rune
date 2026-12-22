@@ -17,6 +17,12 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - Style inspector, drag-and-drop layer tree, inline text editing, structural shortcuts.
 - `@rune/patterns` section library (14 responsive sections) in the Insert menu.
 
+- Six site templates and a new-project gallery with live previews.
+- Additive style props: text wrapping, lists, grid tracks, order, per-side borders, per-corner radius, transforms, transitions (reduced-motion aware), nav/aside landmarks.
+- `@rune/presets`: curated palettes, type pairings, scales, brand-colour palettes, DNA diff.
+- Design system drawer and brand kits (`.runekit`).
+- Playwright end-to-end suite and CI job.
+
 ### Changed
 - AI is optional and scheduled last (ADR-0015); the roadmap was reordered and CI guards that nothing depends on an AI SDK.
 
