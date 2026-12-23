@@ -388,7 +388,9 @@ export function drawGesture(env: GestureEnv, kind: InsertKind, start: Point): Ge
     end() {
       const dragged = draft && (draft.w > 4 || draft.h > 4) ? draft : undefined;
       const containerId = containerAt(env, start, [
-        kind === "rectangle" || kind === "ellipse" || kind === "line" ? "vector" : kind,
+        kind === "rectangle" || kind === "ellipse" || kind === "line" || kind === "shape"
+          ? "vector"
+          : kind,
       ]);
       const isRoot =
         containerId === viewRootId(env.store.getState()) &&

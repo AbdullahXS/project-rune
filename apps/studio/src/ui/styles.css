@@ -1697,3 +1697,27 @@ input.frame-title-input {
 .panel-right .field:not(.frame-fields .field) > .field-hint {
   grid-column: 2;
 }
+
+/* Tool column: groups split by a hairline; the shape slot has a small flyout. */
+.tool-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tool-group + .tool,
+.tool + .tool-group {
+  border-top: 1px solid var(--border);
+}
+.tool.tool-more {
+  height: 14px;
+  color: var(--text-faint);
+}
+.menu:has(> [role="menuitem"]:nth-child(12)) {
+  max-height: min(70vh, 480px);
+  overflow: auto;
+}
+@media (max-height: 560px) {
+  .toolbar-wrap {
+    overflow-y: auto;
+  }
+}

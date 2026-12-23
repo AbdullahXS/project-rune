@@ -15,7 +15,7 @@ import {
   type ZOrder,
 } from "./commands.ts";
 import { deleteFrames, duplicateFrames, moveFrames } from "./frames/frame-commands.ts";
-import { placeArmedTool } from "./insert.ts";
+import { placeArmedTool, startDrawing } from "./insert.ts";
 import { viewRootId } from "./selection.ts";
 
 const EDITABLE = "[contenteditable]:not([contenteditable='false'])";
@@ -156,6 +156,13 @@ function frameKey(store: EditorStore, action: string): boolean {
 
 /** Shared by the app window and the canvas iframe document. Returns true when handled. */
 export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
+  if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (!isTypingTarget(e.target)) {
+      e.preventDefault();
+      startDrawing(store);
+      return true;
+    }
+  }
   if ((e.ctrlKey || e.metaKey) && e.code === "Backslash") {
     store.getState().togglePanel("both");
     e.preventDefault();

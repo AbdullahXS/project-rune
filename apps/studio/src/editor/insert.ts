@@ -1,4 +1,11 @@
-import { type Asset, createId, type NodeSpec, type Operation } from "@rune/document";
+import {
+  type Asset,
+  createId,
+  type NodeSpec,
+  type Operation,
+  type VectorAsset,
+} from "@rune/document";
+import { createShape } from "@rune/graphics";
 import { IMAGE_ACCEPT, importImage } from "../features/assets/import.ts";
 import { getPlatform } from "../platform/index.ts";
 import type { EditorStore, Tool } from "../store/editor-store.ts";
@@ -16,6 +23,7 @@ export const DEFAULT_SIZE: Record<InsertKind, { w: number; h: number }> = {
   rectangle: { w: 160, h: 120 },
   ellipse: { w: 120, h: 120 },
   line: { w: 200, h: 20 },
+  shape: { w: 120, h: 120 },
   image: { w: 320, h: 220 },
   button: { w: 140, h: 44 },
   divider: { w: 240, h: 1 },
@@ -79,7 +87,12 @@ function specFor(
         spec: { type: "image", props: { assetId }, style: style({ objectFit: "cover" }) },
       };
     default: {
-      const asset = shapeAsset(kind, accent);
+      const asset =
+        kind === "shape"
+          ? createShape(store.getState().shapeId, undefined, {
+              fill: { token: `color.${accent}` },
+            })
+          : shapeAsset(kind, accent);
       return {
         spec: { type: "vector", name: asset.name, props: { assetId: asset.id } },
         asset,
@@ -247,4 +260,32 @@ export function placeArmedTool(store: EditorStore): boolean {
       });
   }
   return true;
+}
+
+/** Places ready-made artwork (a library shape or icon) in the middle of the view. */
+export function placeArtwork(store: EditorStore, asset: VectorAsset): string | null {
+  const [, , w, h] = asset.viewBox;
+  // Icons are drawn on a 24px grid and would arrive tiny.
+  const k = Math.min(1, 320 / Math.max(w, h, 1)) * (Math.max(w, h) <= 48 ? 4 : 1);
+  const at = centrePlacement(store, "rectangle");
+  return insertNode(
+    store,
+    "rectangle",
+    { ...at, size: { w: Math.round(w * k) || 1, h: Math.round(h * k) || 1 } },
+    { vector: asset },
+  );
+}
+
+/** The pen: an empty drawing on the page, opened in the vector editor ready to draw. */
+export function startDrawing(store: EditorStore): void {
+  const asset: VectorAsset = {
+    id: createId("a"),
+    kind: "vector",
+    name: "Drawing",
+    viewBox: [0, 0, 400, 300],
+    nodes: {},
+    rootIds: [],
+    origin: "drawn",
+  };
+  if (placeArtwork(store, asset)) store.getState().editVector(asset.id);
 }

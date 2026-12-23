@@ -25,6 +25,7 @@ export type Tool =
   | "frame"
   | "rectangle"
   | "ellipse"
+  | "shape"
   | "line"
   | "image"
   | "button"
@@ -73,6 +74,9 @@ export interface EditorState {
   selectMany(ids: readonly string[]): void;
   editComponent(id: string | null): void;
   setTool(tool: Tool): void;
+  /** Which library shape the "shape" tool draws. */
+  shapeId: string;
+  setShape(id: string): void;
   editVector(assetId: string | null): void;
   openPanel(id: string | null): void;
   selectFrames(ids: readonly string[]): void;
@@ -163,6 +167,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       frames: [],
       canvasView: options.doc.meta.kind === "website" ? "page" : "all",
       device: "phone",
+      shapeId: "arrow",
+      setShape: (shapeId) => set({ shapeId, tool: "shape" }),
       hidden: { left: false, right: false },
       drawer: null,
       viewport: "desktop",
