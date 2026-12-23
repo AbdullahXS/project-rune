@@ -13,15 +13,11 @@
 }
 .xp legend,
 .xp h3 {
-  color: var(--text-muted);
-  margin-bottom: 6px;
+  margin: 0 0 4px;
   padding: 0;
+  font-size: 11px;
   font-weight: 600;
-}
-.xp legend {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  color: var(--text-muted);
 }
 .xp small {
   color: var(--text-muted);
@@ -29,70 +25,53 @@
 .xp-quick {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
 }
 .xp-quick button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-raised);
-  cursor: pointer;
-  text-align: left;
-  transition:
-    border-color var(--dur),
-    transform var(--dur);
+  height: var(--control);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
 }
 .xp-quick button:hover {
-  border-color: var(--accent);
-  transform: translateY(-1px);
+  background: var(--bg-active);
 }
 .xp-preset {
   display: inline-flex;
-  align-items: stretch;
   gap: 2px;
 }
 .xp-quick .xp-remove {
-  justify-content: center;
+  color: var(--text-muted);
   padding-inline: 8px;
 }
 .xp-columns {
   display: grid;
-  grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+  grid-template-columns: minmax(160px, 200px) minmax(0, 1fr);
   gap: 16px;
 }
 @media (max-width: 640px) {
   .xp-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .xp-formatgroup {
-  margin-bottom: 10px;
-}
-.xp h3 {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  margin-bottom: 8px;
 }
 .xp-format {
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-  transition:
-    border-color var(--dur),
-    background-color var(--dur);
+  height: var(--control);
+  padding: 0 8px;
+  border-radius: var(--radius);
 }
 .xp-format:hover {
   background: var(--bg-hover);
 }
 .xp-format[data-checked] {
-  border-color: var(--accent);
   background: var(--accent-bg);
 }
 .xp-format input {
@@ -102,14 +81,10 @@
 .xp-format:focus-within {
   outline: 2px solid var(--focus);
 }
-.xp-format span {
-  display: flex;
-  flex-direction: column;
-}
 .xp-options {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding-left: 16px;
   border-left: 1px solid var(--border);
   min-width: 0;
@@ -134,9 +109,9 @@
   overflow: auto;
 }
 .xp-chip {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: var(--fill);
 }
 .xp-number {
   width: 84px;
@@ -175,9 +150,8 @@
   min-width: 200px;
 }
 .xp-status {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
 }
 .xp-status ul {
   padding-left: 18px;
@@ -186,4 +160,22 @@
 .xp progress {
   width: 100%;
   accent-color: var(--accent);
+}
+.dialog.dialog-wide:has(.xp) {
+  width: min(880px, calc(100vw - 24px));
+}
+.xp-format strong {
+  font-weight: 500;
+}
+@media (max-width: 640px) {
+  .xp-options {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+/* Export stays in reach when the dialog has to scroll. */
+.xp-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-raised);
 }

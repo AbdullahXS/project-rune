@@ -4,26 +4,28 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-canvas);
+  background: var(--bg);
 }
 .ve-bar,
 .ve-note {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 6px 8px;
-  background: var(--bg-panel);
+  gap: 4px;
+  padding: 4px 8px;
   border-bottom: 1px solid var(--border);
 }
 .ve-note {
-  background: var(--accent-bg);
+  gap: 8px;
+  color: var(--text-muted);
 }
 .ve-name {
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 600;
+  margin-inline: 4px;
 }
 .ve-spacer {
   flex: 1;
@@ -48,7 +50,9 @@
   position: relative;
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
+  background: var(--bg-canvas);
 }
 .ve-svg {
   position: absolute;
@@ -124,61 +128,45 @@
   fill: none;
   stroke: #e0457b;
 }
-.ve-hint {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  right: 8px;
-  margin: 0;
-  color: #5b626e;
-  font-size: 12px;
-  pointer-events: none;
-}
-:root[data-theme="dark"] .ve-hint,
-:root:not([data-theme]) .ve-hint {
-  color: var(--text-muted);
-}
 .ve-panel {
-  width: 250px;
+  width: clamp(240px, 18vw, 340px);
   flex: none;
   overflow: auto;
-  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  background: var(--bg-panel);
   border-left: 1px solid var(--border);
 }
 .ve-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
 }
 .ve-section h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  margin: 0;
+  font-size: 11px;
   font-weight: 600;
-}
-.ve-section + .ve-section {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
+  color: var(--text-muted);
 }
 .ve-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 4px 8px;
 }
 .ve-field {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 .ve-field span {
+  flex: none;
+  min-width: 1.2em;
   color: var(--text-muted);
 }
 .ve-field .input {
+  flex: 1;
   width: 100%;
   min-width: 0;
 }
@@ -255,14 +243,13 @@
   display: grid;
   place-items: center;
   padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 0;
+  border-radius: var(--radius);
   cursor: pointer;
   color: var(--text);
 }
 .ve-library-grid button:hover {
   background: var(--bg-hover);
-  border-color: var(--accent);
 }
 .ve-thumb,
 .ve-thumb svg {
@@ -275,7 +262,6 @@
   flex-direction: column;
   gap: 2px;
   padding: 6px 4px;
-  background: var(--bg-panel);
   border-right: 1px solid var(--border);
 }
 .ve-tool {
@@ -299,7 +285,7 @@
   transform: scale(0.94);
 }
 .ve-tool[data-selected] {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 .ve-tool[data-focus-visible] {
@@ -328,9 +314,10 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 4px 16px;
+  max-height: 30%;
+  overflow: auto;
   padding: 8px 12px;
   margin: 0;
-  background: var(--bg-raised);
   border-bottom: 1px solid var(--border);
 }
 .ve-help > div {
@@ -346,25 +333,23 @@
   left: 50%;
   top: 50%;
   translate: -50% -50%;
-  width: min(360px, 90%);
-  padding: 16px;
+  width: min(320px, 90%);
+  padding: 12px;
   text-align: center;
   background: var(--bg-raised);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: var(--shadow);
 }
 .ve-start h2 {
+  margin: 0 0 10px;
+  font-size: 13px;
   font-weight: 600;
-}
-.ve-start p {
-  color: var(--text-muted);
-  margin-bottom: 12px;
 }
 .ve-start > div {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 6px;
 }
 
 .ve-kinds {
@@ -373,8 +358,9 @@
   gap: 2px;
   margin: 0 0 8px;
   padding: 2px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 8px;
+  background: var(--fill);
 }
 .ve-kinds button {
   border: 0;
@@ -386,8 +372,7 @@
   cursor: pointer;
 }
 .ve-kinds button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--bg-active);
 }
 .ve-gradient {
   display: grid;
@@ -420,4 +405,57 @@
   align-items: center;
   min-height: 28px;
   cursor: pointer;
+}
+
+.ve-library h3 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+/* The inspector moves under the drawing when there is no room beside it. */
+@media (max-width: 700px) {
+  .ve-body {
+    flex-wrap: wrap;
+    align-content: stretch;
+  }
+  .ve-rail {
+    height: 58%;
+    overflow: auto;
+  }
+  .ve-stage {
+    height: 58%;
+  }
+  .ve-panel {
+    width: 100%;
+    height: 42%;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+/* Library previews take the dialog's text colour: brand colours are not defined out here. */
+.ve-thumb [style*="fill:var"] {
+  fill: currentColor !important;
+}
+.ve-thumb [style*="stroke:var"] {
+  stroke: currentColor !important;
+}
+/* One inspector at a time: the shape's own panel replaces the page element's while drawing. */
+@media (min-width: 900px) {
+  .workspace:has(> .ve) > .panel-right {
+    display: none;
+  }
+  .workspace > .ve {
+    grid-column: 2 / -1;
+  }
+  .workspace[data-hide-left] > .ve {
+    grid-column: 1 / -1;
+  }
+}
+/* A choice needs the whole row to be readable in a narrow inspector. */
+.ve-grid .ve-field:has(select) {
+  grid-column: 1 / -1;
+}
+.ve-grid .ve-field:has(select) > span {
+  min-width: 72px;
 }

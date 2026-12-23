@@ -196,9 +196,10 @@ export default function MotionSection({ node }: { node: RuneNode }) {
         </p>
       ) : null}
       <label className="motion-field motion-wide">
-        <span>Motion in the whole project</span>
+        <span title="Motion in the whole project">Project</span>
         <select
           className="input"
+          aria-label="Motion in the whole project"
           value={intensity}
           onChange={(e) => {
             const r = store
@@ -218,18 +219,10 @@ export default function MotionSection({ node }: { node: RuneNode }) {
       <Button onPress={preview} isDisabled={intensity === "none" || !canPreview(doc, node.id)}>
         <Play size={14} aria-hidden /> {playing ? "Playing…" : "Preview motion"}
       </Button>
-      {intensity === "none" ? (
-        <p className="hint">Motion is off for this project.</p>
-      ) : !canPreview(doc, node.id) ? (
-        <p className="hint">
-          Preview plays “When it appears” and “Reveal while scrolling”. Hover effects work directly
-          on the canvas.
-        </p>
-      ) : null}
+      {intensity === "none" ? <p className="hint">Motion is off for this project.</p> : null}
       {reduced ? (
         <p className="hint" role="note">
-          Your system asks for reduced motion, so motion and previews stay still on this device.
-          Visitors without that setting will see it.
+          Your reduced motion setting keeps previews still.
         </p>
       ) : null}
     </section>

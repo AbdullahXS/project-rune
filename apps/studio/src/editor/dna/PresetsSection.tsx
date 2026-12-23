@@ -132,12 +132,9 @@ export function PresetsSection() {
         </div>
         <ul className="dna-cards">
           {palettes.map((p) => (
-            <li key={p.id} className="dna-card">
+            <li key={p.id} className="dna-card" title={`${p.mode} · ${p.tags.join(", ")}`}>
               <Swatches colors={p.colors} />
               <span className="dna-card-name">{p.name}</span>
-              <span className="dna-card-meta">
-                {p.mode} · {p.tags.join(", ")}
-              </span>
               <Button
                 aria-label={`Apply palette ${p.name}`}
                 onPress={() => apply(paletteOperations(dna, p.colors), `Apply palette ${p.name}`)}
@@ -215,11 +212,9 @@ export function PresetsSection() {
                 className="dna-pair-body"
                 style={{ fontFamily: cssFamily(p.body.family, p.body.fallback) }}
               >
-                {p.body.family}: Design that reads well at every size.
+                {p.body.family}
               </span>
-              <span className="dna-card-meta">
-                {p.name} · {p.tags.join(", ")}
-              </span>
+              <span className="dna-card-meta">{p.name}</span>
               <Button
                 aria-label={`Apply type pairing ${p.name}`}
                 onPress={() => apply(typePairingOperations(dna, p), `Apply type pairing ${p.name}`)}

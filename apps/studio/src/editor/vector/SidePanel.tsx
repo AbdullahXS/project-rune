@@ -21,10 +21,6 @@ import {
   ArrowUp,
   Eye,
   EyeOff,
-  Layers as LayersIcon,
-  Move,
-  Palette,
-  Pipette,
   Spline,
 } from "lucide-react";
 import { useState } from "react";
@@ -201,9 +197,7 @@ function Properties({ asset, selected, commit, onEditPoints }: Props) {
   return (
     <>
       <section className="ve-section" aria-label="Position and size">
-        <h3>
-          <Move size={14} aria-hidden /> Position and size
-        </h3>
+        <h3>Size</h3>
         <div className="ve-grid">
           <NumberField label="X" value={box.x} onCommit={(v) => move(v - box.x, 0)} />
           <NumberField label="Y" value={box.y} onCommit={(v) => move(0, v - box.y)} />
@@ -269,9 +263,7 @@ function Properties({ asset, selected, commit, onEditPoints }: Props) {
         ) : null}
       </section>
       <section className="ve-section" aria-label="Appearance">
-        <h3>
-          <Palette size={14} aria-hidden /> Fill and outline
-        </h3>
+        <h3>Appearance</h3>
         <FillControls node={first} dna={dna} onChange={style} onError={setError} />
         {paint("stroke", "Outline")}
         {error ? (
@@ -315,35 +307,29 @@ function Properties({ asset, selected, commit, onEditPoints }: Props) {
 }
 
 function PointSection({ asset, point, subpaths, pathId, commit, onSplit }: Props) {
-  if (!pathId) return null;
   const anchor = point ? subpaths[point.subpath]?.anchors[point.anchor] : undefined;
+  if (!pathId || !point || !anchor) return null;
   const apply = (next: SubPath[], label: string) => commit(withAnchors(asset, pathId, next), label);
   return (
     <section className="ve-section" aria-label="Point">
-      <h3>
-        <Spline size={14} aria-hidden /> Point
-      </h3>
-      {point && anchor ? (
-        <div className="ve-row ve-wrap">
-          <Button
-            onPress={() => apply(toggleSmooth(subpaths, point), "Change point")}
-            aria-pressed={anchor.smooth}
-          >
-            {anchor.smooth ? "Make corner" : "Make smooth"}
-          </Button>
-          <Button
-            onPress={() => apply(addPointAfter(subpaths, point.subpath, point.anchor), "Add point")}
-          >
-            Add point after
-          </Button>
-          <Button onPress={() => apply(deletePoint(subpaths, point), "Delete point")}>
-            Delete point
-          </Button>
-          <Button onPress={onSplit}>Split here</Button>
-        </div>
-      ) : (
-        <p className="hint">Pick a point on the path.</p>
-      )}
+      <h3>Point</h3>
+      <div className="ve-row ve-wrap">
+        <Button
+          onPress={() => apply(toggleSmooth(subpaths, point), "Change point")}
+          aria-pressed={anchor.smooth}
+        >
+          {anchor.smooth ? "Make corner" : "Make smooth"}
+        </Button>
+        <Button
+          onPress={() => apply(addPointAfter(subpaths, point.subpath, point.anchor), "Add point")}
+        >
+          Add point after
+        </Button>
+        <Button onPress={() => apply(deletePoint(subpaths, point), "Delete point")}>
+          Delete point
+        </Button>
+        <Button onPress={onSplit}>Split here</Button>
+      </div>
     </section>
   );
 }
@@ -356,9 +342,7 @@ function BrandColours({ asset, commit }: Props) {
   const literal = uses.some((u) => typeof u.paint === "string" && u.paint !== "transparent");
   return (
     <section className="ve-section" aria-label="Recolour">
-      <h3>
-        <Pipette size={14} aria-hidden /> Colours in this artwork
-      </h3>
+      <h3>Colours</h3>
       <ul className="ve-colours">
         {uses.map((use) => {
           const current = typeof use.paint === "string" ? use.paint : use.paint.token;
@@ -370,12 +354,10 @@ function BrandColours({ asset, commit }: Props) {
                 style={{ background: colorOf(dna, use.paint, "transparent") }}
                 aria-hidden
               />
-              <span className="ve-count">
-                {count} {count === 1 ? "use" : "uses"}
-              </span>
               <select
                 className="input"
                 aria-label={`Recolour ${current}`}
+                title={`Used ${count} ${count === 1 ? "time" : "times"}`}
                 value={typeof use.paint === "string" ? "" : use.paint.token}
                 onChange={(e) =>
                   e.target.value &&
@@ -398,7 +380,7 @@ function BrandColours({ asset, commit }: Props) {
       </ul>
       {literal ? (
         <Button onPress={() => commit(mapPaintsToTokens(asset, dna.color), "Match brand colours")}>
-          Match all to brand colours
+          Match brand
         </Button>
       ) : null}
     </section>
@@ -451,11 +433,9 @@ function Layers({ asset, selected, scopeId, onSelect, commit }: Props) {
     });
   return (
     <section className="ve-section" aria-label="Shape layers">
-      <h3>
-        <LayersIcon size={14} aria-hidden /> Layers
-      </h3>
+      <h3>Layers</h3>
       {asset.rootIds.length === 0 ? (
-        <p className="hint">Nothing drawn yet. Pick the pen or a shape tool.</p>
+        <p className="hint">Empty</p>
       ) : (
         <ul className="ve-layers">{rows(null, 0)}</ul>
       )}
@@ -468,9 +448,6 @@ export function SidePanel(props: Props) {
   return (
     <StyleContext.Provider value={styleContext(dna)}>
       <div className="ve-panel">
-        {props.selected.length === 0 && props.asset.rootIds.length > 0 ? (
-          <p className="hint">Select a shape to change its size, colour and order.</p>
-        ) : null}
         <PointSection {...props} />
         <Properties {...props} />
         <BrandColours {...props} />

@@ -1,6 +1,6 @@
 import type { VisualDNA } from "@rune/document";
 import { applyDnaOperations } from "@rune/presets";
-import { Download, Pencil, Trash2, Upload } from "lucide-react";
+import { Download, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type BrandKit, getPlatform, type PlatformAdapter } from "../../platform/index.ts";
 import { Button, Dialog, IconButton } from "../../ui/primitives.tsx";
@@ -64,12 +64,11 @@ function ApplyDialog({
     <Dialog title={`Apply “${kit.name}”?`} isOpen onOpenChange={(o) => !o && onClose()} wide>
       {portable.missing.length > 0 ? (
         <p className="hint">
-          This project does not have the font file for {portable.missing.join(", ")}. It will use an
-          installed font with that name; upload the file under Fonts to fix this.
+          Missing font file: {portable.missing.join(", ")}. An installed font of that name is used.
         </p>
       ) : null}
       {meaningful.length === 0 ? (
-        <p>This project already matches the kit. Nothing would change.</p>
+        <p>Already matches. Nothing would change.</p>
       ) : (
         <div className="dna-diff-wrap">
           <table className="dna-diff">
@@ -99,9 +98,7 @@ function ApplyDialog({
           </table>
         </div>
       )}
-      <p className="hint">
-        Tokens that elements still use are kept, not removed. Applying is one undo step.
-      </p>
+      <p className="hint">Tokens in use are kept.</p>
       <ErrorLine message={error} />
       <div className="dialog-actions">
         <Button variant="ghost" onPress={onClose}>
@@ -207,12 +204,9 @@ export function KitsSection({ platform }: { platform?: PlatformAdapter }) {
       <header className="dna-section-head">
         <h3 id="dna-kits">Brand kits</h3>
         <Button onPress={() => void importKit()}>
-          <Upload size={14} aria-hidden /> Import .runekit
+          <Upload size={14} aria-hidden /> Import
         </Button>
       </header>
-      <p className="hint">
-        Save this project's design system as a kit, then apply it to any other project.
-      </p>
       <form
         className="dna-save"
         onSubmit={(e) => {
@@ -241,12 +235,11 @@ export function KitsSection({ platform }: { platform?: PlatformAdapter }) {
       {kits === null ? (
         <p className="hint">Loading…</p>
       ) : kits.length === 0 ? (
-        <p className="hint">No brand kits yet.</p>
+        <p className="hint">No kits</p>
       ) : (
         <ul className="dna-rows" aria-label="Saved brand kits">
           {kits.map((kit) => (
             <li key={kit.id} className="dna-row dna-row-kit">
-              <Pencil size={13} className="dna-faint" aria-hidden />
               <NameInput
                 label={`Kit name ${kit.name}`}
                 value={kit.name}

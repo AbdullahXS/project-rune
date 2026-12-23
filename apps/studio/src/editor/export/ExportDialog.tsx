@@ -7,7 +7,6 @@ import {
   Globe,
   type LucideIcon,
   PenTool,
-  Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getPlatform } from "../../platform/index.ts";
@@ -99,7 +98,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const summary = blocked
     ? blocked
     : !usesPages(format)
-      ? "One download for the whole project."
+      ? ""
       : `${count} ${count === 1 ? "file" : "files"}${count > 1 ? " in a ZIP" : ""}`;
 
   const save = async (outcome: ExportOutcome) => {
@@ -143,13 +142,15 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     <Dialog title="Export" isOpen onOpenChange={(open) => !open && close()} wide>
       <div className="xp">
         <fieldset className="xp-quick" disabled={working}>
-          <legend>
-            <Sparkles size={14} aria-hidden /> Quick export
-          </legend>
+          <legend className="sr-only">Quick export</legend>
           {quickExports(doc).map((quick) => (
-            <button key={quick.id} type="button" onClick={() => set(quick.settings)}>
-              <strong>{quick.label}</strong>
-              <small>{quick.hint}</small>
+            <button
+              key={quick.id}
+              type="button"
+              title={quick.hint}
+              onClick={() => set(quick.settings)}
+            >
+              {quick.label}
             </button>
           ))}
           {presets.map((preset) => (
@@ -158,8 +159,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                 type="button"
                 onClick={() => set({ ...preset.settings, selectionOnly: false })}
               >
-                <strong>{preset.name}</strong>
-                <small>Saved setting</small>
+                {preset.name}
               </button>
               <button
                 type="button"
@@ -186,6 +186,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                       key={f.id}
                       className="xp-format"
                       data-checked={format === f.id || undefined}
+                      title={f.hint}
                     >
                       <input
                         type="radio"
@@ -193,10 +194,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                         checked={format === f.id}
                         onChange={() => set({ format: f.id })}
                       />
-                      <Icon size={18} strokeWidth={1.5} aria-hidden />
+                      <Icon size={16} strokeWidth={1.5} aria-hidden />
                       <span>
                         <strong>{f.label}</strong>
-                        <small>{f.hint}</small>
                       </span>
                     </label>
                   );
@@ -206,9 +206,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           </fieldset>
 
           <div className="xp-options">
-            {!usesPages(format) ? (
-              <p className="hint">Nothing else to choose. Press “Export file”.</p>
-            ) : null}
             {usesPages(format) && pages.length > 0 ? (
               <fieldset className="xp-group" disabled={working || selectionOnly}>
                 <legend>{noun === "page" ? "Pages" : "Frames"}</legend>
@@ -288,9 +285,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
             {usesPages(format) ? (
               <details className="xp-more">
-                <summary>Advanced options</summary>
+                <summary>Advanced</summary>
                 <label className="xp-field">
-                  Screen width for web pages
+                  Web page width
                   <select
                     className="input"
                     disabled={working}
@@ -308,20 +305,18 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                     className="input"
                     disabled={working}
                     value={settings.pattern}
+                    title="{project} {page} {scale} {width} {height}; a slash makes a folder"
                     onChange={(e) => set({ pattern: e.target.value })}
                   />
-                  <small>
-                    {"{project} {page} {scale} {width} {height}"}; a slash makes a folder.
-                  </small>
                 </label>
               </details>
             ) : null}
 
             <details className="xp-more">
-              <summary>Save these settings</summary>
+              <summary>Save settings</summary>
               <div className="xp-row">
                 <label className="xp-field xp-grow">
-                  Save these settings as
+                  Name
                   <input
                     className="input"
                     maxLength={60}
@@ -329,7 +324,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                     onChange={(e) => setPresetName(e.target.value)}
                     placeholder="e.g. Social pack"
                   />
-                  <small>Saved on this device.</small>
                 </label>
                 <Button
                   isDisabled={!presetName.trim()}
@@ -338,7 +332,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                     setPresetName("");
                   }}
                 >
-                  Save settings
+                  Save
                 </Button>
               </div>
             </details>

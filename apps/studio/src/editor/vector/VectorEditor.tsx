@@ -21,7 +21,6 @@ import {
 } from "@rune/graphics";
 import type { BooleanKind } from "@rune/graphics/boolean";
 import {
-  ArrowLeft,
   Circle,
   Copy,
   Group,
@@ -874,16 +873,14 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
       }}
     >
       <header className="ve-bar">
-        <Button onPress={onDone}>
-          <ArrowLeft size={14} aria-hidden /> Done
+        <Button variant="primary" onPress={onDone}>
+          Done
         </Button>
         <strong className="ve-name" title={stored.name}>
           {stored.name}
         </strong>
         <span className="ve-divider" />
-        <Button variant="ghost" onPress={() => setLibrary(true)}>
-          <Shapes size={15} aria-hidden /> Add shape or icon
-        </Button>
+        <IconButton icon={Shapes} label="Add shape or icon" onPress={() => setLibrary(true)} />
         {selected.length > 0 ? (
           <>
             <IconButton icon={Copy} label="Duplicate" shortcut="Ctrl+D" onPress={duplicate} />
@@ -912,9 +909,11 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
           </span>
         ) : null}
         {tool === "select" && joinPaths(stored, selected) ? (
-          <Button variant="ghost" onPress={join}>
-            <Spline size={15} aria-hidden /> {openPaths === 1 ? "Close path" : "Join paths"}
-          </Button>
+          <IconButton
+            icon={Spline}
+            label={openPaths === 1 ? "Close path" : "Join paths"}
+            onPress={join}
+          />
         ) : null}
         {pen.length > 0 ? (
           <>
@@ -931,9 +930,12 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
           </>
         ) : null}
         <span className="ve-spacer" />
-        <Button variant="ghost" aria-pressed={snapping} onPress={() => setSnapping((v) => !v)}>
-          <Magnet size={15} aria-hidden /> Snap {snapping ? "on" : "off"}
-        </Button>
+        <IconButton
+          icon={Magnet}
+          label="Snap"
+          aria-pressed={snapping}
+          onPress={() => setSnapping((v) => !v)}
+        />
         <span className="ve-zoomgroup">
           <IconButton icon={Minus} label="Zoom out artwork" onPress={() => zoomBy(0.8)} />
           <span className="ve-zoom">{Math.round(view.zoom * 100)}%</span>
@@ -981,7 +983,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
       ) : null}
       {uses > 1 ? (
         <div className="ve-note" role="note">
-          <span>This shape is used in {uses} places. Changes apply to all of them.</span>
+          <span>Used in {uses} places. Edits change all of them.</span>
           {canSplit ? <Button onPress={makeUnique}>Make a unique copy</Button> : null}
         </div>
       ) : null}
@@ -1136,36 +1138,22 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
           {asset.rootIds.length === 0 && pen.length === 0 && !draft ? (
             <div className="ve-start">
               <h2>Start drawing</h2>
-              <p>Pick a way to begin. You can change colours and shapes afterwards.</p>
               <div>
                 <Button onPress={() => pickTool("pen")}>
-                  <PenTool size={18} aria-hidden /> Draw with the pen
+                  <PenTool size={16} aria-hidden /> Pen
                 </Button>
                 <Button onPress={() => pickTool("rect")}>
-                  <Square size={18} aria-hidden /> Rectangle
+                  <Square size={16} aria-hidden /> Rectangle
                 </Button>
                 <Button onPress={() => pickTool("ellipse")}>
-                  <Circle size={18} aria-hidden /> Ellipse
+                  <Circle size={16} aria-hidden /> Ellipse
                 </Button>
                 <Button onPress={() => setLibrary(true)}>
-                  <Shapes size={18} aria-hidden /> Shapes and icons
+                  <Shapes size={16} aria-hidden /> Library
                 </Button>
               </div>
             </div>
           ) : null}
-          <p className="ve-hint">
-            {tool === "pen"
-              ? "Click to add points, drag for curves. Click the end of an open path to carry it on. Enter finishes."
-              : tool === "points"
-                ? pathNode
-                  ? "Drag points and handles. Double-click the line to add a point; Delete removes; S smooths."
-                  : "Pick a path to edit its points. Other shapes can be converted in the panel."
-                : scopeId
-                  ? "Editing inside a group. Escape leaves it."
-                  : selected.length > 0
-                    ? "Drag to move, handles to resize, the round handle to turn."
-                    : "Click a shape to change it. Double-click a path to edit its points."}
-          </p>
         </div>
         <SidePanel
           asset={asset}

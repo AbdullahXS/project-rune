@@ -39,27 +39,21 @@ function Findings({ monitor }: { monitor: Monitor }) {
   return (
     <div className="qp">
       <p className="qp-status" role="status">
-        {stale
-          ? "Checking…"
-          : findings.length === 0
-            ? "No problems found."
-            : `${findings.length} ${findings.length === 1 ? "thing" : "things"} to look at.`}
+        {stale ? "Checking…" : findings.length === 0 ? "No problems" : ""}
       </p>
       {error ? (
         <p className="field-error" role="alert">
           {error}
         </p>
       ) : null}
-      {!measured ? (
-        <p className="hint">Size and overflow checks could not run for this page.</p>
-      ) : null}
+      {!measured ? <p className="hint">Size checks did not run.</p> : null}
       {fixable.count > 0 ? (
         <Button
           onPress={() =>
             store.getState().dispatch(fixable.ops, { label: `Fix ${fixable.count} problems` })
           }
         >
-          <Wrench size={14} aria-hidden /> Fix all safe ({fixable.count})
+          <Wrench size={14} aria-hidden /> Fix all ({fixable.count})
         </Button>
       ) : null}
       <div className="qp-list" data-stale={stale || undefined}>
