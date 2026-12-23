@@ -9,7 +9,21 @@ from sqlalchemy.ext.asyncio import (
 
 
 def create_engine(database_url: str) -> AsyncEngine:
-    return create_async_engine(database_url, pool_pre_ping=True)
+    # hide_parameters: statement values never appear in errors or logs.
+    return create_async_engine(database_url, pool_pre_ping=True, hide_parameters=True)
+
+
+def create_rate_engine(database_url: str) -> AsyncEngine:
+    """Rate counters only. A request checks them while it may hold a connection from the main
+    pool; sharing that pool could leave every request waiting on every other."""
+    return create_async_engine(
+        database_url,
+        pool_size=3,
+        max_overflow=2,
+        pool_timeout=1,  # then count in this process instead
+        pool_pre_ping=True,
+        hide_parameters=True,
+    )
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

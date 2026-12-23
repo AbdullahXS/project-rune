@@ -22,6 +22,7 @@ async def key(s, scopes, **extra) -> tuple[dict, dict]:
 
 
 ALL = [
+    "workspaces:read",
     "projects:read",
     "projects:write",
     "resources:read",
@@ -445,9 +446,8 @@ async def test_oidc_sign_in_never_takes_over_accounts(people, app, receiver, mon
     ok(await s.owner.put(url, json=body))
 
     async def sign_in(browser, nonce=None, **who):
-        r = await browser.get(f"/auth/oidc/{s.org}/start", follow_redirects=False)
-        assert r.status_code == 303, r.text
-        query = parse_qs(urlsplit(r.headers["location"]).query)
+        r = await browser.post(f"/auth/oidc/{s.org}/start", headers={"X-Rune-CSRF": "1"})
+        query = parse_qs(urlsplit(ok(r)["url"]).query)
         assert query["code_challenge_method"] == ["S256"]
         claims.clear()
         claims.update(who, nonce=nonce or query["nonce"][0])

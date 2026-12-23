@@ -29,6 +29,8 @@ from app.storage import create_storage
 KINDS = ("slack", "teams", "discord", "s3_export", "oidc")
 CHAT = ("slack", "teams", "discord")
 UPLOAD_TIMEOUT = 300.0
+# The settings that decide who receives, or is authenticated with, the stored secret.
+DESTINATIONS = {"oidc": ("issuer",), "s3_export": ("endpoint",)}
 
 
 def _chat_host_allowed(kind: str, url: str) -> bool:
@@ -91,6 +93,16 @@ async def _store(
     row = await platform_repo.integration(session, ctx.org_id, kind)
     if row is None and secret is None:
         raise AppError(422, "secret_required", "The secret is needed the first time")
+    # A stored secret is never pointed somewhere new by someone who does not know it.
+    names = DESTINATIONS.get(kind, ())
+    moved = [n for n in names if row is not None and row.config.get(n) != config[n]]
+    if moved and secret is None:
+        raise AppError(
+            422,
+            "secret_required",
+            "Enter the secret again when changing where it is sent",
+            {"changed": moved},
+        )
     values: dict[str, Any] = {
         "config": config,
         "events": wanted,
@@ -268,6 +280,7 @@ async def test_integration(
     row = await platform_repo.integration(session, org_id, kind)
     if row is None:
         raise AppError(409, "not_configured", "This integration is not configured")
+    await session.commit()  # no connection is held while the other side answers
     if kind in CHAT:
         error = await _post_chat(settings, kind, row.secret, "Test message from Rune")
     elif kind == "s3_export":
@@ -277,6 +290,7 @@ async def test_integration(
         from app.services import oidc_service  # imports this module's neighbours
 
         error = await oidc_service.check_provider(row.config["issuer"])
+    await access.set_tenant(session, org_id)
     await repo.update(
         session,
         row,

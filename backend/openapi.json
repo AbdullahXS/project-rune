@@ -10927,7 +10927,8 @@
       }
     },
     "/auth/oidc/{org_id}/start": {
-      "get": {
+      "post": {
+        "description": "The sign-in page calls this and sends the browser to `url`. The CSRF header means no\nother site can begin a sign-in in somebody's browser.",
         "operationId": "single sign-on_start",
         "parameters": [
           {
@@ -10942,7 +10943,14 @@
           }
         ],
         "responses": {
-          "307": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UrlOut"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "401": {

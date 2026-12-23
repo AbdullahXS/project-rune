@@ -1,4 +1,13 @@
 # SITE_ADDRESS: a domain gives automatic HTTPS; ":80" serves plain HTTP (behind another proxy).
+{
+	servers {
+		# Whose X-Forwarded-For to believe: only a proxy or load balancer in front of this one.
+		# The default trusts nobody who can reach it from outside.
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies_strict
+	}
+}
+
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
 
@@ -11,10 +20,21 @@
 	}
 
 	handle_path /api/* {
-		request_body {
+		# Only the file upload routes may send large bodies.
+		@upload {
+			method POST
+			path_regexp ^/(projects/[^/]+/assets|orgs/[^/]+/(resources|requests/[^/]+/attachments|deliveries/[^/]+/items)|v1/resources)$
+		}
+		@other not path_regexp ^/(projects/[^/]+/assets|orgs/[^/]+/(resources|requests/[^/]+/attachments|deliveries/[^/]+/items)|v1/resources)$
+		request_body @upload {
 			max_size 64MB
 		}
+		request_body @other {
+			max_size 8MB
+		}
 		reverse_proxy {$API_UPSTREAM:api:8000} {
+			# One address, the one worked out above, so the API cannot be told another.
+			header_up X-Forwarded-For {client_ip}
 			# The API lives under /api here, so its refresh cookie path must follow.
 			header_down Set-Cookie "Path=/auth" "Path=/api/auth"
 		}

@@ -12,6 +12,7 @@ import structlog
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.requests import ClientDisconnect
 
 from app import worker
 from app.api.files import MULTIPART_OVERHEAD
@@ -55,6 +56,7 @@ from app.api.routes import (
     workspaces,
 )
 from app.api.v1 import routes as v1_routes
+from app.core.body_limit import BodyLimit
 from app.core.config import Settings, get_settings
 from app.core.errors import error_body, register_error_handlers
 from app.core.logging import configure_logging, get_logger
@@ -62,7 +64,7 @@ from app.core.metrics import Metrics
 from app.core.openapi import AUTHED_ERRORS, COMMON_ERRORS, unique_id
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import CSRF_HEADER
-from app.db.session import create_engine, create_session_factory
+from app.db.session import create_engine, create_rate_engine, create_session_factory
 from app.storage import create_storage
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -92,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         await engine.dispose()
+        await app.state.rate_engine.dispose()
 
     app = FastAPI(
         title="Rune API",
@@ -101,12 +104,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.rate_engine = create_rate_engine(settings.database_url)
     app.state.session_factory = create_session_factory(engine)
     app.state.limiter = SlidingWindowLimiter()
     app.state.metrics = Metrics()
     app.state.storage = create_storage(settings)
 
     register_error_handlers(app)
+
+    def body_limit(method: str, path: str) -> int:
+        if method == "POST" and _UPLOAD_PATH_RE.match(path):
+            return settings.max_upload_bytes + MULTIPART_OVERHEAD
+        return settings.max_document_bytes + 1_048_576
 
     @app.middleware("http")
     async def request_context(
@@ -121,15 +130,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         safe_path = _SHARE_TOKEN_RE.sub("/share/[token]", request.url.path)
         try:
             declared = request.headers.get("content-length", "")
-            limit = settings.max_document_bytes + 1_048_576
-            if request.method == "POST" and _UPLOAD_PATH_RE.match(request.url.path):
-                limit = settings.max_upload_bytes + MULTIPART_OVERHEAD
-            if declared.isdigit() and int(declared) > limit:
+            if declared.isdigit() and int(declared) > body_limit(request.method, request.url.path):
                 response: Response = JSONResponse(
                     error_body("payload_too_large", "Request body too large"), status_code=413
                 )
             else:
                 response = await call_next(request)
+        except ClientDisconnect:  # also how an over-long body is cut off
+            response = JSONResponse(
+                error_body("client_disconnected", "The request was not received"), status_code=400
+            )
         except Exception as exc:
             get_logger().error(
                 "unhandled_exception",
@@ -157,6 +167,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return response
 
+    app.add_middleware(BodyLimit, limit_for=body_limit)
     # Added last => outermost, so CORS headers also appear on error responses and preflights.
     app.add_middleware(
         CORSMiddleware,

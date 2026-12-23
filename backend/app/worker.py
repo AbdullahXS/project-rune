@@ -4,7 +4,6 @@
 import asyncio
 import contextlib
 import sys
-import time
 from datetime import timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -24,20 +23,33 @@ POLL_SECONDS = 2.0
 TICK_SECONDS = 30.0
 
 
-async def run_forever(settings: Settings, factory: async_sessionmaker[AsyncSession]) -> None:
-    next_tick = 0.0
+async def _schedule(settings: Settings, factory: async_sessionmaker[AsyncSession]) -> None:
     while True:
         try:
-            if time.monotonic() >= next_tick:
-                next_tick = time.monotonic() + TICK_SECONDS
-                await periodic.tick(settings, factory)
-            if await queue.run_one(settings, factory):
-                continue
-        except asyncio.CancelledError:
-            raise
+            await periodic.tick(settings, factory)
         except Exception as exc:  # database briefly unavailable: keep going
             get_logger().error("worker_error", error_type=type(exc).__name__)
+        await asyncio.sleep(TICK_SECONDS)
+
+
+async def _consume(
+    settings: Settings, factory: async_sessionmaker[AsyncSession], lane: queue.Lane
+) -> None:
+    while True:
+        try:
+            if await queue.run_one(settings, factory, lane):
+                continue
+        except Exception as exc:
+            get_logger().error("worker_error", error_type=type(exc).__name__)
         await asyncio.sleep(POLL_SECONDS)
+
+
+async def run_forever(settings: Settings, factory: async_sessionmaker[AsyncSession]) -> None:
+    async with asyncio.TaskGroup() as group:
+        group.create_task(_schedule(settings, factory))
+        for lane in queue.LANES:
+            for _ in range(lane.workers):
+                group.create_task(_consume(settings, factory, lane))
 
 
 async def _collect(settings: Settings, factory, dry_run: bool) -> None:

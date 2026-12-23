@@ -113,7 +113,11 @@ class StripeBilling:
                 )
             if kind == "invoice.payment_failed":
                 return BillingChange(
-                    **common, kind="payment_failed", org_id=None, customer_id=customer
+                    **common,
+                    kind="payment_failed",
+                    org_id=None,
+                    customer_id=customer,
+                    subscription_id=str(item.get("subscription") or ""),
                 )
             if not kind.startswith("customer.subscription."):
                 return None

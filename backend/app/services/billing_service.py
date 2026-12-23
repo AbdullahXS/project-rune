@@ -59,6 +59,7 @@ async def checkout(
     if found and found.status in (*entitlements.ACTIVE, "past_due"):
         raise AppError(409, "already_subscribed", "Change the plan in the billing portal")
     home = f"{settings.public_app_url.rstrip('/')}/settings/billing"
+    await session.commit()  # no connection is held while the provider answers
     return await provider.checkout_url(
         org_id,
         plan,
@@ -78,6 +79,7 @@ async def portal(
     if found is None or not found.customer_id:
         raise AppError(409, "no_subscription", "There is no subscription to manage")
     home = f"{settings.public_app_url.rstrip('/')}/settings/billing"
+    await session.commit()
     return await provider.portal_url(found.customer_id, home)
 
 
@@ -99,9 +101,14 @@ async def handle_event(
 async def _apply(session: AsyncSession, org_id: uuid.UUID, change: BillingChange) -> None:
     now = datetime.now(UTC)
     row = await billing_repo.subscription(session, org_id, for_update=True)
-    if row is None:
-        if change.kind == "payment_failed":
+    if change.kind == "payment_failed":
+        # Grace is for a subscription that was being paid: never for one that is unpaid from
+        # the start, has ended, or is not the current one.
+        if row is None or row.status not in (*entitlements.ACTIVE, "past_due"):
             return
+        if change.subscription_id and row.subscription_id != change.subscription_id:
+            return
+    if row is None:
         row = await repo.add(
             session,
             Subscription(

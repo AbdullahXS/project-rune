@@ -61,6 +61,7 @@ async def idempotent(
     fingerprint: bytes,
     status: int,
     produce: Callable[[], Awaitable[Any]],
+    recheck: Callable[[str], Awaitable[Any]],
 ) -> tuple[int, Any]:
     """Run `produce` once per (caller, key). It returns a JSON-ready body.
 
@@ -74,16 +75,18 @@ async def idempotent(
     digest = hashlib.sha256(fingerprint).hexdigest()
     await access.set_tenant(session, caller.org_id)
     row_id = await platform_repo.reserve_idempotency(
-        session, org_id=caller.org_id, principal_id=caller.id, key=key, request_hash=digest
+        session, org_id=caller.org_id, principal_id=caller.actor_id, key=key, request_hash=digest
     )
     if row_id is None:
-        stored = await platform_repo.idempotency(session, caller.org_id, caller.id, key)
+        stored = await platform_repo.idempotency(session, caller.org_id, caller.actor_id, key)
         if stored is None or stored.request_hash != digest or stored.status is None:
             raise AppError(
                 422,
                 "idempotency_key_reuse",
                 "This Idempotency-Key was used for a different request",
             )
+        # What the caller may no longer see is not repeated to them.
+        await recheck(stored.response["id"])
         return stored.status, stored.response
     body = await produce()
     await platform_repo.finish_idempotency(session, row_id, status, body)

@@ -145,6 +145,14 @@ async def accept(session: AsyncSession, user: User, token: str) -> tuple[uuid.UU
         raise AppError(
             403, "invitation_email_mismatch", "This invitation was sent to another address"
         )
+    return invitation.org_id, await redeem(session, invitation, user.id)
+
+
+async def redeem(session: AsyncSession, invitation: Invitation, user_id: uuid.UUID) -> str:
+    """Turn a pending invitation into a membership; also how single sign-on uses one. The
+    caller has established that the account is the invited person. Returns the role."""
+    if status_of(invitation) != "pending":
+        raise _unavailable()
     org = await org_repo.get_org(session, invitation.org_id, for_update=True)
     if org is None:
         raise _unavailable()
@@ -156,9 +164,9 @@ async def accept(session: AsyncSession, user: User, token: str) -> tuple[uuid.UU
         or ROLE_RANK[inviter.role] < max(ROLE_RANK[invitation.role], ROLE_RANK["manager"])
     ):
         raise _unavailable()
-    if await org_repo.get_membership(session, org.id, user.id) is not None:
+    if await org_repo.get_membership(session, org.id, user_id) is not None:
         raise AppError(409, "already_member", "You are already a member")
-    user_id, role = user.id, invitation.role
+    role = invitation.role
     await access.set_tenant(session, org.id)
     if role != "guest":
         await entitlements.require_room(session, org.id, "members")
@@ -192,4 +200,4 @@ async def accept(session: AsyncSession, user: User, token: str) -> tuple[uuid.UU
         kind="invitation.accepted",
         title=f"Your invitation to {org.name} was accepted",
     )
-    return org.id, role
+    return role

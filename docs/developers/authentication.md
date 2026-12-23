@@ -13,8 +13,8 @@ servers: never put one in a web page or a desktop build.
 
 ## Permissions
 
-`projects`, `resources`, `requests`, `jobs`: `:read` and `:write`. `clients`, `reviews`,
-`deliveries`: `:read` only. A permission never gives more than the person behind the token has.
+`projects`, `resources`, `requests`, `jobs`: `:read` and `:write`. `workspaces`, `clients`,
+`reviews`, `deliveries`: `:read` only. Only `/v1/me` needs none. A permission never gives more than the person behind the token has.
 Something you may not see answers `404`, the same as something that does not exist.
 
 ## Errors
@@ -41,5 +41,5 @@ document needs no key: a stale `base_revision` answers `409`.
 
 ## Rate limits
 
-Per key, per minute (300 by default). Every answer carries `X-RateLimit-Limit`,
+Per key, per minute (300 by default), and per caller address across all keys (1200). Every answer carries `X-RateLimit-Limit`,
 `X-RateLimit-Remaining` and `X-RateLimit-Reset` (seconds); a `429` also carries `Retry-After`.

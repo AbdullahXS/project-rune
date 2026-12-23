@@ -42,12 +42,17 @@ async def _once(
     fingerprint: str,
     status: int,
     produce: Callable[[], Awaitable[v1.V1Model]],
+    recheck: Callable[[uuid.UUID], Awaitable[object]],
 ) -> JSONResponse:
     async def body():
         return (await produce()).model_dump(mode="json")
 
     mark = f"{request.method} {request.url.path}\n{fingerprint}".encode()
-    code, result = await public_service.idempotent(session, caller, key, mark, status, body)
+
+    async def again(object_id: str):
+        await recheck(uuid.UUID(object_id))
+
+    code, result = await public_service.idempotent(session, caller, key, mark, status, body, again)
     headers = getattr(request.state, "rate_headers", None)
     return JSONResponse(result, status_code=code, headers=headers)
 
@@ -63,7 +68,9 @@ async def me(caller: Caller) -> v1.V1Caller:
 
 
 @router.get("/workspaces", operation_id="v1_workspaces_list")
-async def list_workspaces(caller: Caller, session: SessionDep) -> v1.V1WorkspaceList:
+async def list_workspaces(
+    session: SessionDep, caller: Principal = require("workspaces:read")
+) -> v1.V1WorkspaceList:
     rows = await workspace_service.list_workspaces(session, caller.user_id, caller.org_id)
     return v1.V1WorkspaceList(
         items=[
@@ -119,7 +126,16 @@ async def create_project(
         )
         return v1.V1Project.model_validate(row)
 
-    return await _once(request, session, caller, key, body.model_dump_json(), 201, produce)
+    return await _once(
+        request,
+        session,
+        caller,
+        key,
+        body.model_dump_json(),
+        201,
+        produce,
+        lambda i: public_service.project_of(session, caller, i),
+    )
 
 
 @router.get("/projects/{project_id}", operation_id="v1_projects_get")
@@ -237,7 +253,16 @@ async def create_resource(
         return _resource(row, blob)
 
     mark = json.dumps([name, str(workspace_id), hashlib.sha256(data).hexdigest()])
-    return await _once(request, session, caller, key, mark, 201, produce)
+    return await _once(
+        request,
+        session,
+        caller,
+        key,
+        mark,
+        201,
+        produce,
+        lambda i: resource_service.get_resource(session, caller.user_id, caller.org_id, i),
+    )
 
 
 @router.get("/resources/{resource_id}", operation_id="v1_resources_get")
@@ -324,7 +349,16 @@ async def create_request(
         )
         return v1.V1Request.model_validate(row)
 
-    return await _once(request, session, caller, key, body.model_dump_json(), 201, produce)
+    return await _once(
+        request,
+        session,
+        caller,
+        key,
+        body.model_dump_json(),
+        201,
+        produce,
+        lambda i: request_service.get_request(session, caller.user_id, caller.org_id, i),
+    )
 
 
 @router.get("/requests/{request_id}", operation_id="v1_requests_get")
@@ -378,7 +412,16 @@ async def create_job(
         row = await job_service.create_job(session, caller.user_id, caller.org_id, data)
         return v1.V1Job.model_validate(row)
 
-    return await _once(request, session, caller, key, body.model_dump_json(), 201, produce)
+    return await _once(
+        request,
+        session,
+        caller,
+        key,
+        body.model_dump_json(),
+        201,
+        produce,
+        lambda i: job_service.get_job(session, caller.user_id, caller.org_id, i),
+    )
 
 
 @router.get("/jobs/{job_id}", operation_id="v1_jobs_get")
@@ -423,7 +466,16 @@ async def transition_job(
         )
         return v1.V1Job.model_validate(row)
 
-    return await _once(request, session, caller, key, body.model_dump_json(), 200, produce)
+    return await _once(
+        request,
+        session,
+        caller,
+        key,
+        body.model_dump_json(),
+        200,
+        produce,
+        lambda i: job_service.get_job(session, caller.user_id, caller.org_id, i),
+    )
 
 
 # Reviews and deliveries (read only)

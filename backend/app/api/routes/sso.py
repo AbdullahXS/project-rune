@@ -6,12 +6,20 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
-from app.api.deps import CurrentUser, SessionDep, SettingsDep, auth_rate_limit
+from app.api.deps import (
+    ACCESS_COOKIE,
+    REFRESH_COOKIE,
+    CurrentUser,
+    SessionDep,
+    SettingsDep,
+    auth_rate_limit,
+    enforce_csrf,
+)
 from app.api.routes.auth import respond_with_tokens
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.schemas.integration import UrlOut
-from app.services import access, oidc_service
+from app.services import access, auth_service, oidc_service
 
 router = APIRouter(tags=["single sign-on"], dependencies=[Depends(auth_rate_limit)])
 
@@ -31,12 +39,20 @@ def _bind(response: Response, settings: Settings, state: str) -> None:
     )
 
 
-@router.get("/auth/oidc/{org_id}/start", response_class=RedirectResponse)
-async def start(org_id: uuid.UUID, session: SessionDep, settings: SettingsDep):
+@router.post("/auth/oidc/{org_id}/start")
+async def start(
+    org_id: uuid.UUID,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> UrlOut:
+    """The sign-in page calls this and sends the browser to `url`. The CSRF header means no
+    other site can begin a sign-in in somebody's browser."""
+    enforce_csrf(request, used_cookie=True)
     url, state = await oidc_service.start(session, settings, org_id)
-    response = RedirectResponse(url, status_code=303)
     _bind(response, settings, state)
-    return response
+    return UrlOut(url=url)
 
 
 @router.post("/orgs/{org_id}/sso/link")
@@ -67,8 +83,20 @@ async def callback(
     try:
         if not code:
             raise AppError(403, "sso_cancelled", "Sign-in was cancelled")
+        signed_in = await auth_service.signed_in_user(
+            session,
+            settings,
+            request.cookies.get(ACCESS_COOKIE),
+            request.cookies.get(REFRESH_COOKIE),
+        )
         issued = await oidc_service.finish(
-            session, settings, code, state, cookie, request.headers.get("user-agent")
+            session,
+            settings,
+            code,
+            state,
+            cookie,
+            request.headers.get("user-agent"),
+            signed_in,
         )
     except AppError as exc:
         await session.rollback()

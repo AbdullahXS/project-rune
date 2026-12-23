@@ -58,6 +58,8 @@ Check it, then rename `rune` out of the way and `restored` to `rune` with `ALTER
 
 ## Limits
 
-- The API runs as one process because the rate limiter is in memory. Running several copies needs a shared limiter first.
+- Rate limits are counted in Postgres in production, so they hold across several API processes.
 - With a managed Postgres, the login role must be able to `SET ROLE rune_app`; the migration stops with an error otherwise. `pg_dump` needs a role that may bypass row-level security.
-- `X-Forwarded-For` is trusted because only the bundled proxy can reach the API. Never publish port 8000.
+- The API believes the bundled proxy about the caller's address because only that proxy can reach it. Never publish port 8000.
+- Rate limits are per caller address. If another proxy or load balancer is in front of the bundled one, set `TRUSTED_PROXIES` in `infrastructure/.env` to that proxy's addresses, or everyone will appear to be one caller. The default (`127.0.0.1/32`) trusts no forwarded address; never set a range that your users can connect from.
+- Request bodies are limited to 8 MB, and 64 MB on the file upload routes only.

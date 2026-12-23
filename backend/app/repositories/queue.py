@@ -29,12 +29,17 @@ async def insert_job(
     await session.execute(insert(QueuedJob.__table__).values(**values))
 
 
-async def claim(session: AsyncSession) -> QueuedJob | None:
+async def claim(
+    session: AsyncSession, *, only: frozenset[str] = frozenset(), skip: frozenset[str] = frozenset()
+) -> QueuedJob | None:
     """Due-ness is judged by the database clock, which also stamped run_at."""
     now = await session.scalar(select(func.clock_timestamp()))
+    kinds = [QueuedJob.kind.in_(only)] if only else []
+    kinds += [QueuedJob.kind.not_in(skip)] if skip else []
     job = await session.scalar(
         select(QueuedJob)
         .where(
+            *kinds,
             QueuedJob.done_at.is_(None),
             QueuedJob.failed_at.is_(None),
             QueuedJob.run_at <= now,

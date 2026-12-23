@@ -3,6 +3,7 @@
 Delivery is at-least-once, so every handler must be idempotent.
 """
 
+import asyncio
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -25,6 +26,21 @@ class JobContext:
 
 Handler = Callable[[JobContext, dict[str, Any]], Awaitable[None]]
 HANDLERS: dict[str, Handler] = {}
+
+
+# Work that waits on addresses other people chose. It has its own lane, so a slow one can
+# delay only its own kind, never mail or anything else.
+OUTBOUND = frozenset({"webhook.send", "integration.notify", "integration.export"})
+
+
+@dataclass(frozen=True)
+class Lane:
+    workers: int
+    only: frozenset[str] = frozenset()
+    skip: frozenset[str] = frozenset()
+
+
+LANES = (Lane(workers=2, skip=OUTBOUND), Lane(workers=4, only=OUTBOUND))
 
 
 def handler(kind: str) -> Callable[[Handler], Handler]:
@@ -53,10 +69,13 @@ def backoff(attempts: int) -> timedelta:
     return timedelta(seconds=min(3600, 5 * 2**attempts))
 
 
-async def run_one(settings: Settings, factory: async_sessionmaker[AsyncSession]) -> bool:
+async def run_one(
+    settings: Settings, factory: async_sessionmaker[AsyncSession], lane: Lane | None = None
+) -> bool:
     """Claim and run one due job. Returns False when there is nothing to do."""
     async with factory() as session, session.begin():
-        job = await queue_repo.claim(session)
+        lane = lane or Lane(workers=1)
+        job = await queue_repo.claim(session, only=lane.only, skip=lane.skip)
         if job is None:
             return False
         job_id, kind, payload = job.id, job.kind, dict(job.payload)
@@ -83,7 +102,16 @@ async def run_one(settings: Settings, factory: async_sessionmaker[AsyncSession])
 
 
 async def drain(settings: Settings, factory: async_sessionmaker[AsyncSession]) -> int:
+    """Run everything that is due, the lanes side by side."""
+
+    async def one_lane(lane: Lane) -> int:
+        done = 0
+        while await run_one(settings, factory, lane):
+            done += 1
+        return done
+
     count = 0
-    while await run_one(settings, factory):
-        count += 1
+    # Again while anything ran: a job in one lane may have queued work for another.
+    while ran := sum(await asyncio.gather(*(one_lane(lane) for lane in LANES))):
+        count += ran
     return count

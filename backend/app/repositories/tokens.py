@@ -15,6 +15,7 @@ async def add(
     family_id: uuid.UUID,
     expires_at: datetime,
     user_agent: str | None,
+    sso_org_id: uuid.UUID | None = None,
 ) -> RefreshToken:
     row = RefreshToken(
         user_id=user_id,
@@ -22,6 +23,7 @@ async def add(
         family_id=family_id,
         expires_at=expires_at,
         user_agent=(user_agent or "")[:300] or None,
+        sso_org_id=sso_org_id,
     )
     session.add(row)
     await session.flush()
@@ -47,13 +49,13 @@ def _live(now: datetime):
     return (RefreshToken.revoked_at.is_(None), RefreshToken.expires_at > now)
 
 
-async def family_alive(
+async def live_token(
     session: AsyncSession, user_id: uuid.UUID, family_id: uuid.UUID, now: datetime
-) -> bool:
-    stmt = select(RefreshToken.id).where(
+) -> RefreshToken | None:
+    stmt = select(RefreshToken).where(
         RefreshToken.family_id == family_id, RefreshToken.user_id == user_id, *_live(now)
     )
-    return bool(await session.scalar(stmt.limit(1)))
+    return await session.scalar(stmt.limit(1))
 
 
 async def list_sessions(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> list:

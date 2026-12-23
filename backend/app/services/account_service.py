@@ -89,7 +89,7 @@ async def list_sessions(session: AsyncSession, user_id: uuid.UUID) -> list[Any]:
 
 async def revoke_session(session: AsyncSession, user_id: uuid.UUID, session_id: uuid.UUID) -> None:
     now = datetime.now(UTC)
-    if not await token_repo.family_alive(session, user_id, session_id, now):
+    if not await token_repo.live_token(session, user_id, session_id, now):
         raise AppError(404, "not_found", "Session not found")
     await token_repo.revoke_family(session, session_id, now)
 

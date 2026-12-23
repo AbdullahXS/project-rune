@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import get_logger
@@ -70,6 +71,13 @@ def register_error_handlers(app: FastAPI) -> None:
             for e in exc.errors()
         ]
         return _response(422, "validation_error", "Request validation failed", details)
+
+    @app.exception_handler(DBAPIError)
+    async def _database(request: Request, exc: DBAPIError) -> JSONResponse:
+        # Postgres text and JSON cannot hold a NUL character: the input is what is wrong.
+        if getattr(exc.orig, "sqlstate", None) in ("22021", "22P05"):
+            return _response(422, "validation_error", "Text must not contain the NUL character")
+        return await _unexpected(request, exc)
 
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception) -> JSONResponse:

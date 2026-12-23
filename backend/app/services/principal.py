@@ -32,6 +32,11 @@ class Principal:
     scopes: frozenset[str]
     workspace_ids: frozenset[uuid.UUID] | None = None
 
+    @property
+    def actor_id(self) -> uuid.UUID:
+        """Who is acting: an installed extension is a different actor for each person."""
+        return self.id if self.kind == "key" else uuid.uuid5(self.id, str(self.user_id))
+
 
 def _invalid() -> AppError:
     return AppError(401, "invalid_token", "Invalid, expired or revoked credentials")

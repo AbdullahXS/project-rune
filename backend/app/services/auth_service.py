@@ -40,6 +40,7 @@ async def _issue(
     user: User,
     family_id: uuid.UUID,
     user_agent: str | None,
+    sso_org_id: uuid.UUID | None = None,
 ) -> IssuedTokens:
     raw = security.new_refresh_token()
     now = datetime.now(UTC)
@@ -50,6 +51,7 @@ async def _issue(
         family_id=family_id,
         expires_at=now + timedelta(seconds=settings.refresh_ttl_seconds),
         user_agent=user_agent,
+        sso_org_id=sso_org_id,
     )
     access = security.create_access_token(
         user.id, settings.jwt_secret, settings.access_ttl_seconds, sid=family_id
@@ -113,9 +115,43 @@ def password_fingerprint(user: User) -> str:
 
 
 async def start_session(
-    session: AsyncSession, settings: Settings, user: User, user_agent: str | None
+    session: AsyncSession,
+    settings: Settings,
+    user: User,
+    user_agent: str | None,
+    sso_org_id: uuid.UUID | None = None,
 ) -> IssuedTokens:
-    return await _issue(session, settings, user, uuid.uuid4(), user_agent)
+    return await _issue(session, settings, user, uuid.uuid4(), user_agent, sso_org_id)
+
+
+async def sso_session_allowed(
+    session: AsyncSession, user_id: uuid.UUID, sso_org_id: uuid.UUID
+) -> bool:
+    """An organisation's identity provider may only open accounts that are wholly its own."""
+    memberships = await account_repo.memberships_of(session, user_id)
+    return {m.org_id for m, _ in memberships if m.status == "active"} == {sso_org_id}
+
+
+async def signed_in_user(
+    session: AsyncSession, settings: Settings, access_token: str | None, raw_refresh: str | None
+) -> uuid.UUID | None:
+    """Whose live session this browser holds, if any."""
+    now = datetime.now(UTC)
+    if raw_refresh:
+        row = await token_repo.get_by_hash_for_update(
+            session, security.hash_refresh_token(raw_refresh)
+        )
+        if row is not None and row.revoked_at is None and row.expires_at > now:
+            return row.user_id
+    if access_token:
+        try:
+            payload = security.decode_access_token(access_token, settings.jwt_secret)
+        except security.TokenError:
+            return None
+        user_id, sid = uuid.UUID(payload["sub"]), payload.get("sid")
+        if sid and await token_repo.live_token(session, user_id, uuid.UUID(sid), now):
+            return user_id
+    return None
 
 
 VERIFY_TTL = timedelta(hours=24)
@@ -162,7 +198,13 @@ async def refresh(
     user = await user_repo.get_by_id(session, row.user_id)
     if user is None:
         raise _invalid_refresh()
-    issued = await _issue(session, settings, user, row.family_id, user_agent)
+    if row.sso_org_id and not await sso_session_allowed(session, user.id, row.sso_org_id):
+        await token_repo.revoke_family(session, row.family_id, now)
+        await session.commit()
+        raise _invalid_refresh()
+    issued = await _issue(
+        session, settings, user, row.family_id, user_agent, sso_org_id=row.sso_org_id
+    )
     new_row = await token_repo.get_by_hash_for_update(
         session, security.hash_refresh_token(issued.refresh_token)
     )

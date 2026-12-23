@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     # "postgres" shares counts between API processes; unset means postgres in prod only.
     rate_limit_backend: Literal["memory", "postgres"] | None = None
     rate_limit_api_key_per_minute: int = Field(default=300, ge=1)
+    # All /v1 calls from one address, checked before credentials are looked up.
+    rate_limit_v1_per_address_per_minute: int = Field(default=1200, ge=1)
     rate_limit_default_per_minute: int = Field(default=120, ge=1)
     rate_limit_auth_per_minute: int = Field(default=10, ge=1)
 

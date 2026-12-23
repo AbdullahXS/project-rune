@@ -16,7 +16,7 @@ from app.db.session import session_scope
 from app.models import User
 from app.repositories import tokens as token_repo
 from app.repositories import users as user_repo
-from app.services import rate_service
+from app.services import auth_service, rate_service
 from app.storage import Storage
 
 ACCESS_COOKIE = "rune_access"
@@ -76,7 +76,15 @@ def _rate_limit(kind: str):
             # Public and token-addressed: keyed by address only.
             key, limit = f"share:{ip}", settings.rate_limit_default_per_minute
         elif kind == "auth":
-            key, limit = f"auth:{request.url.path}:{ip}", settings.rate_limit_auth_per_minute
+            # The route's template, not the address as typed: one organisation is one bucket
+            # however its id is written.
+            route = getattr(request.scope.get("route"), "path", request.url.path)
+            org = request.path_params.get("org_id", "")
+            try:
+                org = str(uuid.UUID(org))
+            except ValueError:
+                org = ""
+            key, limit = f"auth:{route}:{org}:{ip}", settings.rate_limit_auth_per_minute
         else:
             token, _ = _extract_access(request)
             who = ""
@@ -87,7 +95,7 @@ def _rate_limit(kind: str):
                     who = ""
             key, limit = f"gen:{ip}:{who}", settings.rate_limit_default_per_minute
         allowed, _, retry_after = await rate_service.check(
-            settings, request.app.state.engine, limiter, key, limit
+            settings, request.app.state.rate_engine, limiter, key, limit
         )
         if not allowed:
             raise AppError(
@@ -121,7 +129,11 @@ async def current_user(request: Request, session: SessionDep, settings: Settings
     sid = payload.get("sid")
     if sid is not None:
         # Revoking a session (or all of them) takes effect on the next request.
-        if not await token_repo.family_alive(session, user.id, uuid.UUID(sid), datetime.now(UTC)):
+        live = await token_repo.live_token(session, user.id, uuid.UUID(sid), datetime.now(UTC))
+        if live is None or (
+            live.sso_org_id
+            and not await auth_service.sso_session_allowed(session, user.id, live.sso_org_id)
+        ):
             raise AppError(401, "invalid_token", "Invalid or expired access token")
         request.state.session_id = uuid.UUID(sid)
     return user

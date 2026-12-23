@@ -15,7 +15,7 @@ async def _limit(request: Request, response: Response, settings, key: str, limit
     if not settings.rate_limit_enabled:
         return
     allowed, remaining, reset = await rate_service.check(
-        settings, request.app.state.engine, request.app.state.limiter, key, limit
+        settings, request.app.state.rate_engine, request.app.state.limiter, key, limit
     )
     headers = {
         "X-RateLimit-Limit": str(limit),
@@ -41,6 +41,14 @@ async def caller(
     token = header[7:].strip() if header[:7].lower() == "bearer " else ""
     if not token:
         raise AppError(401, "not_authenticated", "Send Authorization: Bearer <key>")
+    # By address first, before the database is asked anything about the caller.
+    await _limit(
+        request,
+        response,
+        settings,
+        f"v1-ip:{client_ip(request)}",
+        settings.rate_limit_v1_per_address_per_minute,
+    )
     try:
         found = await principal_service.authenticate(session, settings, token)
     except AppError:

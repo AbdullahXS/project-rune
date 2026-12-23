@@ -27,7 +27,7 @@ from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import platform as platform_repo
 from app.repositories import users as user_repo
-from app.services import access, auth_service, entitlements
+from app.services import access, auth_service, entitlements, invitation_service
 from app.services.security_events import security_event
 
 STATE_TTL = timedelta(minutes=10)
@@ -91,6 +91,7 @@ async def start(
 ) -> tuple[str, str]:
     """(provider URL, state). The caller binds the state to the browser with a cookie."""
     row = await _config(session, org_id)
+    await session.commit()  # no connection is held while the provider answers
     provider = await discover(row.config["issuer"])
     state, nonce = security.new_url_token(), security.new_url_token()
     verifier = security.new_url_token() + security.new_url_token()
@@ -184,6 +185,7 @@ async def finish(
     state: str,
     cookie_state: str | None,
     user_agent: str | None,
+    signed_in: uuid.UUID | None,
 ) -> auth_service.IssuedTokens | None:
     """Tokens for a sign-in; None when an existing session just linked its account."""
     if not cookie_state or cookie_state != state:
@@ -195,6 +197,9 @@ async def finish(
     verifier = decrypt(settings, "oidc-verifier", pending.verifier)
     row = await _config(session, org_id)
     await repo.delete(session, pending)  # one use
+    await session.commit()  # spent even if what follows fails; no connection held meanwhile
+    if link_user_id is not None and signed_in != link_user_id:
+        raise _fail("sso_state", "Sign in again, then link single sign-on")
     provider = await discover(row.config["issuer"])
     token = await _exchange(settings, row, provider, code, verifier)
     claims = await _claims(row, provider, token, nonce)
@@ -221,6 +226,8 @@ async def finish(
     if identity is not None:
         user = await user_repo.get_by_id(session, identity.user_id)
     else:
+        if signed_in is not None:
+            raise _signed_in()
         if await user_repo.get_by_email(session, email):
             raise _fail(
                 "sso_link_required",
@@ -232,9 +239,16 @@ async def finish(
             session, SsoIdentity(org_id=org_id, issuer=issuer, subject=subject, user_id=user.id)
         )
         await org_repo.leave_tenant(session)  # sessions are not tenant data
+    # Never swap a signed-in browser over to another account.
+    if signed_in is not None and (user is None or signed_in != user.id):
+        raise _signed_in()
     await _check_may_sign_in(session, user, org_id)
     security_event("sso_sign_in", org_id=org_id, user_id=user.id)
-    return await auth_service.start_session(session, settings, user, user_agent)
+    return await auth_service.start_session(session, settings, user, user_agent, sso_org_id=org_id)
+
+
+def _signed_in() -> AppError:
+    return _fail("sso_signed_in", "You are signed in already; sign out first")
 
 
 async def _check_may_sign_in(session: AsyncSession, user: User | None, org_id: uuid.UUID) -> None:
@@ -266,10 +280,11 @@ async def _provision(
     invitations = [
         i for i in await org_repo.pending_invitations(session, org_id, email) if i.expires_at > now
     ]
-    role = invitations[0].role if invitations else row.config.get("default_role")
+    invitation = invitations[0] if invitations else None
+    role = invitation.role if invitation else row.config.get("default_role")
     if role is None:
         raise _fail("sso_invitation_required", "Ask an administrator for an invitation")
-    if invitations and invitations[0].role == "guest":
+    if role == "guest":
         raise _fail("sso_invitation_required", "Guests accept their invitation by email")
     user = await user_repo.create(
         session,
@@ -277,9 +292,11 @@ async def _provision(
         security.hash_password(security.new_url_token()),  # unknown to everybody
         (name.strip() or email.split("@")[0])[:100],
     )
-    await access.set_tenant(session, org_id)
-    await entitlements.require_room(session, org_id, "members")
-    await repo.add(session, Membership(org_id=org_id, user_id=user.id, role=role))
-    if invitations:
-        invitations[0].accepted_at = now
+    if invitation:
+        # Exactly what accepting it by hand would check and grant.
+        await invitation_service.redeem(session, invitation, user.id)
+    else:
+        await access.set_tenant(session, org_id)
+        await entitlements.require_room(session, org_id, "members")
+        await repo.add(session, Membership(org_id=org_id, user_id=user.id, role=role))
     return user

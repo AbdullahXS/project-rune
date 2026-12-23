@@ -25,6 +25,10 @@ class BlockedAddress(ValueError):
     pass
 
 
+class EncodedReply(BlockedAddress):
+    """Compression would let a small reply become a huge one."""
+
+
 @dataclass(frozen=True)
 class Reply:
     status: int
@@ -84,19 +88,37 @@ async def request(
     *,
     headers: dict[str, str] | None = None,
     content: bytes | AsyncIterator[bytes] | None = None,
-    seconds: float = TIMEOUT_SECONDS,
+    seconds: float | None = None,
     max_response: int = MAX_RESPONSE,
+) -> Reply:
+    """`seconds` bounds the whole exchange, not just each read."""
+    seconds = seconds or TIMEOUT_SECONDS
+    async with asyncio.timeout(seconds):
+        return await _exchange(method, url, headers, content, seconds, max_response)
+
+
+async def _exchange(
+    method: str,
+    url: str,
+    headers: dict[str, str] | None,
+    content: bytes | AsyncIterator[bytes] | None,
+    seconds: float,
+    max_response: int,
 ) -> Reply:
     host, port, path = check_url(url)
     try:
-        addresses = await asyncio.wait_for(resolve(host, port), seconds)
+        addresses = await resolve(host, port)
     except OSError as exc:
         raise BlockedAddress("the host name does not resolve") from exc
     if not addresses or not all(is_public(a) for a in addresses):
         raise BlockedAddress("the host resolves to an address that is not public")
     address = f"[{addresses[0]}]" if ":" in addresses[0] else addresses[0]
     name = f"[{host}]" if ":" in host else host
-    sent = {**(headers or {}), "Host": name if port == 443 else f"{name}:{port}"}
+    sent = {
+        **(headers or {}),
+        "Host": name if port == 443 else f"{name}:{port}",
+        "Accept-Encoding": "identity",
+    }
     async with httpx.AsyncClient(
         transport=transport, trust_env=False, follow_redirects=False, timeout=seconds
     ) as client:
@@ -109,8 +131,10 @@ async def request(
         )
         response = await client.send(outgoing, stream=True)
         try:
+            if response.headers.get("content-encoding", "identity").lower() != "identity":
+                raise EncodedReply("encoded replies are not accepted")
             body = bytearray()
-            async for chunk in response.aiter_bytes():
+            async for chunk in response.aiter_bytes():  # no decoding: see above
                 body += chunk
                 if len(body) >= max_response:
                     break
