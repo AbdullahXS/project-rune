@@ -1,0 +1,499 @@
+/** Deliveries: assemble approved files, send them, and see what the recipient did. */
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import type { Org } from "../../api/endpoints.ts";
+import { errorMessage } from "../../api/messages.ts";
+import type { DeliveryDetail } from "../../api/production.ts";
+import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
+import type { SectionProps } from "../nav.ts";
+import { IssuedLinks, saveBlob } from "../parts.tsx";
+import { atLeast, editableWorkspaces } from "../permissions.ts";
+import { keys, production, unwrap, useAction, useMembers, useWorkspaces } from "../query.ts";
+import { go, href } from "../route.ts";
+import {
+  ConfirmDialog,
+  Empty,
+  Failed,
+  FormDialog,
+  formatBytes,
+  formatDate,
+  Load,
+  Loading,
+  Notice,
+  Page,
+  Section,
+  Select,
+} from "../ui.tsx";
+import { canEdit, memberName, parsePeople } from "../work.ts";
+import AddFiles from "./AddFiles.tsx";
+import NewDelivery from "./NewDelivery.tsx";
+import { Sharing } from "./Sharing.tsx";
+
+const STATUS = { draft: "Draft", ready: "Ready to send", sent: "Sent" } as const;
+
+interface ManifestFile {
+  path: string;
+  format: string;
+  width: number | null;
+  height: number | null;
+  bytes: number;
+  project: string | null;
+  approval_status: string;
+  approved_round: number | null;
+}
+interface Manifest {
+  delivered_at: string;
+  from: string;
+  client: string | null;
+  files: ManifestFile[];
+}
+
+const approval = (status: string | null) =>
+  status === "approved"
+    ? "Approved"
+    : status === "changed"
+      ? "Changed since approval"
+      : "Not approved";
+
+function ManifestView({ manifest }: { manifest: Manifest }) {
+  return (
+    <>
+      <p className="hint">
+        From {manifest.from}
+        {manifest.client ? ` for ${manifest.client}` : ""}.
+      </p>
+      <div className="bz-scroll">
+        <table className="bz-table">
+          <thead>
+            <tr>
+              <th scope="col">File name</th>
+              <th scope="col">Format</th>
+              <th scope="col">Dimensions</th>
+              <th scope="col">Project</th>
+              <th scope="col">Approval</th>
+              <th scope="col">Delivered</th>
+            </tr>
+          </thead>
+          <tbody>
+            {manifest.files.map((f) => (
+              <tr key={f.path}>
+                <td>{f.path}</td>
+                <td>{f.format.toUpperCase()}</td>
+                <td>{f.width && f.height ? `${f.width} × ${f.height}` : "—"}</td>
+                <td>{f.project ?? "—"}</td>
+                <td>
+                  {approval(f.approval_status)}
+                  {f.approved_round ? ` (round ${f.approved_round})` : ""}
+                </td>
+                <td>{formatDate(manifest.delivered_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function SendDialog({
+  org,
+  delivery,
+  onClose,
+  onSent,
+}: {
+  org: Org;
+  delivery: DeliveryDetail;
+  onClose: () => void;
+  onSent: (links: { who: string; token: string; emailed: boolean }[]) => void;
+}) {
+  const [who, setWho] = useState("");
+  const [reason, setReason] = useState("");
+  const [days, setDays] = useState("30");
+  const action = useAction(keys.org(org.id));
+  const unapproved = delivery.items.filter((i) => i.approval_status !== "approved");
+  const manager = atLeast(org.role, "manager");
+  const { people, bad } = parsePeople(who);
+  if (unapproved.length && !manager)
+    return (
+      <Dialog title="Approval needed" isOpen onOpenChange={(o) => !o && onClose()}>
+        <p>
+          {unapproved.length} {unapproved.length === 1 ? "file is" : "files are"} not approved. A
+          manager can send anyway, with a reason.
+        </p>
+        <div className="dialog-actions">
+          <Button onPress={onClose}>Close</Button>
+        </div>
+      </Dialog>
+    );
+  return (
+    <FormDialog
+      title="Send delivery"
+      submitLabel={unapproved.length ? "Send unapproved work" : "Send"}
+      danger={unapproved.length > 0}
+      onClose={onClose}
+      canSubmit={bad.length === 0 && (unapproved.length === 0 || reason.trim().length > 0)}
+      onSubmit={async () => {
+        const r = await production.deliveries.send(org.id, delivery.id, {
+          recipients: people,
+          override_reason: reason.trim(),
+          link_expires_in_days: Number(days),
+        });
+        if (!r.ok) return errorMessage(r.error);
+        await action.run(async () => r);
+        onSent(
+          r.data.links.map((l) => ({
+            who: l.recipient_email,
+            token: l.token,
+            emailed: l.email_queued,
+          })),
+        );
+        return null;
+      }}
+    >
+      {unapproved.length ? (
+        <>
+          <Notice tone="error">
+            {unapproved.length} of {delivery.items.length} files have not been approved. The
+            manifest will say so, and your reason is recorded.
+          </Notice>
+          <TextField
+            label="Why send it without approval?"
+            multiline
+            value={reason}
+            onChange={setReason}
+            maxLength={2000}
+          />
+        </>
+      ) : (
+        <p>Every file is approved. A sent delivery can't be changed.</p>
+      )}
+      <TextField
+        label="Recipients"
+        hint="One per line: Name <email>. Leave empty to make links later."
+        multiline
+        value={who}
+        onChange={setWho}
+      />
+      {bad.length ? <p className="field-error">Not an email address: {bad.join(", ")}</p> : null}
+      <Select
+        label="Links work for"
+        value={days}
+        onChange={setDays}
+        options={["7", "14", "30", "90"].map((d) => ({ value: d, label: `${d} days` }))}
+      />
+    </FormDialog>
+  );
+}
+
+const EVENT: Record<string, string> = {
+  created: "Created",
+  sent: "Sent",
+  downloaded: "Downloaded",
+  archive_downloaded: "Downloaded everything",
+  received: "Confirmed receipt",
+  receipt: "Confirmed receipt",
+  override: "Sent without full approval",
+};
+
+function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
+  const workspaces = useWorkspaces(org.id);
+  const members = useMembers(org.id);
+  const key = keys.of(org.id, "delivery", deliveryId);
+  const delivery = useQuery({
+    queryKey: key,
+    queryFn: () => unwrap(production.deliveries.get(org.id, deliveryId)),
+    // The download bundle is packed by the worker after sending.
+    refetchInterval: (q) =>
+      q.state.data?.status === "sent" && !q.state.data.archive_ready ? 2000 : false,
+  });
+  const action = useAction(key, keys.of(org.id, "deliveries"));
+  const [sending, setSending] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [links, setLinks] = useState<{ who: string; token: string; emailed: boolean }[] | null>(
+    null,
+  );
+
+  return (
+    <Load query={delivery}>
+      {(d) => {
+        const manage = canEdit(workspaces.data, d.workspace_id);
+        const sent = d.status === "sent";
+        const projects = [...new Set(d.items.flatMap((i) => (i.project_id ? [i.project_id] : [])))];
+        return (
+          <Page
+            title={d.title}
+            context={
+              <>
+                <a href={href(org.id, "deliveries")}>Deliveries</a> · {STATUS[d.status]}
+                {d.sent_at ? ` ${formatDate(d.sent_at)}` : ""}
+                {d.job_id ? (
+                  <>
+                    {" · "}
+                    <a href={href(org.id, "production", d.job_id)}>Job</a>
+                  </>
+                ) : null}
+              </>
+            }
+            actions={
+              <>
+                {manage && !sent ? (
+                  <>
+                    <Button variant="ghost" onPress={() => setRemoving(true)}>
+                      Delete
+                    </Button>
+                    <Button
+                      isDisabled={action.busy || d.items.length === 0}
+                      variant={d.status === "draft" ? "primary" : "default"}
+                      onPress={() =>
+                        void action.run(() => production.deliveries.ready(org.id, d.id))
+                      }
+                    >
+                      Mark ready
+                    </Button>
+                    {d.status === "ready" ? (
+                      <Button variant="primary" onPress={() => setSending(true)}>
+                        Send…
+                      </Button>
+                    ) : null}
+                  </>
+                ) : null}
+                {sent ? (
+                  <Button
+                    isDisabled={!d.archive_ready}
+                    onPress={async () => {
+                      const got = await production.deliveries.archive(org.id, d.id);
+                      if (got.ok) await saveBlob(got.data, `${d.title}.zip`);
+                      else await action.run(async () => got);
+                    }}
+                  >
+                    {d.archive_ready ? "Download all" : "Packing…"}
+                  </Button>
+                ) : null}
+              </>
+            }
+          >
+            {action.error ? <Notice tone="error">{action.error}</Notice> : null}
+            {d.override_reason ? (
+              <Notice tone="error">Sent without full approval: {d.override_reason}</Notice>
+            ) : null}
+            {d.message ? <p className="bz-pre">{d.message}</p> : null}
+            <Section title={`Files (${d.items.length})`}>
+              {d.items.length === 0 ? (
+                <p className="hint">No files yet.</p>
+              ) : (
+                <ul className="bz-grants">
+                  {d.items.map((i) => (
+                    <li key={i.id}>
+                      <span>
+                        {d.status === "draft" ? i.name : i.path || i.name}
+                        <small>
+                          {i.format.toUpperCase()}
+                          {i.width && i.height ? ` · ${i.width} × ${i.height}` : ""} ·{" "}
+                          {formatBytes(i.bytes)} · {approval(i.approval_status)}
+                        </small>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        aria-label={`Download ${i.name}`}
+                        onPress={async () => {
+                          const got = await production.deliveries.item(org.id, d.id, i.id);
+                          if (got.ok) await saveBlob(got.data, `${i.name}.${i.format}`);
+                        }}
+                      >
+                        Download
+                      </Button>
+                      {manage && !sent ? (
+                        <Button
+                          variant="ghost"
+                          aria-label={`Remove ${i.name}`}
+                          onPress={() =>
+                            void action.run(() =>
+                              production.deliveries.removeItem(org.id, d.id, i.id),
+                            )
+                          }
+                        >
+                          Remove
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {projects.map((id) => (
+                <ProjectRef key={id} org={org} projectId={id} />
+              ))}
+            </Section>
+            {manage && !sent ? (
+              <Section title="Add files">
+                <AddFiles org={org} delivery={d} />
+              </Section>
+            ) : null}
+            {d.manifest ? (
+              <Section title="Manifest">
+                <ManifestView manifest={d.manifest as unknown as Manifest} />
+              </Section>
+            ) : null}
+            {sent && manage ? (
+              <Section title="Client links">
+                <Sharing org={org} target={{ kind: "delivery", id: d.id }} />
+              </Section>
+            ) : null}
+            <Section title="Record">
+              {d.events.length === 0 ? (
+                <p className="hint">Downloads and receipts appear here.</p>
+              ) : (
+                <ul className="bz-feed">
+                  {d.events.map((e, n) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: an append-only log
+                    <li key={n}>
+                      <span>
+                        {EVENT[e.kind] ?? e.kind}
+                        {" by "}
+                        {e.user_id
+                          ? memberName(members.data, e.user_id)
+                          : `${e.actor_name || e.actor_email || "a visitor"} (unverified)`}
+                        {e.item_id
+                          ? `: ${d.items.find((i) => i.id === e.item_id)?.name ?? "a file"}`
+                          : ""}
+                      </span>
+                      <time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString()}</time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+            {sending ? (
+              <SendDialog
+                org={org}
+                delivery={d}
+                onClose={() => setSending(false)}
+                onSent={(made) => {
+                  if (made.length) setLinks(made);
+                }}
+              />
+            ) : null}
+            {links ? <IssuedLinks links={links} onClose={() => setLinks(null)} /> : null}
+            {removing ? (
+              <ConfirmDialog
+                title={`Delete ${d.title}?`}
+                body={<p>The draft and its files are removed.</p>}
+                confirmLabel="Delete delivery"
+                onConfirm={async () => {
+                  const done = await action.run(() => production.deliveries.remove(org.id, d.id));
+                  if (done) go(org.id, "deliveries");
+                  return null;
+                }}
+                onClose={() => setRemoving(false)}
+              />
+            ) : null}
+          </Page>
+        );
+      }}
+    </Load>
+  );
+}
+
+function ProjectRef({ org, projectId }: { org: Org; projectId: string }) {
+  const reviews = useQuery({
+    queryKey: keys.of(org.id, "reviews", { project_id: projectId }),
+    queryFn: () => unwrap(production.reviews.list(org.id, { project_id: projectId })),
+  });
+  const latest = reviews.data?.items.toSorted((a, b) => b.round - a.round)[0];
+  return latest ? (
+    <p className="hint">
+      Source review: <a href={href(org.id, "reviews", latest.id)}>{latest.title}</a>
+    </p>
+  ) : null;
+}
+
+function DeliveryList({ org }: { org: Org }) {
+  const workspaces = useWorkspaces(org.id);
+  const [status, setStatus] = useState("");
+  const [creating, setCreating] = useState(false);
+  const may = editableWorkspaces(workspaces.data ?? []).length > 0;
+  const query = useInfiniteQuery({
+    queryKey: keys.of(org.id, "deliveries", "list", status),
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        production.deliveries.list(org.id, {
+          ...(status && { status: status as keyof typeof STATUS }),
+          ...(pageParam && { cursor: pageParam }),
+        }),
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+  });
+  const items = query.data?.pages.flatMap((p) => p.items);
+  return (
+    <Page
+      title="Deliveries"
+      context="Final files, their manifest, and the record of who received them."
+      actions={
+        may ? (
+          <Button variant="primary" onPress={() => setCreating(true)}>
+            New delivery
+          </Button>
+        ) : null
+      }
+    >
+      <div className="bz-filters">
+        <Select
+          hideLabel
+          label="Delivery status"
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: "", label: "All deliveries" },
+            ...Object.entries(STATUS).map(([value, label]) => ({ value, label })),
+          ]}
+        />
+      </div>
+      {!items ? (
+        query.error ? (
+          <Failed error={query.error} retry={() => void query.refetch()} />
+        ) : (
+          <Loading />
+        )
+      ) : items.length === 0 ? (
+        <Empty title="No deliveries yet">
+          When work is approved, assemble the final files here and send one link.
+        </Empty>
+      ) : (
+        <table className="bz-table">
+          <thead>
+            <tr>
+              <th scope="col">Delivery</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((d) => (
+              <tr key={d.id}>
+                <td>
+                  <a className="bz-primary" href={href(org.id, "deliveries", d.id)}>
+                    {d.title}
+                  </a>
+                  <small>
+                    {workspaces.data?.find((w) => w.id === d.workspace_id)?.name} ·{" "}
+                    {formatDate(d.created_at)}
+                  </small>
+                </td>
+                <td>{STATUS[d.status]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {query.hasNextPage ? (
+        <div className="bz-more">
+          <Button onPress={() => void query.fetchNextPage()}>Load more</Button>
+        </div>
+      ) : null}
+      {creating ? <NewDelivery org={org} onClose={() => setCreating(false)} /> : null}
+    </Page>
+  );
+}
+
+export default function Deliveries({ org, id }: SectionProps) {
+  return id ? <DeliveryPage key={id} org={org} deliveryId={id} /> : <DeliveryList org={org} />;
+}

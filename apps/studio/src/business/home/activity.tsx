@@ -1,5 +1,5 @@
 /** The activity feed in words. Only what the server recorded; unknown verbs read plainly. */
-import type { Activity, Org } from "../../api/endpoints.ts";
+import type { Activity, Member, Org } from "../../api/endpoints.ts";
 import { timeAgo } from "../../features/projects/format.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { atLeast } from "../permissions.ts";
@@ -21,12 +21,39 @@ const PHRASES: Record<string, string> = {
   "resource.created": "added a file",
   "resource.updated": "updated a file",
   "resource.deleted": "deleted a file",
+  "request.created": "raised a request",
+  "request.accepted": "accepted a request",
+  "request.declined": "declined a request",
+  "request.withdrawn": "withdrew a request",
+  "job.created": "created a job",
+  "job.updated": "updated a job",
+  "job.moved": "moved a job",
+  "job.status_changed": "moved a job",
+  "job.commented": "commented on a job",
+  "review.opened": "asked for a review",
+  "review.commented": "commented on a review",
+  "review.decided": "responded to a review",
+  "review.approved": "approved a review",
+  "review.changes_requested": "asked for changes",
+  "review.cancelled": "cancelled a review",
+  "delivery.created": "started a delivery",
+  "delivery.sent": "sent a delivery",
+  "delivery.received": "confirmed receipt",
+  "delivery.downloaded": "downloaded a delivery",
 };
 
 export function describeActivity(a: Activity): { verb: string; subject: string } {
   const verb = PHRASES[a.verb] ?? a.verb.replace(/[._]/g, " ");
-  const subject = typeof a.meta.name === "string" ? a.meta.name : "";
+  const named = a.meta.name ?? a.meta.title;
+  const subject = typeof named === "string" ? named : "";
   return { verb, subject };
+}
+
+export function activityText(a: Activity, members: Member[] | undefined): string {
+  const m = members?.find((x) => x.user_id === a.actor_id);
+  const who = a.actor_id ? (m ? m.display_name || m.email : "Someone") : "A visitor";
+  const { verb, subject } = describeActivity(a);
+  return `${who} ${verb}${subject ? ` ${subject}` : ""}`;
 }
 
 export function ActivityList({

@@ -3,11 +3,14 @@
  * entry with `registerSection`; nothing shows up before its screen exists.
  */
 import {
+  ClipboardList,
   Contact,
   FolderKanban,
   House,
   Images,
   type LucideIcon,
+  MessageSquareText,
+  PackageCheck,
   Settings,
   UsersRound,
 } from "lucide-react";
@@ -40,6 +43,27 @@ export const SECTIONS: BusinessSection[] = [
     icon: House,
     visible: everyone,
     Component: lazy(() => import("./home/Home.tsx")),
+  },
+  {
+    id: "production",
+    label: "Production",
+    icon: ClipboardList,
+    visible: everyone,
+    Component: lazy(() => import("./production/Production.tsx")),
+  },
+  {
+    id: "reviews",
+    label: "Reviews",
+    icon: MessageSquareText,
+    visible: everyone,
+    Component: lazy(() => import("./reviews/Reviews.tsx")),
+  },
+  {
+    id: "deliveries",
+    label: "Deliveries",
+    icon: PackageCheck,
+    visible: members,
+    Component: lazy(() => import("./deliveries/Deliveries.tsx")),
   },
   {
     id: "projects",

@@ -1,0 +1,88 @@
+/** Small pieces used across production, reviews and deliveries. */
+import { useState } from "react";
+import { Button, Dialog } from "../ui/primitives.tsx";
+
+export const shareUrl = (token: string) =>
+  `${window.location.origin}${window.location.pathname}#/share?token=${encodeURIComponent(token)}`;
+
+/** Share links are shown once: the server keeps only a hash. */
+export function IssuedLinks({
+  links,
+  onClose,
+}: {
+  links: { who: string; token: string; emailed: boolean }[];
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState<string | null>(null);
+  return (
+    <Dialog title="Share links" isOpen onOpenChange={(o) => !o && onClose()}>
+      <p>Copy them now. For security they can't be shown again.</p>
+      <ul className="bz-list">
+        {links.map((l) => (
+          <li key={l.token} className="bz-item">
+            <strong>{l.who}</strong>
+            <small>
+              {l.emailed ? "An email with this link is queued." : "Not emailed: send it yourself."}
+            </small>
+            <input
+              className="input bz-link"
+              readOnly
+              aria-label={`Link for ${l.who}`}
+              value={shareUrl(l.token)}
+              onFocus={(e) => e.target.select()}
+            />
+            <Button
+              onPress={() =>
+                void navigator.clipboard.writeText(shareUrl(l.token)).then(
+                  () => setCopied(l.token),
+                  () => setCopied(null),
+                )
+              }
+            >
+              {copied === l.token ? "Copied" : "Copy"}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <div className="dialog-actions">
+        <Button variant="primary" onPress={onClose}>
+          Done
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+export function Field({
+  label,
+  type = "date",
+  value,
+  onChange,
+  list,
+  maxLength,
+}: {
+  label: string;
+  type?: string;
+  value: string;
+  onChange: (v: string) => void;
+  list?: string;
+  maxLength?: number;
+}) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <input
+        className="input"
+        type={type}
+        value={value}
+        list={list}
+        maxLength={maxLength}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  );
+}
+
+export function saveBlob(blob: Blob, name: string) {
+  return import("../platform/index.ts").then((m) => m.getPlatform().files.save(blob, name));
+}

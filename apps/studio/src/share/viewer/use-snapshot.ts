@@ -2,7 +2,7 @@
 import { loadDocument, type RuneDocument } from "@rune/document";
 import { useEffect, useRef, useState } from "react";
 
-export type AssetFetch = (sha256: string) => Promise<Blob | null>;
+export type AssetFetch = (sha256: string) => Promise<Blob | ArrayBuffer | null>;
 
 export interface Snapshot {
   doc: RuneDocument | null;
