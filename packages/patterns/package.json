@@ -11,7 +11,10 @@
     "./graphic": "./src/graphic/index.ts",
     "./sizes": "./src/sizes.ts",
     "./theme": "./src/theme.ts",
-    "./blocks": "./src/blocks.ts"
+    "./blocks": "./src/blocks.ts",
+    "./art": "./src/art.ts",
+    "./scene": "./src/scene.ts",
+    "./graphic-kit": "./src/graphic/kit.ts"
   },
   "scripts": {
     "test": "vitest run",

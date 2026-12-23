@@ -6,7 +6,11 @@
   "sideEffects": false,
   "description": "The local engine's pure part: error handling, design generation, styles, asset index and scoring. No DOM, network or storage.",
   "exports": {
-    "./errors": "./src/errors.ts"
+    "./errors": "./src/errors.ts",
+    "./assets": "./src/assets.ts",
+    "./score": "./src/score.ts",
+    "./styles": "./src/styles.ts",
+    "./generate": "./src/generate.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -16,5 +20,12 @@
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@rune/document": "workspace:*",
+    "@rune/graphics": "workspace:*",
+    "@rune/patterns": "workspace:*",
+    "@rune/presets": "workspace:*",
+    "@rune/quality": "workspace:*"
   }
 }

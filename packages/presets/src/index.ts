@@ -1,5 +1,5 @@
 export { paletteFromBrandColor } from "./brand.ts";
-export { contrastRatio, meetsContrast } from "./color.ts";
+export { contrastRatio, hexToOklch, meetsContrast } from "./color.ts";
 export { applyDnaOperations, type DnaDiffEntry, diffDNA } from "./diff.ts";
 export {
   paletteOperations,
