@@ -1,0 +1,189 @@
+/* What clients see. Same tokens as Studio; roomier, and built phone-first. */
+body:has(.sp) {
+  overflow: auto;
+}
+.sp {
+  min-height: 100vh;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.sp-head {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.sp-from {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.sp main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+}
+.sp h1 {
+  margin: 0;
+  font-size: clamp(22px, 5vw, 32px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.sp h2 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.sp-title {
+  margin-bottom: 20px;
+}
+.sp-title p {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+}
+.sp-title .sp-message {
+  max-width: 64ch;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.sp .sp-title .sp-status {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 2px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-bg);
+  color: var(--text);
+  font-weight: 600;
+}
+.sp-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
+.sp input,
+.sp textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 9px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.sp label {
+  display: block;
+  color: var(--text-muted);
+}
+.sp main button:not(.th button):not(.dv button) {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 550;
+}
+.sp main button.sp-primary:not(.th button):not(.dv button) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.sp main button:disabled {
+  opacity: 0.45;
+}
+.sp-who {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  max-width: 640px;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+.sp-who legend {
+  padding: 0 0 6px;
+  font-weight: 600;
+}
+.sp-who p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.sp-decide {
+  max-width: 640px;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-strong);
+}
+.sp-decide > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+}
+.sp-files {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sp-files li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sp-files li > div {
+  min-width: 0;
+}
+.sp-files strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.sp-files span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.sp-gate {
+  max-width: 380px;
+  margin: 8vh auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sp-gate p {
+  margin: 0;
+}
+.sp-error {
+  color: var(--danger);
+}
+.sp-done {
+  padding: 10px 14px;
+  border-left: 3px solid var(--ok);
+  background: var(--bg-raised);
+}
+@media (max-width: 860px) {
+  .sp-review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .sp main {
+    padding: 18px 14px 48px;
+  }
+  .sp-who {
+    grid-template-columns: 1fr;
+  }
+  .sp-decide > div > button {
+    flex: 1;
+  }
+}

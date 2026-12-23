@@ -1,0 +1,207 @@
+/* Uses the app's tokens, so the team view and the client portal match. */
+.dv {
+  min-width: 0;
+}
+.dv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.dv-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.dv-tools {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.dv-name {
+  color: var(--text-muted);
+}
+.dv-bar button {
+  min-height: var(--control);
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+}
+.dv-tools button {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.dv-bar button[aria-current="page"],
+.dv-bar button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--text);
+}
+.dv-hint {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+}
+.dv-scroll {
+  overflow: auto;
+  max-height: 72vh;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+}
+.dv-page {
+  position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #fff;
+}
+.dv-page iframe {
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.dv-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 2px solid var(--accent);
+  background: transparent;
+  cursor: crosshair;
+}
+.dv-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  translate: -50% -50%;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #2f4fd0;
+  color: #fff;
+  font:
+    600 12px / 1 system-ui,
+    sans-serif;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
+}
+.dv-pin[data-resolved] {
+  background: #5c626d;
+}
+.dv-pin[data-active] {
+  outline: 3px solid var(--focus);
+  z-index: 1;
+}
+.dv-marker {
+  background: #b3261e;
+}
+
+.th ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.th-thread {
+  padding: 10px 0 10px 10px;
+  border-bottom: 1px solid var(--border);
+  border-left: 2px solid transparent;
+}
+.th-thread[data-active] {
+  border-left-color: var(--accent);
+}
+.th-head,
+.th-actions,
+.th-own {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.th-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.th-actions label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  color: var(--text-muted);
+}
+.th button:not(.th-send) {
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+}
+.th .th-number {
+  margin-right: auto;
+  padding-left: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+.th-send {
+  min-height: var(--control);
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 500;
+}
+.th-send:disabled {
+  opacity: 0.45;
+}
+.th-meta,
+.th-empty {
+  margin: 6px 0 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.th-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.th-comment + .th-comment {
+  margin-left: 12px;
+}
+.th-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.th-own {
+  margin: 2px 0 0;
+}
+.th-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.th-compose textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.th-error {
+  margin: 0;
+  color: var(--danger);
+}

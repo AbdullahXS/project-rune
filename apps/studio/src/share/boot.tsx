@@ -1,0 +1,27 @@
+/** Entry of the client portal. Loaded instead of the app, never alongside it. */
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { createShareApi } from "./api.ts";
+import { Portal } from "./Portal.tsx";
+import { takeToken } from "./token.ts";
+import "../ui/styles.css";
+
+export function boot(container: HTMLElement) {
+  const referrer = document.createElement("meta");
+  referrer.name = "referrer";
+  referrer.content = "no-referrer";
+  document.head.append(referrer);
+  const token = takeToken(window.location, window.history, window.sessionStorage);
+  const base = import.meta.env.VITE_API_URL || "/api";
+  const api = token ? createShareApi(base, token) : null;
+  // A second link opened in the same tab starts over.
+  window.addEventListener("hashchange", () => {
+    if (!window.location.hash.startsWith("#/share") || window.location.hash.includes("token="))
+      window.location.reload();
+  });
+  createRoot(container).render(
+    <StrictMode>
+      <Portal api={api} />
+    </StrictMode>,
+  );
+}

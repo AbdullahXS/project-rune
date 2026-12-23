@@ -2,10 +2,12 @@ import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { api } from "../api/client.ts";
 import { createEndpoints } from "../api/endpoints.ts";
+import { createProductionEndpoints } from "../api/production.ts";
 import type { ApiError, ApiResult } from "../api/errors.ts";
 import { errorMessage } from "../api/messages.ts";
 
 export const endpoints = createEndpoints(api);
+export const production = createProductionEndpoints(api);
 
 /** An API error on the throwing side of TanStack Query. */
 export class ApiFailure extends Error {

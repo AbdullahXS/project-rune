@@ -2,6 +2,27 @@ import { type ApiError, fieldIssues } from "./errors.ts";
 
 /** One plain sentence per backend error code. */
 const BY_CODE: Record<string, string> = {
+  archive_not_ready: "The download is still being packed. Try again in a moment.",
+  bad_pattern: "That naming pattern has a placeholder or brace that isn't allowed.",
+  delivery_sent: "A sent delivery can't be changed.",
+  delivery_too_large: "That is more than one delivery can hold.",
+  empty_delivery: "Add at least one file first.",
+  identity_required: "Tell us your name and email address.",
+  illegal_transition: "The job can't move there from where it is now.",
+  not_ready: "Mark the delivery ready before sending it.",
+  not_sent: "This delivery hasn't been sent yet.",
+  project_exists: "This job already has a project.",
+  request_closed: "This request has already been dealt with.",
+  review_closed: "This review is closed.",
+  review_mismatch: "That review is of another project.",
+  start_required: "Choose a start date for a repeating procedure.",
+  too_many_items: "A delivery can't hold more files.",
+  too_many_reviewers: "This link has been used by too many people.",
+  unknown_timezone: "That time zone isn't recognised.",
+  version_conflict:
+    "Someone else changed this while you were editing. What you typed is still here; save again to apply it.",
+  passcode_required: "This link needs a passcode.",
+  wrong_passcode: "That passcode is not correct.",
   network: "Can't reach the server. Check your connection and try again.",
   already_member: "That person is already a member of this organisation.",
   bad_cursor: "That list changed while you were reading it. Reload and try again.",

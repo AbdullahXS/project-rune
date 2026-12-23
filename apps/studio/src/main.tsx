@@ -1,28 +1,16 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { App } from "./app/App.tsx";
-import { registerServiceWorker } from "./offline/register.ts";
-import { getPlatform } from "./platform/index.ts";
-import "./ui/styles.css";
-
-registerServiceWorker();
-
-// Once, on arriving at the projects list: no editor has unsaved references at this point.
-// Files the clipboard can still paste are kept.
-if (window.location.hash.replace(/^#\/?/, "") === "") {
-  let clipboard = "";
-  try {
-    clipboard = localStorage.getItem("rune.clipboard") ?? "";
-  } catch {}
-  getPlatform()
-    .blobs.collectGarbage(clipboard.match(/[a-f0-9]{64}/g) ?? [])
-    .catch((error) => console.error("Unused files could not be cleared", error));
-}
-
+/**
+ * Two programs share this page. A client opening a share link gets only the portal: no account,
+ * no app code, no service worker. Everything else is Studio.
+ */
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root");
-createRoot(container).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+
+if (/^#\/share(\?|$)/.test(window.location.hash))
+  void import("./share/boot.tsx").then((m) => m.boot(container));
+else {
+  void import("./app/start.tsx").then((m) => m.start(container));
+  // Following a share link from inside the app needs the other program.
+  window.addEventListener("hashchange", () => {
+    if (/^#\/share\?/.test(window.location.hash)) window.location.reload();
+  });
+}
