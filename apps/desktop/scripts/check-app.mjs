@@ -19,7 +19,12 @@ const { packRune } = await import("../../studio/src/features/rune-file.ts");
 const { chromium, expect } = createRequire(join(root, "apps/studio/package.json"))(
   "@playwright/test",
 );
-const exe = join(root, "apps/desktop/src-tauri/target/release/rune-desktop.exe");
+/** `--exe <path>` checks another copy, such as an installed one. */
+const at = process.argv.indexOf("--exe");
+const exe =
+  at > 0
+    ? process.argv[at + 1]
+    : join(root, "apps/desktop/src-tauri/target/release/rune-desktop.exe");
 const work = join(root, ".tmp/desktop-check");
 const data = join(process.env.LOCALAPPDATA, "dev.rune.desktop");
 const library = join(data, "library");
