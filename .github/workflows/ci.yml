@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1" # weekly, so newly published advisories are noticed
 
 permissions:
   contents: read
@@ -219,3 +221,39 @@ jobs:
           path: |
             apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
             apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+
+  dependencies:
+    name: Dependency security (npm, Python, Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: npm packages
+        run: pnpm audit
+
+      - name: Python packages
+        if: always()
+        working-directory: backend
+        run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt -q > /tmp/requirements.txt
+          # GHSA-rr9w-vmjp-9cg9 (Pillow ImageMath crash through a TIFF) has no fixed release yet. Rune
+          # neither uses ImageMath nor opens TIFF; the check keeps that true. Remove both once fixed.
+          if grep -rn "ImageMath" app; then echo "ImageMath is unsafe here"; exit 1; fi
+          uvx pip-audit@2.9.0 -r /tmp/requirements.txt --disable-pip --require-hashes --ignore-vuln GHSA-rr9w-vmjp-9cg9
+
+      - name: Rust crates
+        if: always()
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
