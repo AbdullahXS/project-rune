@@ -562,16 +562,32 @@ export function exportPageSvg(
       const asset = node.props.assetId ? doc.assets[node.props.assetId] : undefined;
       const data = asset ? options.assets?.get(asset.id) : undefined;
       if (asset?.kind === "image" && data) {
-        const fit = s.objectFit === "contain" ? "meet" : "slice";
-        group.children.push(
-          element("image", {
-            ...rectAttrs(box, 0),
-            href: `data:${asset.storage.mime};base64,${base64(data.bytes)}`,
-            preserveAspectRatio:
-              s.objectFit === "fill" || s.objectFit === undefined ? "none" : `xMidYMid ${fit}`,
-            ...(rx > 0 && { "clip-path": clipTo(box, rx) }),
-          }),
-        );
+        // `object-fit` and `object-position` as geometry: the focal point decides what is cropped.
+        const fit = s.objectFit ?? "fill";
+        let place: Box = box;
+        if (fit !== "fill") {
+          const { width, height } = asset.storage;
+          const scale =
+            fit === "none"
+              ? 1
+              : (fit === "cover" ? Math.max : Math.min)(box.width / width, box.height / height);
+          const at = s.objectPosition ?? { x: 50, y: 50 };
+          place = {
+            x: box.x + ((box.width - width * scale) * at.x) / 100,
+            y: box.y + ((box.height - height * scale) * at.y) / 100,
+            width: width * scale,
+            height: height * scale,
+          };
+        }
+        const image = element("image", {
+          ...rectAttrs(place, 0),
+          href: `data:${asset.storage.mime};base64,${base64(data.bytes)}`,
+          preserveAspectRatio: "none",
+        });
+        const spills = place.width > box.width + 0.01 || place.height > box.height + 0.01;
+        if (rx > 0 || spills) {
+          group.children.push(element("g", { "clip-path": clipTo(box, rx) }, [image]));
+        } else group.children.push(image);
       } else warnings.add("An image without data was skipped");
     } else if ((node.type === "vector" || node.type === "icon") && box) {
       const asset = node.props.assetId ? doc.assets[node.props.assetId] : undefined;

@@ -10,6 +10,7 @@ import { AssetActions } from "./vector/AssetActions.tsx";
 
 // Only small triggers are imported directly; everything behind them loads on first use.
 const MotionSection = lazy(() => import("./motion/MotionSection.tsx"));
+const PictureSection = lazy(() => import("./picture/PictureSection.tsx"));
 const QualityPanel = lazy(() => import("./quality/QualityPanel.tsx"));
 const VectorEditor = lazy(() => import("./vector/VectorEditor.tsx"));
 
@@ -59,7 +60,14 @@ const applies = (node: RuneNode) => node.type !== "root";
 
 export const editorExtensions: EditorExtensions = {
   topBar: [{ id: "export", Component: ExportButton }],
-  inspector: [{ id: "motion", applies, Component: lazily(MotionSection) }],
+  inspector: [
+    {
+      id: "picture",
+      applies: (node) => node.type === "image" && Boolean(node.props.assetId),
+      Component: lazily(PictureSection),
+    },
+    { id: "motion", applies, Component: lazily(MotionSection) },
+  ],
   panels: [
     { id: "quality", title: "Quality", Component: lazily(QualityPanel), badge: QualityBadge },
   ],

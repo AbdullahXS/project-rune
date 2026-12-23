@@ -72,7 +72,7 @@ describe("exportPageSvg", () => {
     ]) {
       expect(svg).toContain(part);
     }
-    expect(svg).toMatch(/<image [^>]*clip-path="url\(#d\d+\)"/);
+    expect(svg).toMatch(/<g clip-path="url\(#d\d+\)"><image /);
     expect(() => parseXml(svg)).not.toThrow();
     // Every reference points at a definition.
     const ids = new Set([...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));

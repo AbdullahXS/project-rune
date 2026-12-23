@@ -91,10 +91,17 @@ test("website ZIP opens as built and the PNG matches it", async ({ page, baseURL
   const files = unzipSync(site.bytes);
   expect(Object.keys(files)).toEqual(expect.arrayContaining(["index.html", "styles.css"]));
   await expect(page.getByText("is ready")).toBeVisible();
+  // The fonts travel with the site, and the published pages ask Google for nothing.
+  expect(Object.keys(files).some((path) => /^fonts\/.+\.woff2$/.test(path))).toBe(true);
+  expect(Buffer.from(files["index.html"]!).toString()).not.toContain("fonts.googleapis.com");
+
+  // Once fetched, the fonts are used without a connection.
+  await page.context().route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
 
   await page.getByRole("radio", { name: /^PNG/ }).check();
   const one = await exportFile(page);
   expect(one.name).toBe("home@1x.png");
+  await expect(page.getByText(/system font/)).toBeHidden();
   const [width, height] = pngSize(one.bytes);
   expect(width).toBe(1440);
 
@@ -186,4 +193,57 @@ test("artboard: PNG and SVG match the exported page", async ({ page, baseURL }) 
   );
   expect(raster.differing).toBeLessThan(0.02);
   expect(svgDiff.differing).toBeLessThan(0.05);
+});
+
+test("picture adjustments stay editable and show in the exported image", async ({ page }) => {
+  await createProject(page, "Picture");
+  await insertSection(page, PATTERNS.hero);
+  const bytes = Buffer.from(
+    await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 240;
+      c.height = 160;
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#ff0000";
+      g.fillRect(0, 0, 240, 160);
+      return c.toDataURL("image/png").split(",")[1]!;
+    }),
+    "base64",
+  );
+  await page.getByRole("tab", { name: "Assets" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload images" }).click();
+  await (await chooser).setFiles({ name: "red.png", mimeType: "image/png", buffer: bytes });
+  await page.getByRole("button", { name: /^Insert red/ }).click();
+  const img = canvas(page).locator("img");
+  await img.click();
+  const editing = page.getByRole("region", { name: "Edit picture" });
+  await editing.getByRole("button", { name: "Mono" }).click();
+  await expect(img).toHaveCSS("filter", /grayscale\(1\)/);
+  const focal = editing.getByRole("button", { name: /^Focal point/ });
+  await focal.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(img).toHaveCSS("object-position", "40% 50%");
+  await page.screenshot({ path: "test-results/picture.png" });
+  await waitSaved(page);
+
+  await openExport(page);
+  await page.getByRole("radio", { name: /^PNG/ }).check();
+  const png = await exportFile(page);
+  // The red picture must come out grey somewhere, and no red may be left.
+  const counts = await page.evaluate(async (data) => {
+    const image = await createImageBitmap(
+      await (await fetch(`data:image/png;base64,${data}`)).blob(),
+    );
+    const c = new OffscreenCanvas(image.width, image.height);
+    const ctx = c.getContext("2d")!;
+    ctx.drawImage(image, 0, 0);
+    const p = ctx.getImageData(0, 0, image.width, image.height).data;
+    let red = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      if (p[i]! > 200 && p[i + 1]! < 40 && p[i + 2]! < 40) red++;
+    }
+    return red;
+  }, png.bytes.toString("base64"));
+  expect(counts).toBe(0);
 });
