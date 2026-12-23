@@ -14,7 +14,7 @@ Projects are kept on this computer and saved while you work. **Export** makes we
 
 ## Clients, jobs, reviews and deliveries
 
-**Sign in**, then **Use on this computer**. Rune starts a private workspace of its own: no account, no password, no server. It runs only while Rune is open and is reachable only from this computer.
+**Sign in**, then **Use on this computer**. Rune starts a private workspace of its own: no account, no password, no server. It runs only while Rune is open and is reachable only from this computer. Its database has a random password of its own, so other programs and Windows accounts cannot read it.
 
 Links for clients need a Rune server they can reach. To work with others, choose **Sign in** and enter the server's address; see [Deployment](deployment.md). Email, card payments and company sign-in also need a server.
 

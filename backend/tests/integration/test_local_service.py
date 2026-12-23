@@ -1,5 +1,6 @@
 """The service inside the Windows app, started as the app starts it."""
 
+import asyncio
 import json
 import os
 import socket
@@ -7,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import asyncpg
 import httpx
 import pytest
 
@@ -17,6 +19,17 @@ def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
+
+
+async def database_opens(port: int, password: str | None) -> bool:
+    try:
+        link = await asyncpg.connect(
+            host="127.0.0.1", port=port, user="postgres", database="postgres", password=password
+        )
+    except (asyncpg.InvalidPasswordError, asyncpg.InvalidAuthorizationSpecificationError):
+        return False
+    await link.close()
+    return True
 
 
 @pytest.mark.integration
@@ -55,6 +68,12 @@ def test_starts_serves_its_owner_and_stops_with_the_app(tmp_path):
             )
             ours = httpx.get(base + "/health", headers={"Origin": "http://tauri.localhost"})
             assert ours.headers["access-control-allow-origin"] == "http://tauri.localhost"
+            # Other programs and people on this computer can reach the port, but not the data.
+            db = int((folder / "pgdata" / "postmaster.pid").read_text().splitlines()[3])
+            secret = folder / "db_password"
+            assert not asyncio.run(database_opens(db, "guess"))
+            assert secret.is_file()
+            assert asyncio.run(database_opens(db, secret.read_text(encoding="utf-8").strip()))
         finally:
             process.stdin.close()
             assert process.wait(30) == 0

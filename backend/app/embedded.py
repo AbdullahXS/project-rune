@@ -14,7 +14,12 @@ def asyncpg_url(url: str) -> str:
 
 
 def jwt_secret(folder: Path) -> str:
-    path = folder / "jwt_secret"
+    return kept_secret(folder / "jwt_secret")
+
+
+def kept_secret(path: Path) -> str:
+    """The secret in this file, made the first time it is asked for."""
+    folder = path.parent
     if path.is_file():
         existing = path.read_text(encoding="utf-8").strip()
         if len(existing) >= 48:
@@ -29,6 +34,39 @@ def pg_bin() -> Path:
     import pgserver
 
     return Path(pgserver.__file__).resolve().parent / "pginstall" / "bin"
+
+
+def create_with_password(pgdata: Path) -> str:
+    """Create the cluster, if there is none, so that it asks everyone for a password.
+
+    pgserver would create it open to every program and person on the computer. It leaves a cluster
+    that exists as it is. Returns the password, which is kept beside the data.
+    """
+    import shutil
+    import subprocess
+
+    secret_file = pgdata.parent / "db_password"
+    secret = kept_secret(secret_file)
+    if (pgdata / "PG_VERSION").is_file():
+        return secret
+    # Finished under another name first: an interrupted start leaves nothing half made.
+    making = pgdata.with_name("pgdata.new")
+    shutil.rmtree(making, ignore_errors=True)
+    initdb = str(pg_bin() / ("initdb.exe" if os.name == "nt" else "initdb"))
+    options = [
+        "--auth=scram-sha-256",
+        f"--pwfile={secret_file}",
+        "--encoding=utf8",
+        "-U",
+        "postgres",
+    ]
+    subprocess.run(  # noqa: S603  # a fixed binary; the arguments are our own paths
+        [initdb, "-D", str(making), *options], check=True, stdout=sys.stderr, stderr=sys.stderr
+    )
+    if pgdata.is_dir():
+        pgdata.rmdir()  # only ever an empty folder here; anything else must not be lost
+    making.rename(pgdata)
+    return secret
 
 
 def recover_if_unclean(pgdata: Path) -> None:

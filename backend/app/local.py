@@ -12,7 +12,7 @@ import sys
 import threading
 from pathlib import Path
 
-from app.embedded import asyncpg_url, jwt_secret, migrate, recover_if_unclean
+from app.embedded import asyncpg_url, create_with_password, jwt_secret, migrate, recover_if_unclean
 
 OWNER_EMAIL = "you@this-computer.local"
 APP_ORIGIN = "http://tauri.localhost"
@@ -66,9 +66,10 @@ def main() -> int:
     os.environ.update(settings(folder, port))
     signin = owner(folder)
 
+    password = create_with_password(folder / "pgdata")
     recover_if_unclean(folder / "pgdata")
     database = pgserver.get_server(folder / "pgdata", cleanup_mode="stop")
-    url = asyncpg_url(database.get_uri())
+    url = asyncpg_url(database.get_uri()).replace("postgres:@", f"postgres:{password}@", 1)
     os.environ["DATABASE_URL"] = url
     migrate(url)
 
