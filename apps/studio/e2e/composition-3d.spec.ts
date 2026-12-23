@@ -36,6 +36,9 @@ async function start(page: Page) {
   await expect(page.getByTestId("object-box")).toBeVisible({ timeout: 20_000 });
 }
 
+// Without a graphics card, as on GitHub, every 3D picture is drawn by the processor.
+test.describe.configure({ timeout: 180_000 });
+
 test("a 3D title is moved, turned and scaled by its handles", async ({ page }) => {
   await start(page);
   await page.waitForTimeout(1500);
@@ -135,7 +138,6 @@ test("objects are picked on the stage, animated and seen from elsewhere", async 
 });
 
 test("3D presets show what they do, apply, and are exported as a picture", async ({ page }) => {
-  test.setTimeout(150_000);
   await start(page);
   await page.getByRole("radio", { name: "Presets" }).click({ force: true });
   const presets = page.getByRole("complementary", { name: "Presets" });

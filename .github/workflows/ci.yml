@@ -58,9 +58,19 @@ jobs:
           env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY pnpm --filter @rune/studio build
 
   e2e:
-    name: E2E (Playwright, Chromium)
+    # Together these run every test: four parts of the studio's, and those with the real backend, which
+    # share one database and run one after another.
+    name: E2E (${{ matrix.part }})
     runs-on: ubuntu-latest
-    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: studio 1, args: --shard=1/4, no-backend: "1" }
+          - { part: studio 2, args: --shard=2/4, no-backend: "1" }
+          - { part: studio 3, args: --shard=3/4, no-backend: "1" }
+          - { part: studio 4, args: --shard=4/4, no-backend: "1" }
+          - { part: business, args: --project=business, no-backend: "" }
     steps:
       - uses: actions/checkout@v4
 
@@ -78,6 +88,7 @@ jobs:
         run: pnpm --filter @rune/studio exec playwright install --with-deps chromium
 
       - uses: astral-sh/setup-uv@v6
+        if: ${{ !matrix.no-backend }}
         with:
           python-version: "3.12"
           enable-cache: true
@@ -85,19 +96,22 @@ jobs:
 
       # The business specs run against the real backend, which brings its own database.
       - name: Install the backend
+        if: ${{ !matrix.no-backend }}
         working-directory: backend
         run: uv sync --locked
 
       # ADR-0015: no AI configuration exists in this job (none is set anywhere); the suite also
       # asserts the app only talks to the dev server and Google Fonts.
       - name: Run end-to-end tests
-        run: pnpm --filter @rune/studio e2e
+        env:
+          RUNE_E2E_NO_BACKEND: ${{ matrix.no-backend }}
+        run: pnpm --filter @rune/studio exec playwright test ${{ matrix.args }}
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ strategy.job-index }}
           path: |
             apps/studio/playwright-report/
             apps/studio/test-results/
@@ -199,10 +213,12 @@ jobs:
         working-directory: infrastructure
         run: docker compose logs --no-color | tail -200
 
-  desktop:
-    name: Desktop (Windows installer)
+  desktop-checks:
+    name: Desktop (Windows checks)
     runs-on: windows-latest
-    needs: web
+    env:
+      # The installer's program shares the app's folder, so that both are kept together.
+      SETUP_TARGET: ${{ github.workspace }}/apps/desktop/src-tauri/target/setup
     steps:
       - uses: actions/checkout@v4
 
@@ -219,6 +235,18 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      # Compiled packages from last time; Cargo builds again whatever changed.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+            !apps/desktop/src-tauri/target/release/bundle
+          key: cargo-checks-${{ hashFiles('apps/desktop/**/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: cargo-checks-
 
       - name: Build the studio
         run: pnpm --filter @rune/studio build
@@ -241,10 +269,51 @@ jobs:
 
       - name: Installer checks
         working-directory: apps/desktop/setup
+        env:
+          CARGO_TARGET_DIR: ${{ env.SETUP_TARGET }}
         run: |
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+
+  desktop:
+    name: Desktop (Windows installer)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      # Compiled packages from last time; Cargo builds again whatever changed.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+            !apps/desktop/src-tauri/target/release/bundle
+          key: cargo-release-${{ hashFiles('apps/desktop/**/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: cargo-release-
+
+      - name: Build the studio
+        run: pnpm --filter @rune/studio build
+
+      # The app does not compile without the files it brings along.
+      - name: Put the workspace service together
+        run: pnpm --filter @rune/desktop build:service
 
       - name: Build installers
         run: pnpm --filter @rune/desktop desktop:build
@@ -259,6 +328,12 @@ jobs:
           node apps/desktop/scripts/check-setup.mjs --former "$(cygpath -w "$RUNNER_TEMP/former.exe")"
           node apps/desktop/scripts/check-setup.mjs
 
+      # Unsigned: Windows SmartScreen warns until a code-signing certificate is configured.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rune-windows
+          path: apps/desktop/src-tauri/target/release/bundle/setup/*.exe
+
       - name: Use the installed app
         shell: bash
         run: |
@@ -266,11 +341,16 @@ jobs:
           MSYS_NO_PATHCONV=1 apps/desktop/src-tauri/target/release/bundle/setup/Rune_*_x64-setup.exe /S /N "/D=$to"
           node apps/desktop/scripts/check-app.mjs --exe "$to\\rune.exe"
 
-      # Unsigned: Windows SmartScreen warns until a code-signing certificate is configured.
-      - uses: actions/upload-artifact@v4
+      - name: Keep what the check saw
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          name: rune-windows
-          path: apps/desktop/src-tauri/target/release/bundle/setup/*.exe
+          name: desktop-check
+          path: |
+            .tmp/desktop-check/*.png
+            .tmp/desktop-check/*.txt
+          include-hidden-files: true
+          retention-days: 7
 
   dependencies:
     name: Dependency security (npm, Python, Rust)
@@ -301,9 +381,16 @@ jobs:
           if grep -rn "ImageMath" app; then echo "ImageMath is unsafe here"; exit 1; fi
           uvx pip-audit@2.9.0 -r /tmp/requirements.txt --disable-pip --require-hashes --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
+      - uses: actions/cache@v4
+        if: always()
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-0.23
+
       - name: Rust crates
         if: always()
         working-directory: apps/desktop/src-tauri
         run: |
-          cargo install cargo-audit --locked
+          command -v cargo-audit || cargo install cargo-audit --locked
           cargo audit
+          cargo audit --file ../setup/Cargo.lock

@@ -1,5 +1,6 @@
 /** Starts the built Windows app and hands its window to Playwright. Shared by the check scripts. */
 import { execFileSync, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +47,35 @@ export async function attach(exe) {
     await new Promise((ok) => setTimeout(ok, 1500));
   };
   return { page, close };
+}
+
+/** On GitHub nobody sees the screen. Only there: elsewhere it is somebody's own desktop. */
+function describeFailure(work) {
+  if (!process.env.CI) return;
+  const look = `
+    $to = $env:RUNE_LOOK
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $s = [Windows.Forms.SystemInformation]::VirtualScreen
+    $p = New-Object Drawing.Bitmap $s.Width, $s.Height
+    [Drawing.Graphics]::FromImage($p).CopyFromScreen($s.Left, $s.Top, 0, 0, $p.Size)
+    $p.Save("$to\\desktop.png")
+    & {
+      Get-CimInstance Win32_Process | Where-Object Name -match 'rune|webview' | Format-List Name, ProcessId, ParentProcessId, CommandLine
+      Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq ${PORT}
+      Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, Responding, MainWindowTitle
+      Get-ChildItem "$env:LOCALAPPDATA\\dev.rune.*", "$to\\webview" -Depth 1 | Format-Table FullName, LastWriteTime
+      whoami /groups | Select-String 'Mandatory'
+    } *>&1 | Out-String -Width 4000 | Set-Content "$to\\state.txt"
+  `;
+  try {
+    execFileSync("powershell", ["-NoProfile", "-Command", look], {
+      env: { ...process.env, RUNE_LOOK: work },
+      stdio: "inherit",
+    });
+    console.log(readFileSync(join(work, "state.txt"), "utf8"));
+  } catch (error) {
+    console.error("Could not look at the desktop:", error.message);
+  }
 }
 
 export function createApp(exe, work) {
@@ -99,6 +129,7 @@ export function createApp(exe, work) {
       const left = new Promise((ok) => app.once("exit", ok));
       return { page, close, closeWindow, left };
     } catch (error) {
+      describeFailure(work);
       app.kill();
       throw error;
     }
