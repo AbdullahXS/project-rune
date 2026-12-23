@@ -57,6 +57,8 @@ class Blob(Base):
     storage_key: Mapped[str] = mapped_column(String(256))
     thumb_key: Mapped[str | None] = mapped_column(String(256))
     created_at: Mapped[datetime] = created_at_col()
+    # Last stored or reused; garbage collection counts its grace period from here.
+    touched_at: Mapped[datetime] = created_at_col()
 
 
 class ProjectAsset(Base):

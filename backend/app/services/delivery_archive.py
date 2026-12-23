@@ -53,6 +53,7 @@ async def build_archive(ctx: queue.JobContext, payload: dict[str, Any]) -> None:
                 _add(archive, "manifest.txt", manifest_text(delivery.manifest).encode())
             sha, size = await asyncio.to_thread(_hash, target)
             key = blob_key(org_id=delivery.org_id, user_id=None, sha256=sha)
+            await asset_repo.touch(session, delivery.org_id, None, sha)
             await storage.put_file(key, target, "application/zip")
         await asset_repo.insert_blob(
             session,

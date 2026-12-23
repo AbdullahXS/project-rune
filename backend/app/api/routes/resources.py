@@ -44,6 +44,21 @@ def _fields(row: Resource, blob: Blob) -> dict:
     }
 
 
+async def _outs(
+    session: SessionDep,
+    user_id: uuid.UUID,
+    org_id: uuid.UUID,
+    pairs: list[tuple[Resource, Blob]],
+) -> list[ResourceOut]:
+    collections = await resource_service.collections_of(
+        session, user_id, org_id, [row.id for row, _ in pairs]
+    )
+    return [
+        ResourceOut(**_fields(row, blob), collections=collections.get(row.id, []))
+        for row, blob in pairs
+    ]
+
+
 @router.get("")
 async def search_resources(
     org_id: uuid.UUID,
@@ -69,7 +84,7 @@ async def search_resources(
     rows, next_cursor = await resource_service.search_resources(
         session, user.id, org_id, filters, limit, cursor
     )
-    return ResourcePage(items=[ResourceOut(**_fields(*r)) for r in rows], next_cursor=next_cursor)
+    return ResourcePage(items=await _outs(session, user.id, org_id, rows), next_cursor=next_cursor)
 
 
 @router.post(
@@ -104,7 +119,7 @@ async def list_duplicates(
 ) -> list[DuplicateGroup]:
     groups = await resource_service.duplicates(session, user.id, org_id)
     return [
-        DuplicateGroup(sha256=sha, items=[ResourceOut(**_fields(*r)) for r in rows])
+        DuplicateGroup(sha256=sha, items=await _outs(session, user.id, org_id, rows))
         for sha, rows in groups
     ]
 
@@ -113,9 +128,8 @@ async def list_duplicates(
 async def get_resource(
     org_id: uuid.UUID, resource_id: uuid.UUID, user: CurrentUser, session: SessionDep
 ) -> ResourceOut:
-    return ResourceOut(
-        **_fields(*await resource_service.get_resource(session, user.id, org_id, resource_id))
-    )
+    pair = await resource_service.get_resource(session, user.id, org_id, resource_id)
+    return (await _outs(session, user.id, org_id, [pair]))[0]
 
 
 @router.patch("/{resource_id}")
@@ -129,7 +143,7 @@ async def update_resource(
     row, blob = await resource_service.update_resource(
         session, user.id, org_id, resource_id, body.changes()
     )
-    return ResourceOut(**_fields(row, blob))
+    return (await _outs(session, user.id, org_id, [(row, blob)]))[0]
 
 
 @router.delete("/{resource_id}", status_code=204)

@@ -64,6 +64,11 @@ class ResourceUpdate(Patch):
     _url = field_validator("source_url")(check_source_url)
 
 
+class CollectionRef(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
 class ResourceOut(BaseModel):
     id: uuid.UUID
     workspace_id: uuid.UUID | None
@@ -83,6 +88,7 @@ class ResourceOut(BaseModel):
     has_thumbnail: bool
     created_at: datetime
     updated_at: datetime
+    collections: list[CollectionRef] = Field(default_factory=list)  # only ones you can see
 
 
 class ResourceCreated(ResourceOut):

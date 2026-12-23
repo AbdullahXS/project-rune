@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     Blob,
+    Collection,
     CollectionItem,
     Project,
     Resource,
@@ -150,3 +151,20 @@ async def get_item(
             CollectionItem.resource_id == resource_id,
         )
     )
+
+
+async def collections_of(
+    session: AsyncSession, scope: Scope, resource_ids: list[uuid.UUID]
+) -> list[tuple[uuid.UUID, uuid.UUID, str]]:
+    """(resource, collection, name) for the collections visible in `scope`."""
+    stmt = (
+        select(CollectionItem.resource_id, Collection.id, Collection.name)
+        .join(Collection, Collection.id == CollectionItem.collection_id)
+        .where(
+            Collection.org_id == scope.org_id,
+            CollectionItem.resource_id.in_(resource_ids),
+            scope.clause(Collection.workspace_id),
+        )
+        .order_by(Collection.name, Collection.id)
+    )
+    return [(a, b, c) for a, b, c in (await session.execute(stmt)).all()]

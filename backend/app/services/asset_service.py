@@ -30,14 +30,15 @@ async def store_blob(
 ) -> Blob:
     """Exactly one of org_id / user_id names the tenant."""
     tenant_user = None if org_id else user_id
-    existing = await asset_repo.get_blob(session, org_id, tenant_user, file.sha256)
-    if existing is not None:
-        return existing
+    existing = await asset_repo.touch(session, org_id, tenant_user, file.sha256)
     key = blob_key(org_id=org_id, user_id=tenant_user, sha256=file.sha256)
     thumb_key = f"{key}.thumb.webp" if file.thumbnail else None
+    # Written even when the row exists (a no-op if the object is there): restores a lost object.
     await storage.put(key, file.data, file.mime)
     if thumb_key and file.thumbnail:
         await storage.put(thumb_key, file.thumbnail, "image/webp")
+    if existing is not None:
+        return existing
     await asset_repo.insert_blob(
         session,
         org_id=org_id,

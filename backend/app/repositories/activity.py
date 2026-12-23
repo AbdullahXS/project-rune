@@ -87,3 +87,8 @@ async def preferences_of(session: AsyncSession, user_ids: list[uuid.UUID]) -> di
 async def emails_of(session: AsyncSession, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
     stmt = select(User.id, User.email).where(User.id.in_(user_ids), User.deleted_at.is_(None))
     return {row.id: row.email for row in (await session.execute(stmt)).all()}
+
+
+async def names_of(session: AsyncSession, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    stmt = select(User.id, User.display_name).where(User.id.in_(user_ids))
+    return {row.id: row.display_name for row in (await session.execute(stmt)).all()}

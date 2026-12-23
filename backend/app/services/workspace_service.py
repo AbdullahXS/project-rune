@@ -136,3 +136,16 @@ async def remove_grant(
     if grant is None:
         raise access.not_found("Grant not found")
     await repo.delete(session, grant)
+
+
+async def client_refs(
+    session: AsyncSession, org_id: uuid.UUID, rows: list[Workspace]
+) -> dict[uuid.UUID, dict[str, Any]]:
+    """Client id and name for workspaces the caller has already been allowed to see."""
+    wanted = {w.client_id for w in rows if w.client_id}
+    if not wanted:
+        return {}
+    clients = await repo.list_in_org(
+        session, Client, org_id, Client.id.in_(wanted), order_by=Client.name
+    )
+    return {c.id: {"id": c.id, "name": c.name} for c in clients}

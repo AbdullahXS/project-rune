@@ -12,8 +12,8 @@ from app.api.deps import (
 )
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.schemas.auth import AuthOut, LoginIn, RefreshIn, RegisterIn, UserOut
-from app.services import auth_service
+from app.schemas.auth import AuthOut, LoginIn, ProfileUpdate, RefreshIn, RegisterIn, UserOut
+from app.services import account_service, auth_service
 from app.services.auth_service import IssuedTokens
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -113,6 +113,13 @@ async def logout(
     out.delete_cookie(ACCESS_COOKIE, path="/")
     out.delete_cookie(REFRESH_COOKIE, path="/auth")
     return out
+
+
+@router.patch("/me", dependencies=[Depends(default_rate_limit)])
+async def update_me(body: ProfileUpdate, user: CurrentUser, session: SessionDep) -> UserOut:
+    return UserOut.model_validate(
+        await account_service.update_profile(session, user, body.display_name)
+    )
 
 
 @router.get("/me", dependencies=[Depends(default_rate_limit)])

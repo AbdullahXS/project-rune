@@ -92,6 +92,17 @@
             ],
             "title": "Actor Id"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -539,6 +550,26 @@
         "title": "ClientOut",
         "type": "object"
       },
+      "ClientRef": {
+        "description": "All that someone who is not staff may know about a client.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ClientRef",
+        "type": "object"
+      },
       "ClientUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -699,6 +730,25 @@
           "created_at"
         ],
         "title": "CollectionOut",
+        "type": "object"
+      },
+      "CollectionRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CollectionRef",
         "type": "object"
       },
       "CollectionUpdate": {
@@ -4031,6 +4081,22 @@
         "title": "ProcedureTask",
         "type": "object"
       },
+      "ProfileUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "title": "ProfileUpdate",
+        "type": "object"
+      },
       "ProjectMove": {
         "properties": {
           "workspace_id": {
@@ -4690,6 +4756,13 @@
             "title": "Bytes",
             "type": "integer"
           },
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionRef"
+            },
+            "title": "Collections",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4847,6 +4920,13 @@
           "bytes": {
             "title": "Bytes",
             "type": "integer"
+          },
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionRef"
+            },
+            "title": "Collections",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -6652,6 +6732,24 @@
         "title": "SnapshotSummary",
         "type": "object"
       },
+      "StorageUsageOut": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bytes",
+          "files"
+        ],
+        "title": "StorageUsageOut",
+        "type": "object"
+      },
       "TaskCreate": {
         "properties": {
           "assignee_id": {
@@ -7167,6 +7265,16 @@
             ],
             "title": "Archived At"
           },
+          "client": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "client_id": {
             "anyOf": [
               {
@@ -7617,6 +7725,55 @@
           }
         },
         "summary": "Me",
+        "tags": [
+          "auth"
+        ]
+      },
+      "patch": {
+        "operationId": "auth_update_me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Update Me",
         "tags": [
           "auth"
         ]
@@ -17700,6 +17857,69 @@
         "summary": "Revoke Link",
         "tags": [
           "share links"
+        ]
+      }
+    },
+    "/orgs/{org_id}/storage-usage": {
+      "get": {
+        "operationId": "organisations_storage_usage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageUsageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Storage Usage",
+        "tags": [
+          "organisations"
         ]
       }
     },

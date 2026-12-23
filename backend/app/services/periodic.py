@@ -10,7 +10,7 @@ from app.models import Job, Procedure, Review
 from app.repositories import orgs as org_repo
 from app.repositories import production as production_repo
 from app.repositories import review as review_repo
-from app.services import job_states, procedure_service, recurrence
+from app.services import blob_gc, job_states, procedure_service, recurrence
 from app.services.access import ROLE_RANK, OrgContext
 from app.services.activity_service import notify
 
@@ -117,3 +117,4 @@ async def tick(
     async with factory() as session, session.begin():
         session.info["settings"] = settings
         await _remind(session, now)
+        await blob_gc.schedule(settings, session, now)

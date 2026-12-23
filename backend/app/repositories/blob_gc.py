@@ -1,0 +1,86 @@
+"""Which blobs nothing refers to any more. Runs as the system role, across tenants."""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import Text, cast, delete, exists, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import (
+    Blob,
+    Delivery,
+    DeliveryItem,
+    Project,
+    ProjectAsset,
+    ProjectSnapshot,
+    RequestAttachment,
+    Resource,
+    ReviewAsset,
+)
+
+
+def _no_rows_refer(cutoff: datetime) -> list:
+    """Foreign-key references. A soft-deleted resource stops counting after the grace period."""
+    return [
+        ~exists().where(ProjectAsset.blob_id == Blob.id),
+        ~exists().where(
+            Resource.blob_id == Blob.id,
+            or_(Resource.deleted_at.is_(None), Resource.deleted_at >= cutoff),
+        ),
+        ~exists().where(RequestAttachment.blob_id == Blob.id),
+        ~exists().where(ReviewAsset.blob_id == Blob.id),
+        ~exists().where(DeliveryItem.blob_id == Blob.id),
+        ~exists().where(Delivery.archive_blob_id == Blob.id),
+    ]
+
+
+async def candidates(
+    session: AsyncSession, cutoff: datetime, after: uuid.UUID | None, limit: int
+) -> list[uuid.UUID]:
+    stmt = select(Blob.id).where(Blob.touched_at < cutoff, *_no_rows_refer(cutoff))
+    if after is not None:
+        stmt = stmt.where(Blob.id > after)
+    return list((await session.scalars(stmt.order_by(Blob.id).limit(limit))).all())
+
+
+async def lock_if_still_old(
+    session: AsyncSession, blob_id: uuid.UUID, cutoff: datetime
+) -> Blob | None:
+    """Skips a blob that an upload is reusing or a new reference is being attached to."""
+    return await session.scalar(
+        select(Blob)
+        .where(Blob.id == blob_id, Blob.touched_at < cutoff)
+        .with_for_update(skip_locked=True)
+    )
+
+
+async def is_unreferenced(session: AsyncSession, blob: Blob, cutoff: datetime) -> bool:
+    """Call with the row locked: a fresh statement sees references committed before the lock.
+
+    Documents and snapshots name files by hash, so their text is searched too.
+    """
+    if not await session.scalar(select(Blob.id).where(Blob.id == blob.id, *_no_rows_refer(cutoff))):
+        return False
+    mine = (
+        Project.org_id == blob.org_id
+        if blob.org_id
+        else (Project.org_id.is_(None)) & (Project.owner_id == blob.user_id)
+    )
+    in_document = exists().where(mine, cast(Project.document, Text).contains(blob.sha256))
+    in_snapshot = exists().where(
+        ProjectSnapshot.project_id == Project.id,
+        mine,
+        cast(ProjectSnapshot.document, Text).contains(blob.sha256),
+    )
+    return not await session.scalar(select(or_(in_document, in_snapshot)))
+
+
+async def delete_blob(session: AsyncSession, blob_id: uuid.UUID) -> None:
+    await session.execute(delete(Blob).where(Blob.id == blob_id))
+
+
+async def org_usage(session: AsyncSession, org_id: uuid.UUID) -> tuple[int, int]:
+    """(bytes, files) stored for an organisation."""
+    stmt = select(func.coalesce(func.sum(Blob.bytes), 0), func.count()).where(Blob.org_id == org_id)
+    total, files = (await session.execute(stmt)).one()
+    return int(total), files

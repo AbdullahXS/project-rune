@@ -362,3 +362,16 @@ async def remove_from_collection(
     item = await resource_repo.get_item(session, collection_id, resource_id)
     if item is not None:
         await repo.delete(session, item)
+
+
+async def collections_of(
+    session: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID, resource_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[dict[str, Any]]]:
+    ctx = await access.authorize_org(session, user_id, org_id)
+    scope = await _scope(session, ctx)
+    found: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    for resource_id, collection_id, name in await resource_repo.collections_of(
+        session, scope, resource_ids
+    ):
+        found.setdefault(resource_id, []).append({"id": collection_id, "name": name})
+    return found

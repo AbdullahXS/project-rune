@@ -1,7 +1,7 @@
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 Client = Literal["web", "desktop"]
 
@@ -21,6 +21,13 @@ class LoginIn(BaseModel):
 class RefreshIn(BaseModel):
     refresh_token: str | None = Field(default=None, max_length=256)
     client: Client = "web"
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
+                                                   max_length=120)]  # fmt: skip
 
 
 class UserOut(BaseModel):

@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     smtp_starttls: bool = True
 
+    # Unreferenced files are removed this long after they were last used.
+    blob_gc_enabled: bool = True
+    blob_gc_grace_hours: int = Field(default=72, ge=24)
     invitation_ttl_days: int = Field(default=7, ge=1, le=60)
 
     @model_validator(mode="after")

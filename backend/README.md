@@ -53,6 +53,17 @@ Unknown, expired and revoked links answer the same 404. Names and emails typed b
 self-declared and reported as `verified: false`. Responses are `no-store` / `no-referrer`, and
 tokens are redacted from this app's logs. Configure any reverse proxy to do the same.
 
+## Storage
+`GET /orgs/{org_id}/storage-usage` gives the stored bytes and file count (staff only).
+
+The worker removes files nothing refers to once a day: no project, resource, request, review or
+delivery row points at them and no document or snapshot names their hash. A file is kept for
+`BLOB_GC_GRACE_HOURS` (default 72, minimum 24) after it was last stored or reused; a deleted
+resource stops counting after the same period. See what would go with
+`uv run python -m app.worker --gc --dry-run`, run it now with `--gc`, or turn the daily run off
+with `BLOB_GC_ENABLED=false`. Objects left behind by a failed upload (no database row) are not
+found by this.
+
 ## OpenAPI contract
 `openapi.json` is checked in and drift-tested. After changing routes or schemas, regenerate it:
 ```bash

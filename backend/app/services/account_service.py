@@ -180,3 +180,7 @@ async def delete_account(
     await session.commit()  # only remove bytes once the rows are really gone
     for key in keys:
         await storage.delete(key)
+
+
+async def update_profile(session: AsyncSession, user: User, display_name: str) -> User:
+    return await repo.update(session, user, {"display_name": display_name})

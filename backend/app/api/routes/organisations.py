@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, Response
 
 from app.api.deps import CurrentUser, SessionDep, default_rate_limit
 from app.models import Organisation
-from app.schemas.org import OrgCreate, OrgOut, OrgUpdate
-from app.services import org_service
+from app.schemas.org import OrgCreate, OrgOut, OrgUpdate, StorageUsageOut
+from app.services import blob_gc, org_service
 
 router = APIRouter(
     prefix="/orgs", tags=["organisations"], dependencies=[Depends(default_rate_limit)]
@@ -56,3 +56,10 @@ async def delete_organisation(
 ) -> Response:
     await org_service.delete_organisation(session, user.id, org_id)
     return Response(status_code=204)
+
+
+@router.get("/{org_id}/storage-usage")
+async def storage_usage(
+    org_id: uuid.UUID, user: CurrentUser, session: SessionDep
+) -> StorageUsageOut:
+    return StorageUsageOut(**await blob_gc.storage_usage(session, user.id, org_id))

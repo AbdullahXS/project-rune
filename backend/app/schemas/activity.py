@@ -10,6 +10,7 @@ from app.schemas.org import FromRow
 class ActivityOut(FromRow):
     id: uuid.UUID
     actor_id: uuid.UUID | None
+    actor_name: str | None = None
     verb: str
     object_type: str
     object_id: uuid.UUID

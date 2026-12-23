@@ -74,3 +74,10 @@ async def reschedule(
         .where(QueuedJob.id == job_id)
         .values(run_at=run_at, locked_at=None, last_error=error)
     )
+
+
+async def queued_since(session: AsyncSession, kind: str, since: datetime) -> bool:
+    found = await session.scalar(
+        select(QueuedJob.id).where(QueuedJob.kind == kind, QueuedJob.created_at >= since).limit(1)
+    )
+    return found is not None

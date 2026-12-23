@@ -1,9 +1,11 @@
-"""Queue worker: `uv run python -m app.worker` (`--once` drains what is due, then exits)."""
+"""Queue worker: `uv run python -m app.worker` (`--once` drains what is due, then exits;
+`--gc [--dry-run]` removes unreferenced files once and reports the totals)."""
 
 import asyncio
 import contextlib
 import sys
 import time
+from datetime import timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -13,7 +15,8 @@ import app.services.delivery_archive  # noqa: F401  (registers handlers)
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.db.session import create_engine, create_session_factory
-from app.services import periodic, queue
+from app.services import blob_gc, periodic, queue
+from app.storage import create_storage
 
 POLL_SECONDS = 2.0
 TICK_SECONDS = 30.0
@@ -35,13 +38,24 @@ async def run_forever(settings: Settings, factory: async_sessionmaker[AsyncSessi
         await asyncio.sleep(POLL_SECONDS)
 
 
-async def _main(once: bool) -> None:
+async def _collect(settings: Settings, factory, dry_run: bool) -> None:
+    await blob_gc.collect(
+        create_storage(settings),
+        factory,
+        timedelta(hours=settings.blob_gc_grace_hours),
+        dry_run=dry_run,
+    )
+
+
+async def _main(once: bool, gc: bool = False, dry_run: bool = False) -> None:
     settings = get_settings()
     configure_logging(settings.app_env)
     engine = create_engine(settings.database_url)
     factory = create_session_factory(engine)
     try:
-        if once:
+        if gc:
+            await _collect(settings, factory, dry_run)
+        elif once:
             await periodic.tick(settings, factory)
             await queue.drain(settings, factory)
         else:
@@ -52,4 +66,4 @@ async def _main(once: bool) -> None:
 
 if __name__ == "__main__":
     with contextlib.suppress(KeyboardInterrupt):
-        asyncio.run(_main("--once" in sys.argv))
+        asyncio.run(_main("--once" in sys.argv, "--gc" in sys.argv, "--dry-run" in sys.argv))

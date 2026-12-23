@@ -180,6 +180,18 @@ class WorkspaceUpdate(Patch):
     archived: bool | None = None
 
 
+class StorageUsageOut(BaseModel):
+    bytes: int  # originals; thumbnails are not counted
+    files: int
+
+
+class ClientRef(BaseModel):
+    """All that someone who is not staff may know about a client."""
+
+    id: uuid.UUID
+    name: str
+
+
 class WorkspaceOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -188,6 +200,7 @@ class WorkspaceOut(BaseModel):
     archived_at: datetime | None
     created_at: datetime
     level: Level  # the caller's effective level
+    client: ClientRef | None = None
 
 
 class GrantPut(BaseModel):

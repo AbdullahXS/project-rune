@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Collection
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +16,19 @@ async def get_blob(
     session: AsyncSession, org_id: uuid.UUID | None, user_id: uuid.UUID | None, sha256: str
 ) -> Blob | None:
     return await session.scalar(select(Blob).where(_tenant(org_id, user_id), Blob.sha256 == sha256))
+
+
+async def touch(
+    session: AsyncSession, org_id: uuid.UUID | None, user_id: uuid.UUID | None, sha256: str
+) -> Blob | None:
+    """The existing blob, locked for this transaction and marked as in use now. Waits for a
+    garbage collection of it to finish, then finds nothing."""
+    return await session.scalar(
+        update(Blob)
+        .where(_tenant(org_id, user_id), Blob.sha256 == sha256)
+        .values(touched_at=func.now())
+        .returning(Blob)
+    )
 
 
 async def insert_blob(session: AsyncSession, **values) -> None:

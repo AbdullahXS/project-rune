@@ -148,7 +148,11 @@ async def list_activity(
         after,
         GUEST_OBJECT_TYPES if ctx.is_guest else None,
     )
-    return page(rows, limit)
+    rows, next_cursor = page(rows, limit)
+    names = await activity_repo.names_of(session, {r.actor_id for r in rows if r.actor_id})
+    for row in rows:
+        row.actor_name = names.get(row.actor_id)  # display name only, never an address
+    return rows, next_cursor
 
 
 async def list_notifications(
