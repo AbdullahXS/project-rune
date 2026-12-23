@@ -271,7 +271,7 @@ export const pageDuplicate = defineOp({
     if (Object.hasOwn(draft.pages, newId)) throw new OpError("CONFLICT", `Page ${newId} exists`);
     if (draft.pageOrder.length >= 200) throw new OpError("LIMIT", "A project can have 200 pages");
     assertUniqueSlug(draft, p.slug);
-    const rootId = cloneSubtree(draft, page.rootId, null, ctx);
+    const rootId = cloneSubtree(draft, page.rootId, null, ctx, { keepAnchors: true });
     const copy = plainCopy(page);
     draft.pages[newId] = { ...copy, id: newId, name: p.name, slug: p.slug, rootId };
     draft.pageOrder.splice(draft.pageOrder.indexOf(page.id) + 1, 0, newId);

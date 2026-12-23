@@ -223,6 +223,7 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
 
   // Tree: DFS from every page root. Each node must be reached exactly once.
   const reached = new Set<string>();
+  let anchors = new Set<string>();
   const walk = (id: string, expectedParent: string | null, parentType: RuneNode["type"] | null) => {
     const node = has(doc.nodes, id) ? doc.nodes[id] : undefined;
     if (!node) {
@@ -234,6 +235,16 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
       return;
     }
     reached.add(id);
+    if (node.anchor !== undefined) {
+      if (anchors.has(node.anchor)) {
+        out.push({
+          code: "duplicate-anchor",
+          message: `Anchor "${node.anchor}" is used twice on a page`,
+          path: `nodes.${id}.anchor`,
+        });
+      }
+      anchors.add(node.anchor);
+    }
     if (node.parentId !== expectedParent) {
       out.push({ code: "tree", message: `Node ${id} parentId does not match its parent` });
     }
@@ -248,6 +259,7 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
       out.push({ code: "page-root", message: `Page ${page.id} root must be a root node` });
       continue;
     }
+    anchors = new Set();
     walk(page.rootId, null, null);
   }
   for (const [key, component] of Object.entries(doc.components ?? {})) {
@@ -259,6 +271,7 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
       out.push({ code: "component-root", message: `Component ${key} has no valid root node` });
       continue;
     }
+    anchors = new Set();
     walk(component.rootId, null, null);
   }
   for (const id of Object.keys(doc.nodes)) {

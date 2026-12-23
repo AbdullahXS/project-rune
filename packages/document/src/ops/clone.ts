@@ -10,6 +10,7 @@ export function cloneSubtree(
   options: {
     rootId?: string | undefined;
     edit?: (copy: RuneNode, originalId: string) => void;
+    keepAnchors?: boolean;
   } = {},
 ): string {
   const copy = plainCopy(getNode(draft, id)) as RuneNode;
@@ -21,10 +22,15 @@ export function cloneSubtree(
   copy.parentId = parentId;
   // A copy made by the AI never inherits a lock it isn't allowed to set.
   if (ctx.actor === "ai") delete copy.locked;
+  // Anchors are unique per page; only a whole-page copy may keep them.
+  if (!options.keepAnchors) delete copy.anchor;
   options.edit?.(copy, id);
   draft.nodes[cloneId] = copy;
   copy.children = copy.children.map((child) =>
-    cloneSubtree(draft, child, cloneId, ctx, { ...(options.edit && { edit: options.edit }) }),
+    cloneSubtree(draft, child, cloneId, ctx, {
+      ...(options.edit && { edit: options.edit }),
+      ...(options.keepAnchors && { keepAnchors: true }),
+    }),
   );
   // Inserted by reference above; write the children through the draft so patches see them.
   (draft.nodes[cloneId] as RuneNode).children = copy.children;

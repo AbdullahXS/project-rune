@@ -45,6 +45,7 @@ const KINDS = [
   "componentOverride",
   "componentDetach",
   "componentDelete",
+  "anchor",
   "garbage",
 ] as const;
 
@@ -241,6 +242,13 @@ function toOps(doc: RuneDocument, it: Intent): Operation[] {
         },
       ];
     }
+    case "anchor":
+      return [
+        {
+          type: "node.setAnchor",
+          params: { nodeId: target, anchor: it.d % 5 ? `a${it.d % 3}` : null },
+        },
+      ];
     case "pageDuplicate":
       return [
         {

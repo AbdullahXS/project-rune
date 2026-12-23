@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { A11y, RuneNode } from "../schema/nodes.ts";
 import {
   A11ySchema,
+  AnchorSchema,
   canContain,
   DEFAULT_PROPS,
   NODE_TYPES,
@@ -131,6 +132,12 @@ export const nodeInsert = defineOp({
   },
 });
 
+const treeRoot = (draft: DocDraft, id: string): string => {
+  let node = getNode(draft, id);
+  while (node.parentId !== null) node = getNode(draft, node.parentId);
+  return node.id;
+};
+
 // ── node.delete / move / duplicate ────────────────────────────────────────────
 
 export const nodeDelete = defineOp({
@@ -176,6 +183,15 @@ export const nodeMove = defineOp({
     }
     assertEditable(draft, node.id, ctx, "subtree");
     assertEditable(draft, target.id, ctx);
+    const targetRoot = treeRoot(draft, target.id);
+    if (treeRoot(draft, node.id) !== targetRoot) {
+      // Anchors are unique per page: a clashing one is dropped rather than blocking the move.
+      const taken = new Set(subtreeIds(draft, targetRoot).map((id) => getNode(draft, id).anchor));
+      for (const id of subtreeIds(draft, node.id)) {
+        const moved = getNode(draft, id);
+        if (moved.anchor !== undefined && taken.has(moved.anchor)) delete moved.anchor;
+      }
+    }
     const source = getNode(draft, node.parentId);
     source.children.splice(source.children.indexOf(node.id), 1);
     const index = p.index ?? target.children.length;
@@ -211,6 +227,7 @@ export const nodeDuplicate = defineOp({
       }
       copy.id = cloneId;
       copy.parentId = parentId;
+      delete copy.anchor;
       // A copy made by the AI never inherits a lock it isn't allowed to set.
       if (ctx.actor === "ai") delete copy.locked;
       draft.nodes[cloneId] = copy;
@@ -317,6 +334,28 @@ export const nodeRename = defineOp({
   },
 });
 
+export const nodeSetAnchor = defineOp({
+  type: "node.setAnchor",
+  summary: "Set the in-page link target (HTML id) of a node; null removes it.",
+  params: z.strictObject({ nodeId: NodeIdSchema, anchor: AnchorSchema.nullable() }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    assertEditable(draft, node.id, ctx);
+    if (p.anchor === null) {
+      delete node.anchor;
+      return;
+    }
+    if (node.type === "root") throw new OpError("INVALID_TARGET", "Pages cannot have an anchor");
+    for (const id of subtreeIds(draft, treeRoot(draft, node.id))) {
+      if (id !== node.id && getNode(draft, id).anchor === p.anchor) {
+        throw new OpError("CONFLICT", `Anchor "${p.anchor}" is already used on this page`);
+      }
+    }
+    node.anchor = p.anchor;
+  },
+});
+
 export const nodeSetHidden = defineOp({
   type: "node.setHidden",
   summary: "Hide or show a node.",
@@ -352,6 +391,7 @@ export const NODE_OPS = [
   nodeUpdateMotion,
   nodeUpdateA11y,
   nodeRename,
+  nodeSetAnchor,
   nodeSetHidden,
   nodeSetLocked,
 ] as const;

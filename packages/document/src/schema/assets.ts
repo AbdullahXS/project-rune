@@ -59,6 +59,9 @@ const vectorBase = {
   fill: Paint.optional(),
   stroke: Paint.optional(),
   strokeWidth: z.number().min(0).max(1000).optional(),
+  strokeLinecap: z.enum(["butt", "round", "square"]).optional(),
+  strokeLinejoin: z.enum(["miter", "round", "bevel"]).optional(),
+  fillRule: z.enum(["nonzero", "evenodd"]).optional(),
   opacity: z.number().min(0).max(1).optional(),
   transform: z
     .strictObject({

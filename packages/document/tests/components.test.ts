@@ -188,3 +188,38 @@ describe("pages, artboards and assets", () => {
     );
   });
 });
+
+describe("anchors", () => {
+  const anchor = (nodeId: string, value: string | null) => ({
+    type: "node.setAnchor",
+    params: { nodeId, anchor: value },
+  });
+
+  it("are unique per page and dropped from copies", () => {
+    const doc = mustCommit(withCard().doc, [anchor(CARD, "pricing")]);
+    expect(failCode(doc, [anchor(TITLE, "pricing")])).toBe("CONFLICT");
+    expect(failCode(doc, [anchor(TITLE, "has space")])).toBe("INVALID_PARAMS");
+    const copied = mustCommit(doc, [
+      { type: "node.duplicate", params: { nodeId: CARD, newId: "n_copy0001" } },
+    ]);
+    expect(copied.nodes.n_copy0001?.anchor).toBeUndefined();
+    expect(mustCommit(doc, [anchor(CARD, null)]).nodes[CARD]?.anchor).toBeUndefined();
+  });
+
+  it("survive a page copy, and a clashing one is dropped when moved to another page", () => {
+    const start = withCard().doc;
+    const doc = mustCommit(start, [
+      anchor("n_sect0001", "top"),
+      {
+        type: "page.duplicate",
+        params: { pageId: start.pageOrder[0], newPageId: "p_copy0001", name: "C", slug: "c" },
+      },
+    ]);
+    const other = doc.pages.p_copy0001?.rootId ?? "";
+    expect(doc.nodes[doc.nodes[other]?.children[0] ?? ""]?.anchor).toBe("top");
+    const moved = mustCommit(doc, [
+      { type: "node.move", params: { nodeId: "n_sect0001", parentId: other } },
+    ]);
+    expect(moved.nodes.n_sect0001?.anchor).toBeUndefined();
+  });
+});

@@ -89,6 +89,8 @@ export const A11ySchema = z.strictObject({
 });
 export type A11y = z.infer<typeof A11ySchema>;
 
+export const AnchorSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
+
 const baseShape = {
   id: NodeIdSchema,
   parentId: NodeIdSchema.nullable(),
@@ -100,6 +102,8 @@ const baseShape = {
   style: StyleSetSchema,
   motion: MotionSpecSchema.optional(),
   a11y: A11ySchema.optional(),
+  /** HTML id for in-page links (`#pricing`). Unique within a page. */
+  anchor: AnchorSchema.optional(),
 };
 
 const nodeOf = <T extends NodeType>(type: T) =>
