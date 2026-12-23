@@ -22,10 +22,10 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - `@rune/presets`: curated palettes, type pairings, scales, brand-colour palettes, DNA diff.
 - Design system drawer and brand kits (`.runekit`).
 - Playwright end-to-end suite and CI job.
-- Public landing page at `/` (`apps/marketing`); Studio is now at `/studio` and every earlier link still works (ADR-0018). It has a 3D scene, designs to try and films of the real Studio (ADR-0019).
+- Public landing page at `/` (`apps/marketing`); Studio is now at `/studio` and every earlier link still works. It has a 3D scene, designs to try and films of the real Studio.
 
 ### Changed
-- AI is optional and scheduled last (ADR-0015); the roadmap was reordered and CI guards that nothing depends on an AI SDK.
+- AI is optional and scheduled last; CI guards that nothing depends on an AI SDK.
 
 ### Fixed
 - AI actors could change locked elements through `token.delete` with `reassignTo`.

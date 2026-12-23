@@ -4,7 +4,7 @@ Rune is a creative workspace for businesses: websites, app screens and graphics 
 
 ## Status
 
-In development. There is no released build and no hosted service yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) and the [requirements checklist](docs/planning/requirements-checklist.md) say what is done and what is not.
+In development. There is no released build and no hosted service yet.
 
 ## Repository layout
 
@@ -22,7 +22,7 @@ packages/
   engine/         Local engine: errors, assets, scores, styles
   extension-sdk/  For extensions
 backend/          API and worker (Python, FastAPI, Postgres)
-docs/             Planning, decisions, guides, developer documentation
+docs/             Guides and developer documentation
 ```
 
 ## Quick start
@@ -38,15 +38,12 @@ pnpm test
 
 ## Documentation
 
-- [Product and technical plan](docs/planning/2026-12-22-product-and-technical-plan.md)
-- [Architecture decision records](docs/architecture/README.md)
 - [Development guide](docs/guides/development.md)
 - [Windows app](docs/guides/windows-app.md)
 - [Deployment](docs/guides/deployment.md)
-- [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)
 
 ## License
 
-License not yet chosen — all rights reserved until then (see "Decisions that need the owner" in the [product and technical plan](docs/planning/2026-12-22-product-and-technical-plan.md)).
+No license has been chosen. All rights reserved.

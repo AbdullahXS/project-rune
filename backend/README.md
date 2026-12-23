@@ -142,7 +142,7 @@ them over. New projects without a document are built from the template (fresh id
 - Refresh tokens rotate on every use; replaying a rotated token revokes the whole family.
 - Rate limiting is in-memory and single-instance (multi-instance path: Postgres-backed store).
 
-## Organisations and authorisation (ADR-0016)
+## Organisations and authorisation
 `app/services/access.py` is the only place access is decided. Unknown or invisible ids answer 404;
 a visible object with too little role answers 403. Roles: owner > admin > manager > creator >
 viewer, plus guest. Workspace levels: view < comment < edit.
