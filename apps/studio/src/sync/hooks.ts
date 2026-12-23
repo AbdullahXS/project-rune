@@ -19,18 +19,31 @@ export function useSyncLifecycle(): void {
     const engine = getSyncEngine();
     void api.restore();
     let wasSignedIn = false;
+    let refreshedAt = 0;
+    /** Send what is waiting, then pick up newer cloud copies of untouched projects. */
+    const catchUp = async () => {
+      if (!api.isSignedIn()) return;
+      refreshedAt = Date.now();
+      await engine.resumeAll();
+      await engine.refreshClean();
+    };
     const unsubscribe = api.session.subscribe((s) => {
       const signedIn = s.status === "signedIn";
-      if (signedIn && !wasSignedIn) void engine.resumeAll();
+      if (signedIn && !wasSignedIn) void catchUp();
       wasSignedIn = signedIn;
     });
-    const onOnline = () => {
-      if (api.isSignedIn()) void engine.resumeAll();
+    const onOnline = () => void catchUp();
+    // Coming back to the tab, at most once a minute.
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - refreshedAt > 60_000)
+        void catchUp();
     };
     window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       unsubscribe();
       window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 }

@@ -1,11 +1,14 @@
-import createClient, { type Middleware } from "openapi-fetch";
+import createClient from "openapi-fetch";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { type ApiResult, networkError, toApiError } from "./errors.ts";
 import type { components, paths } from "./schema";
+import { cookieTokens, type TokenStrategy } from "./tokens.ts";
+import { type SendForm, type UploadOptions, xhrSend } from "./upload.ts";
 
 export type User = components["schemas"]["UserOut"];
 export type RemoteProjectSummary = components["schemas"]["ProjectSummary"];
 export type RemoteProject = components["schemas"]["ProjectOut"];
+export type ProjectAsset = components["schemas"]["AssetOut"];
 
 /**
  * `unknown`: not yet checked (app just loaded). `signedOut` is a normal, first-class state.
@@ -16,24 +19,41 @@ export type SessionState =
   | { status: "signedOut"; user: null }
   | { status: "signedIn"; user: User };
 
-const CSRF_HEADER = "X-Rune-CSRF";
-const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** Calls that must never trigger the refresh-and-retry dance themselves. */
-const NO_REFRESH = /\/auth\/(login|register|refresh|logout)$/;
+const NO_REFRESH = /\/auth\/(login|register|refresh|logout|mfa\/verify)$/;
 
 export interface ApiOptions {
   /** `import.meta.env.VITE_API_URL ?? "/api"` in the app; absolute in tests. */
   baseUrl: string;
   fetch?: typeof fetch;
+  /** Transport for multipart uploads; replaced in tests. */
+  sendForm?: SendForm;
+  /** How requests are authenticated. Cookies unless a platform says otherwise. */
+  tokens?: TokenStrategy;
+}
+
+/** The plumbing other typed modules build on: refresh, auth headers and error shape live here. */
+export interface Http {
+  readonly client: ReturnType<typeof createClient<paths>>;
+  call<T>(
+    run: () => Promise<{ data?: T; error?: unknown; response: Response }>,
+  ): Promise<ApiResult<T>>;
+  /** Multipart POST with upload progress. `path` is relative to the API base. */
+  upload<T>(path: string, form: FormData, options?: UploadOptions): Promise<ApiResult<T>>;
 }
 
 export interface Api {
+  readonly http: Http;
   readonly session: StoreApi<SessionState>;
   /** Restore a session from the cookies, if any. Safe to call repeatedly. */
   restore(): Promise<void>;
   login(email: string, password: string): Promise<ApiResult<User>>;
   register(email: string, password: string, displayName: string): Promise<ApiResult<User>>;
   logout(): Promise<void>;
+  /** Second step of sign-in after `login` failed with `mfa_required`. */
+  verifyMfa(mfaToken: string, code: string): Promise<ApiResult<User>>;
+  /** The server ended this session (for example the account was deleted). */
+  endSession(): void;
   isSignedIn(): boolean;
   projects: {
     list(): Promise<ApiResult<RemoteProjectSummary[]>>;
@@ -47,7 +67,29 @@ export interface Api {
       id: string,
       body: { baseRevision: number; document: Record<string, unknown> },
     ): Promise<ApiResult<{ revision: number; updated_at: string }>>;
+    remove(id: string): Promise<ApiResult<unknown>>;
+    /** A personal cloud project becomes a workspace project. */
+    move(id: string, workspaceId: string): Promise<ApiResult<RemoteProjectSummary>>;
+    createInWorkspace(
+      orgId: string,
+      body: {
+        name: string;
+        kind: string;
+        workspace_id: string;
+        document?: Record<string, unknown>;
+      },
+    ): Promise<ApiResult<RemoteProject>>;
+    /** Every project of an organisation the caller can see. */
+    listInOrg(orgId: string, workspaceId?: string): Promise<ApiResult<RemoteProjectSummary[]>>;
+    uploadAsset(
+      id: string,
+      bytes: Uint8Array,
+      mime: string,
+      options?: UploadOptions,
+    ): Promise<ApiResult<ProjectAsset>>;
+    getAsset(id: string, sha256: string): Promise<ApiResult<ArrayBuffer>>;
   };
+  orgIds(): Promise<ApiResult<string[]>>;
 }
 
 /**
@@ -58,11 +100,15 @@ export interface Api {
 const withBody = (body: unknown) => ({ body }) as { body?: never };
 
 export function createApi(options: ApiOptions): Api {
+  const tokens = options.tokens ?? cookieTokens;
   const baseUrl = options.baseUrl.replace(/\/$/, "");
   const rawFetch: typeof fetch = (input, init) => (options.fetch ?? globalThis.fetch)(input, init);
   const session = createStore<SessionState>(() => ({ status: "unknown", user: null }));
   const setUser = (user: User) => session.setState({ status: "signedIn", user }, true);
-  const setSignedOut = () => session.setState({ status: "signedOut", user: null }, true);
+  const setSignedOut = () => {
+    void tokens.clear();
+    session.setState({ status: "signedOut", user: null }, true);
+  };
 
   // Single-flight: concurrent 401s share one refresh round-trip (refresh tokens rotate; a second
   // parallel refresh would look like token reuse to the server).
@@ -71,14 +117,22 @@ export function createApi(options: ApiOptions): Api {
     refreshing ??= (async () => {
       // A network failure here rejects on purpose: we keep the session state and let the caller
       // treat it as offline instead of signing the user out.
+      const body = await tokens.refreshBody();
       const res = await rawFetch(`${baseUrl}/auth/refresh`, {
         method: "POST",
-        credentials: "include",
-        headers: { [CSRF_HEADER]: "1" },
+        credentials: tokens.credentials,
+        headers: {
+          ...(await tokens.headers("POST")),
+          ...(body && { "content-type": "application/json" }),
+        },
+        ...(body && { body: JSON.stringify(body) }),
       });
       if (res.ok) {
-        const body = (await res.json().catch(() => null)) as { user?: User } | null;
-        if (body?.user) setUser(body.user);
+        const issued = (await res.json().catch(() => null)) as
+          | components["schemas"]["AuthOut"]
+          | null;
+        if (issued) await tokens.accept(issued);
+        if (issued?.user) setUser(issued.user);
         return true;
       }
       if (res.status >= 500) throw new Error(`Refresh failed (${res.status})`);
@@ -90,25 +144,35 @@ export function createApi(options: ApiOptions): Api {
     return refreshing;
   };
 
+  const withAuth = async (request: Request): Promise<Request> => {
+    for (const [name, value] of Object.entries(await tokens.headers(request.method)))
+      request.headers.set(name, value);
+    return request;
+  };
+
   const authFetch = async (request: Request): Promise<Response> => {
     const retry = request.clone();
-    const res = await rawFetch(request);
+    const res = await rawFetch(await withAuth(request));
     if (res.status !== 401 || NO_REFRESH.test(new URL(request.url).pathname)) return res;
     if (!(await refresh())) return res;
-    const second = await rawFetch(retry);
+    const second = await rawFetch(await withAuth(retry));
     if (second.status === 401) setSignedOut();
     return second;
   };
 
-  const csrf: Middleware = {
-    onRequest({ request }) {
-      if (!SAFE_METHODS.has(request.method.toUpperCase())) request.headers.set(CSRF_HEADER, "1");
-      return request;
-    },
-  };
+  const client = createClient<paths>({
+    baseUrl,
+    credentials: tokens.credentials,
+    fetch: authFetch,
+  });
 
-  const client = createClient<paths>({ baseUrl, credentials: "include", fetch: authFetch });
-  client.use(csrf);
+  /** A successful sign-in: keep what the strategy needs, then publish the user. */
+  const signedIn = async (r: ApiResult<components["schemas"]["AuthOut"]>) => {
+    if (!r.ok) return r;
+    await tokens.accept(r.data);
+    setUser(r.data.user);
+    return { ok: true as const, data: r.data.user };
+  };
 
   async function call<T>(
     run: () => Promise<{ data?: T; error?: unknown; response: Response }>,
@@ -122,8 +186,47 @@ export function createApi(options: ApiOptions): Api {
     }
   }
 
+  const sendForm = options.sendForm ?? xhrSend;
+  async function upload<T>(
+    path: string,
+    form: FormData,
+    opts: UploadOptions = {},
+  ): Promise<ApiResult<T>> {
+    const send = async () =>
+      sendForm(`${baseUrl}${path}`, form, await tokens.headers("POST"), opts);
+    try {
+      let res = await send();
+      if (res.status === 401 && (await refresh())) {
+        res = await send();
+        if (res.status === 401) setSignedOut();
+      }
+      if (res.status >= 200 && res.status < 300) return { ok: true, data: res.body as T };
+      return { ok: false, error: toApiError(res.status, res.body) };
+    } catch (cause) {
+      return { ok: false, error: networkError(cause) };
+    }
+  }
+
+  /** Cursor pagination, capped so a broken server cannot loop us forever. */
+  async function all<T>(
+    page: (cursor?: string) => Promise<ApiResult<{ items: T[]; next_cursor?: string | null }>>,
+  ): Promise<ApiResult<T[]>> {
+    const items: T[] = [];
+    let cursor: string | undefined;
+    for (let n = 0; n < 20; n++) {
+      const r = await page(cursor);
+      if (!r.ok) return r;
+      items.push(...r.data.items);
+      if (!r.data.next_cursor) break;
+      cursor = r.data.next_cursor;
+    }
+    return { ok: true, data: items };
+  }
+
   return {
     session,
+    http: { client, call, upload },
+    endSession: setSignedOut,
     isSignedIn: () => session.getState().status === "signedIn",
 
     async restore() {
@@ -134,12 +237,11 @@ export function createApi(options: ApiOptions): Api {
     },
 
     async login(email, password) {
-      const r = await call(() =>
-        client.POST("/auth/login", { body: { email, password, client: "web" } }),
+      return signedIn(
+        await call(() =>
+          client.POST("/auth/login", { body: { email, password, client: tokens.client } }),
+        ),
       );
-      if (!r.ok) return r;
-      setUser(r.data.user);
-      return { ok: true, data: r.data.user };
     },
 
     async register(email, password, displayName) {
@@ -149,33 +251,88 @@ export function createApi(options: ApiOptions): Api {
         }),
       );
       if (!r.ok) return r;
-      setUser(r.data.user);
-      return { ok: true, data: r.data.user };
+      // Registration only ever sets cookies; a token client signs in right after it.
+      if (tokens.client === "desktop") return this.login(email, password);
+      return signedIn(r);
     },
 
     async logout() {
-      await call(() => client.POST("/auth/logout", { body: { client: "web" } }));
+      const body = (await tokens.refreshBody()) ?? { client: tokens.client };
+      await call(() => client.POST("/auth/logout", { body }));
       // Whatever the server said, this device is signed out.
       setSignedOut();
     },
 
+    async verifyMfa(mfaToken, code) {
+      return signedIn(
+        await call(() =>
+          client.POST("/auth/mfa/verify", {
+            body: { mfa_token: mfaToken, code, client: tokens.client },
+          }),
+        ),
+      );
+    },
+
+    async orgIds() {
+      const r = await call(() => client.GET("/orgs"));
+      return r.ok ? { ok: true, data: r.data.map((o) => o.id) } : r;
+    },
+
     projects: {
-      async list() {
-        const items: RemoteProjectSummary[] = [];
-        let cursor: string | undefined;
-        for (let page = 0; page < 20; page++) {
-          const r = await call(() =>
+      list: () =>
+        all((cursor) =>
+          call(() =>
             client.GET("/projects", {
               params: { query: { limit: 100, ...(cursor && { cursor }) } },
             }),
-          );
-          if (!r.ok) return r;
-          items.push(...r.data.items);
-          if (!r.data.next_cursor) break;
-          cursor = r.data.next_cursor;
-        }
-        return { ok: true, data: items };
+          ),
+        ),
+      listInOrg: (orgId, workspaceId) =>
+        all((cursor) =>
+          call(() =>
+            client.GET("/orgs/{org_id}/projects", {
+              params: {
+                path: { org_id: orgId },
+                query: {
+                  limit: 100,
+                  ...(cursor && { cursor }),
+                  ...(workspaceId && { workspace_id: workspaceId }),
+                },
+              },
+            }),
+          ),
+        ),
+      createInWorkspace: (orgId, body) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/projects", {
+            params: { path: { org_id: orgId } },
+            ...withBody(body),
+          }),
+        ),
+      move: (id, workspaceId) =>
+        call(() =>
+          client.POST("/projects/{project_id}/move", {
+            params: { path: { project_id: id } },
+            body: { workspace_id: workspaceId },
+          }),
+        ),
+      remove: (id) =>
+        call(() =>
+          client.DELETE("/projects/{project_id}", { params: { path: { project_id: id } } }),
+        ),
+      uploadAsset: (id, bytes, mime, opts) => {
+        const form = new FormData();
+        form.append("file", new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }), "asset");
+        return upload<ProjectAsset>(`/projects/${encodeURIComponent(id)}/assets`, form, opts);
       },
+      getAsset: (id, sha256) =>
+        call(
+          () =>
+            client.GET("/projects/{project_id}/assets/{sha256}", {
+              params: { path: { project_id: id, sha256 } },
+              parseAs: "arrayBuffer",
+            }) as Promise<{ data?: ArrayBuffer; error?: unknown; response: Response }>,
+        ),
       get: (id) =>
         call(() => client.GET("/projects/{project_id}", { params: { path: { project_id: id } } })),
       create: (body) => call(() => client.POST("/projects", withBody(body))),

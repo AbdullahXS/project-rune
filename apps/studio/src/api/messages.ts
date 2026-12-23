@@ -1,0 +1,78 @@
+import { type ApiError, fieldIssues } from "./errors.ts";
+
+/** One plain sentence per backend error code. */
+const BY_CODE: Record<string, string> = {
+  network: "Can't reach the server. Check your connection and try again.",
+  already_member: "That person is already a member of this organisation.",
+  bad_cursor: "That list changed while you were reading it. Reload and try again.",
+  client_in_use: "This client still has workspaces, so it can't be deleted. Archive it instead.",
+  csrf_failed: "The request was blocked for security. Reload the page and try again.",
+  document_too_large: "This project is too large for the cloud.",
+  email_not_configured: "This server can't send email, so that isn't available.",
+  email_taken: "An account with this email already exists.",
+  empty_file: "That file is empty.",
+  empty_update: "Nothing was changed.",
+  folder_cycle: "A folder can't be moved inside itself.",
+  folder_not_empty: "Empty the folder before deleting it.",
+  folder_too_deep: "Folders can't be nested any deeper.",
+  forbidden: "Your role doesn't allow this.",
+  image_too_large: "The image dimensions are too large.",
+  invalid_code: "That code isn't right. Check your authenticator app and try again.",
+  invalid_credentials: "That email and password don't match an account.",
+  invalid_document: "The project didn't pass the server's checks.",
+  invalid_image: "That image couldn't be read. The file may be damaged.",
+  invalid_refresh_token: "Your session ended. Sign in again.",
+  invalid_svg: "That SVG couldn't be read.",
+  invalid_token: "That link or session is no longer valid.",
+  invalid_upload: "The upload was incomplete. Try again.",
+  invitation_email_mismatch: "This invitation was made for a different email address.",
+  invitation_unavailable: "This invitation has expired, was revoked, or was already used.",
+  last_owner: "An organisation needs at least one active owner. Make someone else an owner first.",
+  mfa_already_enabled: "Two-factor sign-in is already on.",
+  mfa_locked: "Too many wrong codes. Wait a few minutes, then try again.",
+  mfa_not_enabled: "Two-factor sign-in isn't on.",
+  mfa_required: "Enter the code from your authenticator app.",
+  mfa_setup_required: "Start the two-factor setup again.",
+  name_taken: "That name is already in use.",
+  not_authenticated: "You're signed out. Sign in to continue.",
+  not_found: "That no longer exists, or you don't have access to it.",
+  not_personal: "Only personal projects can be moved into a workspace.",
+  payload_too_large: "The file is too large.",
+  rate_limited: "Too many requests. Wait a minute, then try again.",
+  revision_conflict: "The cloud copy changed since you last synced.",
+  slug_taken: "That didn't save. Try again.",
+  sole_owner: "You are the only owner of an organisation. Transfer ownership or delete it first.",
+  unsafe_svg: "That SVG contains scripts or external references, so it was refused.",
+  unsupported_media_type: "That file type isn't allowed.",
+  unsupported_type: "That file type isn't allowed.",
+  workspace_archived: "This workspace is archived. Restore it to make changes.",
+  workspace_mismatch: "That folder belongs to a different workspace.",
+  wrong_password: "The password is incorrect.",
+};
+
+export function errorMessage(error: ApiError): string {
+  const known = BY_CODE[error.code];
+  if (known) return known;
+  switch (error.kind) {
+    case "validation": {
+      const first = fieldIssues(error)[0];
+      return first
+        ? `Check ${first.field.replaceAll("_", " ")}: ${first.message.replace(/^Value error, /, "")}.`
+        : "Check the details and try again.";
+    }
+    case "unauthorized":
+      return "You're signed out. Sign in to continue.";
+    case "forbidden":
+      return "Your role doesn't allow this.";
+    case "not_found":
+      return "That no longer exists, or you don't have access to it.";
+    case "too_large":
+      return "The file is too large.";
+    case "rate_limited":
+      return "Too many requests. Wait a minute, then try again.";
+    case "server":
+      return "The server had a problem. Try again shortly.";
+    default:
+      return "That didn't work. Try again.";
+  }
+}
