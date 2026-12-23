@@ -1,7 +1,9 @@
 /** The structured creative brief: one editor for requests, jobs, templates and procedures. */
+import { Pencil } from "lucide-react";
 import { useState } from "react";
 import type { BriefContent, Deliverable } from "../../api/production.ts";
-import { Button, TextField } from "../../ui/primitives.tsx";
+import { Button, IconButton, TextField } from "../../ui/primitives.tsx";
+import { Section } from "../ui.tsx";
 
 const FIELDS = [
   ["objective", "Objective", "What should this achieve?"],
@@ -165,42 +167,46 @@ export function BriefPanel({
 }) {
   const [draft, setDraft] = useState<BriefContent | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (!draft)
-    return (
-      <>
-        <BriefView value={value} />
-        {editable ? (
+  return (
+    <Section
+      title="Brief"
+      actions={
+        editable && !draft ? (
+          <IconButton
+            icon={Pencil}
+            label={isEmptyBrief(value) ? "Write the brief" : "Edit brief"}
+            onPress={() => setDraft(value)}
+          />
+        ) : null
+      }
+    >
+      {draft ? (
+        <div className="bz-form bz-wideform">
+          {error ? (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <BriefFields value={draft} onChange={setDraft} />
           <div className="bz-row">
-            <Button onPress={() => setDraft(value)}>
-              {isEmptyBrief(value) ? "Write the brief" : "Edit brief"}
+            <Button
+              variant="primary"
+              onPress={async () => {
+                const problem = await onSave(cleanBrief(draft));
+                setError(problem);
+                if (!problem) setDraft(null);
+              }}
+            >
+              Save brief
+            </Button>
+            <Button variant="ghost" onPress={() => setDraft(null)}>
+              Cancel
             </Button>
           </div>
-        ) : null}
-      </>
-    );
-  return (
-    <div className="bz-form bz-wideform">
-      {error ? (
-        <p className="field-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <BriefFields value={draft} onChange={setDraft} />
-      <div className="bz-row">
-        <Button
-          variant="primary"
-          onPress={async () => {
-            const problem = await onSave(cleanBrief(draft));
-            setError(problem);
-            if (!problem) setDraft(null);
-          }}
-        >
-          Save brief
-        </Button>
-        <Button variant="ghost" onPress={() => setDraft(null)}>
-          Cancel
-        </Button>
-      </div>
-    </div>
+        </div>
+      ) : (
+        <BriefView value={value} />
+      )}
+    </Section>
   );
 }

@@ -13,7 +13,7 @@ import type { SectionProps } from "../nav.ts";
 import { atLeast, editableWorkspaces } from "../permissions.ts";
 import { unwrap, useAction, useOrgProjects, useWorkspaces } from "../query.ts";
 import { go } from "../route.ts";
-import { ConfirmDialog, Empty, Load, Notice, Page, Select } from "../ui.tsx";
+import { ConfirmDialog, Empty, Load, Notice, Page, Select, Tools } from "../ui.tsx";
 import { type Movable, MoveDialog, NewOrgProject, useWorkspaceOptions } from "./dialogs.tsx";
 import { ProjectLinks } from "./Links.tsx";
 import { prepareProject } from "./open.ts";
@@ -207,7 +207,7 @@ export default function Projects({ org, id }: SectionProps) {
         ) : null
       }
     >
-      <div className="bz-filters">
+      <Tools>
         <Segmented
           label="Which projects"
           value={tab}
@@ -236,7 +236,7 @@ export default function Projects({ org, id }: SectionProps) {
             />
           </>
         ) : null}
-      </div>
+      </Tools>
 
       {tab === "personal" ? (
         <Personal org={org} canMove={canCreate} />

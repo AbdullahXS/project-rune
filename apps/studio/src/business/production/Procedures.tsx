@@ -18,6 +18,7 @@ import {
   More,
   Notice,
   Select,
+  Tools,
 } from "../ui.tsx";
 import { PRIORITIES, today } from "../work.ts";
 import { BriefFields, cleanBrief, isEmptyBrief } from "./brief.tsx";
@@ -168,11 +169,11 @@ export default function Procedures({ org }: { org: Org }) {
     <>
       {action.error ? <Notice tone="error">{action.error}</Notice> : null}
       {may ? (
-        <div className="bz-filters">
+        <Tools>
           <Button variant="primary" onPress={() => setEditing(null)}>
             New procedure
           </Button>
-        </div>
+        </Tools>
       ) : null}
       <Load query={query}>
         {(list) =>
@@ -203,7 +204,7 @@ export default function Procedures({ org }: { org: Org }) {
                       </small>
                     </td>
                     <td className="bz-wide">
-                      {p.active && p.next_run_at ? formatDate(p.next_run_at) : "—"}
+                      {p.active && p.next_run_at ? formatDate(p.next_run_at) : null}
                     </td>
                     <td className="bz-cell-actions">
                       {may ? (

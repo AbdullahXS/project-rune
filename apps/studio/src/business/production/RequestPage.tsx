@@ -42,12 +42,8 @@ export default function RequestPage({ org, requestId }: { org: Org; requestId: s
         return (
           <Page
             title={r.title}
-            context={
-              <>
-                <a href={href(org.id, "production", "requests")}>Requests</a> ·{" "}
-                {REQUEST_STATUS[r.status]}
-              </>
-            }
+            back={{ href: href(org.id, "production", "requests"), label: "Requests" }}
+            context={REQUEST_STATUS[r.status]}
             actions={
               open ? (
                 <>
@@ -90,32 +86,42 @@ export default function RequestPage({ org, requestId }: { org: Org; requestId: s
             {r.status === "declined" ? <Notice>Declined: {r.decline_reason}</Notice> : null}
             <dl className="bz-facts">
               <dt>Workspace</dt>
-              <dd>{workspaces.data?.find((w) => w.id === r.workspace_id)?.name ?? "—"}</dd>
-              <dt>Category</dt>
-              <dd>{r.category || "—"}</dd>
+              <dd>{workspaces.data?.find((w) => w.id === r.workspace_id)?.name}</dd>
+              {r.category ? (
+                <>
+                  <dt>Category</dt>
+                  <dd>{r.category}</dd>
+                </>
+              ) : null}
               <dt>Priority</dt>
               <dd>{PRIORITY_LABEL[r.priority]}</dd>
-              <dt>Wanted by</dt>
-              <dd>{shortDay(r.wanted_by)}</dd>
-              <dt>Details</dt>
-              <dd className="bz-pre">{r.description || "—"}</dd>
+              {r.wanted_by ? (
+                <>
+                  <dt>Wanted by</dt>
+                  <dd>{shortDay(r.wanted_by)}</dd>
+                </>
+              ) : null}
+              {r.description ? (
+                <>
+                  <dt>Details</dt>
+                  <dd className="bz-pre">{r.description}</dd>
+                </>
+              ) : null}
             </dl>
-            <Section title="Brief">
-              <Load query={brief}>
-                {(b) => (
-                  <BriefPanel
-                    value={b.content}
-                    editable={editable}
-                    onSave={async (content) => {
-                      const saved = await production.requests.putBrief(org.id, r.id, content);
-                      if (!saved.ok) return errorMessage(saved.error);
-                      await brief.refetch();
-                      return null;
-                    }}
-                  />
-                )}
-              </Load>
-            </Section>
+            <Load query={brief}>
+              {(b) => (
+                <BriefPanel
+                  value={b.content}
+                  editable={editable}
+                  onSave={async (content) => {
+                    const saved = await production.requests.putBrief(org.id, r.id, content);
+                    if (!saved.ok) return errorMessage(saved.error);
+                    await brief.refetch();
+                    return null;
+                  }}
+                />
+              )}
+            </Load>
             <Section
               title="Attachments"
               actions={

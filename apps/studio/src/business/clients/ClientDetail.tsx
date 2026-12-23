@@ -30,12 +30,8 @@ export default function ClientDetail({ org, clientId }: { org: Org; clientId: st
       {(client) => (
         <Page
           title={client.name}
-          context={
-            <>
-              <a href={href(org.id, "clients")}>Clients</a>
-              {client.status === "archived" ? " · Archived" : " · Active"}
-            </>
-          }
+          back={{ href: href(org.id, "clients"), label: "Clients" }}
+          context={client.status === "archived" ? "Archived" : null}
           actions={
             manager ? (
               <>
@@ -73,8 +69,12 @@ export default function ClientDetail({ org, clientId }: { org: Org; clientId: st
                 "Not set"
               )}
             </dd>
-            <dt>Notes</dt>
-            <dd className="bz-pre">{client.notes || "None"}</dd>
+            {client.notes ? (
+              <>
+                <dt>Notes</dt>
+                <dd className="bz-pre">{client.notes}</dd>
+              </>
+            ) : null}
           </dl>
           <Workspaces org={org} clientId={client.id} />
           <Section title="Projects">

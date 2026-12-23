@@ -58,7 +58,7 @@ export const memberName = (members: Member[] | undefined, id: string | null | un
 
 /** A date without a time, shown as written (not shifted by the time zone). */
 export function shortDay(day: string | null | undefined): string {
-  if (!day) return "—";
+  if (!day) return "";
   const [y, m, d] = day.split("-").map(Number);
   return new Date(y as number, (m as number) - 1, d).toLocaleDateString(undefined, {
     day: "numeric",

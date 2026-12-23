@@ -280,24 +280,26 @@ export default function Account({ tab }: { tab: string }) {
   const current = TABS.find((t) => t.id === tab)?.id ?? "profile";
   return (
     <Page
-      title="Your account"
+      title="Account"
+      views={
+        <nav className="bz-tabs" aria-label="Account">
+          {TABS.map((t) => (
+            <a
+              key={t.id}
+              href={href("account", t.id)}
+              aria-current={t.id === current ? "page" : undefined}
+            >
+              {t.label}
+            </a>
+          ))}
+        </nav>
+      }
       actions={
         <Button variant="ghost" onPress={() => go()}>
           Back to organisation
         </Button>
       }
     >
-      <nav className="bz-tabs" aria-label="Account">
-        {TABS.map((t) => (
-          <a
-            key={t.id}
-            href={href("account", t.id)}
-            aria-current={t.id === current ? "page" : undefined}
-          >
-            {t.label}
-          </a>
-        ))}
-      </nav>
       {current === "profile" ? <Profile /> : null}
       {current === "notifications" ? <NotificationSettings /> : null}
       {current === "security" ? (

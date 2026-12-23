@@ -24,6 +24,7 @@ import {
   Page,
   Section,
   Select,
+  Tools,
 } from "../ui.tsx";
 import { canEdit, memberName, parsePeople } from "../work.ts";
 import AddFiles from "./AddFiles.tsx";
@@ -80,8 +81,8 @@ function ManifestView({ manifest }: { manifest: Manifest }) {
               <tr key={f.path}>
                 <td>{f.path}</td>
                 <td>{f.format.toUpperCase()}</td>
-                <td>{f.width && f.height ? `${f.width} × ${f.height}` : "—"}</td>
-                <td>{f.project ?? "—"}</td>
+                <td>{f.width && f.height ? `${f.width} × ${f.height}` : null}</td>
+                <td>{f.project}</td>
                 <td>
                   {approval(f.approval_status)}
                   {f.approved_round ? ` (round ${f.approved_round})` : ""}
@@ -222,9 +223,10 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
         return (
           <Page
             title={d.title}
+            back={{ href: href(org.id, "deliveries"), label: "Deliveries" }}
             context={
               <>
-                <a href={href(org.id, "deliveries")}>Deliveries</a> · {STATUS[d.status]}
+                {STATUS[d.status]}
                 {d.sent_at ? ` ${formatDate(d.sent_at)}` : ""}
                 {d.job_id ? (
                   <>
@@ -445,7 +447,7 @@ function DeliveryList({ org }: { org: Org }) {
         ) : null
       }
     >
-      <div className="bz-filters">
+      <Tools>
         <Select
           hideLabel
           label="Delivery status"
@@ -456,7 +458,7 @@ function DeliveryList({ org }: { org: Org }) {
             ...Object.entries(STATUS).map(([value, label]) => ({ value, label })),
           ]}
         />
-      </div>
+      </Tools>
       {!items ? (
         query.error ? (
           <Failed error={query.error} retry={() => void query.refetch()} />

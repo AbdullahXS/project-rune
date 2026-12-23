@@ -130,6 +130,10 @@
   background: var(--danger-bg);
 }
 .bz-page {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 100%;
   padding: 0 var(--gutter) 48px;
 }
 .bz-head {
@@ -166,21 +170,48 @@
   margin: 0;
   color: var(--text-muted);
 }
+/* Links are text; blue is kept for what is selected, focused or primary. */
 .bz a:not(.btn),
 .bz-gate a,
 .bz-pop a {
-  color: var(--accent);
-}
-.bz .bz-head p a {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.bz a.bz-primary {
   color: var(--text);
   text-decoration: none;
 }
-.bz a.bz-primary:hover {
+.bz a:not(.btn, .seg):hover,
+.bz p a:not(.btn),
+.bz-gate p a:not(.btn) {
   text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.bz .bz-nav a:hover {
+  text-decoration: none;
+}
+.bz-backlink {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  margin-right: -6px;
+  border-radius: 6px;
+}
+.bz .bz-backlink {
+  color: var(--text-muted);
+}
+.bz-backlink:hover {
+  background: var(--bg-hover);
+}
+.bz-actions > .bz-toolslot {
+  display: contents;
+}
+.bz-head .bz-actions {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.bz-head input[type="search"] {
+  width: clamp(140px, 16vw, 260px);
+}
+.bz-head .input {
+  width: auto;
 }
 a.btn {
   text-decoration: none;
@@ -198,8 +229,7 @@ a.btn:hover {
 .bz-section {
   margin-top: 28px;
 }
-.bz-head + .bz-section,
-.bz-tabs + .bz-section {
+.bz-head + .bz-section {
   margin-top: 0;
 }
 .bz-section > * + * {
@@ -236,13 +266,19 @@ a.btn:hover {
 }
 
 /* Columns: the extra width of a large window goes to more columns, not longer lines. */
+/* Reaches the toolbar and the foot of the window, so the hairline runs the full height. */
 .bz-cols {
   display: grid;
+  flex: 1;
   grid-template-columns: minmax(0, 1fr) clamp(260px, 24vw, 420px);
   gap: var(--gutter);
-  align-items: start;
+  margin: -16px 0 -48px;
 }
-.bz-pane {
+.bz-cols > * {
+  min-width: 0;
+  padding: 16px 0 48px;
+}
+.bz-cols > .bz-pane {
   padding-left: var(--gutter);
   border-left: 1px solid var(--border);
 }
@@ -554,21 +590,26 @@ a.btn:hover {
   color: var(--text-muted);
 }
 .bz-tabs {
-  display: flex;
-  gap: 20px;
-  margin-bottom: 28px;
-  border-bottom: 1px solid var(--border);
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 100%;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--fill);
 }
 .bz .bz-tabs a {
-  padding: 8px 0;
+  display: inline-flex;
+  align-items: center;
+  height: calc(var(--control) - 4px);
+  padding: 0 10px;
+  border-radius: 6px;
   color: var(--text-muted);
-  text-decoration: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  font-weight: 500;
 }
 .bz .bz-tabs a[aria-current="page"] {
+  background: var(--bg-active);
   color: var(--text);
-  border-color: var(--accent);
 }
 .bz-codes {
   display: grid;
@@ -972,10 +1013,6 @@ a.btn:hover {
 .bz-scroll {
   overflow-x: auto;
 }
-.bz-tabs {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
 @media (max-width: 1100px) {
   .bz-review,
   .bz-compare {
@@ -1038,9 +1075,14 @@ a.btn:hover {
 @media (max-width: 1100px) {
   .bz-cols {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    align-content: start;
   }
-  .bz-pane {
-    padding: 0;
+  .bz-cols > * {
+    padding-bottom: 8px;
+  }
+  .bz-cols > .bz-pane {
+    padding-left: 0;
     border: 0;
   }
 }
@@ -1057,13 +1099,12 @@ a.btn:hover {
     width: min(280px, 85vw);
     translate: -100% 0;
     visibility: hidden;
-    transition:
-      translate 160ms ease,
-      visibility 160ms;
   }
+  /* Only opening moves: narrowing a window must not show the list sliding away. */
   .bz[data-drawer] .bz-rail {
     translate: 0 0;
     visibility: visible;
+    transition: translate 160ms ease;
   }
   .bz[data-drawer] .bz-scrim {
     position: fixed;
@@ -1078,7 +1119,26 @@ a.btn:hover {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bz-rail {
+  .bz[data-drawer] .bz-rail {
     transition: none;
   }
+}
+
+/* Row actions appear when the row is pointed at or focused; touch screens always show them. */
+@media (hover: hover) {
+  .bz li > .btn-icon[aria-haspopup],
+  .bz .bz-item > .btn-icon[aria-haspopup] {
+    opacity: 0;
+  }
+  .bz li:hover > .btn-icon[aria-haspopup],
+  .bz li:focus-within > .btn-icon[aria-haspopup],
+  .bz .btn-icon[aria-expanded="true"] {
+    opacity: 1;
+  }
+}
+.bz-inline input[type="date"].input {
+  width: 8.5em;
+}
+.bz-inline select.input {
+  width: auto;
 }

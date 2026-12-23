@@ -5,7 +5,7 @@ import type { SectionProps } from "../nav.ts";
 import { atLeast } from "../permissions.ts";
 import { useClients, useOrgProjects, useWorkspaces } from "../query.ts";
 import { href } from "../route.ts";
-import { Empty, Load, Page, Select } from "../ui.tsx";
+import { Empty, Load, Page, Select, Tools } from "../ui.tsx";
 import ClientDetail from "./ClientDetail.tsx";
 import { ClientDialog } from "./ClientDialog.tsx";
 import { Workspaces } from "./Workspaces.tsx";
@@ -57,7 +57,7 @@ function ClientList({ org }: { org: Org }) {
           );
           return (
             <>
-              <div className="bz-filters">
+              <Tools>
                 <input
                   type="search"
                   className="input"
@@ -77,7 +77,7 @@ function ClientList({ org }: { org: Org }) {
                     { value: "all", label: "All" },
                   ]}
                 />
-              </div>
+              </Tools>
               {shown.length === 0 ? (
                 <p className="hint">No client matches.</p>
               ) : (
@@ -103,7 +103,7 @@ function ClientList({ org }: { org: Org }) {
                             {c.status === "archived" ? <small>Archived</small> : null}
                           </td>
                           <td className="bz-wide">
-                            {c.contact_name || "—"}
+                            {c.contact_name}
                             {c.contact_email ? <small>{c.contact_email}</small> : null}
                           </td>
                           <td>

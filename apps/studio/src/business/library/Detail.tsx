@@ -226,10 +226,18 @@ export function Detail({
         </Form>
       ) : (
         <dl className="bz-facts">
-          <dt>Description</dt>
-          <dd>{resource.description || "None"}</dd>
-          <dt>Tags</dt>
-          <dd>{resource.tags.join(", ") || "None"}</dd>
+          {resource.description ? (
+            <>
+              <dt>Description</dt>
+              <dd>{resource.description}</dd>
+            </>
+          ) : null}
+          {resource.tags.length ? (
+            <>
+              <dt>Tags</dt>
+              <dd>{resource.tags.join(", ")}</dd>
+            </>
+          ) : null}
           <dt>Licence</dt>
           <dd>{resource.license || "Not recorded"}</dd>
           <dt>Source</dt>

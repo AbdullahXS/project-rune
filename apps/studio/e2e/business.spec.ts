@@ -2,13 +2,12 @@
  * The agency journey against the real backend, then an accessibility pass and screenshots of each
  * screen. Run with e2e/business.playwright.config.ts.
  */
-import { createRequire } from "node:module";
 import { expect, type Page, test } from "@playwright/test";
 import { canvas, insertSection, PATTERNS } from "./helpers.ts";
+import { look } from "./look.ts";
 
 test.skip(!process.env.RUNE_BUSINESS_E2E, "needs the backend: use business.playwright.config.ts");
 
-const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const run = Date.now().toString(36);
 const PASSWORD = "correct horse battery";
 const OWNER = `owner-${run}@example.com`;
@@ -41,50 +40,11 @@ const png = async (page: Page, colour: string) =>
 
 const problems: string[] = [];
 
-/** axe (serious and critical) plus screenshots, in both themes at desktop and phone widths. */
-async function audit(page: Page, name: string) {
+/** docs/design/interface.md at every size, both themes. */
+async function audit(page: Page, name: string, fills = ".bz-main") {
   await page.waitForLoadState("networkidle");
   await expect(page.getByText("Loading…")).toHaveCount(0);
-  for (const theme of ["dark", "light"]) {
-    await page.evaluate((t) => {
-      document.documentElement.dataset.theme = t;
-    }, theme);
-    for (const width of [1440, 390]) {
-      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      // Let colour transitions finish, or contrast is measured mid-fade.
-      await page.waitForTimeout(250);
-      await page.screenshot({
-        path: `../../.tmp/business-screens/${name}-${theme}-${width}.png`,
-      });
-      if (!(await page.evaluate(() => "axe" in window))) await page.addScriptTag({ path: axePath });
-      const found = await page.evaluate(async () => {
-        const { axe } = window as unknown as { axe: typeof import("axe-core") };
-        const r = await axe.run(document, { resultTypes: ["violations"] });
-        return r.violations
-          .filter((v) => v.impact === "serious" || v.impact === "critical")
-          .map((v) => {
-            const where = v.nodes
-              .slice(0, 3)
-              .map((n) => `${n.html.slice(0, 120)} ${n.any[0]?.message ?? ""}`);
-            return `${v.id}: ${where.join(" | ")}`;
-          });
-      });
-      problems.push(...found.map((f) => `${name} ${theme} ${width}: ${f}`));
-      const overflow = await page.evaluate(() => {
-        const main = document.querySelector(".bz-main") ?? document.body;
-        return Math.max(
-          main.scrollWidth - main.clientWidth,
-          document.body.scrollWidth - window.innerWidth,
-        );
-      });
-      if (overflow > 1)
-        problems.push(`${name} ${theme} ${width}: scrolls sideways by ${overflow}px`);
-    }
-  }
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = "dark";
-  });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  problems.push(...(await look(page, name, { fills })));
 }
 
 async function register(page: Page, email: string, name: string) {
@@ -106,7 +66,7 @@ const section = async (page: Page, orgUrl: string, id: string) => {
 
 async function uploadToLibrary(page: Page, workspace: string, file: string, colour: string) {
   await page.getByRole("combobox", { name: "Workspace" }).selectOption({ label: workspace });
-  await expect(page.getByText(`Uploads go to ${workspace}.`)).toBeVisible();
+  await expect(page.getByText(`To ${workspace}`)).toBeVisible();
   await page.getByTestId("library-upload").setInputFiles({
     name: file,
     mimeType: "image/png",
@@ -129,7 +89,8 @@ test("an agency works with a client, and the client sees only their own work", a
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.getByRole("button", { name: "Create an account" }).click();
     await register(page, OWNER, "Ada Owner");
-    await page.getByRole("button", { name: "Organisations" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Organisations" }).click();
     await expect(page.getByRole("heading", { name: "Set up your organisation" })).toBeVisible();
     await audit(page, "new-organisation");
     await page.getByRole("textbox", { name: "Name" }).fill("Northwind Studio");
@@ -178,7 +139,7 @@ test("an agency works with a client, and the client sees only their own work", a
   await test.step("accept the invitation in another browser", async () => {
     await guest.goto(link);
     await expect(guest.getByRole("heading", { name: "Join Northwind Studio" })).toBeVisible();
-    await audit(guest, "invitation");
+    await audit(guest, "invitation", ".bz-gate");
     await guest.getByRole("button", { name: "Create an account" }).click();
     await register(guest, GUEST, "Sam Rivera");
     await guest.getByRole("button", { name: "Accept invitation" }).click();
@@ -266,14 +227,23 @@ test("an agency works with a client, and the client sees only their own work", a
     await section(page, orgUrl, "clients");
     await page.getByRole("link", { name: "Harbor Coffee" }).click();
     await audit(page, "client-detail");
-    for (const tab of ["profile", "security", "data"]) {
+    for (const tab of ["profile", "security", "notifications", "data"]) {
       await page.goto(`/#/b/account/${tab}`);
-      await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
       await audit(page, `account-${tab}`);
     }
+    const outside = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const stranger = await outside.newPage();
+    await stranger.goto("/#/b/");
+    await expect(stranger.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await audit(stranger, "signed-out", ".bz-gate");
+    await stranger.getByRole("button", { name: "Sign in" }).click();
+    await expect(stranger.getByRole("dialog")).toBeVisible();
+    await audit(stranger, "sign-in", ".bz-gate");
+    await outside.close();
     await page.goto("/#/forgot-password");
     await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
-    await audit(page, "forgot-password");
+    await audit(page, "forgot-password", ".bz-gate");
   });
 
   expect(problems.join("\n")).toBe("");

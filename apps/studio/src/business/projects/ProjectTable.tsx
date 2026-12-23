@@ -79,7 +79,7 @@ export function ProjectTable({ org, projects }: { org: Org; projects: RemoteProj
                   </small>
                 </td>
                 <td className="bz-wide">
-                  {w?.name ?? "—"}
+                  {w?.name}
                   {client ? <small>{client}</small> : null}
                 </td>
                 <td className="bz-wide">{timeAgo(p.updated_at)}</td>

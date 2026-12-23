@@ -6,7 +6,7 @@ import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
 import type { SectionProps } from "../nav.ts";
 import { atLeast, canEditLibrary, editableWorkspaces } from "../permissions.ts";
 import { endpoints, keys, unwrap, useCapabilities, useWorkspaces } from "../query.ts";
-import { Empty, Page, Select } from "../ui.tsx";
+import { Empty, Page, Select, Tools } from "../ui.tsx";
 import { Detail } from "./Detail.tsx";
 import { type Organise, OrganiseDialog } from "./organise.tsx";
 import { ResourceGrid, useResourceSearch } from "./ResourceGrid.tsx";
@@ -332,7 +332,7 @@ export default function Library({ org, id }: SectionProps) {
             add(e.dataTransfer.files);
           }}
         >
-          <div className="bz-filters">
+          <Tools>
             <input
               type="search"
               className="input"
@@ -362,7 +362,7 @@ export default function Library({ org, id }: SectionProps) {
                 { id: "list", label: "List", icon: List },
               ]}
             />
-          </div>
+          </Tools>
           {collection ? <p className="hint">Collection: {collection.name}</p> : null}
 
           {items.length > 0 ? (

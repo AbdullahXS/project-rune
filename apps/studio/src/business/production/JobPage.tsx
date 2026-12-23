@@ -5,7 +5,7 @@ import type { Member, Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { Job, JobComment, Priority } from "../../api/production.ts";
 import { useSession } from "../../sync/hooks.ts";
-import { Button, TextField } from "../../ui/primitives.tsx";
+import { Button, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { activityText } from "../home/activity.tsx";
 import { Field } from "../parts.tsx";
 import { atLeast } from "../permissions.ts";
@@ -20,7 +20,17 @@ import {
   useWorkspaces,
 } from "../query.ts";
 import { go, href } from "../route.ts";
-import { Check, FormDialog, formatDate, Load, Notice, Page, Section, Select } from "../ui.tsx";
+import {
+  Check,
+  FormDialog,
+  formatDate,
+  Load,
+  More,
+  Notice,
+  Page,
+  Section,
+  Select,
+} from "../ui.tsx";
 import {
   canEdit,
   memberName,
@@ -186,15 +196,16 @@ function Checklist({ org, job, editable }: { org: Org; job: Job; editable: boole
                     </span>
                   </label>
                   {editable ? (
-                    <Button
-                      variant="ghost"
-                      aria-label={`Delete task ${t.title}`}
-                      onPress={() =>
-                        void action.run(() => production.tasks.remove(org.id, job.id, t.id))
-                      }
-                    >
-                      Delete
-                    </Button>
+                    <More label={`More for ${t.title}`}>
+                      <MenuItem
+                        id="delete"
+                        onAction={() =>
+                          void action.run(() => production.tasks.remove(org.id, job.id, t.id))
+                        }
+                      >
+                        Delete
+                      </MenuItem>
+                    </More>
                   ) : null}
                 </li>
               ))}
@@ -243,9 +254,10 @@ function Checklist({ org, job, editable }: { org: Org; job: Job; editable: boole
             value={due}
             onChange={(e) => setDue(e.target.value)}
           />
-          <Button type="submit" isDisabled={!title.trim() || action.busy}>
+          {/* Enter adds: a form with several fields needs a submit control for that. */}
+          <button type="submit" className="bz-sr" tabIndex={-1}>
             Add task
-          </Button>
+          </button>
         </form>
       ) : null}
     </>
@@ -332,19 +344,19 @@ function Discussion({ org, job }: { org: Org; job: Job }) {
                     <p className="bz-pre">{c.deleted_at ? <em>Comment removed</em> : c.body}</p>
                   )}
                   {c.author_id === userId && !c.deleted_at && editing?.id !== c.id ? (
-                    <div className="bz-row">
-                      <Button variant="ghost" onPress={() => setEditing(c)}>
+                    <More label="Comment actions">
+                      <MenuItem id="edit" onAction={() => setEditing(c)}>
                         Edit
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        onPress={() =>
+                      </MenuItem>
+                      <MenuItem
+                        id="remove"
+                        onAction={() =>
                           void action.run(() => production.discussion.remove(org.id, job.id, c.id))
                         }
                       >
                         Remove
-                      </Button>
-                    </div>
+                      </MenuItem>
+                    </More>
                   ) : null}
                 </li>
               ))}
@@ -381,11 +393,13 @@ function Discussion({ org, job }: { org: Org; job: Job }) {
             ))}
           </fieldset>
         ) : null}
-        <div className="bz-row">
-          <Button type="submit" isDisabled={!body.trim() || action.busy}>
-            Post
-          </Button>
-        </div>
+        {body.trim() ? (
+          <div className="bz-row">
+            <Button type="submit" variant="primary" isDisabled={action.busy}>
+              Post
+            </Button>
+          </div>
+        ) : null}
       </form>
     </>
   );
@@ -532,11 +546,8 @@ export default function JobPage({ org, jobId }: { org: Org; jobId: string }) {
         return (
           <Page
             title={j.title}
-            context={
-              <>
-                <a href={href(org.id, "production")}>Production</a> · {workspace?.name}
-              </>
-            }
+            back={{ href: href(org.id, "production"), label: "Production" }}
+            context={workspace?.name}
             actions={
               <>
                 <MoveStatus org={org} job={j} disabled={!editable} onError={setError} />
@@ -547,22 +558,20 @@ export default function JobPage({ org, jobId }: { org: Org; jobId: string }) {
             {error ? <Notice tone="error">{error}</Notice> : null}
             <div className="bz-cols">
               <div>
-                <Section title="Brief">
-                  <Load query={brief}>
-                    {(b) => (
-                      <BriefPanel
-                        value={b.content}
-                        editable={editable}
-                        onSave={async (content) => {
-                          const saved = await production.jobs.putBrief(org.id, j.id, content);
-                          if (!saved.ok) return errorMessage(saved.error);
-                          await brief.refetch();
-                          return null;
-                        }}
-                      />
-                    )}
-                  </Load>
-                </Section>
+                <Load query={brief}>
+                  {(b) => (
+                    <BriefPanel
+                      value={b.content}
+                      editable={editable}
+                      onSave={async (content) => {
+                        const saved = await production.jobs.putBrief(org.id, j.id, content);
+                        if (!saved.ok) return errorMessage(saved.error);
+                        await brief.refetch();
+                        return null;
+                      }}
+                    />
+                  )}
+                </Load>
                 <Section title="Checklist">
                   <Checklist org={org} job={j} editable={editable} />
                 </Section>
@@ -588,18 +597,26 @@ export default function JobPage({ org, jobId }: { org: Org; jobId: string }) {
                 <dl className="bz-facts">
                   <dt>Priority</dt>
                   <dd>{PRIORITY_LABEL[j.priority]}</dd>
-                  <dt>Due</dt>
-                  <dd>{shortDay(j.due_date)}</dd>
-                  <dt>Assigned to</dt>
-                  <dd>
-                    {j.assignee_ids?.map((id) => memberName(members.data, id)).join(", ") ||
-                      "Nobody"}
-                  </dd>
-                  <dt>Stakeholders</dt>
-                  <dd>
-                    {j.stakeholder_ids?.map((id) => memberName(members.data, id)).join(", ") ||
-                      "None"}
-                  </dd>
+                  {j.due_date ? (
+                    <>
+                      <dt>Due</dt>
+                      <dd>{shortDay(j.due_date)}</dd>
+                    </>
+                  ) : null}
+                  {j.assignee_ids?.length ? (
+                    <>
+                      <dt>Assigned to</dt>
+                      <dd>{j.assignee_ids.map((id) => memberName(members.data, id)).join(", ")}</dd>
+                    </>
+                  ) : null}
+                  {j.stakeholder_ids?.length ? (
+                    <>
+                      <dt>Stakeholders</dt>
+                      <dd>
+                        {j.stakeholder_ids.map((id) => memberName(members.data, id)).join(", ")}
+                      </dd>
+                    </>
+                  ) : null}
                   {workspace?.client_id && atLeast(org.role, "viewer") ? (
                     <>
                       <dt>Client</dt>
@@ -608,8 +625,12 @@ export default function JobPage({ org, jobId }: { org: Org; jobId: string }) {
                       </dd>
                     </>
                   ) : null}
-                  <dt>Description</dt>
-                  <dd className="bz-pre">{j.description || "—"}</dd>
+                  {j.description ? (
+                    <>
+                      <dt>Description</dt>
+                      <dd className="bz-pre">{j.description}</dd>
+                    </>
+                  ) : null}
                 </dl>
                 <Section title="Project">
                   <ProjectPanel org={org} job={j} editable={editable} />
@@ -623,24 +644,20 @@ export default function JobPage({ org, jobId }: { org: Org; jobId: string }) {
                   }
                 >
                   <Load query={reviews}>
-                    {(page) =>
-                      page.items.length === 0 ? (
-                        <p className="hint">{j.project_id ? "Not reviewed" : "Needs a project"}</p>
-                      ) : (
-                        <ul className="bz-grants">
-                          {page.items.map((r) => (
-                            <li key={r.id}>
-                              <span>
-                                <a href={href(org.id, "reviews", r.id)}>{r.title}</a>
-                                <small>
-                                  Round {r.round} · {REVIEW_STATUS[r.status]}
-                                </small>
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )
-                    }
+                    {(page) => (
+                      <ul className="bz-grants">
+                        {page.items.map((r) => (
+                          <li key={r.id}>
+                            <span>
+                              <a href={href(org.id, "reviews", r.id)}>{r.title}</a>
+                              <small>
+                                Round {r.round} · {REVIEW_STATUS[r.status]}
+                              </small>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </Load>
                 </Section>
                 <Section
@@ -651,20 +668,16 @@ export default function JobPage({ org, jobId }: { org: Org; jobId: string }) {
                     ) : null
                   }
                 >
-                  {mine.length === 0 ? (
-                    <p className="hint">No deliveries</p>
-                  ) : (
-                    <ul className="bz-grants">
-                      {mine.map((d) => (
-                        <li key={d.id}>
-                          <span>
-                            <a href={href(org.id, "deliveries", d.id)}>{d.title}</a>
-                            <small>{d.status === "sent" ? "Sent" : "Not sent"}</small>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <ul className="bz-grants">
+                    {mine.map((d) => (
+                      <li key={d.id}>
+                        <span>
+                          <a href={href(org.id, "deliveries", d.id)}>{d.title}</a>
+                          <small>{d.status === "sent" ? "Sent" : "Not sent"}</small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </Section>
               </aside>
             </div>

@@ -8,7 +8,17 @@ import { Field } from "../parts.tsx";
 import { atLeast } from "../permissions.ts";
 import { keys, production, unwrap, useAction, useWorkspaces } from "../query.ts";
 import { go, href } from "../route.ts";
-import { Empty, Failed, FormDialog, formatDate, Load, Loading, Notice, Select } from "../ui.tsx";
+import {
+  Empty,
+  Failed,
+  FormDialog,
+  formatDate,
+  Load,
+  Loading,
+  Notice,
+  Select,
+  Tools,
+} from "../ui.tsx";
 import { PRIORITIES, PRIORITY_LABEL, shortDay } from "../work.ts";
 import { BriefFields, cleanBrief, isEmptyBrief } from "./brief.tsx";
 
@@ -251,7 +261,7 @@ export default function Requests({ org }: { org: Org }) {
 
   return (
     <>
-      <div className="bz-filters">
+      <Tools>
         <Select
           hideLabel
           label="Request status"
@@ -270,7 +280,7 @@ export default function Requests({ org }: { org: Org }) {
             New request
           </Button>
         ) : null}
-      </div>
+      </Tools>
       {!items ? (
         query.error ? (
           <Failed error={query.error} retry={() => void query.refetch()} />

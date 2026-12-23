@@ -9,7 +9,7 @@ import { Field } from "../parts.tsx";
 import { editableWorkspaces } from "../permissions.ts";
 import { keys, production, unwrap, useMembers, useWorkspaces } from "../query.ts";
 import { go, href } from "../route.ts";
-import { Check, Empty, Failed, FormDialog, Loading, Notice, Select } from "../ui.tsx";
+import { Check, Empty, Failed, FormDialog, Loading, Notice, Select, Tools } from "../ui.tsx";
 import {
   canEdit,
   isOverdue,
@@ -159,7 +159,7 @@ export default function Jobs({ org, board }: { org: Org; board: boolean }) {
   const who = (job: Job) =>
     job.assignee_ids?.length
       ? job.assignee_ids.map((id) => memberName(members.data, id)).join(", ")
-      : "Unassigned";
+      : "";
   const filtered = Boolean(text || workspace || status || priority || mine);
 
   const drop = async (id: string, to: JobStatus) => {
@@ -177,7 +177,7 @@ export default function Jobs({ org, board }: { org: Org; board: boolean }) {
 
   return (
     <>
-      <div className="bz-filters">
+      <Tools>
         <input
           type="search"
           className="input"
@@ -232,7 +232,7 @@ export default function Jobs({ org, board }: { org: Org; board: boolean }) {
             New job
           </Button>
         ) : null}
-      </div>
+      </Tools>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {!items ? (
         jobs.error ? (
@@ -286,7 +286,7 @@ export default function Jobs({ org, board }: { org: Org; board: boolean }) {
                         {job.title}
                       </a>
                       <small>
-                        {workspaceName(job.workspace_id)} · {who(job)}
+                        {[workspaceName(job.workspace_id), who(job)].filter(Boolean).join(" · ")}
                       </small>
                       <small data-late={isOverdue(job.due_date, job.status) || undefined}>
                         {PRIORITY_LABEL[job.priority]}

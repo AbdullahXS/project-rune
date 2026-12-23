@@ -32,20 +32,24 @@ export default function Production({ org, id }: SectionProps) {
         : "queue";
   if (!tab) return <JobPage org={org} jobId={id as string} />;
   return (
-    <Page title={staff ? "Production" : "Requests"}>
-      {staff ? (
-        <nav className="bz-tabs" aria-label="Production views">
-          {TABS.map((t) => (
-            <a
-              key={t.id}
-              href={href(org.id, "production", t.id)}
-              aria-current={t.id === tab ? "page" : undefined}
-            >
-              {t.label}
-            </a>
-          ))}
-        </nav>
-      ) : null}
+    <Page
+      title={staff ? "Production" : "Requests"}
+      views={
+        staff ? (
+          <nav className="bz-tabs" aria-label="Production views">
+            {TABS.map((t) => (
+              <a
+                key={t.id}
+                href={href(org.id, "production", t.id)}
+                aria-current={t.id === tab ? "page" : undefined}
+              >
+                {t.label}
+              </a>
+            ))}
+          </nav>
+        ) : null
+      }
+    >
       {tab === "queue" || tab === "board" ? (
         <Jobs key={tab} org={org} board={tab === "board"} />
       ) : null}

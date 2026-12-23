@@ -2,6 +2,7 @@
 import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { look } from "./look.ts";
 
 test.skip(!process.env.RUNE_BUSINESS_E2E, "needs the backend: use business.playwright.config.ts");
 
@@ -21,6 +22,12 @@ function totp(secret: string, at = Date.now()): string {
   const offset = (mac.at(-1) as number) & 15;
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
+
+const problems: string[] = [];
+const audit = async (page: Page, name: string) => {
+  await page.waitForLoadState("networkidle");
+  problems.push(...(await look(page, name, { fills: ".bz-main" })));
+};
 
 async function signIn(page: Page, password: string) {
   await page.goto("/");
@@ -88,6 +95,7 @@ test("library upkeep, two-factor sign-in, password change, export and deletion",
     await detail.getByRole("button", { name: "Close details" }).click();
     await page.getByRole("button", { name: "Brand", exact: true }).click();
 
+    await audit(page, "library-filtered");
     await page.getByRole("textbox", { name: "Filter by tag" }).fill("logo");
     await expect(page.getByRole("row", { name: "mark.svg" })).toBeVisible();
     await page.getByRole("textbox", { name: "Filter by tag" }).fill("nothing");
@@ -96,6 +104,7 @@ test("library upkeep, two-factor sign-in, password change, export and deletion",
     await page.getByRole("button", { name: "Launch", exact: true }).click();
     await page.getByRole("row", { name: "mark.svg" }).press("Enter");
 
+    await audit(page, "file-detail");
     const download = page.waitForEvent("download");
     await detail.getByRole("button", { name: "Download" }).click();
     expect((await download).suggestedFilename()).toBe("mark.svg");
@@ -113,6 +122,7 @@ test("library upkeep, two-factor sign-in, password change, export and deletion",
     await dialog.getByRole("button", { name: "Continue" }).click();
     await expect(dialog.getByRole("img", { name: "Two-factor setup code" })).toBeVisible();
     secret = await dialog.getByTestId("mfa-secret").innerText();
+    await audit(page, "two-factor-setup");
     await dialog.getByRole("textbox", { name: "6-digit code" }).fill(totp(secret));
     await dialog.getByRole("button", { name: "Turn on" }).click();
     recovery = await dialog.getByRole("listitem").first().innerText();
@@ -146,6 +156,7 @@ test("library upkeep, two-factor sign-in, password change, export and deletion",
 
   await test.step("delete the organisation, then the account", async () => {
     await page.goto(`${orgUrl}/settings`);
+    await audit(page, "settings-delete");
     await page.getByRole("button", { name: "Delete organisation" }).click();
     await dialog.getByRole("textbox").fill("Fieldwork");
     await dialog.getByRole("button", { name: /^Delete/ }).click();
@@ -159,4 +170,5 @@ test("library upkeep, two-factor sign-in, password change, export and deletion",
     await signIn(page, NEXT_PASSWORD);
     await expect(dialog.getByRole("alert")).toBeVisible();
   });
+  expect(problems.join("\n")).toBe("");
 });

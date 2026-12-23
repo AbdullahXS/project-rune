@@ -1,7 +1,8 @@
 /** The few building blocks the business screens share. */
-import { MoreHorizontal, PanelLeft } from "lucide-react";
+import { ChevronLeft, MoreHorizontal, PanelLeft } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useId, useState } from "react";
 import { Form } from "react-aria-components";
+import { createPortal } from "react-dom";
 import { Button, Dialog, IconButton, Menu, TextField } from "../ui/primitives.tsx";
 import { ApiFailure } from "./query.ts";
 
@@ -23,13 +24,27 @@ export function More({ label, children }: { label: string; children: ReactNode }
   );
 }
 
+const ToolSlot = createContext<HTMLElement | null>(null);
+
+/** Puts a screen's filters and main action in its toolbar. */
+export function Tools({ children }: { children: ReactNode }) {
+  const slot = useContext(ToolSlot);
+  return slot ? createPortal(children, slot) : null;
+}
+
 export function Page({
   title,
   context,
   actions,
+  back,
+  views,
   children,
 }: {
   title: string;
+  /** Where the chevron before the title leads. */
+  back?: { href: string; label: string };
+  /** The view switch, beside the title. */
+  views?: ReactNode;
   /** Where this is and how it stands, beside the title. */
   context?: ReactNode;
   actions?: ReactNode;
@@ -42,6 +57,7 @@ export function Page({
     };
   }, [title]);
   const openDrawer = useContext(DrawerContext);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <div className="bz-page">
       <header className="bz-head">
@@ -50,13 +66,22 @@ export function Page({
             <IconButton icon={PanelLeft} label="Sidebar" onPress={openDrawer} />
           </span>
         ) : null}
+        {back ? (
+          <a className="bz-backlink" href={back.href} aria-label={`Back to ${back.label}`}>
+            <ChevronLeft size={18} strokeWidth={1.5} aria-hidden />
+          </a>
+        ) : null}
         <div className="bz-head-text">
           <h1>{title}</h1>
           {context ? <p>{context}</p> : null}
         </div>
-        {actions ? <div className="bz-actions">{actions}</div> : null}
+        {views}
+        <div className="bz-actions">
+          <div className="bz-toolslot" ref={setSlot} />
+          {actions}
+        </div>
       </header>
-      {children}
+      <ToolSlot.Provider value={slot}>{children}</ToolSlot.Provider>
     </div>
   );
 }

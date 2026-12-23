@@ -34,6 +34,7 @@ import {
   Page,
   Section,
   Select,
+  Tools,
 } from "../ui.tsx";
 import { canEdit, isStaff, memberName, REVIEW_STATUS, shortDay } from "../work.ts";
 import StartReview from "./StartReview.tsx";
@@ -73,7 +74,7 @@ function ReviewList({ org }: { org: Org }) {
         ) : null
       }
     >
-      <div className="bz-filters">
+      <Tools>
         <Select
           hideLabel
           label="Review status"
@@ -84,7 +85,7 @@ function ReviewList({ org }: { org: Org }) {
             { value: "", label: "All reviews" },
           ]}
         />
-      </div>
+      </Tools>
       {!items ? (
         query.error ? (
           <Failed error={query.error} retry={() => void query.refetch()} />
@@ -343,10 +344,10 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
         return (
           <Page
             title={r.title}
+            back={{ href: href(org.id, "reviews"), label: "Reviews" }}
             context={
               <>
-                <a href={href(org.id, "reviews")}>Reviews</a> · round {r.round} ·{" "}
-                {REVIEW_STATUS[r.status]}
+                Round {r.round} · {REVIEW_STATUS[r.status]}
                 {r.due_date ? ` · respond by ${shortDay(r.due_date)}` : ""}
                 {staff && r.job_id ? (
                   <>
