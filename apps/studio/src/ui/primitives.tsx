@@ -54,7 +54,7 @@ export function IconButton({
   return (
     <TooltipTrigger delay={400} closeDelay={0}>
       <RacButton {...props} aria-label={label} className="btn btn-icon">
-        <Icon size={16} strokeWidth={1.75} aria-hidden />
+        <Icon size={16} strokeWidth={1.5} aria-hidden />
       </RacButton>
       <Tooltip className="tooltip" offset={6}>
         {label}
@@ -158,7 +158,7 @@ export function MenuItem({
       className="menu-item"
       textValue={typeof children === "string" ? children : undefined}
     >
-      {Icon ? <Icon size={15} strokeWidth={1.75} aria-hidden /> : null}
+      {Icon ? <Icon size={15} strokeWidth={1.5} aria-hidden /> : null}
       <span>{children}</span>
       {hint ? <small>{hint}</small> : null}
     </RacMenuItem>
@@ -204,7 +204,7 @@ export function Segmented<T extends string>({
           className="seg"
           aria-label={iconOnly ? (title ?? text) : undefined}
         >
-          {Icon ? <Icon size={14} strokeWidth={1.75} aria-hidden /> : null}
+          {Icon ? <Icon size={14} strokeWidth={1.5} aria-hidden /> : null}
           {iconOnly ? null : text}
         </ToggleButton>
       ))}

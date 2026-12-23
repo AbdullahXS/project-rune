@@ -3,6 +3,7 @@
  * panels, vector editing). Register by adding to these lists; empty lists render nothing.
  */
 import type { RuneNode } from "@rune/document";
+import { type LucideIcon, ShieldCheck } from "lucide-react";
 import { type ComponentType, createElement, type LazyExoticComponent, lazy, Suspense } from "react";
 import { ExportButton } from "./export/ExportButton.tsx";
 import { QualityBadge } from "./quality/QualityBadge.tsx";
@@ -42,6 +43,8 @@ export interface EditorExtensions {
   panels: {
     id: string;
     title: string;
+    /** With an icon, the title becomes its tooltip and accessible name. */
+    icon?: LucideIcon;
     Component: ComponentType<{ onClose: () => void }>;
     /** Shown inside the panel's top bar button, e.g. a count. */
     badge?: ComponentType | undefined;
@@ -69,7 +72,13 @@ export const editorExtensions: EditorExtensions = {
     { id: "motion", applies, Component: lazily(MotionSection) },
   ],
   panels: [
-    { id: "quality", title: "Quality", Component: lazily(QualityPanel), badge: QualityBadge },
+    {
+      id: "quality",
+      title: "Quality",
+      icon: ShieldCheck,
+      Component: lazily(QualityPanel),
+      badge: QualityBadge,
+    },
   ],
   assets: [{ id: "vector", Component: AssetActions }],
   vectorEditor: lazily(VectorEditor),

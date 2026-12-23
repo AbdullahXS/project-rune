@@ -10,7 +10,7 @@ export function ExportButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button onPress={() => setOpen(true)}>
+      <Button variant="primary" onPress={() => setOpen(true)}>
         <Share size={14} aria-hidden /> Export
       </Button>
       {open ? (

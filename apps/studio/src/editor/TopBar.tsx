@@ -1,16 +1,6 @@
-import { PATTERN_CATEGORIES, PATTERNS } from "@rune/patterns";
-import {
-  ArrowLeft,
-  Download,
-  LayoutPanelTop,
-  Monitor,
-  Plus,
-  Redo2,
-  Smartphone,
-  Tablet,
-  Undo2,
-} from "lucide-react";
+import { ArrowLeft, Download, Monitor, Redo2, Smartphone, Tablet, Undo2 } from "lucide-react";
 import { useState } from "react";
+import { Tooltip, TooltipTrigger } from "react-aria-components";
 import { navigate } from "../app/router.ts";
 import { AccountMenu } from "../features/auth/AccountMenu.tsx";
 import { exportProject } from "../features/project-files.ts";
@@ -21,23 +11,11 @@ import {
   selectCanUndo,
   type Viewport,
 } from "../store/editor-store.ts";
-import { Button, IconButton, Menu, MenuItem, Segmented } from "../ui/primitives.tsx";
+import { Button, IconButton, Segmented } from "../ui/primitives.tsx";
 import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { editorExtensions } from "./extensions.ts";
-import { insertPattern } from "./insert-pattern.ts";
+import { InsertPicker } from "./InsertPicker.tsx";
 import { useEditor, useEditorStore } from "./store-context.tsx";
-
-const CATEGORY_LABEL: Record<(typeof PATTERN_CATEGORIES)[number], string> = {
-  navigation: "Navigation",
-  hero: "Hero",
-  "social-proof": "Proof",
-  features: "Features",
-  pricing: "Pricing",
-  faq: "FAQ",
-  cta: "Call to action",
-  contact: "Contact",
-  footer: "Footer",
-};
 
 const SAVE_TEXT = { saved: "Saved", saving: "Saving…", error: "Save failed" } as const;
 
@@ -51,13 +29,9 @@ export function TopBar() {
   const canUndo = useEditor(selectCanUndo);
   const canRedo = useEditor(selectCanRedo);
   const get = store.getState;
-  // Sections and screen sizes belong to responsive pages, not artboards or components.
+  // Screen sizes belong to responsive pages; the insert library suits pages and artboards alike.
+  const inComponent = useEditor((s) => Boolean(s.componentId));
   const pageTools = useEditor((s) => !s.componentId && !s.doc.pages[s.activePageId]?.artboard);
-
-  const insertSection = (patternId: string) => {
-    const r = insertPattern(store, patternId);
-    if (!r.ok) console.error("Insert failed", r.message);
-  };
 
   const [problem, setProblem] = useState<string | null>(null);
   const exportRune = async () => {
@@ -87,7 +61,6 @@ export function TopBar() {
       <span className="project-title" title={name}>
         {name}
       </span>
-      <div className="sep" />
       <Segmented<EditorMode>
         label="Editing mode"
         value={mode}
@@ -97,29 +70,7 @@ export function TopBar() {
           { id: "advanced", label: "Advanced" },
         ]}
       />
-      {pageTools ? (
-        <Menu
-          trigger={
-            <Button variant="ghost">
-              <Plus size={15} aria-hidden /> Insert
-            </Button>
-          }
-        >
-          {PATTERN_CATEGORIES.flatMap((category) =>
-            PATTERNS.filter((p) => p.category === category).map((p) => (
-              <MenuItem
-                key={p.id}
-                id={p.id}
-                icon={LayoutPanelTop}
-                hint={CATEGORY_LABEL[category]}
-                onAction={() => insertSection(p.id)}
-              >
-                {p.name}
-              </MenuItem>
-            )),
-          )}
-        </Menu>
-      ) : null}
+      {inComponent ? null : <InsertPicker />}
       <div className="spacer" />
       {pageTools ? (
         <Segmented<Viewport>
@@ -151,7 +102,9 @@ export function TopBar() {
       />
       <span className="save-state" data-state={saveState} role="status">
         <span className="save-dot" aria-hidden />
-        {SAVE_TEXT[saveState]}
+        <span className={saveState === "error" ? undefined : "sr-only"}>
+          {SAVE_TEXT[saveState]}
+        </span>
       </span>
       <EditorSyncStatus projectId={projectId} projectName={name} flush={() => get().flush()} />
       <IconButton icon={Download} label="Export .rune" onPress={() => void exportRune()} />
@@ -161,10 +114,16 @@ export function TopBar() {
         </span>
       ) : null}
       {editorExtensions.panels.map((p) => (
-        <Button key={p.id} onPress={() => store.getState().openPanel(p.id)}>
-          {p.title}
-          {p.badge ? <p.badge /> : null}
-        </Button>
+        <TooltipTrigger key={p.id} delay={400} closeDelay={0}>
+          <Button variant="ghost" onPress={() => store.getState().openPanel(p.id)}>
+            {p.icon ? <p.icon size={16} aria-hidden /> : null}
+            <span className={p.icon ? "sr-only" : undefined}>{p.title}</span>
+            {p.badge ? <p.badge /> : null}
+          </Button>
+          <Tooltip className="tooltip" offset={6}>
+            {p.title}
+          </Tooltip>
+        </TooltipTrigger>
       ))}
       {editorExtensions.topBar.map(({ id, Component }) => (
         <Component key={id} />

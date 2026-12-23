@@ -19,9 +19,8 @@ export function AccountMenu() {
   return (
     <Menu
       trigger={
-        <Button variant="ghost" aria-label={`Account: ${label}`}>
-          <User size={15} aria-hidden />
-          <span className="account-name">{label}</span>
+        <Button variant="ghost" className="btn-icon" aria-label={`Account: ${label}`}>
+          <User size={16} aria-hidden />
         </Button>
       }
     >
