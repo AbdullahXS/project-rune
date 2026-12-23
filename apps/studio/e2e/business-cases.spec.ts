@@ -103,9 +103,18 @@ test("a project changed in two places keeps both versions", async ({ page, brows
   await page.getByRole("button", { name: "New project" }).click();
   await dialog.getByRole("textbox", { name: "Name" }).fill("Shared page");
   await dialog.getByRole("button", { name: "Create and open" }).click();
-  await insertSection(page, PATTERNS.hero);
   const synced = (p: Page) => p.getByText("Synced", { exact: true });
-  await expect(synced(page)).toBeVisible({ timeout: 30_000 });
+  /** Adds a section and waits until it is in the cloud: "Synced" stays up until an edit is saved. */
+  const insertAndSync = async (p: Page) => {
+    const sent = p.waitForResponse(
+      (r) => r.request().method() === "PUT" && /\/document$/.test(new URL(r.url()).pathname),
+      { timeout: 30_000 },
+    );
+    await insertSection(p, PATTERNS.hero);
+    expect((await sent).ok()).toBe(true);
+    await expect(synced(p)).toBeVisible({ timeout: 30_000 });
+  };
+  await insertAndSync(page);
   const before = await canvas(page).locator("section").count();
 
   // The same person on a second computer.
@@ -124,9 +133,8 @@ test("a project changed in two places keeps both versions", async ({ page, brows
   await page.context().setOffline(true);
   await insertSection(page, PATTERNS.hero);
   await expect(page.getByText(/Changes not synced|Offline, will retry/)).toBeVisible();
-  await insertSection(other, PATTERNS.hero);
-  await insertSection(other, PATTERNS.hero);
-  await expect(synced(other)).toBeVisible({ timeout: 30_000 });
+  await insertAndSync(other);
+  await insertAndSync(other);
   await page.context().setOffline(false);
   await expect(page.getByText("Sync conflict")).toBeVisible({ timeout: 90_000 });
   // Nothing is overwritten while the person has not chosen.

@@ -3,9 +3,12 @@
 import asyncio
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+import uuid
 from pathlib import Path
 
 import asyncpg
@@ -32,18 +35,28 @@ async def database_opens(port: int, password: str | None) -> bool:
     return True
 
 
+@pytest.fixture
+def place():
+    """An ordinary folder. pytest's own are private to their owner. For an administrator that is the
+    group of administrators, and PostgreSQL gives up that membership before it starts."""
+    path = Path(tempfile.gettempdir()) / f"rune-service-{uuid.uuid4().hex}"
+    path.mkdir()
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
+
+
 # It is part of the Windows app only. Elsewhere pgserver listens on a socket, not a port, and cannot
 # start in a folder with a space or an apostrophe in its name. CI runs this in the Windows job.
 @pytest.mark.skipif(os.name != "nt", reason="part of the Windows app only")
 @pytest.mark.integration
-def test_starts_serves_its_owner_and_stops_with_the_app(tmp_path):
-    folder, port = tmp_path / "Örjan's folder", free_port()
+def test_starts_serves_its_owner_and_stops_with_the_app(place):
+    folder, port = place / "Örjan's folder", free_port()
     # Settings of the computer it runs on must not leak in.
     env = {**os.environ, "APP_ENV": "dev", "DATABASE_URL": "nowhere", "S3_BUCKET": "theirs"}
     base = f"http://127.0.0.1:{port}"
     kept = None
     for run in range(2):
-        with open(tmp_path / f"log{run}", "wb") as log:
+        with open(place / f"log{run}", "wb") as log:
             process = subprocess.Popen(  # noqa: S603
                 [sys.executable, "-m", "app.local", str(folder), str(port)],
                 cwd=BACKEND,
@@ -54,7 +67,9 @@ def test_starts_serves_its_owner_and_stops_with_the_app(tmp_path):
             )
         try:
             line = process.stdout.readline()
-            assert line, (tmp_path / f"log{run}").read_text(encoding="utf-8")[-2000:]
+            if not line:
+                process.wait(30)
+                pytest.fail((place / f"log{run}").read_bytes().decode(errors="replace")[-3000:])
             owner = json.loads(line)
             assert kept in (None, owner)
             kept = owner

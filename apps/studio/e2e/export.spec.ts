@@ -517,10 +517,6 @@ test("a PDF holds the pages as drawn, with words and links that work", async ({ 
   await page.getByRole("radio", { name: /^PDF/ }).check();
   const pdf = await exportFile(page);
   expect(pdf.name).toBe("menu-more.pdf");
-  await writeFile(
-    resolve(dirname(fileURLToPath(import.meta.url)), "../../../.tmp/check.pdf"),
-    pdf.bytes,
-  );
 
   // Read the text back the way a PDF reader does: numbers in the page, letters in the font's table.
   const raw = pdf.bytes.toString("latin1");
