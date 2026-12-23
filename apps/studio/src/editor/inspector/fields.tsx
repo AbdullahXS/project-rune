@@ -8,8 +8,10 @@ import {
   type TokenGroup,
 } from "@rune/document";
 import { Pipette, RotateCcw } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
-import { IconButton } from "../../ui/primitives.tsx";
+import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
+import { Button, IconButton } from "../../ui/primitives.tsx";
+import { useEditor } from "../store-context.tsx";
+import { designColours, splitAlpha, withAlpha } from "./colour-value.ts";
 import { DraftInput } from "./DraftInput.tsx";
 import { type StyleChange, useStyleCtx } from "./style-context.tsx";
 import { TARGET_LABEL } from "./style-target.ts";
@@ -32,6 +34,31 @@ type EyeDropperApi = { open(): Promise<{ sRGBHex: string }> };
 export interface RowApi {
   run(change: StyleChange): void;
   setError(message: string | null): void;
+}
+
+/** Inside closed `RareRows`, a row shows itself only while its property is in use. */
+const HideUnused = createContext(false);
+const opened = new Set<string>();
+
+/** Settings few designs need. Those in use always show; the rest wait behind "More". */
+export function RareRows({ id, children }: { id: string; children: ReactNode }) {
+  const [open, setOpen] = useState(opened.has(id));
+  return (
+    <>
+      <HideUnused value={!open}>{children}</HideUnused>
+      <Button
+        variant="ghost"
+        aria-expanded={open}
+        onPress={() => {
+          if (open) opened.delete(id);
+          else opened.add(id);
+          setOpen(!open);
+        }}
+      >
+        {open ? "Less" : "More"}
+      </Button>
+    </>
+  );
 }
 
 /** One labelled property: state (set / inherited / unset), reset control and inline error. */
@@ -57,10 +84,13 @@ export function PropRow({
   const inherited = states.find((s) => s.state === "inherited");
   const state = anySet ? "set" : inherited ? "inherited" : "unset";
   const group = keys.join(",");
+  const hideUnused = useContext(HideUnused);
 
   const run = (change: StyleChange) => {
     setError(ctx.apply(change, `Style ${label}`, group));
   };
+
+  if (hideUnused && state === "unset" && !keys.some((k) => ctx.mixed(k))) return null;
 
   return (
     <div className="si-row" data-state={state} data-wide={wide ? "" : undefined}>
@@ -402,6 +432,7 @@ export function TokenRow({
 // ── colour ────────────────────────────────────────────────────────────────────
 
 type ColorVal = string | TokenRef;
+const OPACITY: NumberRules = { min: 0, max: 100, int: true };
 
 /** Accepts `#abc`, `abc`, `#aabbcc`, `#aabbccdd` and `transparent`; validated by the document schema. */
 export function parseColor(
@@ -432,7 +463,7 @@ export function ColorPicker({
   onError: (m: string | null) => void;
 }) {
   const { dna } = useStyleCtx();
-  const tokens = listTokens(dna, "color");
+  const tokens = useMemo(() => listTokens(dna, "color"), [dna]);
   const current = value ?? (inherited as ColorVal | undefined);
   const currentToken = isTokenRef(current) ? current.token : undefined;
   const display =
@@ -440,13 +471,26 @@ export function ColorPicker({
   const solid = isTokenRef(current)
     ? tokens.find((t) => t.path === current.token)?.swatch
     : current;
-  const pickerValue = solid && /^#[0-9a-f]{6}$/i.test(solid) ? solid : "#000000";
+  const parts = splitAlpha(solid);
+  const nodes = useEditor((s) => s.doc.nodes);
+  const own = useMemo(
+    () =>
+      designColours(
+        nodes,
+        tokens.map((t) => t.swatch ?? ""),
+      ),
+    [nodes, tokens],
+  );
+  /** A new colour keeps the opacity that was set. */
+  const pickSolid = (base: string) => {
+    onError(null);
+    onPick(withAlpha(base, parts?.opacity || 100));
+  };
   const pickFromScreen = async () => {
     const Dropper = (window as unknown as { EyeDropper: new () => EyeDropperApi }).EyeDropper;
     try {
       const { sRGBHex } = await new Dropper().open();
-      onError(null);
-      onPick(sRGBHex);
+      pickSolid(sRGBHex);
     } catch {
       // Cancelled with Escape.
     }
@@ -481,17 +525,33 @@ export function ColorPicker({
           }}
         />
       </fieldset>
+      {own.length ? (
+        <fieldset className="si-swatches" aria-label={`${label}: colours in this design`}>
+          {own.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className="si-swatch"
+              style={{ background: c }}
+              aria-label={c}
+              aria-pressed={value === c}
+              title={c}
+              onClick={() => {
+                onError(null);
+                onPick(c);
+              }}
+            />
+          ))}
+        </fieldset>
+      ) : null}
       <div className="si-pair">
         {/* The system picker brings the spectrum, and on most platforms an eyedropper. */}
         <input
           type="color"
           className="color-well"
           aria-label={`${label} picker`}
-          value={pickerValue}
-          onChange={(e) => {
-            onError(null);
-            onPick(e.target.value);
-          }}
+          value={parts?.base ?? "#000000"}
+          onChange={(e) => pickSolid(e.target.value)}
         />
         {"EyeDropper" in window ? (
           <IconButton
@@ -509,6 +569,20 @@ export function ColorPicker({
           onCommit={(v) => v !== undefined && onPick(v)}
           onError={onError}
         />
+        {parts ? (
+          <div className="si-opacity">
+            <DraftInput<number>
+              label={`${label} opacity`}
+              value={parts.opacity}
+              inputMode="decimal"
+              toText={(v) => `${v}%`}
+              parse={(t) => parseNumber(t.replace("%", ""), OPACITY)}
+              step={(t, d, s) => stepNumber(t.replace("%", ""), d, s, 1, OPACITY)}
+              onCommit={(v) => v !== undefined && onPick(withAlpha(parts.base, v))}
+              onError={onError}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );

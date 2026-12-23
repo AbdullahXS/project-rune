@@ -306,3 +306,14 @@ fieldset.si-swatches {
 .si-error {
   grid-column: 1 / -1;
 }
+
+.si-opacity {
+  flex: none;
+  width: 52px;
+}
+
+/* Swatches, value and opacity need the whole panel width. */
+.si-row[data-wide]:has(.si-color) {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 6px;
+}

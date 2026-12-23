@@ -27,6 +27,7 @@ import {
   opts,
   PropRow,
   RADIUS_RULES,
+  RareRows,
   SIZE_RULES,
   SPACE_RULES,
   TokenRow,
@@ -109,62 +110,64 @@ function LayoutSection() {
     <Section id="layout">
       <AutoLayout />
       <EnumRow label="Display" prop="display" options={DISPLAY} />
-      {isFlex ? (
-        <>
-          <EnumRow
-            label="Direction"
-            prop="flexDirection"
-            options={opts(["row", "column", "row-reverse", "column-reverse"])}
-          />
-          <EnumRow label="Wrap" prop="flexWrap" options={opts(["nowrap", "wrap"])} />
-          <EnumRow
-            label="Justify"
-            prop="justifyContent"
-            options={opts([
-              "flex-start",
-              "center",
-              "flex-end",
-              "space-between",
-              "space-around",
-              "space-evenly",
-            ])}
-          />
-          <EnumRow
-            label="Align"
-            prop="alignItems"
-            options={opts(["stretch", "flex-start", "center", "flex-end", "baseline"])}
-          />
-        </>
-      ) : null}
       {display === "grid" ? (
         <NumberRow label="Columns" prop="gridColumns" rules={{ min: 1, max: 24, int: true }} />
       ) : null}
       {isFlex || display === "grid" ? (
         <LengthRow label="Gap" prop="gap" rules={SPACE_RULES} tokenGroup="space" />
       ) : null}
-      {advanced && (isFlex || display === "grid") ? (
-        <>
-          <LengthRow label="Row gap" prop="rowGap" rules={SPACE_RULES} tokenGroup="space" />
-          <LengthRow label="Column gap" prop="columnGap" rules={SPACE_RULES} tokenGroup="space" />
-        </>
-      ) : null}
-      {advanced ? (
-        <>
-          <EnumRow
-            label="Align self"
-            prop="alignSelf"
-            options={opts(["auto", "stretch", "flex-start", "center", "flex-end"])}
-          />
-          <NumberRow label="Flex grow" prop="flexGrow" rules={{ min: 0, max: 100 }} />
-          <NumberRow label="Flex shrink" prop="flexShrink" rules={{ min: 0, max: 100 }} />
-          <NumberRow
-            label="Column span"
-            prop="gridColumnSpan"
-            rules={{ min: 1, max: 24, int: true }}
-          />
-          <FlowAlignRows />
-        </>
-      ) : null}
+      <RareRows id="layout">
+        {isFlex ? (
+          <>
+            <EnumRow
+              label="Direction"
+              prop="flexDirection"
+              options={opts(["row", "column", "row-reverse", "column-reverse"])}
+            />
+            <EnumRow label="Wrap" prop="flexWrap" options={opts(["nowrap", "wrap"])} />
+            <EnumRow
+              label="Justify"
+              prop="justifyContent"
+              options={opts([
+                "flex-start",
+                "center",
+                "flex-end",
+                "space-between",
+                "space-around",
+                "space-evenly",
+              ])}
+            />
+            <EnumRow
+              label="Align"
+              prop="alignItems"
+              options={opts(["stretch", "flex-start", "center", "flex-end", "baseline"])}
+            />
+          </>
+        ) : null}
+        {advanced && (isFlex || display === "grid") ? (
+          <>
+            <LengthRow label="Row gap" prop="rowGap" rules={SPACE_RULES} tokenGroup="space" />
+            <LengthRow label="Column gap" prop="columnGap" rules={SPACE_RULES} tokenGroup="space" />
+          </>
+        ) : null}
+        {advanced ? (
+          <>
+            <EnumRow
+              label="Align self"
+              prop="alignSelf"
+              options={opts(["auto", "stretch", "flex-start", "center", "flex-end"])}
+            />
+            <NumberRow label="Flex grow" prop="flexGrow" rules={{ min: 0, max: 100 }} />
+            <NumberRow label="Flex shrink" prop="flexShrink" rules={{ min: 0, max: 100 }} />
+            <NumberRow
+              label="Column span"
+              prop="gridColumnSpan"
+              rules={{ min: 1, max: 24, int: true }}
+            />
+            <FlowAlignRows />
+          </>
+        ) : null}
+      </RareRows>
     </Section>
   );
 }
@@ -191,22 +194,24 @@ function SizeSection({ node }: { node: RuneNode }) {
       <SizingRow axis="height" />
       <LengthRow label="Width" prop="width" rules={AUTO_RULES} />
       <LengthRow label="Height" prop="height" rules={AUTO_RULES} />
-      <LengthRow label="Min width" prop="minWidth" rules={AUTO_RULES} />
-      <LengthRow label="Max width" prop="maxWidth" rules={SIZE_RULES} />
-      <LengthRow label="Min height" prop="minHeight" rules={AUTO_RULES} />
-      <LengthRow label="Max height" prop="maxHeight" rules={SIZE_RULES} />
-      <PropRow label="Aspect ratio" keys={["aspectRatio"]}>
-        {(h) => (
-          <DraftAspect
-            value={r.state === "set" ? (r.value as string) : undefined}
-            inherited={r.state === "inherited" ? String(r.value) : ""}
-            onCommit={(v) =>
-              h.run(v === undefined ? { unset: ["aspectRatio"] } : { set: { aspectRatio: v } })
-            }
-            onError={h.setError}
-          />
-        )}
-      </PropRow>
+      <RareRows id="size">
+        <LengthRow label="Min width" prop="minWidth" rules={AUTO_RULES} />
+        <LengthRow label="Max width" prop="maxWidth" rules={SIZE_RULES} />
+        <LengthRow label="Min height" prop="minHeight" rules={AUTO_RULES} />
+        <LengthRow label="Max height" prop="maxHeight" rules={SIZE_RULES} />
+        <PropRow label="Aspect ratio" keys={["aspectRatio"]}>
+          {(h) => (
+            <DraftAspect
+              value={r.state === "set" ? (r.value as string) : undefined}
+              inherited={r.state === "inherited" ? String(r.value) : ""}
+              onCommit={(v) =>
+                h.run(v === undefined ? { unset: ["aspectRatio"] } : { set: { aspectRatio: v } })
+              }
+              onError={h.setError}
+            />
+          )}
+        </PropRow>
+      </RareRows>
       {node.type === "image" ? (
         <>
           <EnumRow
@@ -355,7 +360,11 @@ function TypographySection() {
       />
       <EnumRow label="Style" prop="fontStyle" options={opts(["normal", "italic"])} />
       <ColorRow label="Colour" prop="color" />
-      {ctx.mode === "advanced" ? <TextFlowRows /> : null}
+      {ctx.mode === "advanced" ? (
+        <RareRows id="typography">
+          <TextFlowRows />
+        </RareRows>
+      ) : null}
     </Section>
   );
 }
@@ -451,7 +460,9 @@ function EffectsSection() {
         extra={[{ value: "none", label: "none" }]}
       />
       <NumberRow label="Opacity" prop="opacity" rules={{ min: 0, max: 100 }} scale={100} unit="%" />
-      <EffectRows />
+      <RareRows id="effects">
+        <EffectRows />
+      </RareRows>
     </Section>
   );
 }
@@ -482,7 +493,9 @@ function PositionSection() {
         prop="overflow"
         options={opts(["visible", "hidden", "auto", "clip"])}
       />
-      <TransformRows />
+      <RareRows id="position">
+        <TransformRows />
+      </RareRows>
     </Section>
   );
 }
