@@ -27,6 +27,8 @@ export interface Box {
 
 /** One rendered line of text: the left and top of its line box, in page pixels. */
 export interface TextLine {
+  /** Baseline of the line, when it could be measured. `y` is the top of the line box. */
+  baseline?: number | undefined;
   x: number;
   y: number;
   text: string;
@@ -71,6 +73,24 @@ function paintAttrs(name: string, value: string, opacity = `${name}-opacity`) {
     ...(color.a < 1 && { [opacity]: n(color.a) }),
   } as Record<string, string>;
 }
+
+const SIDES = [
+  ["top", "Top"],
+  ["right", "Right"],
+  ["bottom", "Bottom"],
+  ["left", "Left"],
+] as const;
+
+const snapped = (box: Box): Box => {
+  const x = Math.round(box.x);
+  const y = Math.round(box.y);
+  return {
+    x,
+    y,
+    width: Math.round(box.x + box.width) - x,
+    height: Math.round(box.y + box.height) - y,
+  };
+};
 
 interface Scope {
   /** The outermost instance id: the prefix of measurement keys. */
@@ -381,8 +401,15 @@ export function exportPageSvg(
             : value;
     let anchor = "start";
     let lines: TextLine[];
+    let baselines = false;
     if (measured) {
-      lines = measured.map((l) => ({ x: l.x, y: l.y + line / 2, text: l.text }));
+      // With a measured baseline the text sits exactly where the browser put it.
+      baselines = measured.every((l) => l.baseline !== undefined);
+      lines = measured.map((l) => ({
+        x: l.x,
+        y: baselines ? (l.baseline as number) : l.y + line / 2,
+        text: l.text,
+      }));
     } else {
       if (!box) return null;
       const parts = content.split("\n");
@@ -418,7 +445,7 @@ export function exportPageSvg(
         ...(family && { "font-family": `${family.family}, ${family.fallback}` }),
         ...(text.letterSpacing && { "letter-spacing": n(text.letterSpacing * size) }),
         "text-anchor": anchor,
-        "dominant-baseline": "middle",
+        ...(!baselines && { "dominant-baseline": "middle" }),
       },
       lines.map((l) => element("tspan", { x: n(l.x), y: n(l.y) }, [cased(l.text)])),
     );
@@ -458,7 +485,9 @@ export function exportPageSvg(
 
     const s = node.style.base;
     if (s.display === "none") return null;
-    const box = options.boxes?.[measureKey] ?? derivedBox(node, parent);
+    const exact = options.boxes?.[measureKey] ?? derivedBox(node, parent);
+    // Browsers paint boxes on whole pixels; doing the same keeps hairlines and icons crisp.
+    const box = exact && snapped(exact);
     const measured = options.lines?.[measureKey];
     if (!box && !measured) {
       warnings.add("Elements without a fixed position and size were skipped");
@@ -475,8 +504,13 @@ export function exportPageSvg(
     if (s.mixBlendMode && s.mixBlendMode !== "normal") {
       group.attrs.style = `mix-blend-mode:${s.mixBlendMode}`;
     }
-    const sides = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
-    const perSide = node.type !== "divider" && sides.some((w) => w !== undefined);
+    const perSide =
+      node.type !== "divider" &&
+      SIDES.some(([, name]) =>
+        [s[`border${name}Width`], s[`border${name}Color`], s[`border${name}Style`]].some(
+          (v) => v !== undefined,
+        ),
+      );
 
     let rx = 0;
     if (box) {
@@ -518,16 +552,31 @@ export function exportPageSvg(
           }),
         );
       }
-      if (perSide && s.borderStyle !== "none") {
-        const [top, right, bottom, left] = sides.map((w) => w ?? borderWidth) as number[];
-        const ink = color(s.borderColor) ?? color(text.color) ?? roleColor("text") ?? "#000000";
-        group.children.push(
-          element("path", {
-            d: borderPath(box, rx, { top: top!, right: right!, bottom: bottom!, left: left! }),
-            "fill-rule": "evenodd",
-            ...paintAttrs("fill", ink),
-          }),
-        );
+      if (perSide) {
+        // Each side has its own width, colour and style; like CSS, no style means no line.
+        const inks = new Map<string, Record<"top" | "right" | "bottom" | "left", number>>();
+        for (const [side, name] of SIDES) {
+          const style = s[`border${name}Style`] ?? s.borderStyle;
+          const width = s[`border${name}Width`] ?? borderWidth;
+          if (!style || style === "none" || width <= 0) continue;
+          const ink =
+            color(s[`border${name}Color`] ?? s.borderColor) ??
+            color(text.color) ??
+            roleColor("text") ??
+            "#000000";
+          const widths = inks.get(ink) ?? { top: 0, right: 0, bottom: 0, left: 0 };
+          widths[side] = width;
+          inks.set(ink, widths);
+        }
+        for (const [ink, widths] of inks) {
+          group.children.push(
+            element("path", {
+              d: borderPath(box, rx, widths),
+              "fill-rule": "evenodd",
+              ...paintAttrs("fill", ink),
+            }),
+          );
+        }
       } else if (node.type !== "divider" && stroke) {
         // A CSS border lies inside the box; an SVG stroke is centred on its outline.
         const inner: Box = {

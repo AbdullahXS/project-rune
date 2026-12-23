@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { expect, test } from "./fixtures.ts";
@@ -246,4 +248,114 @@ test("picture adjustments stay editable and show in the exported image", async (
     return red;
   }, png.bytes.toString("base64"));
   expect(counts).toBe(0);
+});
+
+const TEMPLATE_CASES = {
+  graphic: [
+    "gfx-launch",
+    "gfx-quote",
+    "gfx-sale",
+    "gfx-event",
+    "gfx-poster-market",
+    "gfx-deck-review",
+    "gfx-menu-cafe",
+    "gfx-invoice",
+  ],
+  ui: ["ui-banking", "ui-food", "ui-crm", "ui-analytics", "ui-fitness"],
+  website: ["0", "1", "2", "3"],
+};
+
+test("templates: PNG and SVG match the exported pages", async ({ page, baseURL }, testInfo) => {
+  test.setTimeout(480_000);
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..").replaceAll("\\", "/");
+  await page.goto("/");
+  const origin = new URL(baseURL!).origin;
+  const viewer = await page.context().newPage();
+  await viewer.emulateMedia({ reducedMotion: "reduce" });
+  const results: { name: string; png: number; svg: number | null; warnings: string[] }[] = [];
+  const only = process.env.RUNE_COMPARE;
+
+  for (const [kind, ids] of Object.entries(TEMPLATE_CASES)) {
+    for (const id of ids) {
+      if (only && !only.split(",").includes(id)) continue;
+      const built = await page.evaluate(
+        async ({ root, kind, id }) => {
+          const load = (path: string) => import(/* @vite-ignore */ `/@fs/${root}/${path}`);
+          const formats = await load("apps/studio/src/editor/export/formats.ts");
+          const name = "Compare";
+          let doc: import("@rune/document").RuneDocument;
+          if (kind === "website") {
+            const m = await load("packages/patterns/src/templates.ts");
+            doc = m.createFromTemplate(m.TEMPLATES[Number(id)].id, { name });
+          } else if (kind === "ui") {
+            doc = (await load("packages/patterns/src/ui/index.ts")).createUiProject(id, { name });
+          } else {
+            const m = await load("packages/patterns/src/graphic/index.ts");
+            doc = m.createGraphicProject(id, { name });
+          }
+          const pageId = doc.pageOrder[0]!;
+          const base = { ...formats.defaultSettings(doc, pageId), pageIds: [pageId], scales: [1] };
+          const encode = async (blob: Blob) => {
+            const url = await new Promise<string>((done) => {
+              const reader = new FileReader();
+              reader.onload = () => done(reader.result as string);
+              reader.readAsDataURL(blob);
+            });
+            return url.slice(url.indexOf(",") + 1);
+          };
+          const run = async (format: string) => {
+            const out = await formats.buildExport(doc, { ...base, format }, {});
+            return { data: await encode(out.blob), warnings: out.warnings as string[] };
+          };
+          const artboard = doc.pages[pageId]!.artboard ?? null;
+          const png = await run("png");
+          return {
+            artboard,
+            png,
+            site: await run("website"),
+            svg: artboard ? await run("svg") : null,
+          };
+        },
+        { root, kind, id },
+      );
+      const files = unzipSync(Buffer.from(built.site.data, "base64"));
+      const served: Record<string, Uint8Array> = { ...files };
+      if (built.svg) served["page.svg"] = Buffer.from(built.svg.data, "base64");
+      await page.context().unrouteAll();
+      await serve(page, origin, served);
+      const size = built.artboard ?? { width: 1440, height: 900 };
+      await viewer.setViewportSize({ width: size.width, height: size.height });
+      const shoot = async (path: string) => {
+        await viewer.goto(`${origin}/__site/${path}`);
+        // A composited page is drawn with grey text smoothing, like every image file. Without
+        // this the screenshot has coloured subpixel fringes that no PNG can contain.
+        await viewer.evaluate(() => {
+          document.documentElement.style.willChange = "transform";
+          return document.fonts.ready;
+        });
+        await viewer.waitForTimeout(150);
+        return viewer.screenshot({ fullPage: !built.artboard });
+      };
+      const shot = await shoot("index.html");
+      const png = Buffer.from(built.png.data, "base64");
+      const raster = await difference(page, shot, png);
+      const vector = built.svg ? await difference(page, shot, await shoot("page.svg")) : null;
+      results.push({
+        name: id,
+        png: Math.round(raster.differing * 10000) / 100,
+        svg: vector ? Math.round(vector.differing * 10000) / 100 : null,
+        warnings: [...built.png.warnings, ...(built.svg?.warnings ?? [])],
+      });
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(testInfo.outputPath(`${id}-site.png`), shot);
+      await writeFile(testInfo.outputPath(`${id}-png.png`), png);
+      if (built.svg)
+        await writeFile(testInfo.outputPath(`${id}-svg.png`), await viewer.screenshot());
+      console.log("compare", JSON.stringify(results.at(-1)));
+    }
+  }
+  for (const r of results) {
+    expect(r.png, `${r.name} PNG differs by ${r.png}%`).toBeLessThan(1);
+    if (r.svg !== null) expect(r.svg, `${r.name} SVG differs by ${r.svg}%`).toBeLessThan(1);
+  }
 });

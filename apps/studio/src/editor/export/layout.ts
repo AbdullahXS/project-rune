@@ -24,6 +24,7 @@ export interface Box {
 export interface TextLine {
   x: number;
   y: number;
+  baseline?: number | undefined;
   text: string;
 }
 
@@ -193,11 +194,19 @@ export function measureBoxes(doc: Document): Record<string, Box> {
 export function measureLines(doc: Document): Record<string, TextLine[]> {
   const out: Record<string, TextLine[]> = {};
   const range = doc.createRange();
+  // Font metrics give the baseline, which the line boxes alone do not.
+  const pen = doc.createElement("canvas").getContext("2d");
   for (const { key, el } of measured(doc)) {
     const texts = [...el.childNodes].filter((n): n is Text => n.nodeType === 3);
     if (texts.length === 0) continue;
-    const lineHeight = Number.parseFloat(doc.defaultView!.getComputedStyle(el).lineHeight);
-    const lines: { top: number; x: number; y: number; text: string }[] = [];
+    const style = doc.defaultView!.getComputedStyle(el);
+    const lineHeight = Number.parseFloat(style.lineHeight);
+    if (pen)
+      pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const font = pen?.measureText("Hg");
+    const ascent = font?.fontBoundingBoxAscent;
+    const descent = font?.fontBoundingBoxDescent;
+    const lines: { top: number; x: number; y: number; baseline?: number; text: string }[] = [];
     for (const node of texts) {
       for (const match of node.data.matchAll(/\S+\s*|\s+/g)) {
         range.setStart(node, match.index);
@@ -209,12 +218,21 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
           last.text += match[0];
         } else {
           const leading = Number.isFinite(lineHeight) ? (lineHeight - rect.height) / 2 : 0;
-          lines.push({ top: rect.top, x: rect.left, y: rect.top - leading, text: match[0] });
+          lines.push({
+            top: rect.top,
+            x: rect.left,
+            y: rect.top - leading,
+            ...(ascent !== undefined &&
+              descent !== undefined && {
+                baseline: rect.top + (rect.height - ascent - descent) / 2 + ascent,
+              }),
+            text: match[0],
+          });
         }
       }
     }
     if (lines.length > 0) {
-      out[key] = lines.map(({ x, y, text }) => ({ x, y, text: text.trimEnd() }));
+      out[key] = lines.map(({ top: _, text, ...line }) => ({ ...line, text: text.trimEnd() }));
     }
   }
   return out;
