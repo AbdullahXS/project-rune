@@ -9,6 +9,7 @@ import {
   LIST_STYLE_TYPE_VALUES,
   OVERFLOW_WRAP_VALUES,
   parseTokenPath,
+  type RuneNode,
   type StyleProps,
   TEXT_WRAP_VALUES,
   TRANSITION_PROPERTIES,
@@ -18,6 +19,8 @@ import {
 import { tokenVar } from "./tokens-css.ts";
 
 export interface StyleContext {
+  /** A node by id, for rules that depend on the component an instance shows. */
+  node?: ((nodeId: string) => RuneNode | undefined) | undefined;
   /** Pixel size of an image asset, for crop and turn. */
   assetSize?: ((assetId: string) => { width: number; height: number } | undefined) | undefined;
   /** Resolve an asset id to a URL. Return undefined to skip the asset. */

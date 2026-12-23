@@ -41,7 +41,8 @@ export function pictureGeometry(
 /** `object-fit` and `object-position` for the wrapper, which is not a replaced element. */
 export function pictureFit(style: StyleProps | undefined, picture: PictureGeometry): string[] {
   const out: string[] = [];
-  const ratio = n(picture.width / picture.height);
+  // A variable, so that an instance showing another picture can give its own shape.
+  const ratio = `var(--rp-r, ${n(picture.width / picture.height)})`;
   const fit = style?.objectFit;
   if (fit === "cover" || fit === "contain") {
     const pick = fit === "cover" ? "max" : "min";
@@ -50,7 +51,8 @@ export function pictureFit(style: StyleProps | undefined, picture: PictureGeomet
       `--rp-ph:${pick}(100cqh, 100cqw / ${ratio})`,
     );
   } else if (fit === "none") {
-    out.push(`--rp-pw:${n(picture.width)}px`, `--rp-ph:${n(picture.height)}px`);
+    const [width, height] = [n(picture.width), n(picture.height)];
+    out.push(`--rp-pw:var(--rp-nw, ${width}px)`, `--rp-ph:var(--rp-nh, ${height}px)`);
   } else if (fit === "fill") out.push("--rp-pw:100cqw", "--rp-ph:100cqh");
   const at = style?.objectPosition;
   if (at) out.push(`--rp-x:${n(at.x / 100)}`, `--rp-y:${n(at.y / 100)}`);
@@ -63,9 +65,9 @@ export const pictureBox = (picture: PictureGeometry): string[] => [
   "position:relative",
   "overflow:hidden",
   "container-type:size",
-  `width:${n(picture.width)}px`,
+  `width:var(--rp-nw, ${n(picture.width)}px)`,
   "max-width:100%",
-  `aspect-ratio:${n(picture.width)} / ${n(picture.height)}`,
+  `aspect-ratio:var(--rp-r, ${n(picture.width / picture.height)})`,
   "--rp-pw:100cqw",
   "--rp-ph:100cqh",
   "--rp-x:0.5",
@@ -92,3 +94,13 @@ export function pictureRules(selector: string, picture: PictureGeometry): string
     `${selector} img{position:absolute;max-width:none;width:${percent(1 / crop.width)};height:${percent(1 / crop.height)};left:${percent(-crop.x / crop.width)};top:${percent(-crop.y / crop.height)};}`,
   ].join("\n");
 }
+
+/**
+ * The shape of another picture shown in the same frame: an instance that swaps the picture keeps
+ * the component's crop and turn, but not the component picture's size.
+ */
+export const pictureShape = (picture: PictureGeometry): string[] => [
+  `--rp-nw:${n(picture.width)}px`,
+  `--rp-nh:${n(picture.height)}px`,
+  `--rp-r:${n(picture.width / picture.height)}`,
+];

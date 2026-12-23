@@ -128,6 +128,7 @@ export function createMeasurer() {
     const ctx: StyleContext & { breakpoints: RuneDocument["settings"]["breakpoints"] } = {
       breakpoints: doc.settings.breakpoints,
       assetUrl,
+      node: (id) => doc.nodes[id],
       assetSize: (id) => {
         const asset = doc.assets[id];
         return asset?.kind === "image" ? asset.storage : undefined;

@@ -1,7 +1,7 @@
 import type { RuneDocument, RuneNode, StyleProps, VisualDNA } from "@rune/document";
 import { fontFaceCss } from "./fonts.ts";
 import { compileMotion } from "./motion.ts";
-import { pictureBox, pictureFit, pictureGeometry, pictureRules } from "./picture.ts";
+import { pictureBox, pictureFit, pictureGeometry, pictureRules, pictureShape } from "./picture.ts";
 import { compileStyleProps, type StyleContext } from "./style-css.ts";
 import { compileTokens } from "./tokens-css.ts";
 
@@ -89,12 +89,31 @@ export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssPart
     return node.hidden ? decls.filter((d) => !d.startsWith("display:")) : decls;
   };
   if (node.hidden) base.push("display:none");
+  const rules = [block(sel, base), picture && pictureRules(sel, picture), swappedShapes(node, ctx)];
   return {
-    base: picture ? `${block(sel, base)}\n${pictureRules(sel, picture)}` : block(sel, base),
+    base: rules.filter(Boolean).join("\n") || null,
     hover: block(`${sel}:hover`, overrides(set?.hover)),
     tablet: block(sel, overrides(set?.tablet)),
     mobile: block(sel, overrides(set?.mobile)),
   };
+}
+
+/** Pictures an instance swaps into a cropped or turned frame bring their own shape. */
+function swappedShapes(node: RuneNode, ctx: StyleContext): string {
+  if (node.type !== "instance") return "";
+  return Object.entries(node.props.overrides ?? {})
+    .flatMap(([partId, override]) => {
+      const part = override.assetId ? ctx.node?.(partId) : undefined;
+      const size = override.assetId ? ctx.assetSize?.(override.assetId) : undefined;
+      if (part?.type !== "image" || !size) return [];
+      const picture = pictureGeometry(part.props, size);
+      if (!picture) return [];
+      const own = `.${nodeClass(node.id)}`;
+      const sel = `.${nodeClass(partId)}`;
+      // The part is inside the instance, or is the instance's own element.
+      return [`${own} ${sel},${own}${sel}{${pictureShape(picture).join(";")};}`];
+    })
+    .join("\n");
 }
 
 const media = (px: number, rules: string[]): string[] =>
@@ -185,6 +204,7 @@ export function compileStylesheet(
 ): string {
   const ids = pageNodeIds(doc, pageIds, options.extraRoots);
   const ctx: StyleContext = {
+    node: (id) => doc.nodes[id],
     assetUrl: options.assetUrl,
     assetSize: (id) => {
       const asset = doc.assets[id];

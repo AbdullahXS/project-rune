@@ -73,6 +73,7 @@ function useNodeCss(node: RuneNode | undefined) {
     const css = compileNodeCss(shown as RuneNode, {
       breakpoints,
       assetUrl: (a) => env.urls.get(a),
+      node: (nodeId) => store.getState().doc.nodes[nodeId],
       assetSize: (a) => {
         const asset = store.getState().doc.assets[a];
         return asset?.kind === "image" ? asset.storage : undefined;

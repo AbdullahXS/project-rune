@@ -1,6 +1,7 @@
 import { commit, createDocument, createId, type RuneDocument } from "@rune/document";
 import { expect, it } from "vitest";
 import {
+  compileNodeCss,
   compileStylesheet,
   exportReact,
   pictureGeometry,
@@ -69,7 +70,7 @@ it("turns a crop into a frame around the picture", () => {
   );
   const sheet = css(edited);
   // 200×200 of the source remain; turning keeps the square.
-  expect(sheet).toContain("aspect-ratio:200 / 200");
+  expect(sheet).toContain("aspect-ratio:var(--rp-r, 1)");
   expect(sheet).toContain("transform:translate(-50%,-50%) rotate(90deg) scale(-1,1);");
   expect(sheet).toContain("width:200%;height:100%;left:-50%;top:0%;");
   expect(sheet).toContain("--rp-x:0.2");
@@ -92,4 +93,30 @@ it("keeps the React source overridable", () => {
   const data = new Map([[asset.id, { bytes: new Uint8Array([1]), fileName: "p.png" }]]);
   const files = [...exportReact(doc, { assets: data }).files.values()].join("\n");
   expect(files).toContain('className={"rp-t"}');
+});
+
+it("gives a swapped picture in an instance its own shape", () => {
+  const { doc } = build({ turn: 90 });
+  const part = Object.values(doc.nodes).find((node) => node.type === "image")!;
+  const wide = { width: 800, height: 200 };
+  const instance = {
+    id: "n_instance0001",
+    type: "instance",
+    parentId: null,
+    children: [],
+    style: {},
+    props: {
+      componentId: "c_card00000001",
+      overrides: { [part.id]: { assetId: "a_picture00002" } },
+    },
+  };
+  const sheet = compileNodeCss(instance as never, {
+    breakpoints: doc.settings.breakpoints,
+    node: (id) => doc.nodes[id],
+    assetSize: () => wide,
+  });
+  // 800×200 turned a quarter is 200×800.
+  expect(sheet).toContain(
+    `.r-n_instance0001 .r-${part.id},.r-n_instance0001.r-${part.id}{--rp-nw:200px;--rp-nh:800px;--rp-r:0.25;}`,
+  );
 });
