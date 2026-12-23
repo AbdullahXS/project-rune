@@ -338,8 +338,10 @@ test("the records are right", async () => {
 
 test("the other screens", async () => {
   await open(page, `${orgUrl}/production`);
+  await expect(page.locator(".bz-main").getByText("Spring launch page").first()).toBeVisible();
   await audit(page, "queue");
   await open(page, `${orgUrl}/production/board`);
+  await expect(page.locator(".bz-main").getByText("Spring launch page").first()).toBeVisible();
   await audit(page, "board");
   await open(page, `${orgUrl}/production/workload`);
   await audit(page, "workload");

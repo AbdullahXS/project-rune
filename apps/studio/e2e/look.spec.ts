@@ -106,7 +106,7 @@ test("the frames canvas follows the interface language", async ({ page }) => {
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Screens");
   await page.getByText("UI design", { exact: true }).click();
-  await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("button", { name: "New frame" }).click();
   expect((await look(page, "editor-frames", { fills: ".editor" })).join("\n")).toBe("");
 });

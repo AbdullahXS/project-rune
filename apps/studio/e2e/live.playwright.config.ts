@@ -8,6 +8,7 @@ export default defineConfig({
   reporter: [["list"]],
   expect: { timeout: 10_000 },
   use: {
+    actionTimeout: 10_000,
     ...devices["Desktop Chrome"],
     baseURL: process.env.RUNE_LIVE_URL ?? "http://localhost:5173",
     viewport: { width: 1600, height: 900 },

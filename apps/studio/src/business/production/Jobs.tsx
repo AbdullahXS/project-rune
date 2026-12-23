@@ -128,6 +128,12 @@ export function useJobs(orgId: string, query: JobQuery) {
   });
 }
 
+type JobSort = NonNullable<JobQuery["sort"]>;
+const SORTS: { value: JobSort; label: string }[] = [
+  { value: "due", label: "Due first" },
+  { value: "created", label: "Recently added" },
+];
+
 export default function Jobs({ org, board }: { org: Org; board: boolean }) {
   const userId = useSession().user?.id;
   const workspaces = useWorkspaces(org.id);
@@ -137,14 +143,16 @@ export default function Jobs({ org, board }: { org: Org; board: boolean }) {
   const [workspace, setWorkspace] = useState("");
   const [status, setStatus] = useState("");
   const [priority, setPriority] = useState("");
-  const [sort, setSort] = useState("due_date");
+  const [chosen, setSort] = useState<JobSort>("due");
+  // Cards on the board keep the order they were dragged into.
+  const sort = board ? "board" : chosen;
   const [mine, setMine] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState<JobStatus | null>(null);
   const client = useQueryClient();
 
   const query: JobQuery = {
-    sort: sort as NonNullable<JobQuery["sort"]>,
+    sort,
     limit: board ? 100 : 50,
     ...(text.trim() && { q: text.trim() }),
     ...(workspace && { workspace_id: workspace }),
@@ -215,17 +223,15 @@ export default function Jobs({ org, board }: { org: Org; board: boolean }) {
           onChange={setPriority}
           options={[{ value: "", label: "Any priority" }, ...PRIORITIES]}
         />
-        <Select
-          hideLabel
-          label="Order"
-          value={sort}
-          onChange={setSort}
-          options={[
-            { value: "due_date", label: "Due first" },
-            { value: "priority", label: "Priority first" },
-            { value: "updated", label: "Recently changed" },
-          ]}
-        />
+        {board ? null : (
+          <Select
+            hideLabel
+            label="Order"
+            value={sort}
+            onChange={(v) => setSort(v as JobSort)}
+            options={SORTS}
+          />
+        )}
         <Check label="Assigned to me" checked={mine} onChange={setMine} />
         {mayCreate ? (
           <Button variant="primary" onPress={() => setCreating(true)}>

@@ -31,6 +31,12 @@ export async function look(
           const label = (e: Element) =>
             `${e.tagName.toLowerCase()}.${(e.getAttribute("class") ?? "").split(" ")[0]} "${(e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 30)}"`;
           const sideways = document.documentElement.scrollWidth - innerWidth;
+          // A screen that failed to load is not a screen that looks right.
+          if (
+            /This didn't load|stopped working|Something went wrong/.test(document.body.innerText)
+          ) {
+            out.add("the screen shows an error");
+          }
           if (sideways > 1) out.add(`page scrolls sideways by ${sideways}px`);
           const scrolls = (e: Element | null): boolean =>
             e !== null &&
