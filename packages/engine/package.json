@@ -12,7 +12,8 @@
     "./score": "./src/score.ts",
     "./styles": "./src/styles.ts",
     "./generate": "./src/generate.ts",
-    "./suggest": "./src/suggest.ts"
+    "./suggest": "./src/suggest.ts",
+    "./frames": "./src/frames.ts"
   },
   "scripts": {
     "test": "vitest run",
