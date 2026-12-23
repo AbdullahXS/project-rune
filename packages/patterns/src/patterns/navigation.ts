@@ -7,18 +7,18 @@ export const navHeader: PatternDefinition = {
   category: "navigation",
   description: "Brand name, a row of page links and a primary action. Stacks on small screens.",
   keywords: ["header", "navbar", "navigation", "menu", "top bar"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
-    const links = ["Product", "Pricing", "About", "Contact"].map((label) =>
-      k.link(label, "#", { role: "body", color: "text" }),
-    );
+    const links = (
+      c.links ?? ["Product", "Pricing", "About", "Contact"].map((l) => [l, "#"] as const)
+    ).map(([label, href]) => k.link(label, href, { role: "body", color: "text" }));
     const section = k.section({ name: "Header", tag: "header", gap: 0 }, [
       k.row(
         "Header bar",
         [
-          k.link("Your brand", "/", { role: "h3", color: "text" }),
+          k.link(c.brand ?? "Your brand", "/", { role: "h3", color: "text" }),
           k.wrap("Navigation links", links, { gap: 32 }),
-          k.button("Get started"),
+          k.button(c.primary?.[0] ?? "Get started", { href: c.primary?.[1] ?? "#" }),
         ],
         { justify: "space-between", gap: 24 },
       ),

@@ -127,7 +127,7 @@ export const LOOKS = {
     radius: 0,
   },
   swiss: {
-    colors: colors("#EDEDEA", "#FFFFFF", "#0D0D0D", "#55554F", "#E5341A", "#FFFFFF", "#C9C9C3"),
+    colors: colors("#EDEDEA", "#FFFFFF", "#0D0D0D", "#55554F", "#D12C14", "#FFFFFF", "#C9C9C3"),
     pop: "#0B57D0",
     pairing: "inter-neutral",
     radius: 0,

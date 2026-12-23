@@ -7,18 +7,21 @@ export const logosStrip: PatternDefinition = {
   category: "social-proof",
   description: "A short caption above a wrapping row of customer logo placeholders.",
   keywords: ["logos", "clients", "trusted by", "partners", "customers"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
-    const logos = [1, 2, 3, 4, 5].map((n) =>
-      k.image(`Logo of example customer ${n}`, {
-        ratio: "3/1",
-        width: 128,
-        radius: 6,
-        fill: "border",
-      }),
-    );
+    // Named customers are set as wordmarks; otherwise empty frames wait for real logos.
+    const logos = c.items
+      ? c.items.map(([name = ""]) => k.text(name, { role: "h3", color: "muted", tag: "span" }))
+      : [1, 2, 3, 4, 5].map((n) =>
+          k.image(`Logo of example customer ${n}`, {
+            ratio: "3/1",
+            width: 128,
+            radius: 6,
+            fill: "border",
+          }),
+        );
     return k.section({ name: "Logo strip", tone: "surface", gap: 32, align: "center" }, [
-      k.text("Trusted by teams at example customers", {
+      k.text(c.title ?? "Trusted by teams at example customers", {
         role: "small",
         color: "muted",
         align: "center",
@@ -34,20 +37,23 @@ export const statsRow: PatternDefinition = {
   category: "social-proof",
   description: "Four headline numbers with short labels. Two columns on tablet, one on mobile.",
   keywords: ["stats", "numbers", "metrics", "results", "kpi"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
-    const stats: [string, string][] = [
+    const stats: readonly (readonly string[])[] = c.items ?? [
       ["10k+", "Active users"],
       ["99.9%", "Uptime over the last year"],
       ["24/7", "Support coverage"],
       ["4.8/5", "Average customer rating"],
     ];
     return k.section({ name: "Stats", gap: 48 }, [
-      k.heading("Results that speak for themselves", 2, "h2", { align: "center", maxWidth: 720 }),
+      k.heading(c.title ?? "Results that speak for themselves", 2, "h2", {
+        align: "center",
+        maxWidth: 720,
+      }),
       k.grid(
         "Stats grid",
         4,
-        stats.map(([value, label]) =>
+        stats.map(([value = "", label = ""]) =>
           k.stack(
             `Stat ${label}`,
             8,
@@ -73,7 +79,7 @@ export const testimonialQuote: PatternDefinition = {
   category: "social-proof",
   description: "One large centered customer quote with the speaker's role.",
   keywords: ["testimonial", "quote", "review", "customer", "social proof"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
     return k.section({ name: "Testimonial", tone: "surface", align: "center", gap: 32 }, [
       k.frame(
@@ -88,8 +94,8 @@ export const testimonialQuote: PatternDefinition = {
           },
         },
         [
-          k.text(`“${QUOTE}”`, { role: "h3", align: "center", tag: "blockquote" }),
-          k.text("Head of Operations, example customer", {
+          k.text(`“${c.body ?? QUOTE}”`, { role: "h3", align: "center", tag: "blockquote" }),
+          k.text(c.eyebrow ?? "Head of Operations, example customer", {
             role: "small",
             color: "muted",
             align: "center",
@@ -108,9 +114,9 @@ export const testimonialsGrid: PatternDefinition = {
   category: "social-proof",
   description: "Three customer quotes in cards under a section heading. One column on mobile.",
   keywords: ["testimonials", "reviews", "quotes", "grid", "customers"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
-    const quotes: [string, string][] = [
+    const quotes: readonly (readonly string[])[] = c.items ?? [
       ["It cut the time we spend on reporting in half.", "Head of Operations, example customer"],
       [
         "Support answered within minutes and fixed our issue the same day.",
@@ -119,11 +125,11 @@ export const testimonialsGrid: PatternDefinition = {
       ["Our team adopted it without any training.", "Product Manager, example customer"],
     ];
     return k.section({ name: "Testimonials", tone: "surface" }, [
-      k.intro("What customers say", undefined, { align: "center" }),
+      k.intro(c.title ?? "What customers say", c.body, { align: "center" }),
       k.grid(
         "Testimonial cards",
         3,
-        quotes.map(([quote, role]) =>
+        quotes.map(([quote = "", role = ""]) =>
           k.card(
             "Testimonial card",
             [

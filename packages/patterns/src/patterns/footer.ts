@@ -13,7 +13,7 @@ export const footerColumns: PatternDefinition = {
   category: "footer",
   description: "Brand blurb, three link columns and a legal row. One column on mobile.",
   keywords: ["footer", "links", "legal", "copyright", "sitemap"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
     return k.section({ name: "Footer", tag: "footer", tone: "surface", gap: 48 }, [
       k.grid(
@@ -21,19 +21,28 @@ export const footerColumns: PatternDefinition = {
         4,
         [
           k.stack("Footer brand", 12, [
-            k.link("Your brand", "/", { role: "h3", color: "text" }),
-            k.text("A short line about what you do and who it is for.", {
+            k.link(c.brand ?? "Your brand", "/", { role: "h3", color: "text" }),
+            k.text(c.body ?? "A short line about what you do and who it is for.", {
               role: "small",
               color: "muted",
               maxWidth: 280,
             }),
           ]),
-          ...COLUMNS.map(([title, links]) =>
-            k.stack(`Footer ${title}`, 12, [
-              k.text(title, { role: "label", color: "muted", tag: "span" }),
-              ...links.map((label) => k.link(label, "#", { role: "small", color: "text" })),
-            ]),
-          ),
+          ...(c.links
+            ? [
+                k.stack("Footer pages", 12, [
+                  k.text("Pages", { role: "label", color: "muted", tag: "span" }),
+                  ...c.links.map(([label, href]) =>
+                    k.link(label, href, { role: "small", color: "text" }),
+                  ),
+                ]),
+              ]
+            : COLUMNS.map(([title, links]) =>
+                k.stack(`Footer ${title}`, 12, [
+                  k.text(title, { role: "label", color: "muted", tag: "span" }),
+                  ...links.map((label) => k.link(label, "#", { role: "small", color: "text" })),
+                ]),
+              )),
         ],
         { gap: 32 },
       ),
@@ -41,11 +50,18 @@ export const footerColumns: PatternDefinition = {
       k.row(
         "Legal row",
         [
-          k.text("© Your company. All rights reserved.", { role: "small", color: "muted" }),
-          k.wrap("Legal links", [
-            k.link("Terms", "#", { color: "muted" }),
-            k.link("Privacy", "#", { color: "muted" }),
-          ]),
+          k.text(`© ${c.brand ?? "Your company"}. All rights reserved.`, {
+            role: "small",
+            color: "muted",
+          }),
+          ...(c.links
+            ? []
+            : [
+                k.wrap("Legal links", [
+                  k.link("Terms", "#", { color: "muted" }),
+                  k.link("Privacy", "#", { color: "muted" }),
+                ]),
+              ]),
         ],
         { justify: "space-between" },
       ),

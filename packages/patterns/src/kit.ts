@@ -1,4 +1,5 @@
 import type { NodeSpec, StyleProps, StyleSet, VisualDNA } from "@rune/document";
+import { contrastRatio } from "@rune/presets";
 
 type Tok = { token: string };
 
@@ -72,6 +73,17 @@ export function createKit(dna: VisualDNA) {
       if (hit) return { token: `color.${hit[0]}` };
     }
     return undefined;
+  };
+
+  /** The accent colour where it reads as small text, otherwise the text colour. */
+  const accentInk = (): Tok | undefined => {
+    const value = (name: ColorName) => dna.color[color(name)?.token.slice(6) ?? ""]?.value;
+    const accent = value("accent");
+    const reads = (["bg", "surface"] as const).every((on) => {
+      const behind = value(on);
+      return accent && behind && contrastRatio(accent, behind) >= 4.5;
+    });
+    return reads ? color("accent") : color("text");
   };
 
   const nearest = (group: "space" | "radius", px: number): Tok | number => {
@@ -371,7 +383,7 @@ export function createKit(dna: VisualDNA) {
       style: styleSet({
         base: {
           textStyle: textStyle(role),
-          color: opts.color ? color(opts.color) : undefined,
+          color: opts.color === "accent" ? accentInk() : opts.color ? color(opts.color) : undefined,
           textAlign: opts.align,
           maxWidth: opts.maxWidth,
           ...centred(opts),

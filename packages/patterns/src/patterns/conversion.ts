@@ -1,5 +1,5 @@
 import { createKit } from "../kit.ts";
-import type { PatternDefinition } from "../types.ts";
+import type { PatternDefinition, SectionContent } from "../types.ts";
 
 interface Tier {
   name: string;
@@ -44,6 +44,18 @@ const TIERS: Tier[] = [
   },
 ];
 
+/** Rows are name, price, period, blurb, action, then features; the second is highlighted. */
+const tiersOf = (c: SectionContent): Tier[] =>
+  c.items?.map(([name = "", price = "", period = "", blurb = "", cta = "", ...features], i) => ({
+    name,
+    price,
+    period,
+    blurb,
+    cta,
+    features,
+    featured: i === 1,
+  })) ?? TIERS;
+
 export const pricingTiers: PatternDefinition = {
   id: "pricing-tiers",
   name: "Pricing, three tiers",
@@ -51,20 +63,18 @@ export const pricingTiers: PatternDefinition = {
   description:
     "Three plan cards with price, feature list and action; the middle plan is highlighted.",
   keywords: ["pricing", "plans", "tiers", "subscription", "cost"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
     return k.section({ name: "Pricing", tone: "surface" }, [
       k.intro(
-        "Simple, transparent pricing",
-        "Pick a plan that fits today and change it whenever you need to.",
-        {
-          align: "center",
-        },
+        c.title ?? "Simple, transparent pricing",
+        c.body ?? "Pick a plan that fits today and change it whenever you need to.",
+        { align: "center" },
       ),
       k.grid(
         "Pricing cards",
         3,
-        TIERS.map((tier) =>
+        tiersOf(c).map((tier) =>
           k.card(
             `Plan ${tier.name}`,
             [
@@ -97,7 +107,10 @@ export const pricingTiers: PatternDefinition = {
                 tier.features.map((f) => k.text(f, { tag: "li" })),
                 "ul",
               ),
-              k.button(tier.cta, { variant: tier.featured ? "primary" : "secondary" }),
+              k.button(tier.cta, {
+                variant: tier.featured ? "primary" : "secondary",
+                href: c.primary?.[1] ?? "#",
+              }),
             ],
             { tone: "bg", highlight: tier.featured === true, gap: 20 },
           ),
@@ -137,12 +150,16 @@ export const faqList: PatternDefinition = {
   category: "faq",
   description: "A heading and a stacked list of common questions with short answers.",
   keywords: ["faq", "questions", "answers", "help", "support"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
     return k.section({ name: "FAQ", align: "center" }, [
-      k.intro("Frequently asked questions", "Quick answers to the things people ask most often.", {
-        align: "center",
-      }),
+      k.intro(
+        c.title ?? "Frequently asked questions",
+        c.body ?? "Quick answers to the things people ask most often.",
+        {
+          align: "center",
+        },
+      ),
       k.frame(
         "Questions",
         {
@@ -154,7 +171,7 @@ export const faqList: PatternDefinition = {
             maxWidth: 800,
           },
         },
-        FAQS.map(([q, a]) =>
+        (c.items ?? FAQS).map(([q = "", a = ""]) =>
           k.card("Question", [k.heading(q, 3, "h3"), k.text(a, { color: "muted" })], {
             tone: "bg",
             gap: 8,
@@ -171,19 +188,28 @@ export const ctaBand: PatternDefinition = {
   category: "cta",
   description: "Full-width accent band with a headline and two actions. Stacks on mobile.",
   keywords: ["cta", "call to action", "banner", "signup", "band"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
     return k.section({ name: "Call to action", tone: "accent", gap: 0 }, [
       k.row(
         "CTA content",
         [
           k.stack("CTA copy", 12, [
-            k.heading("Ready to get started?", 2, "h2", { maxWidth: 560 }),
-            k.text("Create your account in minutes. No credit card required.", { maxWidth: 520 }),
+            k.heading(c.title ?? "Ready to get started?", 2, "h2", { maxWidth: 560 }),
+            k.text(c.body ?? "Create your account in minutes. No credit card required.", {
+              maxWidth: 520,
+            }),
           ]),
           k.wrap("CTA actions", [
-            k.button("Get started", { inverse: true }),
-            k.button("Talk to us", { variant: "secondary", inverse: true }),
+            k.button(c.primary?.[0] ?? "Get started", {
+              inverse: true,
+              href: c.primary?.[1] ?? "#",
+            }),
+            k.button(c.secondary?.[0] ?? "Talk to us", {
+              variant: "secondary",
+              inverse: true,
+              href: c.secondary?.[1] ?? "#",
+            }),
           ]),
         ],
         { justify: "space-between", gap: 32 },
@@ -198,7 +224,7 @@ export const contactBlock: PatternDefinition = {
   category: "contact",
   description: "Heading with email, phone and address cards. No form: links only.",
   keywords: ["contact", "email", "phone", "address", "reach us"],
-  build({ dna }) {
+  build({ dna, content: c = {} }) {
     const k = createKit(dna);
     const item = (label: string, value: string, href: string) =>
       k.card(
@@ -211,16 +237,18 @@ export const contactBlock: PatternDefinition = {
       );
     return k.section({ name: "Contact", tone: "surface" }, [
       k.intro(
-        "Get in touch",
-        "Questions before you start? We usually reply within one business day.",
-        {
-          align: "center",
-        },
+        c.title ?? "Get in touch",
+        c.body ?? "Questions before you start? We usually reply within one business day.",
+        { align: "center" },
       ),
       k.grid("Contact options", 3, [
-        item("Email", "hello@example.com", "mailto:hello@example.com"),
-        item("Phone", "+1 555 010 0199", "tel:+15550100199"),
-        item("Visit", "123 Example Street, Sample City", "#"),
+        ...(
+          c.items ?? [
+            ["Email", "hello@example.com", "mailto:hello@example.com"],
+            ["Phone", "+1 555 010 0199", "tel:+15550100199"],
+            ["Visit", "123 Example Street, Sample City", "#"],
+          ]
+        ).map(([label = "", value = "", href = "#"]) => item(label, value, href)),
       ]),
     ]);
   },
