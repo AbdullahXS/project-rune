@@ -86,7 +86,7 @@ End-to-end tests are Playwright, run per app (there is no root script):
 
 ```bash
 pnpm --filter @rune/studio e2e      # the editor; RUNE_E2E_NO_BACKEND=1 leaves out what needs the backend
-pnpm --filter @rune/marketing e2e   # routing between "/" and "/studio"; builds both apps first
+pnpm --filter @rune/marketing e2e   # the landing page and routing to /studio; builds both apps first
 ```
 
 ## Regenerating schemas
