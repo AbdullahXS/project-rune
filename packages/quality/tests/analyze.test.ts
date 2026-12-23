@@ -1,0 +1,169 @@
+import {
+  commit,
+  createDocument,
+  type NodeSpec,
+  type Operation,
+  type RuneDocument,
+  sequentialIds,
+} from "@rune/document";
+import { createFromTemplate, TEMPLATES } from "@rune/patterns";
+import { describe, expect, it } from "vitest";
+import { analyze, type Finding, RULES } from "../src/index.ts";
+
+function apply(doc: RuneDocument, ops: Operation[]): RuneDocument {
+  const result = commit(doc, ops, { actor: "user" });
+  if (!result.ok) throw new Error(`${result.error.opType}: ${result.error.message}`);
+  return result.doc;
+}
+
+function page(children: NodeSpec[]): RuneDocument {
+  const doc = createDocument({ name: "Site", ids: sequentialIds() });
+  const root = doc.pages[doc.pageOrder[0] as string]?.rootId as string;
+  return apply(doc, [
+    {
+      type: "node.insert",
+      params: { parentId: root, node: { id: "n_section00001", type: "section", children } },
+    },
+  ]);
+}
+
+const of = (findings: Finding[], rule: string) => findings.filter((f) => f.rule === rule);
+
+/** Every offered fix must commit, and must make its finding disappear. */
+function expectFixesWork(doc: RuneDocument) {
+  for (const finding of analyze(doc)) {
+    if (!finding.fix) continue;
+    const next = apply(doc, finding.fix);
+    expect(
+      analyze(next).map((f) => f.id),
+      finding.message,
+    ).not.toContain(finding.id);
+  }
+}
+
+describe("analyze", () => {
+  const doc = page([
+    { id: "n_h30000000001", type: "heading", props: { text: "Sub", level: 3 } },
+    { id: "n_h10000000001", type: "heading", props: { text: "Title", level: 1 } },
+    { id: "n_h10000000002", type: "heading", props: { text: "Again", level: 1 } },
+    { id: "n_h40000000001", type: "heading", props: { text: "Deep", level: 4 } },
+    {
+      id: "n_faint0000001",
+      type: "text",
+      props: { text: "faint" },
+      style: { base: { color: "#cccccc", fontSize: 10, paddingTop: 16 } },
+    },
+    {
+      id: "n_brand0000001",
+      type: "text",
+      props: { text: "ok" },
+      style: { base: { color: "#101217" } },
+    },
+    { id: "n_button000001", type: "button", props: { label: "", href: "#" } },
+    { id: "n_link00000001", type: "link", props: { text: "x", href: "/missing" } },
+    { id: "n_image0000001", type: "image" },
+  ]);
+  const findings = analyze(doc);
+
+  it("finds the problems", () => {
+    const rules = new Set(findings.map((f) => f.rule));
+    for (const rule of [
+      "contrast",
+      "multiple-h1",
+      "heading-order",
+      "empty-content",
+      "placeholder-link",
+      "broken-link",
+      "page-title",
+      "page-description",
+      "small-text",
+      "raw-color",
+      "raw-spacing",
+      "empty-image",
+    ]) {
+      expect(rules, rule).toContain(rule);
+    }
+    for (const f of findings) expect(RULES).toContain(f.rule);
+    expect(new Set(findings.map((f) => f.id)).size).toBe(findings.length);
+    expect(findings[0]?.severity).toBe("error");
+  });
+
+  it("offers fixes that commit and resolve their finding", () => {
+    expect(findings.filter((f) => f.fix).length).toBeGreaterThan(4);
+    expectFixesWork(doc);
+  });
+
+  it("uses measured layout", () => {
+    const measured = analyze(doc, {
+      layout: {
+        viewport: "mobile",
+        boxes: { n_link00000001: { x: 0, y: 0, width: 12, height: 12 } },
+        overflow: ["n_faint0000001", "n_elsewhere001"],
+      },
+    });
+    expect(of(measured, "tap-target")).toHaveLength(1);
+    expect(of(measured, "overflow").map((f) => f.nodeId)).toEqual(["n_faint0000001"]);
+    const tap = of(measured, "tap-target")[0];
+    expect(() => apply(doc, tap?.fix ?? [])).not.toThrow();
+  });
+
+  it("checks hover contrast and judges backgrounds through ancestors", () => {
+    const hover = page([
+      {
+        type: "frame",
+        style: { base: { backgroundColor: "#000000" } },
+        children: [
+          {
+            id: "n_hover0000001",
+            type: "link",
+            props: { text: "x", href: "https://a.example" },
+            style: { base: { color: "#ffffff" }, hover: { color: "#222222" } },
+          },
+        ],
+      },
+    ]);
+    const result = of(analyze(hover), "contrast");
+    expect(result.map((f) => f.id)).toEqual(["contrast:n_hover0000001:hover"]);
+    expect(result[0]?.fix?.[0]?.params).toMatchObject({ target: "hover" });
+    expectFixesWork(hover);
+  });
+
+  it("looks inside component instances with their overrides", () => {
+    const made = apply(
+      page([
+        {
+          id: "n_card00000001",
+          type: "frame",
+          children: [{ id: "n_cardtext0001", type: "text", props: { text: "Hello" } }],
+        },
+      ]),
+      [
+        {
+          type: "component.create",
+          params: {
+            nodeId: "n_card00000001",
+            name: "Card",
+            componentId: "c_card00000001",
+            instanceId: "n_inst00000001",
+          },
+        },
+        {
+          type: "node.updateProps",
+          params: {
+            nodeId: "n_inst00000001",
+            props: { overrides: { n_cardtext0001: { text: "" } } },
+          },
+        },
+      ],
+    );
+    expect(of(analyze(made), "empty-content").map((f) => f.nodeId)).toEqual(["n_cardtext0001"]);
+  });
+
+  it("finds no errors in the shipped templates", () => {
+    for (const { id } of TEMPLATES) {
+      const site = createFromTemplate(id, { name: "T", ids: sequentialIds() });
+      const errors = analyze(site).filter((f) => f.severity === "error");
+      expect(errors, id).toEqual([]);
+    }
+  });
+});

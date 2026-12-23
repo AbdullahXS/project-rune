@@ -1,0 +1,618 @@
+import {
+  applyOverride,
+  checkIntegrity,
+  isTokenRef,
+  type Operation,
+  parseTokenPath,
+  type RuneDocument,
+  type RuneNode,
+  type StyleProps,
+  type StyleTarget,
+} from "@rune/document";
+import {
+  blend,
+  colorDistance,
+  contrastRatio,
+  mapPaintsToTokens,
+  parseColor,
+  type Rgba,
+} from "@rune/graphics";
+import type { AnalyzeOptions, Finding, LayoutInput, Viewport } from "./types.ts";
+
+interface Visit {
+  node: RuneNode;
+  pageId: string;
+  /** Nearest first. */
+  ancestors: RuneNode[];
+  /** Part of a component: structural fixes would affect every use. */
+  shared: boolean;
+}
+
+/** Every visible node of a page as it renders: instances expanded, overrides applied. */
+function walk(doc: RuneDocument, pageId: string): Visit[] {
+  const out: Visit[] = [];
+  const visit = (
+    id: string,
+    ancestors: RuneNode[],
+    overrides: Extract<RuneNode, { type: "instance" }>["props"]["overrides"] | null,
+    depth: number,
+  ) => {
+    const source = doc.nodes[id];
+    if (!source || depth > 60) return;
+    const node = overrides ? applyOverride(source, overrides[id]) : source;
+    if (node.hidden) return;
+    out.push({ node, pageId, ancestors, shared: overrides !== null });
+    const next = [node, ...ancestors];
+    if (node.type === "instance") {
+      const component = doc.components?.[node.props.componentId];
+      if (component) visit(component.rootId, next, node.props.overrides ?? {}, depth + 1);
+    }
+    for (const child of node.children) visit(child, next, overrides, depth + 1);
+  };
+  const root = doc.pages[pageId]?.rootId;
+  if (root) visit(root, [], null, 0);
+  return out;
+}
+
+/** Cascade of one node's own styles for a viewport, plus `:hover` when asked. */
+function styleAt(node: RuneNode, viewport: Viewport, hover = false): StyleProps {
+  const { base, tablet, mobile, hover: over } = node.style;
+  return {
+    ...base,
+    ...(viewport !== "desktop" && tablet),
+    ...(viewport === "mobile" && mobile),
+    ...(hover && over),
+  };
+}
+
+/** Which style target supplies `key`, so a fix lands where the problem is. */
+function targetOf(
+  node: RuneNode,
+  key: keyof StyleProps,
+  viewport: Viewport,
+  hover: boolean,
+): StyleTarget {
+  if (hover && node.style.hover?.[key] !== undefined) return "hover";
+  if (viewport === "mobile" && node.style.mobile?.[key] !== undefined) return "mobile";
+  if (viewport !== "desktop" && node.style.tablet?.[key] !== undefined) return "tablet";
+  return "base";
+}
+
+const HEADING_SIZES = [32, 24, 18.72, 16, 13.28, 10.72];
+
+interface Typography {
+  size: number;
+  weight: number;
+}
+
+function typography(doc: RuneDocument, visit: Visit, viewport: Viewport): Typography {
+  const chain = [visit.node, ...visit.ancestors];
+  let size: number | undefined;
+  let weight: number | undefined;
+  for (const node of chain) {
+    const s = styleAt(node, viewport);
+    const token = s.textStyle ? doc.dna.text[parseTokenPath(s.textStyle.token)?.key ?? ""] : null;
+    size ??= s.fontSize ?? token?.size;
+    weight ??= s.fontWeight ?? token?.weight;
+    // Headings have their own user-agent size and weight, which beats inheritance.
+    if (node === visit.node && node.type === "heading") {
+      size ??= HEADING_SIZES[node.props.level - 1];
+      weight ??= 700;
+    }
+  }
+  return { size: size ?? 16, weight: weight ?? 400 };
+}
+
+function textOf(node: RuneNode): string | null {
+  switch (node.type) {
+    case "heading":
+    case "text":
+    case "link":
+      return node.props.text;
+    case "button":
+      return node.props.label;
+    default:
+      return null;
+  }
+}
+
+function colorOf(doc: RuneDocument, value: unknown): Rgba | null {
+  if (typeof value === "string") return parseColor(value);
+  if (!isTokenRef(value)) return null;
+  const token = doc.dna.color[parseTokenPath(value.token)?.key ?? ""];
+  return token ? parseColor(token.value) : null;
+}
+
+const byRole = (doc: RuneDocument, role: string) =>
+  Object.keys(doc.dna.color)
+    .sort()
+    .find((key) => doc.dna.color[key]?.role === role);
+
+function pageColor(doc: RuneDocument, role: "bg" | "text"): Rgba {
+  const keys = Object.keys(doc.dna.color).sort();
+  const key = byRole(doc, role) ?? (role === "bg" ? keys[0] : undefined);
+  const color = key ? parseColor(doc.dna.color[key]?.value ?? "") : null;
+  return color ?? parseColor(role === "bg" ? "#ffffff" : "#000000") ?? { r: 0, g: 0, b: 0, a: 1 };
+}
+
+/** The colours that can sit behind a node, or null when an image makes it unknowable. */
+function backgrounds(
+  doc: RuneDocument,
+  visit: Visit,
+  viewport: Viewport,
+  hover: boolean,
+): Rgba[] | null {
+  const chain = [visit.node, ...visit.ancestors];
+  const resolve = (index: number): Rgba[] | null => {
+    const node = chain[index];
+    if (!node) return [pageColor(doc, "bg")];
+    const s = styleAt(node, viewport, hover && index === 0);
+    if (s.backgroundAsset) return null;
+    let layers: Rgba[] | null = null;
+    if (s.backgroundGradient) {
+      layers = s.backgroundGradient.stops.flatMap((stop) => colorOf(doc, stop.color) ?? []);
+    } else {
+      const color = colorOf(doc, s.backgroundColor);
+      if (color && color.a > 0) layers = [color];
+    }
+    if (!layers || layers.length === 0) return resolve(index + 1);
+    if (layers.every((c) => c.a >= 1)) return layers;
+    const under = resolve(index + 1);
+    return under && layers.flatMap((top) => under.map((u) => blend(top, u)));
+  };
+  return resolve(0);
+}
+
+const worst = (text: Rgba, behind: Rgba[]) =>
+  Math.min(...behind.map((bg) => contrastRatio(blend(text, bg), bg)));
+
+/** The brand colour closest to the current one that reads well enough on every background. */
+function readableToken(
+  doc: RuneDocument,
+  current: Rgba,
+  behind: Rgba[],
+  needed: number,
+): string | null {
+  const hex = (c: Rgba) =>
+    `#${[c.r, c.g, c.b].map((n) => Math.round(n).toString(16).padStart(2, "0")).join("")}`;
+  let best: { key: string; distance: number } | null = null;
+  for (const [key, token] of Object.entries(doc.dna.color)) {
+    const color = parseColor(token.value);
+    if (!color || color.a < 1 || worst(color, behind) < needed) continue;
+    const distance = colorDistance(token.value, hex(current));
+    if (!best || distance < best.distance) best = { key, distance };
+  }
+  return best ? `color.${best.key}` : null;
+}
+
+const styleOp = (nodeId: string, target: StyleTarget, set: StyleProps): Operation => ({
+  type: "node.updateStyle",
+  params: { nodeId, target, set },
+});
+
+const label = (node: RuneNode) => {
+  const name = node.name ?? textOf(node)?.trim().slice(0, 40);
+  return name ? `${node.type} "${name}"` : node.type;
+};
+
+type Report = (finding: Omit<Finding, "id"> & { key?: string }) => void;
+
+function checkContrast(doc: RuneDocument, visit: Visit, report: Report) {
+  const { node, pageId } = visit;
+  if (!textOf(node)?.trim()) return;
+  const states: [Viewport, boolean][] = [
+    ["desktop", false],
+    ["tablet", false],
+    ["mobile", false],
+    ...(node.style.hover ? ([["desktop", true]] as [Viewport, boolean][]) : []),
+  ];
+  for (const [viewport, hover] of states) {
+    const chain = [node, ...visit.ancestors];
+    let color: Rgba | null = null;
+    for (const [i, n] of chain.entries()) {
+      color = colorOf(doc, styleAt(n, viewport, hover && i === 0).color);
+      if (color) break;
+    }
+    color ??= pageColor(doc, "text");
+    const behind = backgrounds(doc, visit, viewport, hover);
+    if (!behind) return;
+    const { size, weight } = typography(doc, visit, viewport);
+    const needed = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5;
+    const ratio = worst(color, behind);
+    if (ratio >= needed - 0.005) continue;
+    const token = readableToken(doc, color, behind, needed);
+    report({
+      key: hover ? "hover" : "",
+      rule: "contrast",
+      severity: ratio < 3 ? "error" : "warning",
+      nodeId: node.id,
+      pageId,
+      message: `Contrast of ${label(node)} is ${ratio.toFixed(2)}:1${hover ? " on hover" : viewport === "desktop" ? "" : ` on ${viewport}`}; at least ${needed}:1 is needed`,
+      ...(token && {
+        fix: [styleOp(node.id, targetOf(node, "color", viewport, hover), { color: { token } })],
+      }),
+    });
+  }
+}
+
+const COLOR_KEYS = ["color", "backgroundColor", "borderColor"] as const;
+const SPACE_KEYS = [
+  "gap",
+  "rowGap",
+  "columnGap",
+  "paddingTop",
+  "paddingRight",
+  "paddingBottom",
+  "paddingLeft",
+  "marginTop",
+  "marginRight",
+  "marginBottom",
+  "marginLeft",
+] as const;
+/** OKLab distance below which two colours are the same to the eye. */
+const SAME = 0.004;
+
+function checkDrift(doc: RuneDocument, visit: Visit, report: Report) {
+  const { node, pageId } = visit;
+  const colorFix: Operation[] = [];
+  const spaceFix: Operation[] = [];
+  let colors = 0;
+  let offBrand = 0;
+  let spaces = 0;
+  for (const target of ["base", "tablet", "mobile", "hover"] as const) {
+    const style = node.style[target];
+    if (!style) continue;
+    const colorSet: StyleProps = {};
+    const spaceSet: StyleProps = {};
+    for (const key of COLOR_KEYS) {
+      const value = style[key];
+      if (typeof value !== "string" || value === "transparent") continue;
+      const match = Object.entries(doc.dna.color).find(
+        ([, c]) => colorDistance(c.value, value) < SAME,
+      );
+      if (match) {
+        colors++;
+        colorSet[key] = { token: `color.${match[0]}` };
+      } else offBrand++;
+    }
+    for (const key of SPACE_KEYS) {
+      const value = style[key];
+      if (typeof value !== "number" || value === 0) continue;
+      const match = Object.entries(doc.dna.space).find(([, px]) => px === value);
+      if (match) {
+        spaces++;
+        spaceSet[key] = { token: `space.${match[0]}` };
+      }
+    }
+    if (Object.keys(colorSet).length) colorFix.push(styleOp(node.id, target, colorSet));
+    if (Object.keys(spaceSet).length) spaceFix.push(styleOp(node.id, target, spaceSet));
+  }
+  if (colors > 0) {
+    report({
+      rule: "raw-color",
+      severity: "info",
+      nodeId: node.id,
+      pageId,
+      message: `${label(node)} repeats ${colors} brand colour(s) as fixed values`,
+      fix: colorFix,
+    });
+  }
+  if (offBrand > 0) {
+    report({
+      key: "off-brand",
+      rule: "raw-color",
+      severity: "info",
+      nodeId: node.id,
+      pageId,
+      message: `${label(node)} uses ${offBrand} colour value(s) outside the brand palette`,
+    });
+  }
+  if (spaces > 0) {
+    report({
+      rule: "raw-spacing",
+      severity: "info",
+      nodeId: node.id,
+      pageId,
+      message: `${label(node)} repeats ${spaces} spacing token value(s) as plain numbers`,
+      fix: spaceFix,
+    });
+  }
+}
+
+function checkNode(
+  doc: RuneDocument,
+  visit: Visit,
+  layouts: readonly LayoutInput[],
+  report: Report,
+) {
+  const { node, pageId, shared } = visit;
+  const at = { nodeId: node.id, pageId };
+
+  if (node.type === "image") {
+    const asset = node.props.assetId ? doc.assets[node.props.assetId] : undefined;
+    if (!node.props.assetId) {
+      report({
+        ...at,
+        rule: "empty-image",
+        severity: "warning",
+        message: `${label(node)} has no picture`,
+      });
+    } else if (!node.a11y?.decorative && !node.a11y?.alt?.trim()) {
+      report({
+        ...at,
+        rule: "image-alt",
+        severity: "error",
+        message: `${label(node)} needs a text alternative, or mark it as decorative`,
+      });
+    }
+    if (asset?.kind === "image") {
+      const { bytes, width } = asset.storage;
+      if (bytes > 500 * 1024) {
+        report({
+          ...at,
+          rule: "image-weight",
+          severity: bytes > 2 * 1024 * 1024 ? "error" : "warning",
+          message: `"${asset.name}" is ${(bytes / 1024 / 1024).toFixed(1)} MB; compress it to load faster`,
+        });
+      }
+      const shown = Math.max(0, ...layouts.map((l) => l.boxes?.[node.id]?.width ?? 0));
+      if (shown > 0 && width > 800 && width > shown * 2.5) {
+        report({
+          ...at,
+          rule: "image-dimensions",
+          severity: "warning",
+          message: `"${asset.name}" is ${width}px wide but shown at most ${Math.round(shown)}px wide`,
+        });
+      }
+    }
+  }
+
+  const text = textOf(node);
+  if (text !== null && !text.trim() && !node.a11y?.label?.trim()) {
+    const interactive = node.type === "button" || node.type === "link";
+    report({
+      ...at,
+      rule: "empty-content",
+      severity: interactive ? "error" : "warning",
+      message: interactive ? `${label(node)} has no accessible name` : `${label(node)} has no text`,
+    });
+  }
+
+  if (node.type === "link" || (node.type === "button" && node.props.href !== undefined)) {
+    const href = node.props.href as string;
+    if (href === "#") {
+      report({
+        ...at,
+        rule: "placeholder-link",
+        severity: "warning",
+        message: `${label(node)} does not lead anywhere yet`,
+      });
+    } else if (href.startsWith("#")) {
+      report({
+        ...at,
+        rule: "broken-link",
+        severity: "warning",
+        message: `${label(node)} points to "${href}", which no element provides`,
+      });
+    } else if (href.startsWith("/")) {
+      const slug = (/^\/([^?#]*)/.exec(href)?.[1] ?? "").replace(/\/$/, "").replace(/\.html$/, "");
+      if (!Object.values(doc.pages).some((p) => p.slug === slug)) {
+        report({
+          ...at,
+          rule: "broken-link",
+          severity: "error",
+          message: `${label(node)} links to "${href}" but there is no such page`,
+        });
+      }
+    }
+  }
+
+  if (text?.trim()) {
+    const { size } = typography(doc, visit, "mobile");
+    if (size < 12) {
+      report({
+        ...at,
+        rule: "small-text",
+        severity: "warning",
+        message: `${label(node)} is ${size}px on mobile; 12px is the smallest readable size`,
+        fix: [styleOp(node.id, "mobile", { fontSize: 14 })],
+      });
+    }
+  }
+
+  if (node.type === "link" || node.type === "button") {
+    const boxes = layouts.flatMap((l) => l.boxes?.[node.id] ?? []);
+    const declared = styleAt(node, "mobile");
+    const small =
+      boxes.find((b) => b.width < 24 || b.height < 24) ??
+      (boxes.length === 0 &&
+        [declared.height, declared.width].some((v) => typeof v === "number" && v < 24));
+    if (small) {
+      report({
+        ...at,
+        rule: "tap-target",
+        severity: "warning",
+        message: `${label(node)} is smaller than the 24×24px touch target`,
+        ...(declared.height === undefined &&
+          declared.width === undefined &&
+          !shared && {
+            fix: [
+              styleOp(node.id, "base", {
+                minHeight: 24,
+                minWidth: 24,
+                ...(declared.display === undefined && { display: "inline-block" as const }),
+              }),
+            ],
+          }),
+      });
+    }
+  }
+}
+
+function checkHeadings(doc: RuneDocument, pageId: string, visits: Visit[], report: Report) {
+  const page = doc.pages[pageId];
+  if (!page || page.artboard || doc.meta.kind === "graphic") return;
+  const headings = visits.filter((v) => v.node.type === "heading");
+  const level = (v: Visit) => (v.node.type === "heading" ? v.node.props.level : 0);
+  const setLevel = (v: Visit, value: number) =>
+    !v.shared && {
+      fix: [{ type: "node.updateProps", params: { nodeId: v.node.id, props: { level: value } } }],
+    };
+  const first = headings.findIndex((v) => level(v) === 1);
+  if (first < 0) {
+    report({
+      rule: "missing-h1",
+      severity: "warning",
+      pageId,
+      message: `Page "${page.name}" has no level-1 heading`,
+    });
+  }
+  let previous = 0;
+  headings.forEach((v, i) => {
+    let current = level(v);
+    if (current === 1 && i !== first) {
+      report({
+        rule: "multiple-h1",
+        severity: "warning",
+        nodeId: v.node.id,
+        pageId,
+        message: `Page "${page.name}" has more than one level-1 heading`,
+        ...setLevel(v, 2),
+      });
+      current = 2;
+    } else if (previous > 0 && current > previous + 1) {
+      report({
+        rule: "heading-order",
+        severity: "warning",
+        nodeId: v.node.id,
+        pageId,
+        message: `${label(v.node)} jumps from heading level ${previous} to ${current}`,
+        ...setLevel(v, previous + 1),
+      });
+      current = previous + 1;
+    }
+    previous = current;
+  });
+}
+
+function checkPageMeta(doc: RuneDocument, pageIds: readonly string[], report: Report) {
+  if (doc.meta.kind !== "website") return;
+  const titles = new Map<string, string>();
+  for (const pageId of pageIds) {
+    const page = doc.pages[pageId];
+    if (!page) continue;
+    const title = page.seo?.title?.trim() || doc.meta.seo?.title?.trim();
+    if (!title) {
+      const suggestion = (
+        page.slug === "" ? doc.meta.name : `${page.name} | ${doc.meta.name}`
+      ).slice(0, 120);
+      report({
+        rule: "page-title",
+        severity: "warning",
+        pageId,
+        message: `Page "${page.name}" has no title for search results and browser tabs`,
+        fix: [
+          {
+            type: "page.update",
+            params: { pageId, seo: { ...page.seo, title: suggestion } },
+          },
+        ],
+      });
+    } else if (titles.has(title)) {
+      report({
+        rule: "duplicate-title",
+        severity: "warning",
+        pageId,
+        message: `Pages "${titles.get(title)}" and "${page.name}" share the title "${title}"`,
+      });
+    } else titles.set(title, page.name);
+    if (!page.seo?.description?.trim() && !doc.meta.seo?.description?.trim()) {
+      report({
+        rule: "page-description",
+        severity: "info",
+        pageId,
+        message: `Page "${page.name}" has no description for search results`,
+      });
+    }
+  }
+}
+
+const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
+
+/** Run every deterministic check. Pure and serialisable, so it can run in a Web Worker. */
+export function analyze(doc: RuneDocument, options: AnalyzeOptions = {}): Finding[] {
+  const pageIds = (options.pageIds ?? doc.pageOrder).filter((id) => doc.pages[id]);
+  const layouts = options.layout ? [options.layout].flat() : [];
+  const found = new Map<string, Finding>();
+  const report: Report = ({ key, ...finding }) => {
+    const id = [finding.rule, finding.nodeId ?? finding.pageId ?? "document", key]
+      .filter(Boolean)
+      .join(":");
+    if (!found.has(id)) found.set(id, { id, ...finding });
+  };
+
+  checkIntegrity(doc).forEach((issue) => {
+    if (
+      !["unresolved-token", "missing-asset", "asset-kind", "missing-component"].includes(issue.code)
+    ) {
+      return;
+    }
+    const nodeId = /^nodes\.(n_[A-Za-z0-9]+)/.exec(issue.path ?? "")?.[1];
+    report({
+      key: issue.message,
+      rule: "broken-reference",
+      severity: "error",
+      nodeId,
+      message: issue.message,
+    });
+  });
+
+  checkPageMeta(doc, pageIds, report);
+  const usedVectors = new Set<string>();
+  const seen = new Set<string>();
+  for (const pageId of pageIds) {
+    const visits = walk(doc, pageId);
+    checkHeadings(doc, pageId, visits, report);
+    for (const visit of visits) {
+      checkNode(doc, visit, layouts, report);
+      checkContrast(doc, visit, report);
+      if (!seen.has(visit.node.id)) checkDrift(doc, visit, report);
+      seen.add(visit.node.id);
+      const node = visit.node;
+      if ((node.type === "vector" || node.type === "icon") && node.props.assetId) {
+        usedVectors.add(node.props.assetId);
+      }
+    }
+    for (const layout of layouts) {
+      for (const nodeId of layout.overflow ?? []) {
+        if (!visits.some((v) => v.node.id === nodeId)) continue;
+        report({
+          key: layout.viewport,
+          rule: "overflow",
+          severity: "error",
+          nodeId,
+          pageId,
+          message: `Content is wider than the page on ${layout.viewport}`,
+        });
+      }
+    }
+  }
+
+  for (const assetId of usedVectors) {
+    const asset = doc.assets[assetId];
+    if (asset?.kind !== "vector") continue;
+    const linked = mapPaintsToTokens(asset, doc.dna.color, SAME);
+    if (JSON.stringify(linked) === JSON.stringify(asset)) continue;
+    report({
+      key: assetId,
+      rule: "raw-color",
+      severity: "info",
+      message: `Drawing "${asset.name}" repeats brand colours as fixed values`,
+      fix: [{ type: "asset.replace", params: { asset: linked } }],
+    });
+  }
+
+  return [...found.values()].sort(
+    (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
+  );
+}
