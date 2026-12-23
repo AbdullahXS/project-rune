@@ -1,23 +1,27 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { classify } from "@rune/engine/errors";
+import { Component, type ReactNode } from "react";
+import { reportError } from "../engine/errors.ts";
 import { Button } from "../ui/primitives.tsx";
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+export class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean; outdated: boolean }
+> {
+  override state = { failed: false, outdated: false };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, outdated: classify(error).code === "outdated-app" };
   }
-  override componentDidCatch(error: unknown, info: ErrorInfo) {
-    console.error("Unhandled UI error", error, info.componentStack);
+  override componentDidCatch(error: unknown) {
+    reportError(error, "app");
   }
   override render() {
     if (!this.state.failed) return this.props.children;
     return (
       <div className="screen-center" role="alert">
         <div className="screen-card">
-          <h1>Something went wrong</h1>
+          <h1>{this.state.outdated ? "Rune was updated" : "Something went wrong"}</h1>
           <p>
-            Rune hit an unexpected problem. Your project is saved locally and has not been changed.
-            Reloading usually fixes this.
+            {this.state.outdated ? "Reload to continue." : "Your saved projects are not affected."}
           </p>
           <div className="row">
             <Button variant="primary" onPress={() => window.location.reload()}>

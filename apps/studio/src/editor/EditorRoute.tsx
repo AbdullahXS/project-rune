@@ -1,6 +1,8 @@
 import { type LoadResult, loadDocument } from "@rune/document";
+import { withRetry } from "@rune/engine/errors";
 import { useCallback, useEffect, useState } from "react";
 import { navigate } from "../app/router.ts";
+import { reportError } from "../engine/errors.ts";
 import { getPlatform } from "../platform/index.ts";
 import { bindPageLifecycle, createEditorStore, type EditorStore } from "../store/editor-store.ts";
 import { getSyncEngine } from "../sync/instance.ts";
@@ -12,6 +14,7 @@ import { EditorStoreContext } from "./store-context.tsx";
 type State =
   | { status: "loading" }
   | { status: "missing" }
+  | { status: "failed"; message: string }
   | { status: "ready"; store: EditorStore }
   | { status: "recovery"; raw: unknown; failure: Extract<LoadResult, { ok: false }> };
 
@@ -60,7 +63,7 @@ export function EditorRoute({ id }: { id: string }) {
       // While an editor is open, unused files are not collected (undo may bring them back).
       release = platform.blobs.holdForEditor();
       if (cancelled) release();
-      const raw = await platform.projects.get(id);
+      const raw = await withRetry(() => platform.projects.get(id));
       if (cancelled) return;
       if (raw === undefined) return setState({ status: "missing" });
       const loaded = loadDocument(raw);
@@ -70,7 +73,7 @@ export function EditorRoute({ id }: { id: string }) {
         doc: loaded.doc,
         // Local storage stays the source of truth; a linked project is pushed after it is saved.
         save: async (doc) => {
-          await platform.projects.put(doc);
+          await withRetry(() => platform.projects.put(doc));
           void sync.notifyLocalChange(doc.id);
         },
       });
@@ -78,8 +81,8 @@ export function EditorRoute({ id }: { id: string }) {
       unbind = bindPageLifecycle(store);
       setState({ status: "ready", store });
     })().catch((error) => {
-      console.error("Failed to open project", error);
-      if (!cancelled) setState({ status: "missing" });
+      const { message } = reportError(error, "open project");
+      if (!cancelled) setState({ status: "failed", message });
     });
     return () => {
       cancelled = true;
@@ -104,11 +107,32 @@ export function EditorRoute({ id }: { id: string }) {
         <div className="screen-center">
           <div className="screen-card">
             <h1>Project not found</h1>
-            <p>It may have been deleted, or it lives in a different browser.</p>
+            <p>It may have been deleted, or it is on another device.</p>
             <div>
               <Button variant="primary" onPress={() => navigate({ name: "home" })}>
                 Back to projects
               </Button>
+            </div>
+          </div>
+        </div>
+      );
+    case "failed":
+      return (
+        <div className="screen-center" role="alert">
+          <div className="screen-card">
+            <h1>The project could not be opened</h1>
+            <p>{state.message} Your saved work is not affected.</p>
+            <div className="row">
+              <Button
+                variant="primary"
+                onPress={() => {
+                  setState({ status: "loading" });
+                  reopen();
+                }}
+              >
+                Try again
+              </Button>
+              <Button onPress={() => navigate({ name: "home" })}>Back to projects</Button>
             </div>
           </div>
         </div>

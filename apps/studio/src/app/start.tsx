@@ -1,6 +1,7 @@
 /** The app itself: Studio and the organisation area. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { installErrorHandlers, reportError } from "../engine/errors.ts";
 import { registerServiceWorker } from "../offline/register.ts";
 import { getPlatform } from "../platform/index.ts";
 import "../ui/fonts.ts";
@@ -8,6 +9,7 @@ import "../ui/styles.css";
 import { App } from "./App.tsx";
 
 export function start(container: HTMLElement) {
+  installErrorHandlers();
   registerServiceWorker();
 
   // Once, on arriving at the projects list: no editor has unsaved references at this point.
@@ -19,7 +21,7 @@ export function start(container: HTMLElement) {
     } catch {}
     getPlatform()
       .blobs.collectGarbage(clipboard.match(/[a-f0-9]{64}/g) ?? [])
-      .catch((error) => console.error("Unused files could not be cleared", error));
+      .catch((error) => reportError(error, "cleanup"));
   }
 
   createRoot(container).render(
