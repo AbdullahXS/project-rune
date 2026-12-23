@@ -4,6 +4,7 @@ import {
   createId,
   type Operation,
   type RuneDocument,
+  type VisualDNA,
 } from "@rune/document";
 
 export const ARTBOARD_PRESETS = [
@@ -49,15 +50,25 @@ export const backgroundToken = (doc: RuneDocument) =>
   "bg";
 
 /** A new graphic project whose first page is an artboard. */
-export function createGraphic(name: string, size: { width: number; height: number }): RuneDocument {
-  const doc = createDocument({ name, kind: "graphic" });
+export function createGraphic(
+  name: string,
+  size: { width: number; height: number },
+  dna?: VisualDNA,
+  kind: "graphic" | "ui" = "graphic",
+): RuneDocument {
+  const doc = createDocument({ name, kind, ...(dna && { dna }) });
   const page = doc.pages[doc.pageOrder[0]!]!;
   const result = commit(
     doc,
     [
       {
         type: "page.update",
-        params: { pageId: page.id, name: "Artboard", artboard: size },
+        params: {
+          pageId: page.id,
+          name: kind === "ui" ? "Screen 1" : "Artboard",
+          artboard: size,
+          position: { x: 0, y: 0 },
+        },
       },
       artboardSection(page.rootId, size, backgroundToken(doc)),
     ],

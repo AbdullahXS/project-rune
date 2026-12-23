@@ -5,17 +5,25 @@
   "type": "module",
   "description": "Responsive, token-driven section patterns (header, hero, features, pricing, FAQ, footer…) that build NodeSpec subtrees for node.insert.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./catalog": "./src/catalog.ts",
+    "./ui": "./src/ui/index.ts",
+    "./graphic": "./src/graphic/index.ts",
+    "./sizes": "./src/sizes.ts",
+    "./theme": "./src/theme.ts"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@rune/document": "workspace:*"
+    "@rune/document": "workspace:*",
+    "@rune/graphics": "workspace:*",
+    "@rune/presets": "workspace:*"
   },
   "devDependencies": {
     "@rune/compiler": "workspace:*",
+    "@rune/quality": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

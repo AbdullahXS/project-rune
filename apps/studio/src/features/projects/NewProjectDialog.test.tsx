@@ -1,5 +1,5 @@
-import { validateDocument } from "@rune/document";
-import { TEMPLATES } from "@rune/patterns";
+import { type RuneDocument, validateDocument } from "@rune/document";
+import { catalogFor } from "@rune/patterns/catalog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -10,6 +10,12 @@ import { NewProjectDialog } from "./NewProjectDialog.tsx";
 
 // jsdom has no CSS.escape, which react-aria modals call.
 (globalThis as { CSS?: unknown }).CSS ??= { escape: (v: string) => v, supports: () => false };
+
+// Nothing is ever "seen", so gallery previews (checked end to end) are not built here.
+(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+  observe() {}
+  disconnect() {}
+};
 
 let root: Root;
 let host: HTMLElement;
@@ -47,56 +53,69 @@ async function open() {
   await flush();
 }
 
+const radio = (value: string) =>
+  [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
+    (r) => r.value === value,
+  );
+const button = (text: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent === text);
+/** Builders load on demand, so creating can take a few turns. */
+async function created(): Promise<RuneDocument> {
+  for (let i = 0; i < 100 && !window.location.hash.startsWith("#/p/"); i++) await flush();
+  const id = window.location.hash.slice("#/p/".length);
+  const stored = await getPlatform().projects.get(id);
+  expect(validateDocument(stored).ok).toBe(true);
+  return stored as RuneDocument;
+}
+
 describe("NewProjectDialog", () => {
-  it("lists Blank plus every template with page counts and previews", async () => {
+  it("offers the three types, and templates that follow the type", async () => {
     await open();
-    const cards = document.querySelectorAll(".template-card");
-    expect(cards).toHaveLength(TEMPLATES.length + 1);
-    for (const t of TEMPLATES) {
-      expect(document.body.textContent).toContain(t.name);
-      expect(document.body.textContent).toContain(t.description);
+    for (const kind of ["website", "ui", "graphic"] as const) {
+      click(radio(kind));
+      await flush();
+      const cards = document.querySelectorAll(".template-card");
+      expect(cards).toHaveLength(catalogFor(kind).length + 1);
+      for (const entry of catalogFor(kind)) expect(document.body.textContent).toContain(entry.name);
     }
-    expect(document.querySelectorAll("iframe.template-preview-frame")).toHaveLength(
-      TEMPLATES.length,
-    );
   });
 
-  it("creating from a template stores a valid document and opens the editor", async () => {
-    const template = TEMPLATES.find((t) => t.pages.length > 1) ?? TEMPLATES[0];
-    if (!template) throw new Error("no template");
+  it("creates a website template with the name prefilled from it", async () => {
     await open();
-    typeName("From template");
-    const radio = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
-      (r) => r.value === template.id,
-    );
-    click(radio);
-    const create = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent === "Create project",
-    );
-    click(create);
+    click(radio("saas-product"));
+    click(button("Create project"));
+    const doc = await created();
+    expect(doc.meta.name).toBe("SaaS product");
+    expect(doc.pageOrder).toHaveLength(3);
+  });
+
+  it("creates a UI kit without the screens that were unticked", async () => {
+    await open();
+    click(radio("ui"));
     await flush();
-
-    expect(window.location.hash).toMatch(/^#\/p\//);
-    const id = window.location.hash.slice("#/p/".length);
-    const stored = await getPlatform().projects.get(id);
-    const result = validateDocument(stored);
-    expect(result.ok).toBe(true);
-    const doc = stored as import("@rune/document").RuneDocument;
-    expect(doc.meta.name).toBe("From template");
-    expect(doc.pageOrder.map((p) => doc.pages[p]?.name)).toEqual(template.pages.map((p) => p.name));
-    for (const pid of doc.pageOrder) {
-      const rootId = doc.pages[pid]?.rootId as string;
-      expect(doc.nodes[rootId]?.children.length).toBeGreaterThan(0);
-    }
+    click(radio("ui-banking"));
+    await flush();
+    const card = [...document.querySelectorAll<HTMLLabelElement>(".np-include")].find(
+      (l) => l.textContent === "Card",
+    );
+    click(card?.querySelector("input"));
+    typeName("Harbor");
+    click(button("Create project"));
+    const doc = await created();
+    expect(doc.meta).toMatchObject({ name: "Harbor", kind: "ui" });
+    expect(doc.pageOrder.map((p) => doc.pages[p]?.name)).toEqual([
+      "Home",
+      "Send",
+      "Activity",
+      "Sign in",
+    ]);
   });
 
-  it("Blank still creates an empty one-page project", async () => {
+  it("Blank still creates an empty one-page website", async () => {
     await open();
     typeName("Empty");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent === "Create project"));
-    await flush();
-    const id = window.location.hash.slice("#/p/".length);
-    const doc = (await getPlatform().projects.get(id)) as import("@rune/document").RuneDocument;
+    click(button("Create project"));
+    const doc = await created();
     expect(doc.pageOrder).toHaveLength(1);
     expect(doc.nodes[doc.pages[doc.pageOrder[0] as string]?.rootId as string]?.children).toEqual(
       [],

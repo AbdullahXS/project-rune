@@ -416,10 +416,19 @@ importers:
       '@rune/document':
         specifier: workspace:*
         version: link:../document
+      '@rune/graphics':
+        specifier: workspace:*
+        version: link:../graphics
+      '@rune/presets':
+        specifier: workspace:*
+        version: link:../presets
     devDependencies:
       '@rune/compiler':
         specifier: workspace:*
         version: link:../compiler
+      '@rune/quality':
+        specifier: workspace:*
+        version: link:../quality
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
