@@ -26,6 +26,9 @@ export interface TextLine {
   y: number;
   baseline?: number | undefined;
   text: string;
+  /** The formatted range this piece belongs to, and where it was drawn. */
+  run?: number | undefined;
+  box?: Box | undefined;
 }
 
 export interface Resources {
@@ -190,50 +193,136 @@ export function measureBoxes(doc: Document): Record<string, Box> {
   return out;
 }
 
-/** The lines the browser broke each element's own text into. */
+/** Text nodes of an element itself: its ranges, lines and items, but no nested element or icon. */
+function ownTexts(el: Element): Text[] {
+  const out: Text[] = [];
+  const visit = (parent: Element) => {
+    for (const child of parent.childNodes) {
+      if (child.nodeType === 3) out.push(child as Text);
+      else if (
+        child.nodeType === 1 &&
+        (child as Element).matches("[data-rune-run], .rl, .rli") &&
+        !(child as Element).matches("[data-rune-id], [data-rune-part]")
+      ) {
+        visit(child as Element);
+      }
+    }
+  };
+  visit(el);
+  return out;
+}
+
+const MARKERS: Record<string, string> = { disc: "•", circle: "◦", square: "▪" };
+
+interface Entry extends TextLine {
+  top: number;
+  right: number;
+  height: number;
+  of: Element;
+}
+
+/** The lines the browser broke each element's own text into, one entry per look on a line. */
 export function measureLines(doc: Document): Record<string, TextLine[]> {
   const out: Record<string, TextLine[]> = {};
   const range = doc.createRange();
   // Font metrics give the baseline, which the line boxes alone do not.
   const pen = doc.createElement("canvas").getContext("2d");
-  for (const { key, el } of measured(doc)) {
-    const texts = [...el.childNodes].filter((n): n is Text => n.nodeType === 3);
-    if (texts.length === 0) continue;
-    const style = doc.defaultView!.getComputedStyle(el);
-    const lineHeight = Number.parseFloat(style.lineHeight);
+  const setPen = (style: CSSStyleDeclaration) => {
     if (pen)
       pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    const font = pen?.measureText("Hg");
-    const ascent = font?.fontBoundingBoxAscent;
-    const descent = font?.fontBoundingBoxDescent;
-    const lines: { top: number; x: number; y: number; baseline?: number; text: string }[] = [];
+  };
+  for (const { key, el } of measured(doc)) {
+    const texts = ownTexts(el);
+    if (texts.length === 0) continue;
+    const view = doc.defaultView!;
+    const style = view.getComputedStyle(el);
+    const lineHeight = Number.parseFloat(style.lineHeight);
+    let lines: Entry[] = [];
     for (const node of texts) {
+      const of = node.parentElement!;
+      const run = of.closest("[data-rune-run]")?.getAttribute("data-rune-run");
+      const own = view.getComputedStyle(of);
+      setPen(own);
+      const font = pen?.measureText("Hg");
+      const ascent = font?.fontBoundingBoxAscent;
+      const descent = font?.fontBoundingBoxDescent;
+      const verbatim = own.whiteSpace.startsWith("pre");
       for (const match of node.data.matchAll(/\S+\s*|\s+/g)) {
         range.setStart(node, match.index);
         range.setEnd(node, match.index + match[0].trimEnd().length);
         const rect = range.getClientRects()[0];
         if (!rect) continue;
+        const text = run === undefined || verbatim ? match[0] : match[0].replace(/\s+/g, " ");
         const last = lines.at(-1);
-        if (last && Math.abs(rect.top - last.top) < rect.height / 2) {
-          last.text += match[0];
+        if (last?.of === of && Math.abs(rect.top - last.top) < rect.height / 2) {
+          last.text += text;
+          last.right = Math.max(last.right, rect.right);
         } else {
           const leading = Number.isFinite(lineHeight) ? (lineHeight - rect.height) / 2 : 0;
           lines.push({
             top: rect.top,
+            right: rect.right,
+            height: rect.height,
+            of,
             x: rect.left,
             y: rect.top - leading,
             ...(ascent !== undefined &&
               descent !== undefined && {
                 baseline: rect.top + (rect.height - ascent - descent) / 2 + ascent,
               }),
-            text: match[0],
+            text,
+            ...(run !== undefined && { run: Number(run) }),
           });
         }
       }
     }
-    if (lines.length > 0) {
-      out[key] = lines.map(({ top: _, text, ...line }) => ({ ...line, text: text.trimEnd() }));
+    // Lines cut off after a number of them end in an ellipsis that is not part of the text.
+    if (/^\d+$/.test(style.getPropertyValue("-webkit-line-clamp"))) {
+      const box = el.getBoundingClientRect();
+      const shown = lines.filter((l) => l.top + l.height / 2 < box.bottom);
+      const end = shown.at(-1);
+      if (end && shown.length < lines.length && pen) {
+        setPen(view.getComputedStyle(end.of));
+        const room = box.right - (Number.parseFloat(style.paddingRight) || 0) - end.x;
+        let text = end.text.trimEnd();
+        while (text && pen.measureText(`${text}…`).width > room) text = text.slice(0, -1);
+        end.text = `${text.trimEnd()}…`;
+      }
+      lines = shown;
     }
+    const markers: TextLine[] = [];
+    [...el.querySelectorAll(":scope > .rli")].forEach((item, i) => {
+      const own = view.getComputedStyle(item);
+      const type = own.listStyleType;
+      const mark = type === "decimal" ? `${i + 1}.` : MARKERS[type];
+      const first = lines.find((l) => item.contains(l.of));
+      if (!mark || !first || !pen) return;
+      setPen(own);
+      const width = pen.measureText(mark).width;
+      const gap = pen.measureText(type === "decimal" ? " " : "n").width;
+      const left = item.getBoundingClientRect().left;
+      markers.push({
+        x: own.listStylePosition === "inside" ? left : left - width - gap,
+        y: first.y,
+        baseline: first.baseline,
+        text: mark,
+      });
+    });
+    if (lines.length === 0) continue;
+    out[key] = [
+      ...markers,
+      ...lines.map(({ top, right, height, of: _, text, ...line }, i) => {
+        const next = lines[i + 1];
+        return {
+          ...line,
+          // The space before the next look on the same line is part of the line.
+          text: next && Math.abs(next.top - top) < height ? text : text.trimEnd(),
+          ...(line.run !== undefined && {
+            box: { x: line.x, y: top, width: right - line.x, height },
+          }),
+        };
+      }),
+    ];
   }
   return out;
 }

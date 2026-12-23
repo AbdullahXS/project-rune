@@ -1,24 +1,18 @@
 .picture {
-  padding: 8px 12px 12px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   container-type: inline-size;
 }
-.picture header {
+.picture-tools {
   display: flex;
-  align-items: center;
+  justify-content: space-between;
 }
-.picture h3 {
-  margin: 0 auto 0 0;
-  font-size: 11px;
-  font-weight: 600;
+.picture-tools [aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--accent);
+}
+.picture-size {
   color: var(--text-muted);
-}
-.picture header [aria-pressed="true"] {
-  background: var(--accent-fill);
-  color: var(--on-accent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .picture-focal,
 .picture-crop {
@@ -113,7 +107,7 @@
 .picture-numbers {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--gap, 8px);
 }
 .picture-numbers label {
   display: flex;
@@ -125,7 +119,7 @@
 .picture-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--gap, 8px);
 }
 .picture .segmented {
   display: flex;
@@ -137,7 +131,7 @@
 .picture-looks {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
+  gap: calc(var(--gap, 8px) / 2);
   margin: 0;
   padding: 0;
   border: 0;
@@ -161,40 +155,157 @@
   align-items: stretch;
   text-align: center;
 }
-.picture-looks button[aria-pressed="true"] {
-  background: var(--accent-bg);
+.picture-looks button:hover {
   color: var(--text);
+}
+.picture-looks button[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 500;
+}
+.picture-looks button[aria-pressed="true"] > span,
+.picture-masks button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .picture-looks button > span {
   display: flex;
   align-items: center;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 .picture-looks img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.picture-slider {
-  display: grid;
-  grid-template-columns: 7.5em minmax(0, 1fr) 4em;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--control);
-}
-.picture-slider > span {
-  color: var(--text-muted);
+.picture-crop {
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.picture-slider output {
-  text-align: right;
+.picture-treated {
+  display: block;
+  overflow: hidden;
+}
+.picture-thirds {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent calc(100% - 1px), rgb(255 255 255 / 0.45) 0) 0 0 / 33.333%
+    100%,
+    linear-gradient(transparent calc(100% - 1px), rgb(255 255 255 / 0.45) 0) 0 0 / 100% 33.333%;
+}
+.picture-ratios {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+}
+.picture-ratios fieldset {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 1;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.picture-ratios fieldset button {
+  height: calc(var(--row, 28px) - 2px);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.picture-slider input {
+.picture-ratios fieldset button:hover {
+  background: var(--bg-hover);
+}
+.picture-ratios fieldset button[aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--text);
+}
+.picture-masks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap, 8px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.picture-masks button {
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+}
+.picture-masks button:hover {
+  background: var(--bg-hover);
+}
+.picture-masks button > span {
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.picture-masks button > span > * {
   width: 100%;
-  accent-color: var(--accent);
+  height: 100%;
+  object-fit: cover;
+}
+.picture-cutout,
+.picture-duotone {
+  display: flex;
+  gap: var(--gap, 8px);
+}
+.picture-cutout > .ct-open,
+.picture-duotone > .ct-open {
+  flex: 1;
+  min-width: 0;
+}
+.picture-cutout .ct-open span:nth-child(2) {
+  flex: 1;
+  text-align: left;
+}
+.picture-pick {
+  padding: 0;
+  border: 0;
+  cursor: crosshair;
+}
+.picture-pick img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.picture-reduce {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.picture-reduce-view {
+  display: grid;
+  place-items: center;
+  height: 260px;
+  border-radius: var(--radius);
+  background: var(--fill);
+  overflow: hidden;
+}
+.picture-reduce-view img {
+  max-width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+}
+.picture-weights {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.picture-weights strong {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
 }

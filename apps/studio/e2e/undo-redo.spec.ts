@@ -39,7 +39,8 @@ test("undo and redo walk back and forward through insert, text, style and delete
   await expect(hero).toHaveCSS("padding-top", "11px");
 
   // 5. delete the features section
-  await sections.nth(1).click({ position: { x: 3, y: 3 } });
+  // Clear of the edge between them, which resizes the section above.
+  await sections.nth(1).click({ position: { x: 3, y: 24 } });
   await page.keyboard.press("Delete");
   await expect(sections).toHaveCount(1);
 

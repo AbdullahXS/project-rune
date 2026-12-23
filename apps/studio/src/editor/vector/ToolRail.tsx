@@ -1,27 +1,40 @@
-/** The drawing tools, down the left edge as in other design tools. */
+/** The drawing tools, down the left edge. */
 import {
   Circle,
   Hand,
+  Hexagon,
   type LucideIcon,
   MousePointer2,
+  MoveUpRight,
+  Pencil,
   PenTool,
+  Scissors,
   Slash,
   Spline,
   Square,
+  Star,
 } from "lucide-react";
 import { ToggleButton, ToggleButtonGroup, Tooltip, TooltipTrigger } from "react-aria-components";
 
-export type VectorTool = "select" | "points" | "pen" | "rect" | "ellipse" | "line" | "hand";
+export type ShapeTool = "rect" | "ellipse" | "polygon" | "star" | "line" | "arrow";
+export type VectorTool = "select" | "points" | "pen" | "pencil" | "cut" | "hand" | ShapeTool;
 
 export const TOOLS: { id: VectorTool; label: string; icon: LucideIcon; key: string }[] = [
   { id: "select", label: "Select", icon: MousePointer2, key: "v" },
   { id: "points", label: "Edit points", icon: Spline, key: "a" },
   { id: "pen", label: "Pen", icon: PenTool, key: "p" },
+  { id: "pencil", label: "Pencil", icon: Pencil, key: "b" },
+  { id: "cut", label: "Cut", icon: Scissors, key: "c" },
   { id: "rect", label: "Rectangle", icon: Square, key: "r" },
   { id: "ellipse", label: "Ellipse", icon: Circle, key: "o" },
+  { id: "polygon", label: "Polygon", icon: Hexagon, key: "y" },
+  { id: "star", label: "Star", icon: Star, key: "t" },
   { id: "line", label: "Line", icon: Slash, key: "l" },
+  { id: "arrow", label: "Arrow", icon: MoveUpRight, key: "w" },
   { id: "hand", label: "Pan", icon: Hand, key: "h" },
 ];
+const SHAPES = new Set<VectorTool>(["rect", "ellipse", "polygon", "star", "line", "arrow"]);
+export const isShapeTool = (tool: VectorTool): tool is ShapeTool => SHAPES.has(tool);
 
 const nameOf = (t: (typeof TOOLS)[number]) => `${t.label} (${t.key.toUpperCase()})`;
 
@@ -47,12 +60,17 @@ export function ToolRail({
     >
       {TOOLS.map((t) => (
         <TooltipTrigger key={t.id} delay={200} closeDelay={0}>
-          <ToggleButton id={t.id} aria-label={nameOf(t)} className="ve-tool">
-            <t.icon size={17} strokeWidth={1.75} aria-hidden />
+          <ToggleButton
+            id={t.id}
+            aria-label={nameOf(t)}
+            className="ve-tool"
+            data-gap={t.id === "rect" || t.id === "hand" || undefined}
+          >
+            <t.icon size={16} strokeWidth={1.5} aria-hidden />
           </ToggleButton>
           <Tooltip className="tooltip" placement="right" offset={8}>
             {t.label}
-            <kbd className="ve-kbd">{t.key.toUpperCase()}</kbd>
+            <span className="tooltip-key">{t.key.toUpperCase()}</span>
           </Tooltip>
         </TooltipTrigger>
       ))}

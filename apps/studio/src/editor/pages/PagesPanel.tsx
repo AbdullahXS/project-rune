@@ -10,7 +10,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Form,
   MenuTrigger,
@@ -18,8 +18,13 @@ import {
   Button as RacButton,
   Menu as RacMenu,
 } from "react-aria-components";
+import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { ARTBOARD_PRESETS, MAX_ARTBOARD, validSize } from "../../features/projects/artboards.ts";
+import { FrameThumb } from "../../features/projects/FrameThumb.tsx";
+import "../../features/projects/projects.css";
 import { Button, Dialog, Menu, MenuItem, TextField } from "../../ui/primitives.tsx";
+import { DisplayMenu } from "../panels/DisplayMenu.tsx";
+import { usePanelView, useSettled } from "../panels/view.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { addPage, deletePage, duplicatePage, movePage, resizeArtboard } from "./page-commands.ts";
 
@@ -116,7 +121,28 @@ function PageSettings({ page, onClose }: { page: Page; onClose: () => void }) {
   );
 }
 
+/** Pictures of pages follow the design once it rests, never while someone is typing. */
+function PagePicture({ pageId }: { pageId: string }) {
+  const doc = useSettled(
+    useEditor((s) => s.doc),
+    700,
+  );
+  const urls = useAssetUrls(doc.assets);
+  const assetUrl = useCallback((id: string) => urls.get(id), [urls]);
+  const stored = Object.values(doc.assets).some((a) => "storage" in a);
+  if (!doc.pages[pageId]) return null;
+  return (
+    <FrameThumb
+      doc={doc}
+      pageId={pageId}
+      className="page-picture"
+      assetUrl={stored ? assetUrl : undefined}
+    />
+  );
+}
+
 export function PagesPanel() {
+  const pictures = usePanelView((v) => v.pages === "pictures");
   const store = useEditorStore();
   const pageOrder = useEditor((s) => s.doc.pageOrder);
   const pages = useEditor((s) => s.doc.pages);
@@ -127,12 +153,13 @@ export function PagesPanel() {
   const editing = settings ? pages[settings] : undefined;
 
   return (
-    <section className="panel-section" aria-label="Pages">
+    <section className="panel-section pages" aria-label="Pages">
       <h2 className="panel-title">
-        Pages
+        <span>Pages</span>
+        <DisplayMenu />
         <Menu
           trigger={
-            <RacButton className="btn btn-icon btn-small" aria-label="Add page">
+            <RacButton className="ct-icon" aria-label="Add page">
               <Plus size={14} aria-hidden />
             </RacButton>
           }
@@ -153,7 +180,7 @@ export function PagesPanel() {
           ))}
         </Menu>
       </h2>
-      <ul className="page-list">
+      <ul className="page-list" data-pictures={pictures ? "" : undefined}>
         {pageOrder.map((id, index) => {
           const page = pages[id];
           if (!page) return null;
@@ -187,15 +214,23 @@ export function PagesPanel() {
                   movePage(store, id, index + (e.key === "ArrowUp" ? -1 : 1));
                 }}
               >
-                {page.artboard ? (
+                {pictures ? (
+                  <PagePicture pageId={id} />
+                ) : page.artboard ? (
                   <Frame size={14} strokeWidth={1.75} className="tree-icon" aria-hidden />
                 ) : (
                   <FileText size={14} strokeWidth={1.75} className="tree-icon" aria-hidden />
                 )}
-                <span className="tree-label">{page.name}</span>
-                {web && pageOrder.length > 1 ? (
-                  <span className="muted page-slug">/{page.slug}</span>
-                ) : null}
+                <span className="page-text">
+                  <span className="tree-label">{page.name}</span>
+                  {page.artboard ? (
+                    <span className="page-slug">
+                      {page.artboard.width} × {page.artboard.height}
+                    </span>
+                  ) : web && pageOrder.length > 1 ? (
+                    <span className="page-slug">/{page.slug}</span>
+                  ) : null}
+                </span>
               </button>
               <MenuTrigger>
                 <RacButton className="tree-more" aria-label={`Page actions for ${page.name}`}>

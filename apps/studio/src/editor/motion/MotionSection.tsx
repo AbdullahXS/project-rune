@@ -1,8 +1,11 @@
 import { motionPreview } from "@rune/compiler";
-import type { MotionSpec, RuneNode } from "@rune/document";
-import { Play } from "lucide-react";
+import { isTokenRef, type MotionSpec, type RuneNode } from "@rune/document";
+import { Gauge, ListOrdered, Play, Timer } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button } from "../../ui/primitives.tsx";
+import { IconAction, NumberField, PanelSection, Row, SliderField } from "../controls/index.tsx";
+import { durationOf } from "../inspector/states/state-model.ts";
+import { parseNumber, stepNumber } from "../inspector/units.ts";
+import { PickField } from "../inspector/value-fields.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import {
   canPreview,
@@ -26,9 +29,12 @@ function useReducedMotion() {
   );
 }
 
-type Token = { token: string };
-const tokenValue = (v: unknown) =>
-  typeof v === "object" && v ? (v as Token).token : v === undefined ? "" : String(v);
+const TIME = { min: 0, max: 5000, int: true };
+const INTENSITY = [
+  { id: "none", label: "Off" },
+  { id: "subtle", label: "Subtle" },
+  { id: "expressive", label: "Expressive" },
+] as const;
 
 export default function MotionSection({ node }: { node: RuneNode }) {
   const store = useEditorStore();
@@ -73,66 +79,67 @@ export default function MotionSection({ node }: { node: RuneNode }) {
     };
   };
 
-  const number = (
-    kind: MotionKind,
-    field: string,
-    label: string,
-    value: number | undefined,
-    max: number,
-  ) => (
-    <label className="motion-field">
-      <span>{label}</span>
-      <input
-        className="input"
-        type="number"
-        min={0}
-        max={max}
-        step={50}
-        value={value ?? ""}
-        placeholder="0"
-        onChange={(e) => {
-          const n = Math.min(max, Math.max(0, Math.round(Number(e.target.value))));
-          apply(kind, { [field]: e.target.value === "" ? undefined : n }, field);
-        }}
-      />
-    </label>
-  );
-
-  const tokenSelect = (
-    kind: MotionKind,
-    field: "duration" | "easing",
-    label: string,
-    value: unknown,
-  ) => {
-    const tokens = Object.entries(doc.dna[field]) as [string, unknown][];
+  const time = (kind: MotionKind, field: "delay" | "stagger", label: string, max: number) => {
+    const value = (motion[kind] as Record<string, number | undefined> | undefined)?.[field];
+    const rules = { ...TIME, max };
     return (
-      <label className="motion-field">
-        <span>{label}</span>
-        <select
-          className="input"
-          value={tokenValue(value)}
-          onChange={(e) => {
-            const v = e.target.value;
-            const keyword = EASINGS.some(([id]) => id === v);
-            apply(kind, { [field]: v === "" ? undefined : keyword ? v : { token: v } });
-          }}
-        >
-          <option value="">Default</option>
-          {tokens.map(([key, v]) => (
-            <option key={key} value={`${field}.${key}`}>
-              {field === "duration" ? `${key} (${v}ms)` : key}
-            </option>
-          ))}
-          {field === "easing"
-            ? EASINGS.map(([id, text]) => (
-                <option key={id} value={id}>
-                  {text}
-                </option>
-              ))
-            : null}
-          {typeof value === "number" ? <option value={value}>{value}ms</option> : null}
-        </select>
-      </label>
+      <NumberField<number>
+        label={label}
+        icon={field === "delay" ? Timer : ListOrdered}
+        unit="ms"
+        value={value}
+        effective="0"
+        inputMode="decimal"
+        toText={String}
+        parse={(t) => parseNumber(t, rules)}
+        step={(t, d, s) => stepNumber(t || "0", d, s, 50, rules)}
+        onCommit={(v) => apply(kind, { [field]: v }, field)}
+      />
+    );
+  };
+
+  const speed = (kind: MotionKind, value: unknown) => {
+    const tokens = Object.entries(doc.dna.duration);
+    const ms = typeof value === "number" ? value : durationOf(value, doc.dna);
+    return (
+      <NumberField<number>
+        label="Duration"
+        icon={Gauge}
+        unit="ms"
+        value={value === undefined ? undefined : ms}
+        effective="Default"
+        inputMode="decimal"
+        toText={String}
+        parse={(t) => parseNumber(t, { ...TIME, max: 10000 })}
+        step={(t, d, s) => stepNumber(t || "400", d, s, 50, { ...TIME, max: 10000 })}
+        presets={tokens.map(([key, v]) => ({ id: key, label: key, hint: `${v} ms`, value: v }))}
+        onReset={
+          value === undefined ? undefined : () => apply(kind, { duration: undefined }, "duration")
+        }
+        onCommit={(v) => apply(kind, { duration: v }, "duration")}
+      />
+    );
+  };
+
+  const ease = (kind: MotionKind, value: unknown) => {
+    const tokens = Object.keys(doc.dna.easing);
+    const options = [
+      { id: "", label: "Default" },
+      ...tokens.map((key) => ({ id: `easing.${key}`, label: key })),
+      ...EASINGS.map(([id, label]) => ({ id: id as string, label: label as string })),
+    ];
+    const now = isTokenRef(value) ? value.token : ((value as string | undefined) ?? "");
+    return (
+      <PickField
+        label="Curve"
+        value={now}
+        options={options}
+        onChange={(v) =>
+          apply(kind, {
+            easing: v === "" ? undefined : v.startsWith("easing.") ? { token: v } : v,
+          })
+        }
+      />
     );
   };
 
@@ -140,91 +147,85 @@ export default function MotionSection({ node }: { node: RuneNode }) {
     const spec = motion[kind] as Record<string, unknown> | undefined;
     return (
       <div key={kind} className="motion-effect">
-        <label className="motion-field motion-wide">
-          <span>{KIND_LABEL[kind]}</span>
-          <select
-            className="input"
+        <Row label={KIND_LABEL[kind]}>
+          <PickField
+            label={KIND_LABEL[kind]}
             value={(spec?.preset as string | undefined) ?? ""}
-            onChange={(e) => apply(kind, { preset: e.target.value || null })}
-          >
-            <option value="">None</option>
-            {PRESETS[kind].map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {spec && kind !== "scroll"
-          ? tokenSelect(kind, "duration", "Duration", spec.duration)
-          : null}
-        {spec && (kind === "entrance" || kind === "hover")
-          ? tokenSelect(kind, "easing", "Easing", spec.easing)
-          : null}
+            options={[
+              { id: "", label: "None" },
+              ...PRESETS[kind].map(([id, label]) => ({ id: id as string, label: label as string })),
+            ]}
+            onChange={(v) => apply(kind, { preset: v || null })}
+          />
+        </Row>
+        {spec && kind !== "scroll" ? (
+          <Row>
+            {speed(kind, spec.duration)}
+            {kind === "loop" ? null : ease(kind, spec.easing)}
+          </Row>
+        ) : null}
         {spec && kind === "entrance" ? (
-          <>
-            {number(kind, "delay", "Delay (ms)", motion.entrance?.delay, 5000)}
-            {node.children.length > 1
-              ? number(kind, "stagger", "Stagger (ms)", motion.entrance?.stagger, 1000)
-              : null}
-          </>
+          <Row>
+            {time(kind, "delay", "Delay", 5000)}
+            {node.children.length > 1 ? time(kind, "stagger", "Stagger", 1000) : null}
+          </Row>
         ) : null}
         {spec && kind === "scroll" ? (
-          <label className="motion-field motion-wide">
-            <span>Strength</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.1}
-              value={motion.scroll?.intensity ?? 0.5}
-              onChange={(e) => apply(kind, { intensity: Number(e.target.value) }, "intensity")}
-            />
-          </label>
+          <SliderField
+            label="Strength"
+            value={Math.round((motion.scroll?.intensity ?? 0.5) * 100)}
+            min={0}
+            max={100}
+            step={5}
+            format={(v) => `${v}%`}
+            onChange={(v) => apply(kind, { intensity: v / 100 }, "intensity")}
+          />
         ) : null}
       </div>
     );
   };
 
   return (
-    <section className="panel-section motion" aria-label="Motion">
-      <h2 className="panel-title">Motion</h2>
+    <PanelSection
+      id="motion"
+      title="Motion"
+      startOpen={false}
+      summary={Object.keys(motion).length > 0 ? `${Object.keys(motion).length} on` : undefined}
+      actions={
+        <IconAction
+          label={playing ? "Playing" : "Preview motion"}
+          icon={Play}
+          isDisabled={intensity === "none" || !canPreview(doc, node.id)}
+          onPress={preview}
+        />
+      }
+    >
       {(Object.keys(PRESETS) as (keyof MotionSpec)[]).map(effect)}
       {error ? (
         <p className="field-error" role="alert">
           {error}
         </p>
       ) : null}
-      <label className="motion-field motion-wide">
-        <span title="Motion in the whole project">Project</span>
-        <select
-          className="input"
-          aria-label="Motion in the whole project"
+      <Row label="In the whole project">
+        <PickField
+          label="Motion in the whole project"
           value={intensity}
-          onChange={(e) => {
+          options={INTENSITY}
+          onChange={(v) => {
             const r = store
               .getState()
-              .dispatch(
-                [{ type: "dna.update", params: { motion: { intensity: e.target.value } } }],
-                { label: "Motion intensity" },
-              );
+              .dispatch([{ type: "dna.update", params: { motion: { intensity: v } } }], {
+                label: "Motion intensity",
+              });
             setError(r.ok ? null : r.error.message);
           }}
-        >
-          <option value="none">Off</option>
-          <option value="subtle">Subtle</option>
-          <option value="expressive">Expressive</option>
-        </select>
-      </label>
-      <Button onPress={preview} isDisabled={intensity === "none" || !canPreview(doc, node.id)}>
-        <Play size={14} aria-hidden /> {playing ? "Playing…" : "Preview motion"}
-      </Button>
-      {intensity === "none" ? <p className="hint">Motion is off for this project.</p> : null}
+        />
+      </Row>
       {reduced ? (
         <p className="hint" role="note">
           Your reduced motion setting keeps previews still.
         </p>
       ) : null}
-    </section>
+    </PanelSection>
   );
 }

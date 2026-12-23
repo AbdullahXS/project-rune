@@ -1,5 +1,5 @@
 /** Starts the built Windows app and hands its window to Playwright. Shared by the check scripts. */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,7 +52,20 @@ export function createApp(exe, work) {
         app.kill();
         await new Promise((ok) => setTimeout(ok, 1500));
       };
-      return { page, close };
+      /** As with the button in the corner: Rune may finish its work first. */
+      const closeWindow = async () => {
+        const left = new Promise((ok) => app.once("exit", () => ok(true)));
+        execFileSync("powershell", [
+          "-NoProfile",
+          "-Command",
+          `exit [int](-not (Get-Process -Id ${app.pid}).CloseMainWindow())`,
+        ]);
+        const late = new Promise((ok) => setTimeout(() => ok(false), 15_000));
+        if (!(await Promise.race([left, late]))) throw new Error("The window did not close.");
+        await browser.close().catch(() => {});
+        await new Promise((ok) => setTimeout(ok, 1500));
+      };
+      return { page, close, closeWindow };
     } catch (error) {
       app.kill();
       throw error;

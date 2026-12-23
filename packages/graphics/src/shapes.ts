@@ -1,4 +1,11 @@
-import { createId, type IdFactory, type VectorAsset, type VectorNode } from "@rune/document";
+import {
+  createId,
+  type IdFactory,
+  type LiveShape,
+  type VectorAsset,
+  type VectorNode,
+} from "@rune/document";
+import { livePath } from "./live.ts";
 import type { Point } from "./matrix.ts";
 import { formatNumber, type Segment, serializePath } from "./path.ts";
 
@@ -26,8 +33,8 @@ const ACCENT: Paint = { token: "color.accent" };
 type Drawing = {
   width: number;
   height: number;
-  /** Path data, or primitives. */
-  parts: (string | Primitive)[];
+  /** Path data, primitives, or shapes whose numbers stay adjustable. */
+  parts: (string | Primitive | LiveShape)[];
   /** Drawn as a line instead of a fill. */
   line?: boolean;
 };
@@ -109,7 +116,9 @@ function define(
         nodes[nodeId] =
           typeof part === "string"
             ? { id: nodeId, type: "path", d: part, ...paint }
-            : { id: nodeId, ...part, ...paint };
+            : "kind" in part
+              ? { id: nodeId, type: "path", d: livePath(part), live: part, ...paint }
+              : { id: nodeId, ...part, ...paint };
         rootIds.push(nodeId);
       }
       return {
@@ -125,6 +134,7 @@ function define(
   };
 }
 
+const whole = { x: 0, y: 0, width: 100, height: 100 };
 const square = (...parts: Drawing["parts"]): Drawing => ({ width: 100, height: 100, parts });
 const clampInt = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, Math.round(n)));
@@ -172,40 +182,56 @@ export const SHAPES: readonly ShapeDefinition[] = [
   define("right-triangle", "Right triangle", ["wedge"], {}, () => square("M0 0L100 100L0 100Z")),
   define("diamond", "Diamond", ["rhombus"], {}, () => square("M50 0L100 50L50 100L0 50Z")),
   define("polygon", "Polygon", ["pentagon", "hexagon", "octagon"], { sides: 6 }, (p) =>
-    square(poly(around(clampInt(p.sides!, 3, 64), () => 50))),
+    square({ ...whole, kind: "polygon", sides: clampInt(p.sides!, 3, 64), round: 0 }),
   ),
   define("star", "Star", ["rating", "favourite"], { points: 5, inner: 45 }, (p) =>
-    square(
-      poly(
-        around(clampInt(p.points!, 3, 64) * 2, (i) =>
-          i % 2 ? (50 * Math.min(100, p.inner!)) / 100 : 50,
-        ),
-      ),
-    ),
+    square({
+      ...whole,
+      kind: "star",
+      points: clampInt(p.points!, 3, 64),
+      depth: 1 - Math.min(100, p.inner!) / 100,
+      round: 0,
+    }),
   ),
   define("burst", "Burst", ["badge", "seal", "sale"], { points: 16, depth: 14 }, (p) =>
-    square(
-      poly(
-        around(clampInt(p.points!, 6, 64) * 2, (i) => (i % 2 ? 50 - Math.min(45, p.depth!) : 50)),
-      ),
-    ),
+    square({
+      ...whole,
+      kind: "star",
+      points: clampInt(p.points!, 6, 64),
+      depth: Math.min(45, p.depth!) / 50,
+      round: 0,
+    }),
   ),
-  define("arrow", "Arrow", ["direction", "next"], { head: 40, thickness: 36 }, (p) => {
-    const head = Math.min(90, p.head!);
-    const half = Math.min(60, p.thickness!) / 2;
-    const x = 100 - head;
-    return {
-      width: 100,
-      height: 60,
-      parts: [
-        `M0 ${f(30 - half)}L${f(x)} ${f(30 - half)}L${f(x)} 0L100 30L${f(x)} 60L${f(x)} ${f(30 + half)}L0 ${f(30 + half)}Z`,
-      ],
-    };
-  }),
+  define("arrow", "Arrow", ["direction", "next"], { head: 40, thickness: 36 }, (p) => ({
+    width: 100,
+    height: 60,
+    parts: [
+      {
+        kind: "arrow",
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 60,
+        head: Math.min(90, p.head!) / 100,
+        thickness: Math.min(60, p.thickness!) / 60,
+      },
+    ],
+  })),
   define("double-arrow", "Double arrow", ["resize"], {}, () => ({
     width: 120,
     height: 60,
-    parts: ["M0 30L30 0L30 18L90 18L90 0L120 30L90 60L90 42L30 42L30 60Z"],
+    parts: [
+      {
+        kind: "arrow",
+        x: 0,
+        y: 0,
+        width: 120,
+        height: 60,
+        head: 0.25,
+        thickness: 0.4,
+        double: true,
+      },
+    ],
   })),
   define("chevron", "Chevron", ["step", "breadcrumb"], {}, () => ({
     width: 100,
@@ -227,13 +253,33 @@ export const SHAPES: readonly ShapeDefinition[] = [
       `M${f(a)} 0L${f(b)} 0L${f(b)} ${f(a)}L100 ${f(a)}L100 ${f(b)}L${f(b)} ${f(b)}L${f(b)} 100L${f(a)} 100L${f(a)} ${f(b)}L0 ${f(b)}L0 ${f(a)}L${f(a)} ${f(a)}Z`,
     );
   }),
-  define("ring", "Ring", ["donut", "circle outline"], { thickness: 14 }, (p) => {
-    const r = 50 - Math.min(49, p.thickness!);
-    // The inner circle runs the other way round, so the default non-zero rule leaves a hole.
-    return square(
-      `M0 50A50 50 0 1 1 100 50A50 50 0 1 1 0 50ZM${f(50 - r)} 50A${f(r)} ${f(r)} 0 1 0 ${f(50 + r)} 50A${f(r)} ${f(r)} 0 1 0 ${f(50 - r)} 50Z`,
-    );
-  }),
+  define("ring", "Ring", ["donut", "circle outline"], { thickness: 14 }, (p) =>
+    square({
+      ...whole,
+      kind: "ellipse",
+      start: 0,
+      sweep: 360,
+      inner: 1 - Math.min(49, p.thickness!) / 50,
+    }),
+  ),
+  define("pie", "Pie", ["chart", "slice", "sector"], { share: 75 }, (p) =>
+    square({
+      ...whole,
+      kind: "ellipse",
+      start: 0,
+      sweep: 3.6 * Math.max(1, Math.min(100, p.share!)),
+      inner: 0,
+    }),
+  ),
+  define("gauge", "Gauge", ["progress", "arc", "meter", "chart"], { share: 70 }, (p) =>
+    square({
+      ...whole,
+      kind: "ellipse",
+      start: -135,
+      sweep: 2.7 * Math.max(1, Math.min(100, p.share!)),
+      inner: 0.72,
+    }),
+  ),
   define("semicircle", "Semicircle", ["half", "arch"], {}, () => ({
     width: 100,
     height: 50,
@@ -244,17 +290,24 @@ export const SHAPES: readonly ShapeDefinition[] = [
     height: 140,
     parts: ["M0 140L0 50A50 50 0 0 1 100 50L100 140Z"],
   })),
-  define("speech-bubble", "Speech bubble", ["chat", "quote", "comment"], { radius: 14 }, (p) => {
-    const r = f(Math.min(36, p.radius!));
-    const n = Math.min(36, p.radius!);
-    return {
-      width: 120,
-      height: 100,
-      parts: [
-        `M${r} 0L${f(120 - n)} 0A${r} ${r} 0 0 1 120 ${r}L120 ${f(76 - n)}A${r} ${r} 0 0 1 ${f(120 - n)} 76L52 76L24 100L30 76L${r} 76A${r} ${r} 0 0 1 0 ${f(76 - n)}L0 ${r}A${r} ${r} 0 0 1 ${r} 0Z`,
-      ],
-    };
-  }),
+  define("speech-bubble", "Speech bubble", ["chat", "quote", "comment"], { radius: 14 }, (p) => ({
+    width: 120,
+    height: 100,
+    parts: [
+      {
+        kind: "bubble",
+        x: 0,
+        y: 0,
+        width: 120,
+        height: 100,
+        radius: Math.min(36, p.radius!),
+        side: "bottom",
+        at: 0.12,
+        tail: 0.24,
+        spread: 0.24,
+      },
+    ],
+  })),
   define("heart", "Heart", ["love", "like"], {}, () =>
     square(
       "M50 92C20 70 2 52 2 31C2 16 13 6 27 6C37 6 46 12 50 21C54 12 63 6 73 6C87 6 98 16 98 31C98 52 80 70 50 92Z",

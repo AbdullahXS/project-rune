@@ -36,11 +36,6 @@
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
-.ve-check {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
 .ve-body {
   flex: 1;
   min-height: 0;
@@ -66,18 +61,15 @@
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
-.ve-svg[data-tool="pen"],
-.ve-svg[data-tool="rect"],
-.ve-svg[data-tool="ellipse"],
-.ve-svg[data-tool="line"] {
+.ve-svg[data-tool]:not([data-tool="select"], [data-tool="points"], [data-tool="hand"]) {
   cursor: crosshair;
 }
 .ve-svg[data-tool="hand"] {
   cursor: grab;
 }
-/* A neutral sheet behind the artwork, so that dark and light artwork both stay visible. */
+/* Artwork opened on its own stands on the project's background colour. */
 .ve-paper {
-  fill: #ffffff;
+  stroke: none;
 }
 .ve-frame,
 .ve-outline,
@@ -91,6 +83,41 @@
   vector-effect: non-scaling-stroke;
   stroke-width: 1px;
 }
+.ve-knob,
+.ve-member {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1px;
+}
+.ve-knob {
+  fill: var(--accent);
+  stroke: #fff;
+  cursor: pointer;
+}
+.ve-knob:focus {
+  outline: none;
+  stroke-width: 2px;
+}
+.ve-member {
+  fill: transparent;
+  stroke: var(--accent);
+  stroke-dasharray: 3 3;
+}
+.ve-sketch {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+/* Quieter than the drawing, but clear enough to place things by. */
+.ve-page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  background: #fff;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
 .ve-frame {
   fill: none;
   stroke: var(--border-strong);
@@ -100,98 +127,46 @@
 .ve-arm,
 .ve-pen {
   fill: none;
-  stroke: #3556d8;
+  stroke: var(--accent);
   pointer-events: none;
 }
 .ve-snap {
-  stroke: #e0457b;
+  stroke: var(--accent);
   pointer-events: none;
 }
 .ve-marquee {
-  fill: rgb(53 86 216 / 0.12);
-  stroke: #3556d8;
+  fill: var(--accent-bg);
+  stroke: var(--accent);
   pointer-events: none;
 }
 .ve-handle,
 .ve-anchor {
   fill: #ffffff;
-  stroke: #3556d8;
+  stroke: var(--accent);
   cursor: pointer;
 }
 .ve-anchor[data-chosen],
 .ve-anchor:focus,
 .ve-handle:focus {
-  fill: #3556d8;
+  fill: var(--accent);
   outline: none;
 }
 .ve-cursor {
   fill: none;
-  stroke: #e0457b;
+  stroke: var(--accent);
 }
 .ve-panel {
-  width: clamp(240px, 18vw, 340px);
+  width: 260px;
   flex: none;
   overflow: auto;
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--border);
 }
-.ve-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
-}
-.ve-section h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.ve-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px 8px;
-}
-.ve-field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.ve-field span {
-  flex: none;
-  min-width: 1.2em;
-  color: var(--text-muted);
-}
-.ve-field .input {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-}
 .ve-row {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-}
-.ve-wrap {
-  gap: 6px;
-}
-.ve-paint-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.ve-colours li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-.ve-colours .input {
-  flex: 1;
-  min-width: 0;
 }
 .ve-swatch {
   width: 18px;
@@ -221,35 +196,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
-}
-.ve-library {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.ve-library-scroll {
-  height: min(60vh, 520px);
-  overflow: auto;
-}
-.ve-library-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.ve-library-grid button {
-  width: 100%;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  padding: 10px;
-  border: 0;
-  border-radius: var(--radius);
-  cursor: pointer;
-  color: var(--text);
-}
-.ve-library-grid button:hover {
-  background: var(--bg-hover);
 }
 .ve-thumb,
 .ve-thumb svg {
@@ -352,39 +298,39 @@
   gap: 6px;
 }
 
-.ve-kinds {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  margin: 0 0 8px;
-  padding: 2px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--fill);
-}
-.ve-kinds button {
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  padding: 4px 0;
-  cursor: pointer;
-}
-.ve-kinds button[aria-pressed="true"] {
-  background: var(--bg-active);
-}
 .ve-gradient {
   display: grid;
-  gap: 8px;
+  gap: var(--gap, 8px);
 }
 .ve-gradient-bar {
-  height: 20px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+  position: relative;
+  height: 16px;
+  margin: 4px 7px;
+  border-radius: 4px;
 }
-.ve-gradient input[type="range"] {
-  width: 100%;
+.ve-stop {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 20px;
+  padding: 0;
+  translate: -50% -50%;
+  border: 2px solid #fff;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ve-paint {
+  display: grid;
+  gap: var(--gap, 8px);
+}
+.ve-paint .segmented {
+  display: flex;
+}
+.ve-paint .seg {
+  flex: 1;
+  justify-content: center;
 }
 .ve-stops {
   display: grid;
@@ -395,7 +341,7 @@
 }
 .ve-stops li {
   display: grid;
-  grid-template-columns: 1fr 64px auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
   align-items: start;
 }
@@ -403,16 +349,10 @@
   display: flex;
   gap: 6px;
   align-items: center;
-  min-height: 28px;
+  min-height: var(--row, 28px);
   cursor: pointer;
 }
 
-.ve-library h3 {
-  margin: 0 0 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
 /* The inspector moves under the drawing when there is no room beside it. */
 @media (max-width: 700px) {
   .ve-body {
@@ -452,10 +392,334 @@
     grid-column: 1 / -1;
   }
 }
-/* A choice needs the whole row to be readable in a narrow inspector. */
-.ve-grid .ve-field:has(select) {
-  grid-column: 1 / -1;
+.ve-rail [data-gap] {
+  margin-top: 8px;
 }
-.ve-grid .ve-field:has(select) > span {
-  min-width: 72px;
+.ve-fold {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.ve-colours {
+  display: grid;
+  gap: 4px;
+}
+.ve-colours li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2ch;
+  align-items: center;
+  gap: 8px;
+}
+.ve-swatch[data-none] {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 1px),
+    var(--danger) calc(50% - 1px) calc(50% + 1px),
+    transparent calc(50% + 1px)
+  ) !important;
+}
+.ve-art {
+  display: block;
+  color: var(--text);
+}
+/* Shape panels. */
+.sf-paint-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sf-beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--row, 28px);
+  gap: var(--gap, 8px);
+  align-items: end;
+}
+.sf-corners {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap, 8px);
+}
+.ct-body .segmented {
+  display: flex;
+}
+.ct-body .segmented .seg {
+  flex: 1;
+  justify-content: center;
+}
+.sf-actions {
+  display: flex;
+  gap: var(--gap, 8px);
+}
+.sf-actions > * {
+  flex: 1;
+  justify-content: center;
+}
+.sf-icons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sf-check {
+  display: flex;
+  align-items: center;
+  gap: var(--gap, 8px);
+  color: var(--text-muted);
+}
+.sf-check input {
+  accent-color: var(--accent-fill);
+}
+.sf-note {
+  margin: 0;
+  color: var(--text-muted);
+}
+.sf-end {
+  justify-content: center;
+}
+.ct-cells > .sf-swap {
+  flex: none;
+}
+.sf-dashes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+.sf-dash {
+  height: calc(var(--row, 28px) - 4px);
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sf-dash svg {
+  display: block;
+  width: 100%;
+  height: 12px;
+}
+.sf-dash[data-on] {
+  color: var(--text);
+  background: var(--bg-active, var(--bg-hover));
+}
+.sf-dash[data-focus-visible] {
+  outline: 2px solid var(--focus);
+}
+.sf-looks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap, 8px);
+}
+.sf-looks button {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+}
+.sf-looks .ve-art {
+  height: 56px;
+  padding: 11px;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+.sf-looks button:hover .ve-art {
+  background: var(--bg-hover);
+}
+.sf-looks button[aria-checked="true"] {
+  color: var(--text);
+}
+.sf-looks button[aria-checked="true"] .ve-art {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.sf-looks button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+.sf-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap, 8px);
+}
+.sf-swatches > button[role="radio"] {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.sf-swatches > button[aria-checked="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sf-swatches > .ct-open {
+  flex: 1 0 100%;
+}
+/* Library. */
+.lib {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 20px;
+  height: min(66vh, 620px);
+}
+.lib-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.lib-cats {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: auto;
+}
+.lib-cats button {
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lib-cats button:hover {
+  background: var(--bg-hover);
+}
+.lib-cats button[aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--text);
+}
+.lib-look {
+  display: grid;
+  gap: 10px;
+}
+.lib-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.lib-list h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 4px 2px 8px;
+  background: var(--bg-raised);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lib-list section {
+  margin-bottom: 16px;
+}
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 4px;
+}
+.lib-grid button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 4px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.lib-grid button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.lib-grid button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.lib-grid .ve-art {
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+}
+.lib-grid button > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-none {
+  color: var(--text-muted);
+}
+/* Out of the way while something is dragged onto the page. */
+.overlay:has(.lib[data-dragging]) {
+  opacity: 0;
+  pointer-events: none;
+}
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9999;
+  margin: -24px 0 0 -24px;
+  pointer-events: none;
+  opacity: 0.9;
+}
+/* Patterns. */
+.pat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 20px;
+}
+.pat-view {
+  min-height: 380px;
+  border-radius: var(--radius);
+}
+.pat-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (max-width: 700px) {
+  .lib,
+  .pat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lib-cats {
+    flex-direction: row;
+    flex: none;
+  }
+}
+.asset-thumb {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.asset-thumb .ve-art {
+  width: 100%;
+  height: 100%;
 }

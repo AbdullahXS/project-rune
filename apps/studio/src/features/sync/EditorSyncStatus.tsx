@@ -25,10 +25,13 @@ function useCloudLink(projectId: string, ...refreshKeys: unknown[]): CloudLink |
 export function EditorSyncStatus({
   projectId,
   projectName,
+  unsaved,
   flush,
 }: {
   projectId: string;
   projectName: string;
+  /** Changed since it was last stored on this device, so the cloud cannot have it either. */
+  unsaved: boolean;
   flush: () => Promise<void>;
 }) {
   const session = useSession();
@@ -93,7 +96,7 @@ export function EditorSyncStatus({
       if (link.conflict) {
         text = "Sync conflict";
         state = "conflict";
-      } else if (link.dirtySinceSync) {
+      } else if (unsaved || link.dirtySinceSync) {
         text = "Changes not synced";
         state = "dirty";
       } else {

@@ -2,16 +2,20 @@
 import type { Gradient, VectorNode, VisualDNA } from "@rune/document";
 import { defaultGradient, gradientCss } from "@rune/graphics";
 import { Plus, X } from "lucide-react";
-import { Button, IconButton } from "../../ui/primitives.tsx";
+import { useRef } from "react";
+import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
+import { ColourPanel } from "../colour/ColourPanel.tsx";
 import { ColorPicker } from "../inspector/fields.tsx";
+import { Amount } from "./Amount.tsx";
 import { colorOf } from "./Artwork.tsx";
 import type { Paint, StylePatch } from "./model.ts";
 
-type Kind = "solid" | "linear" | "radial";
-const KINDS: [Kind, string][] = [
-  ["solid", "Solid"],
-  ["linear", "Linear"],
-  ["radial", "Radial"],
+type Kind = "none" | "solid" | "linear" | "radial";
+const KINDS: { id: Kind; label: string }[] = [
+  { id: "none", label: "None" },
+  { id: "solid", label: "Solid" },
+  { id: "linear", label: "Linear" },
+  { id: "radial", label: "Radial" },
 ];
 
 export function FillControls({
@@ -26,8 +30,11 @@ export function FillControls({
   onError(message: string | null): void;
 }) {
   const gradient = node.fillGradient;
-  const kind: Kind = gradient?.type ?? "solid";
+  const kind: Kind = gradient?.type ?? (node.fill === "none" ? "none" : "solid");
   const colour = (paint: Paint) => colorOf(dna, paint, "transparent");
+  const bar = useRef<HTMLDivElement>(null);
+  const last = useRef<Paint | undefined>(node.fill === "none" ? undefined : node.fill);
+  if (node.fill !== undefined && node.fill !== "none") last.current = node.fill;
 
   const set = (next: Gradient, coalesce?: string) =>
     onChange(
@@ -37,8 +44,11 @@ export function FillControls({
       coalesce,
     );
   const choose = (next: Kind) => {
-    if (next === "solid") onChange({ fillGradient: undefined }, "Solid fill");
-    else set({ ...(gradient ?? defaultGradient(node.fill)), type: next });
+    if (next === kind) return;
+    if (next === "none") onChange({ fill: "none", fillGradient: undefined }, "Remove fill");
+    else if (next === "solid") {
+      onChange({ fillGradient: undefined, fill: last.current ?? "#000000" }, "Solid fill");
+    } else set({ ...(gradient ?? defaultGradient(last.current)), type: next });
   };
   const stop = (index: number, patch: Partial<Gradient["stops"][number]>, coalesce?: string) =>
     gradient &&
@@ -52,85 +62,60 @@ export function FillControls({
 
   return (
     <div className="ve-paint">
-      <div className="ve-paint-head">
-        <span>Fill</span>
-        <Button
-          variant="ghost"
-          aria-label="No fill"
-          onPress={() => onChange({ fill: "none", fillGradient: undefined }, "Remove fill")}
-        >
-          None
-        </Button>
-      </div>
-      <fieldset className="ve-kinds" aria-label="Fill type">
-        {KINDS.map(([value, text]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={kind === value}
-            onClick={() => kind !== value && choose(value)}
-          >
-            {text}
-          </button>
-        ))}
-      </fieldset>
+      <Segmented label="Fill type" value={kind} options={KINDS} onChange={choose} />
       {gradient ? (
         <div className="ve-gradient">
           <div
+            ref={bar}
             className="ve-gradient-bar"
             style={{ background: gradientCss({ ...gradient, type: "linear", angle: 90 }, colour) }}
-            aria-hidden
-          />
-          {gradient.type === "linear" ? (
-            <label className="ve-field">
-              <span>Angle {Math.round(gradient.angle ?? 180)}°</span>
-              <input
-                type="range"
-                min={0}
-                max={360}
-                step={1}
-                value={gradient.angle ?? 180}
-                onChange={(e) =>
-                  set({ ...gradient, angle: Number(e.target.value) }, "gradient-angle")
-                }
+          >
+            {gradient.stops.map((s, i) => (
+              <button
+                // biome-ignore lint/suspicious/noArrayIndexKey: stops are identified by their order
+                key={i}
+                type="button"
+                className="ve-stop"
+                aria-label={`Position of colour ${i + 1}, ${s.at}%`}
+                style={{ left: `${s.at}%`, background: colour(s.color) }}
+                onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+                onPointerMove={(e) => {
+                  const box = bar.current?.getBoundingClientRect();
+                  if (e.buttons !== 1 || !box) return;
+                  const at = Math.round(((e.clientX - box.left) / box.width) * 100);
+                  stop(i, { at: Math.min(100, Math.max(0, at)) }, `gradient-stop-${i}`);
+                }}
+                onKeyDown={(e) => {
+                  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+                  if (!by) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const at = s.at + by * (e.shiftKey ? 10 : 1);
+                  stop(i, { at: Math.min(100, Math.max(0, at)) }, `gradient-stop-${i}`);
+                }}
               />
-            </label>
+            ))}
+          </div>
+          {gradient.type === "linear" ? (
+            <Amount
+              label="Angle"
+              value={gradient.angle ?? 180}
+              min={0}
+              max={360}
+              unit="°"
+              onChange={(angle) => set({ ...gradient, angle }, "gradient-angle")}
+            />
           ) : null}
           <ol className="ve-stops">
             {gradient.stops.map((s, i) => (
               // Stops have no identity of their own; their order is their identity.
               // biome-ignore lint/suspicious/noArrayIndexKey: see above
               <li key={i}>
-                <details>
-                  <summary>
-                    <span
-                      className="ve-swatch"
-                      style={{ background: colour(s.color) }}
-                      aria-hidden
-                    />
-                    Colour {i + 1}
-                  </summary>
-                  <ColorPicker
-                    label={`Gradient colour ${i + 1}`}
-                    value={s.color}
-                    onPick={(color) => stop(i, { color: color as Gradient["stops"][0]["color"] })}
-                    onError={onError}
-                  />
-                </details>
-                <input
-                  className="input"
-                  type="number"
-                  min={0}
-                  max={100}
-                  aria-label={`Position of colour ${i + 1} in percent`}
-                  value={s.at}
-                  onChange={(e) =>
-                    stop(
-                      i,
-                      { at: Math.min(100, Math.max(0, Number(e.target.value) || 0)) },
-                      `gradient-stop-${i}`,
-                    )
-                  }
+                <ColorPicker
+                  label={`Gradient colour ${i + 1}`}
+                  value={s.color}
+                  onPick={(color) => stop(i, { color: color as Gradient["stops"][0]["color"] })}
+                  onError={onError}
                 />
                 <IconButton
                   icon={X}
@@ -146,14 +131,14 @@ export function FillControls({
           <Button
             isDisabled={gradient.stops.length >= 8}
             onPress={() => {
-              const last = gradient.stops.at(-1)!;
+              const end = gradient.stops.at(-1)!;
               const before = gradient.stops.at(-2)!;
               set({
                 ...gradient,
                 stops: [
                   ...gradient.stops.slice(0, -1),
-                  { color: last.color, at: Math.round((before.at + last.at) / 2) },
-                  last,
+                  { color: end.color, at: Math.round((before.at + end.at) / 2) },
+                  end,
                 ],
               });
             }}
@@ -161,14 +146,15 @@ export function FillControls({
             <Plus size={14} aria-hidden /> Add colour
           </Button>
         </div>
-      ) : (
-        <ColorPicker
+      ) : kind === "solid" ? (
+        <ColourPanel
           label="Fill"
-          value={node.fill === "none" ? undefined : (node.fill as never)}
+          value={node.fill as never}
+          none={false}
           onPick={(value) => onChange({ fill: value as Paint }, "Change fill")}
           onError={onError}
         />
-      )}
+      ) : null}
     </div>
   );
 }

@@ -21,6 +21,7 @@ import {
   TokenPathSchema,
   type TokenRef,
 } from "../schema/primitives.ts";
+import { STYLE_TARGETS, styleAssetIds } from "../schema/style.ts";
 import { forEachTokenRef, parseTokenPath, resolveToken } from "../tokens.ts";
 import { cloneSubtree } from "./clone.ts";
 import {
@@ -383,9 +384,13 @@ function assetUses(draft: DocDraft, assetId: string): number {
     if (node.type === "instance") {
       for (const o of Object.values(node.props.overrides ?? {})) if (o.assetId === assetId) uses++;
     }
-    for (const target of ["base", "tablet", "mobile", "hover"] as const) {
-      if (node.style[target]?.backgroundAsset?.assetId === assetId) uses++;
+    for (const target of STYLE_TARGETS) {
+      if (styleAssetIds(node.style[target]).includes(assetId)) uses++;
     }
+  }
+  // An adjusted picture needs the one it was made from.
+  for (const asset of Object.values(draft.assets)) {
+    if (asset.kind === "image" && asset.edit?.source === assetId) uses++;
   }
   if (draft.meta.seo?.ogImage === assetId) uses++;
   for (const page of Object.values(draft.pages)) if (page.seo?.ogImage === assetId) uses++;

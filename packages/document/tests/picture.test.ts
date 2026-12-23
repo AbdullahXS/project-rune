@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ImageAssetSchema, VectorAssetSchema } from "../src/schema/assets.ts";
 import { NODE_PROPS_SCHEMAS } from "../src/schema/nodes.ts";
 
 const image = (props: object) =>
@@ -25,5 +26,69 @@ describe("picture props", () => {
 
   it("rejects other turns", () => {
     for (const turn of [0, 45, 360, -90]) expect(image({ turn })).toBe(false);
+  });
+});
+
+describe("adjusted pictures and live shapes", () => {
+  const storage = {
+    key: "local/x",
+    mime: "image/png",
+    bytes: 10,
+    width: 4,
+    height: 4,
+    sha256: "a".repeat(64),
+  };
+  const adjusted = (adjust: object) =>
+    ImageAssetSchema.safeParse({
+      id: "a_picture00001",
+      kind: "image",
+      name: "P",
+      origin: "upload",
+      storage,
+      edit: { source: "a_picture00002", adjust },
+    }).success;
+
+  it("keeps corrections within bounds and rejects anything else", () => {
+    expect(adjusted({ exposure: 40, grain: 10 })).toBe(true);
+    expect(adjusted({ duotone: { dark: "#000000", light: "#ffffff", amount: 100 } })).toBe(true);
+    expect(adjusted({ cutout: { color: "#ffffff", tolerance: 5, soft: 0, edges: true } })).toBe(
+      true,
+    );
+    for (const bad of [
+      { exposure: 101 },
+      { grain: -1 },
+      { filter: "url(#x)" },
+      { duotone: { dark: "red;}", light: "#ffffff", amount: 100 } },
+    ]) {
+      expect(adjusted(bad)).toBe(false);
+    }
+    expect(image({ straighten: 12.5 })).toBe(true);
+    expect(image({ straighten: 60 })).toBe(false);
+  });
+
+  const drawing = (extra: object, group: object = {}) =>
+    VectorAssetSchema.safeParse({
+      id: "a_vector000001",
+      kind: "vector",
+      name: "V",
+      origin: "drawn",
+      viewBox: [0, 0, 10, 10],
+      rootIds: ["v_group00001"],
+      nodes: {
+        v_group00001: { id: "v_group00001", type: "group", children: ["v_path000001"], ...group },
+        v_path000001: { id: "v_path000001", type: "path", d: "M0 0L10 10", ...extra },
+      },
+    }).success;
+
+  it("bounds dashes, line ends and repeats, and still opens older drawings", () => {
+    expect(drawing({})).toBe(true);
+    expect(drawing({ strokeDash: [4, 2], strokeEnd: "arrow", strokeEndSize: 3 })).toBe(true);
+    expect(drawing({ strokeDash: [-1] })).toBe(false);
+    expect(drawing({ strokeDash: [] })).toBe(false);
+    expect(drawing({ strokeEnd: "url(#m)" })).toBe(false);
+    expect(drawing({ strokeEndSize: 500 })).toBe(false);
+    expect(drawing({}, { repeat: { kind: "radial", count: 1e9, radius: 10, sweep: 360 } })).toBe(
+      false,
+    );
   });
 });

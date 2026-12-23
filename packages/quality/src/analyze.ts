@@ -1,11 +1,13 @@
 import {
   applyOverride,
+  backgroundLayersOf,
   checkIntegrity,
   isTokenRef,
   type Operation,
   parseTokenPath,
   type RuneDocument,
   type RuneNode,
+  STYLE_TARGETS,
   type StyleProps,
   type StyleTarget,
 } from "@rune/document";
@@ -147,13 +149,25 @@ function backgrounds(
     const node = chain[index];
     if (!node) return [pageColor(doc, "bg")];
     const s = styleAt(node, viewport, hover && index === 0);
-    if (s.backgroundAsset) return null;
+    // From the lowest paint up: what covers completely hides what is below it.
     let layers: Rgba[] | null = null;
-    if (s.backgroundGradient) {
-      layers = s.backgroundGradient.stops.flatMap((stop) => colorOf(doc, stop.color) ?? []);
-    } else {
-      const color = colorOf(doc, s.backgroundColor);
-      if (color && color.a > 0) layers = [color];
+    const base = colorOf(doc, s.backgroundColor);
+    if (base && base.a > 0) layers = [base];
+    for (const paint of [...backgroundLayersOf(s)].reverse()) {
+      if (paint.hidden) continue;
+      if (paint.type === "image") return null;
+      const seen =
+        paint.type === "gradient"
+          ? paint.gradient.stops.flatMap((stop) => colorOf(doc, stop.color) ?? [])
+          : [colorOf(doc, paint.color) ?? []].flat();
+      const top = seen.map((c) => ({ ...c, a: c.a * (paint.opacity ?? 1) }));
+      if (top.length === 0) continue;
+      const under: Rgba[] | null = layers;
+      if (top.every((c) => c.a >= 1) && paint.type !== "pattern") layers = top;
+      else if (under?.every((c) => c.a >= 1)) {
+        const mixed = top.flatMap((c) => under.map((u) => blend(c, u)));
+        layers = paint.type === "pattern" ? [...under, ...mixed] : mixed;
+      } else layers = [...(under ?? []), ...top];
     }
     if (!layers || layers.length === 0) return resolve(index + 1);
     if (layers.every((c) => c.a >= 1)) return layers;
@@ -292,7 +306,7 @@ function checkDrift(doc: RuneDocument, visit: Visit, report: Report) {
   let colors = 0;
   let offBrand = 0;
   let spaces = 0;
-  for (const target of ["base", "tablet", "mobile", "hover"] as const) {
+  for (const target of STYLE_TARGETS) {
     const style = node.style[target];
     if (!style) continue;
     const colorSet: StyleProps = {};

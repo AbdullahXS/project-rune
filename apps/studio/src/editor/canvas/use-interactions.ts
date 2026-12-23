@@ -7,28 +7,32 @@ import { getPlatform } from "../../platform/index.ts";
 import { copySelection, cutSelection, parseClipboard, paste, readClipboard } from "../clipboard.ts";
 import { run } from "../commands.ts";
 import { editorExtensions } from "../extensions.ts";
-import type { Point } from "../geometry/rect.ts";
-import type { Handle } from "../geometry/resize.ts";
+import { type Point, type Rect, rectFromPoints } from "../geometry/rect.ts";
+import { TYPED_KEY } from "../geometry/typed.ts";
 import { centrePlacement, insertImageFiles, type Placement } from "../insert.ts";
 import { isFree, viewArtboard, viewRootId } from "../selection.ts";
 import { handleEditorKey, isTypingTarget } from "../shortcuts.ts";
 import { useEditorStore } from "../store-context.tsx";
+import { beginTextEdit } from "../text/session.ts";
+import { drawGesture, pencilGesture } from "./draw-gestures.ts";
+import { applyPaint, sampleAt } from "./eyedropper.ts";
 import {
   containerAt,
-  drawGesture,
   flowPlace,
+  flows,
   type Gesture,
   type GestureEnv,
+  isLocked,
+  type Modifiers,
   marqueeGesture,
   moveGesture,
   NO_PREVIEW,
   type Preview,
   reorderGesture,
-  resizeGesture,
-  rotateGesture,
   selectedTopLevel,
 } from "./gestures.ts";
 import { beginInlineEdit, editableText, type InlineEditHandle } from "./inline-edit.ts";
+import { pickAt, stepInto } from "./pick.ts";
 
 const DRAG_THRESHOLD = 3;
 
@@ -53,6 +57,11 @@ interface Options {
   /** Zoom keys and ctrl+wheel. */
   zoomKey: (e: KeyboardEvent) => boolean;
   zoomWheel: (deltaY: number, client: Point) => void;
+  /** Zoom tool: a click steps at a point, a drag shows a part of the page. */
+  zoomClick: (point: Point, out: boolean) => void;
+  zoomRect: (rect: Rect) => void;
+  /** Text editing began (with its element) or ended. */
+  onEditing: (id: string | null) => void;
 }
 
 export function useInteractions(options: Options) {
@@ -63,6 +72,10 @@ export function useInteractions(options: Options) {
   const [panning, setPanning] = useState(false);
   const space = useRef(false);
   const active = useRef<Gesture | null>(null);
+  const [dragging, setDragging] = useState(false);
+  /** Last position of the gesture in progress, so that keys can change it without a movement. */
+  const at_ = useRef<{ point: Point; mods: Modifiers } | null>(null);
+  const typed = useRef("");
   const editRef = useRef<InlineEditHandle | null>(null);
   /** Removes the listeners of the gesture in progress. */
   const stop = useRef<(() => void) | null>(null);
@@ -71,6 +84,9 @@ export function useInteractions(options: Options) {
     stop.current?.();
     stop.current = null;
     active.current = null;
+    at_.current = null;
+    typed.current = "";
+    setDragging(false);
     setPreview(NO_PREVIEW);
     latest.current.measure();
   }, []);
@@ -78,6 +94,30 @@ export function useInteractions(options: Options) {
   const cancel = useCallback(() => {
     if (!active.current) return false;
     active.current.cancel();
+    finish();
+    return true;
+  }, [finish]);
+
+  /** Moves the gesture in progress to where the pointer is, with the keys held now. */
+  const advance = useCallback((point: Point, keys: Modifiers) => {
+    const gesture = active.current;
+    if (!gesture) return;
+    const mods: Modifiers = {
+      shiftKey: keys.shiftKey,
+      altKey: keys.altKey,
+      ctrlKey: keys.ctrlKey,
+      space: space.current,
+      ...(typed.current && { typed: typed.current }),
+    };
+    at_.current = { point, mods };
+    setPreview(gesture.move(point, mods));
+    latest.current.measure();
+  }, []);
+  const commit = useCallback(() => {
+    const gesture = active.current;
+    const last = at_.current;
+    if (!gesture || !last) return false;
+    gesture.end(last.point, last.mods);
     finish();
     return true;
   }, [finish]);
@@ -121,16 +161,20 @@ export function useInteractions(options: Options) {
           gesture = make();
           if (!gesture) return;
           active.current = gesture;
+          setDragging(true);
           target.setPointerCapture?.(down.pointerId);
         }
-        setPreview(gesture.move(at(e), e));
-        latest.current.measure();
+        advance(at(e), e);
       };
       const up = (event: Event) => {
         const e = event as PointerEvent;
-        if (gesture) gesture.end(at(e), e);
-        else click?.();
-        finish();
+        if (gesture) {
+          advance(at(e), e);
+          commit();
+        } else {
+          click?.();
+          finish();
+        }
       };
       const lost = () => cancel() || finish();
       target.addEventListener("pointermove", move);
@@ -142,7 +186,7 @@ export function useInteractions(options: Options) {
         target.removeEventListener("pointercancel", lost);
       };
     },
-    [cancel, finish],
+    [cancel, finish, advance, commit],
   );
 
   const pan = useCallback(
@@ -178,15 +222,17 @@ export function useInteractions(options: Options) {
   );
 
   const startHandle = useCallback(
-    (e: React.PointerEvent, kind: Handle | "rotate", id: string, capture: Element) => {
+    (
+      e: React.PointerEvent,
+      make: (env: GestureEnv, start: Point) => Gesture | null,
+      capture: Element,
+    ) => {
       const env = latest.current.env();
       if (!env || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       const start = pointOf(e);
-      follow(capture, e.nativeEvent, () =>
-        kind === "rotate" ? rotateGesture(env, id, start) : resizeGesture(env, id, kind, start),
-      );
+      follow(capture, e.nativeEvent, () => make(env, start), undefined, 1);
       capture.setPointerCapture?.(e.pointerId);
     },
     [follow, pointOf],
@@ -209,11 +255,11 @@ export function useInteractions(options: Options) {
       let place: Placement = centrePlacement(store, "image");
       if (point && env) {
         const containerId = containerAt(env, point, ["image"]);
-        const freeform = Boolean(viewArtboard(store.getState()));
         place = {
           containerId,
           at: point,
-          ...(containerId && !freeform && { index: flowPlace(env, containerId, point).index }),
+          ...(containerId &&
+            flows(store, containerId) && { index: flowPlace(env, containerId, point).index }),
         };
       }
       latest.current.report(await insertImageFiles(store, images, place));
@@ -229,6 +275,37 @@ export function useInteractions(options: Options) {
         if (e.key === "Escape" && cancel()) {
           e.preventDefault();
           e.stopPropagation();
+          return;
+        }
+        if (active.current && at_.current) {
+          const { point } = at_.current;
+          const use = () => {
+            e.preventDefault();
+            e.stopPropagation();
+          };
+          if (e.key === "Enter") {
+            use();
+            commit();
+            return;
+          }
+          if (e.key === "Backspace" || (!e.ctrlKey && !e.metaKey && TYPED_KEY.test(e.key))) {
+            use();
+            typed.current =
+              e.key === "Backspace"
+                ? typed.current.slice(0, -1)
+                : (typed.current + e.key).slice(0, 12);
+            return advance(point, e);
+          }
+          if (e.key === " ") {
+            use();
+            space.current = true;
+            return;
+          }
+          // No other key may change the document in the middle of a drag.
+          use();
+          if (["Shift", "Alt", "Control"].includes(e.key) || active.current.key?.(e.key)) {
+            advance(point, e);
+          }
           return;
         }
         if (e.key === "Alt") {
@@ -247,7 +324,11 @@ export function useInteractions(options: Options) {
         }
       };
       const onKeyUp = (event: Event) => {
-        const key = (event as KeyboardEvent).key;
+        const e = event as KeyboardEvent;
+        const { key } = e;
+        if (active.current && at_.current && ["Shift", "Alt", "Control"].includes(key)) {
+          advance(at_.current.point, e);
+        }
         if (key === "Alt") return store.getState().setMeasuring(false);
         if (key !== " ") return;
         space.current = false;
@@ -285,7 +366,7 @@ export function useInteractions(options: Options) {
           for (const [type, fn, capture] of listeners) d.removeEventListener(type, fn, capture);
       };
     },
-    [store, cancel, dropFiles],
+    [store, cancel, dropFiles, advance, commit],
   );
 
   useEffect(() => {
@@ -312,6 +393,13 @@ export function useInteractions(options: Options) {
       scroll?.removeEventListener("wheel", onWheel);
     };
   }, [keyHandlers, store]);
+
+  const editors = useRef(new Map<Document, (id: string) => boolean>());
+  const editText = useCallback((id: string) => {
+    const frame = latest.current.iframeRef.current?.contentDocument;
+    return (frame && editors.current.get(frame)?.(id)) ?? false;
+  }, []);
+  const editText_ = useRef(editText);
 
   // The frame document: selection, direct manipulation, inline text, context menu and drops.
   /** Attaches the editor to one frame document; returns the matching detach. */
@@ -353,18 +441,69 @@ export function useInteractions(options: Options) {
         const point = { x: e.clientX, y: e.clientY };
         const state = store.getState();
         const { tool, doc, selected } = state;
-        if (tool === "image") {
-          const containerId = containerAt(env, point, ["image"]);
-          const freeform = Boolean(viewArtboard(state));
-          return void pickImage({
-            containerId,
-            at: point,
-            ...(containerId && !freeform && { index: flowPlace(env, containerId, point).index }),
-          });
-        }
-        if (tool !== "select" && tool !== "hand") {
+        if (tool === "zoom") {
           e.preventDefault();
-          const gesture = drawGesture(env, tool, point);
+          return follow(
+            root,
+            e,
+            () => {
+              let rect: Rect | null = null;
+              return {
+                move(p) {
+                  rect = rectFromPoints(point, p);
+                  return { ...NO_PREVIEW, marquee: rect };
+                },
+                end: () => rect && latest.current.zoomRect(rect),
+                cancel() {},
+              };
+            },
+            () => latest.current.zoomClick(point, e.altKey),
+          );
+        }
+        if (tool === "eyedropper") {
+          e.preventDefault();
+          const sample = sampleAt(doc, frame, point);
+          if (sample) applyPaint(store, sample.paint, e.shiftKey ? "stroke" : "fill");
+          if (!state.toolLocked) state.setTool("select");
+          return setPreview(NO_PREVIEW);
+        }
+        if (tool === "pencil") {
+          e.preventDefault();
+          const gesture = pencilGesture(env, point);
+          return follow(root, e, () => gesture, undefined, 1);
+        }
+        if (tool === "image") {
+          e.preventDefault();
+          // A dragged box gives the picture its size.
+          const place = (p: Point) => {
+            const rect = rectFromPoints(point, p);
+            const containerId = containerAt(env, point, ["image"]);
+            const sized = rect.w > 8 && rect.h > 8;
+            void pickImage({
+              containerId,
+              at: sized ? rect : point,
+              ...(sized && { size: { w: rect.w, h: rect.h } }),
+              ...(containerId &&
+                flows(store, containerId) && { index: flowPlace(env, containerId, point).index }),
+            });
+          };
+          return follow(
+            root,
+            e,
+            () => ({
+              move: (p) => ({ ...NO_PREVIEW, draft: rectFromPoints(point, p) }),
+              end: place,
+              cancel() {},
+            }),
+            () => place(point),
+          );
+        }
+        if (tool !== "select" && tool !== "hand" && tool !== "scale") {
+          e.preventDefault();
+          const gesture = drawGesture(env, tool, point, (made) => {
+            // Words are typed right away, as with any text tool.
+            if (tool === "text") requestAnimationFrame(() => editText_.current(made));
+          });
           return follow(
             root,
             e,
@@ -373,12 +512,17 @@ export function useInteractions(options: Options) {
           );
         }
 
-        const id = idOf(e.target);
+        const hit = idOf(e.target);
+        // A group is taken as a whole until it is entered; Ctrl reaches through.
+        const id = hit && (e.ctrlKey || e.metaKey ? hit : pickAt(doc, hit, state.selection));
         const node = id ? doc.nodes[id] : undefined;
-        const artboardBackground =
-          Boolean(viewArtboard(state)) &&
-          (!node || (node.type === "section" && node.parentId === viewRootId(state)));
-        if (artboardBackground) {
+        const background =
+          !node ||
+          (node.type === "section" &&
+            node.parentId === viewRootId(state) &&
+            // On a page, a section that is already selected is dragged to another place.
+            (Boolean(viewArtboard(state)) || !selected.includes(node.id)));
+        if (background) {
           return follow(
             root,
             e,
@@ -398,7 +542,7 @@ export function useInteractions(options: Options) {
           root,
           e,
           () => {
-            const ids = selectedTopLevel(store);
+            const ids = selectedTopLevel(store).filter((i) => !isLocked(env, i));
             const nodes = store.getState().doc.nodes;
             const inner =
               ids.length > 0 && ids.every((i) => isFree(nodes[i]))
@@ -410,6 +554,8 @@ export function useInteractions(options: Options) {
             return {
               ...inner,
               end(p, mods) {
+                // A copy, or a distance that was typed, stays in this frame.
+                if (mods.altKey || mods.typed) return inner.end(p, mods);
                 // Over another frame: drop the preview and move the elements there instead.
                 if (!latest.current.transfer(ids, p, point, () => inner.cancel()))
                   inner.end(p, mods);
@@ -428,7 +574,12 @@ export function useInteractions(options: Options) {
         if (editRef.current) return;
         activate();
         const id = idOf(e.target);
-        const { doc, editComponent, select } = store.getState();
+        const { doc, editComponent, select, selection } = store.getState();
+        const inner = id && !e.ctrlKey ? stepInto(doc, id, selection) : null;
+        if (inner) {
+          e.preventDefault();
+          return select(inner);
+        }
         const node = id ? doc.nodes[id] : undefined;
         if (!id || !node) return;
         e.preventDefault();
@@ -459,9 +610,32 @@ export function useInteractions(options: Options) {
             );
           });
         }
-        if (!editableText(node)) return;
-        select(id);
-        startEdit(nodeEl(e.target)!, node.type, (text) => {
+        editNode(id);
+      };
+      /** Starts typing in a text, heading, button or link of this frame. */
+      const editNode = (id: string): boolean => {
+        const node = store.getState().doc.nodes[id];
+        const el = frame.querySelector<HTMLElement>(`[data-rune-id="${id}"]`);
+        if (editRef.current || !el || !node || !editableText(node)) return false;
+        const env = latest.current.env();
+        if (env && isLocked(env, id)) return false;
+        store.getState().select(id);
+        latest.current.onEditing(id);
+        if (node.type === "text" || node.type === "heading") {
+          latest.current.setHover(null);
+          editRef.current = beginTextEdit(
+            store,
+            el,
+            node,
+            () => {
+              editRef.current = null;
+              latest.current.onEditing(null);
+            },
+            () => latest.current.measure(),
+          );
+          return true;
+        }
+        startEdit(el, node.type, (text) => {
           const current = store.getState().doc.nodes[id];
           const info = current && editableText(current);
           if (!info || text === info.value) return;
@@ -472,7 +646,9 @@ export function useInteractions(options: Options) {
             `text:${id}`,
           );
         });
+        return true;
       };
+      editors.current.set(frame, editNode);
       const startEdit = (
         el: HTMLElement,
         type: Parameters<typeof beginInlineEdit>[0]["type"],
@@ -485,14 +661,29 @@ export function useInteractions(options: Options) {
           onCommit,
           onEnd() {
             editRef.current = null;
+            latest.current.onEditing(null);
           },
         });
       };
       const onMove = (e: PointerEvent) => {
-        if (!editRef.current && !active.current) latest.current.setHover(idOf(e.target));
+        if (editRef.current || active.current) return;
+        const { tool, doc, selection } = store.getState();
+        if (tool === "eyedropper") {
+          const point = { x: e.clientX, y: e.clientY };
+          const sample = sampleAt(doc, frame, point);
+          return setPreview(
+            sample
+              ? { ...NO_PREVIEW, sample: { point, color: sample.hex, label: sample.label } }
+              : NO_PREVIEW,
+          );
+        }
+        const hit = idOf(e.target);
+        latest.current.setHover(hit && !e.ctrlKey ? pickAt(doc, hit, selection) : hit);
       };
       const onOut = (e: MouseEvent) => {
-        if (!e.relatedTarget) latest.current.setHover(null);
+        if (e.relatedTarget) return;
+        latest.current.setHover(null);
+        if (store.getState().tool === "eyedropper") setPreview(NO_PREVIEW);
       };
       const onKey = (e: KeyboardEvent) => void handleEditorKey(store, e);
       // Ctrl+wheel over a frame zooms about the pointer.
@@ -514,7 +705,10 @@ export function useInteractions(options: Options) {
         activate();
         const { select, selected, selection } = store.getState();
         const keyboard = e.button !== 2 && e.clientX === 0 && e.clientY === 0;
-        const id = keyboard ? selection : idOf(e.target);
+        const hit = idOf(e.target);
+        const under = hit && pickAt(store.getState().doc, hit, selection);
+        // A press inside what is selected is about the selection.
+        const id = keyboard || (hit && selected.includes(hit)) ? (hit ?? selection) : under;
         if (id && !selected.includes(id)) select(id);
         const { iframeRef, scale } = latest.current;
         const r = iframeRef.current!.getBoundingClientRect();
@@ -555,6 +749,7 @@ export function useInteractions(options: Options) {
         if (editRef.current && frame.querySelector("[data-rune-editing]"))
           editRef.current.end(false);
         unbindKeys();
+        editors.current.delete(frame);
         frame.removeEventListener("wheel", onWheel);
         for (const [type, fn, capture] of listeners) {
           frame.removeEventListener(type, fn as EventListener, capture);
@@ -566,6 +761,8 @@ export function useInteractions(options: Options) {
 
   return {
     preview,
+    dragging,
+    editText,
     setPreview,
     panning,
     space,

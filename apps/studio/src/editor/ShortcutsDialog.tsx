@@ -1,33 +1,58 @@
 /** Every keyboard shortcut in one place. Press ? to open it. */
 import { Dialog } from "../ui/primitives.tsx";
+import { TOOLS } from "./canvas/tools.ts";
 
 const GROUPS: [string, [string, string][]][] = [
   [
     "Tools",
     [
-      ["V", "Select"],
-      ["H", "Hand"],
-      ["F", "Frame"],
-      ["T", "Text"],
-      ["R  O  L", "Rectangle, ellipse, line"],
+      ...TOOLS.map((t): [string, string] => [t.key.replace("+", " "), t.label]),
       ["P", "Pen"],
-      ["I", "Image"],
-      ["B  D", "Button, divider"],
+      ["Double-click", "Keep the tool"],
+    ],
+  ],
+  [
+    "Draw and drag",
+    [
+      ["Type a number", "Exact size, distance or angle"],
+      ["Shift", "Square, one axis, 15°"],
+      ["Alt", "From the centre, or copy"],
+      ["Space", "Move while drawing"],
+      ["Up  Down", "Sides, points, corners"],
+      ["Ctrl", "No snapping"],
+      ["Esc", "Cancel"],
     ],
   ],
   [
     "Edit",
     [
+      ["Ctrl+K  Ctrl+/", "Commands"],
       ["Ctrl+Z", "Undo"],
       ["Ctrl+Shift+Z", "Redo"],
       ["Ctrl+C  X  V", "Copy, cut, paste"],
-      ["Ctrl+D", "Duplicate"],
+      ["Ctrl+Shift+V", "Paste in place"],
+      ["Ctrl+D", "Duplicate, again"],
       ["Ctrl+Alt+C  V", "Copy, paste style"],
       ["Ctrl+G", "Group"],
       ["Ctrl+Shift+G", "Ungroup"],
+      ["Shift+A", "Auto layout"],
+      ["Shift+H  Shift+V", "Flip"],
+      ["]  [", "To front, to back"],
+      ["Ctrl+]  Ctrl+[", "Forward, backward"],
+      ["Ctrl+Shift+H", "Hide"],
+      ["Ctrl+Shift+L", "Lock"],
       ["Delete", "Delete"],
+    ],
+  ],
+  [
+    "Select",
+    [
+      ["Enter", "Into, or edit text"],
+      ["Shift+Enter  Esc", "Parent"],
+      ["Tab  Shift+Tab", "Next, previous"],
+      ["Ctrl+click", "Deepest element"],
+      ["Ctrl+A", "All"],
       ["Arrows", "Nudge (Shift: 10)"],
-      ["Esc", "Select parent"],
     ],
   ],
   [

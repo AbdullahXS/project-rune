@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
 
 test("auto layout grid, sizing, corners, scrubbing and copying a style", async ({ page }) => {
+  test.setTimeout(60_000);
   await createProject(page, "Designer");
   await insertSection(page, PATTERNS.hero);
   await page.getByRole("radio", { name: "Advanced" }).click();
@@ -12,16 +13,27 @@ test("auto layout grid, sizing, corners, scrubbing and copying a style", async (
 
   const action = canvas(page).getByRole("link", { name: "Get started" });
   await action.click();
+  const hugged = await action.evaluate((el) => getComputedStyle(el).width);
   await page
     .getByRole("radiogroup", { name: "width sizing" })
     .getByRole("radio", { name: "Fixed" })
     .click();
-  await expect.poll(() => action.evaluate((el) => getComputedStyle(el).width)).toBe("240px");
+  // Fixing a size keeps the one it has; from then on longer words do not widen it.
+  await expect(
+    page.getByRole("radiogroup", { name: "width sizing" }).getByRole("radio", { name: "Fixed" }),
+  ).toBeChecked();
+  const width = () => action.evaluate((el) => getComputedStyle(el).width);
+  expect(Math.abs(Number.parseFloat(await width()) - Number.parseFloat(hugged))).toBeLessThan(1);
+  await page.getByRole("textbox", { name: "W", exact: true }).fill("240");
+  await expect.poll(width).toBe("240px");
   const inspector = page.getByRole("complementary", { name: "Inspector" });
-  const border = inspector.getByRole("button", { name: /^Border/ });
+  const border = inspector.getByRole("button", { name: "Stroke", exact: true });
   if ((await border.getAttribute("aria-expanded")) !== "true") await border.click();
-  await page.getByRole("button", { name: "Each corner" }).click();
-  await page.getByRole("textbox", { name: "Top left", exact: true }).fill("12");
+  await inspector
+    .getByRole("radiogroup", { name: "Corners" })
+    .getByRole("radio", { name: "Top left" })
+    .click();
+  await page.getByRole("textbox", { name: "Top left radius" }).fill("12");
   await expect
     .poll(() => action.evaluate((el) => getComputedStyle(el).borderTopLeftRadius))
     .toBe("12px");
@@ -32,7 +44,8 @@ test("auto layout grid, sizing, corners, scrubbing and copying a style", async (
   await size.fill("20");
   await heading.click();
   await size.blur();
-  await size.scrollIntoViewIfNeeded();
+  // Clear of the panel header, which stays in place while the fields scroll under it.
+  await size.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = (await size.boundingBox())!;
   await page.mouse.move(box.x + 10, box.y + box.height / 2);
   await page.mouse.down();

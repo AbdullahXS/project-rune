@@ -1,12 +1,20 @@
-/** Properties, arrangement, brand colours and layers of the artwork being edited. */
+/** Properties, arrangement, colours and layers of the artwork being edited. */
 import type { VectorAsset, VectorNode, VisualDNA } from "@rune/document";
 import {
-  deletePoint,
+  alignPoints,
+  bounds,
   listPaints,
+  liveOf,
   mapPaintsToTokens,
+  type PointMode,
+  pointMode,
   replacePaint,
+  rotation,
   type SubPath,
-  toggleSmooth,
+  scaling,
+  setPointMode,
+  translation,
+  withLive,
 } from "@rune/graphics";
 import {
   AlignCenterHorizontal,
@@ -19,47 +27,82 @@ import {
   AlignVerticalDistributeCenter,
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Eye,
   EyeOff,
+  FlipHorizontal2,
+  FlipVertical2,
+  Plus,
+  Scissors,
   Spline,
+  SplinePointer,
+  Trash2,
+  Waypoints,
+  Workflow,
 } from "lucide-react";
 import { useState } from "react";
-import { Button, IconButton } from "../../ui/primitives.tsx";
-import { ColorPicker } from "../inspector/fields.tsx";
+import { Button } from "../../ui/primitives.tsx";
+import { ColourPanel } from "../colour/ColourPanel.tsx";
+import { IconAction, IconChoice, PanelSection, PopoverButton, Row } from "../controls/index.tsx";
 import { StyleContext, type StyleCtx } from "../inspector/style-context.tsx";
 import "../inspector/inspector.css";
-import { multiply, rotation, scaling, translation } from "@rune/graphics";
 import { useEditor } from "../store-context.tsx";
+import { Amount } from "./Amount.tsx";
 import { colorOf } from "./Artwork.tsx";
-import { FillControls } from "./FillControls.tsx";
 import {
-  addPointAfter,
   alignNodes,
+  asPath,
   childrenOf,
   convertToPath,
   distributeNodes,
+  expandRepeat,
+  type Leaf,
   leavesOf,
   nodeBounds,
   type Paint,
+  paintedOf,
+  type Repeat,
   reorder,
   type StylePatch,
   selectionBounds,
+  setRepeat,
   setStyle,
+  toArtwork,
   transformNodes,
   withAnchors,
 } from "./model.ts";
+import { deletePoints, movePointsBy, type PointRef } from "./point-tools.ts";
+import {
+  Exact,
+  isOpen,
+  LiveFields,
+  PaintButton,
+  RepeatFields,
+  StrokeFields,
+} from "./ShapeFields.tsx";
 
-interface Props {
+/** Changes that are felt from a slider and always start from the same original. */
+export type AdjustKind = "round" | "offset" | "simplify" | "skewX" | "skewY";
+
+export interface PanelProps {
   asset: VectorAsset;
   selected: string[];
   scopeId: string | null;
-  point: { subpath: number; anchor: number } | null;
+  points: PointRef[];
   subpaths: SubPath[];
   pathId: string | null;
+  adjusted: (kind: AdjustKind) => number;
+  onAdjust(kind: AdjustKind, value: number): void;
   onSelect(ids: string[], scope: string | null): void;
+  onPoints(points: PointRef[]): void;
   commit(next: VectorAsset, label?: string, coalesce?: string): void;
   onEditPoints(): void;
   onSplit(): void;
+  onAddPoint(): void;
+  onJoinPoints: (() => void) | null;
+  onOutline: (() => void) | null;
+  onReverse: (() => void) | null;
 }
 
 const ALIGN = [
@@ -71,309 +114,468 @@ const ALIGN = [
   ["bottom", "Align bottom", AlignEndHorizontal],
 ] as const;
 
-export const nodeLabel = (node: VectorNode) =>
-  node.name ||
-  { path: "Path", rect: "Rectangle", ellipse: "Ellipse", line: "Line", group: "Group" }[node.type];
+const KIND_NAMES = {
+  rect: "Rectangle",
+  ellipse: "Ellipse",
+  polygon: "Polygon",
+  star: "Star",
+  arrow: "Arrow",
+  bubble: "Speech bubble",
+};
+const COMBINED = {
+  union: "Union",
+  subtract: "Subtract",
+  intersect: "Intersect",
+  exclude: "Exclude",
+};
+
+export function nodeLabel(node: VectorNode): string {
+  if (node.name) return node.name;
+  if (node.type === "group") {
+    return node.combine ? COMBINED[node.combine.kind] : node.repeat ? "Repeat" : "Group";
+  }
+  if (node.type === "line") return node.strokeEnd || node.strokeStart ? "Arrow" : "Line";
+  const live = liveOf(node);
+  return live ? KIND_NAMES[live.kind] : "Path";
+}
 
 /** Lets the inspector's colour field be used outside a node's style. */
 const styleContext = (dna: VisualDNA) => ({ dna }) as StyleCtx;
 
-function NumberField({
-  label,
-  value,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  onCommit: (v: number) => void;
-}) {
-  const [text, setText] = useState<string | null>(null);
-  const done = () => {
-    const n = Number(text);
-    setText(null);
-    if (text !== null && text.trim() !== "" && Number.isFinite(n) && n !== value) onCommit(n);
+const about = (c: { x: number; y: number }, m: Parameters<typeof transformNodes>[2]) =>
+  [
+    m[0],
+    m[1],
+    m[2],
+    m[3],
+    c.x - m[0] * c.x - m[2] * c.y + m[4],
+    c.y - m[1] * c.x - m[3] * c.y + m[5],
+  ] as Parameters<typeof transformNodes>[2];
+
+function Arrange({ asset, selected, commit, adjusted, onAdjust }: PanelProps) {
+  const [locked, setLocked] = useState(false);
+  const box = selectionBounds(asset, selected);
+  const node = selected.length === 1 ? asset.nodes[selected[0]!] : undefined;
+  if (!box) return null;
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const turned = node?.transform?.rotate ?? 0;
+  const apply = (matrix: Parameters<typeof transformNodes>[2], label: string, key?: string) =>
+    commit(transformNodes(asset, selected, matrix), label, key);
+  const resize = (width: number, height: number, key: string) => {
+    let sx = width / (box.width || 1);
+    let sy = height / (box.height || 1);
+    if (locked) sx = sy = key === "w" ? sx : sy;
+    apply(about({ x: box.x, y: box.y }, scaling(sx, sy)), "Resize shape", key);
   };
   return (
-    <label className="ve-field">
-      <span>{label}</span>
-      <input
-        className="input"
-        inputMode="decimal"
-        value={text ?? String(Math.round(value * 100) / 100)}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={done}
-        onKeyDown={(e) => e.key === "Enter" && done()}
-      />
-    </label>
+    <PanelSection id="ve-arrange" title="Size and position">
+      <Row>
+        <Exact
+          label="X"
+          prefix="X"
+          value={box.x}
+          onCommit={(v) => apply(translation(v - box.x, 0), "Move shape", "x")}
+        />
+        <Exact
+          label="Y"
+          prefix="Y"
+          value={box.y}
+          onCommit={(v) => apply(translation(0, v - box.y), "Move shape", "y")}
+        />
+      </Row>
+      <Row>
+        <Exact
+          label="Width"
+          prefix="W"
+          value={box.width}
+          min={0.01}
+          onCommit={(v) => resize(v, box.height, "w")}
+        />
+        <Exact
+          label="Height"
+          prefix="H"
+          value={box.height}
+          min={0.01}
+          onCommit={(v) => resize(box.width, v, "h")}
+        />
+      </Row>
+      <label className="sf-check">
+        <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} />
+        Keep proportions
+      </label>
+      <Row>
+        <Exact
+          label="Rotation"
+          prefix="∠"
+          unit="°"
+          value={turned}
+          onCommit={(v) => apply(about(centre, rotation(v - turned)), "Rotate shape", "turn")}
+        />
+        <Exact
+          label="Slant across"
+          prefix="⟋"
+          unit="°"
+          min={-80}
+          max={80}
+          value={adjusted("skewX")}
+          onCommit={(v) => onAdjust("skewX", v)}
+        />
+        <Exact
+          label="Slant down"
+          prefix="⟍"
+          unit="°"
+          min={-80}
+          max={80}
+          value={adjusted("skewY")}
+          onCommit={(v) => onAdjust("skewY", v)}
+        />
+      </Row>
+      <div className="sf-icons">
+        <IconAction
+          label="Flip horizontally"
+          icon={FlipVertical2}
+          onPress={() => apply(about(centre, scaling(-1, 1)), "Flip shape")}
+        />
+        <IconAction
+          label="Flip vertically"
+          icon={FlipHorizontal2}
+          onPress={() => apply(about(centre, scaling(1, -1)), "Flip shape")}
+        />
+        <IconAction
+          label="Bring forward"
+          hint="]"
+          icon={ArrowUp}
+          onPress={() => commit(reorder(asset, selected, "forward"), "Change order")}
+        />
+        <IconAction
+          label="Send backward"
+          hint="["
+          icon={ArrowDown}
+          onPress={() => commit(reorder(asset, selected, "backward"), "Change order")}
+        />
+        <IconAction
+          label="Space evenly across"
+          icon={AlignHorizontalDistributeCenter}
+          isDisabled={selected.length < 3}
+          onPress={() => commit(distributeNodes(asset, selected, "horizontal"), "Distribute")}
+        />
+        <IconAction
+          label="Space evenly down"
+          icon={AlignVerticalDistributeCenter}
+          isDisabled={selected.length < 3}
+          onPress={() => commit(distributeNodes(asset, selected, "vertical"), "Distribute")}
+        />
+      </div>
+      <div className="sf-icons">
+        {ALIGN.map(([mode, label, icon]) => (
+          <IconAction
+            key={mode}
+            icon={icon}
+            label={label}
+            onPress={() => commit(alignNodes(asset, selected, mode), label)}
+          />
+        ))}
+      </div>
+    </PanelSection>
   );
 }
 
-function Properties({ asset, selected, commit, onEditPoints }: Props) {
+function Appearance({ asset, selected, commit }: PanelProps) {
   const dna = useEditor((s) => s.doc.dna);
-  const [error, setError] = useState<string | null>(null);
-  const leaves = selected.flatMap((id) => leavesOf(asset, id));
-  const first = leaves[0];
+  const painted = selected.flatMap((id) => paintedOf(asset, id));
+  const first = painted[0];
   const node = selected.length === 1 ? asset.nodes[selected[0]!] : undefined;
-  const box = selectionBounds(asset, selected);
-  if (!first || !box) return null;
+  if (!first) return null;
   const style = (patch: StylePatch, label: string, coalesce?: string) =>
     commit(setStyle(asset, selected, patch), label, coalesce);
-  const resize = (width: number, height: number) => {
-    const sx = width / (box.width || 1);
-    const sy = height / (box.height || 1);
-    commit(
-      transformNodes(
-        asset,
-        selected,
-        multiply(translation(box.x, box.y), multiply(scaling(sx, sy), translation(-box.x, -box.y))),
-      ),
-      "Resize shape",
-    );
-  };
-  const move = (dx: number, dy: number) =>
-    commit(transformNodes(asset, selected, translation(dx, dy)), "Move shape");
-  const turn = (degrees: number) => {
-    const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    commit(
-      transformNodes(
-        asset,
-        selected,
-        multiply(translation(c.x, c.y), multiply(rotation(degrees), translation(-c.x, -c.y))),
-      ),
-      "Rotate shape",
-    );
-  };
-  const paint = (prop: "fill" | "stroke", title: string) => (
-    <div className="ve-paint">
-      <div className="ve-paint-head">
-        <span>{title}</span>
-        <Button
-          variant="ghost"
-          aria-label={`No ${title.toLowerCase()}`}
-          onPress={() => style({ [prop]: "none" }, `Remove ${title.toLowerCase()}`)}
-        >
-          None
-        </Button>
-      </div>
-      <ColorPicker
-        label={title}
-        value={first[prop] === "none" ? undefined : first[prop]}
-        onPick={(value) =>
-          style(
-            {
-              [prop]: value as Paint,
-              ...(prop === "stroke" && first.strokeWidth === undefined && { strokeWidth: 1 }),
-            },
-            `Change ${title.toLowerCase()}`,
-          )
-        }
-        onError={setError}
-      />
-    </div>
-  );
-  const select = <K extends "strokeLinecap" | "strokeLinejoin" | "fillRule">(
-    key: K,
-    label: string,
-    options: [string, string][],
-  ) => (
-    <label className="ve-field">
-      <span>{label}</span>
-      <select
-        className="input"
-        value={first[key] ?? ""}
-        onChange={(e) =>
-          style({ [key]: (e.target.value || undefined) as VectorNode[K] }, `Change ${label}`)
-        }
-      >
-        <option value="">Default</option>
-        {options.map(([value, text]) => (
-          <option key={value} value={value}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
   return (
     <>
-      <section className="ve-section" aria-label="Position and size">
-        <h3>Size</h3>
-        <div className="ve-grid">
-          <NumberField label="X" value={box.x} onCommit={(v) => move(v - box.x, 0)} />
-          <NumberField label="Y" value={box.y} onCommit={(v) => move(0, v - box.y)} />
-          <NumberField
-            label="W"
-            value={box.width}
-            onCommit={(v) => v > 0 && resize(v, box.height)}
-          />
-          <NumberField
-            label="H"
-            value={box.height}
-            onCommit={(v) => v > 0 && resize(box.width, v)}
-          />
-          <NumberField
-            label="Rotation"
-            value={node?.transform?.rotate ?? 0}
-            onCommit={(v) => turn(v - (node?.transform?.rotate ?? 0))}
-          />
-        </div>
-        <div className="ve-row">
-          <IconButton
-            icon={ArrowUp}
-            label="Bring forward"
-            onPress={() => commit(reorder(asset, selected, "forward"), "Change order")}
-          />
-          <IconButton
-            icon={ArrowDown}
-            label="Send backward"
-            onPress={() => commit(reorder(asset, selected, "backward"), "Change order")}
-          />
-        </div>
-        <div className="ve-row">
-          {ALIGN.map(([mode, label, icon]) => (
-            <IconButton
-              key={mode}
-              icon={icon}
-              label={label}
-              onPress={() => commit(alignNodes(asset, selected, mode), label)}
+      <PanelSection id="ve-fill" title="Fill">
+        <PaintButton prop="fill" node={first} dna={dna} onStyle={style} />
+        <Amount
+          label="Opacity"
+          value={Math.round(((node ?? first).opacity ?? 1) * 100)}
+          min={0}
+          max={100}
+          unit="%"
+          neutral={100}
+          onChange={(v) =>
+            style({ opacity: v >= 100 ? undefined : v / 100 }, "Change opacity", "opacity")
+          }
+        />
+        {first.type === "path" && !first.live ? (
+          <label className="sf-check">
+            <input
+              type="checkbox"
+              checked={first.fillRule === "evenodd"}
+              onChange={(e) =>
+                style({ fillRule: e.target.checked ? "evenodd" : "nonzero" }, "Change overlaps")
+              }
             />
-          ))}
-          <IconButton
-            icon={AlignHorizontalDistributeCenter}
-            label="Space evenly across"
-            isDisabled={selected.length < 3}
-            onPress={() => commit(distributeNodes(asset, selected, "horizontal"), "Distribute")}
-          />
-          <IconButton
-            icon={AlignVerticalDistributeCenter}
-            label="Space evenly down"
-            isDisabled={selected.length < 3}
-            onPress={() => commit(distributeNodes(asset, selected, "vertical"), "Distribute")}
-          />
-        </div>
-        {node && node.type !== "path" && node.type !== "group" ? (
-          <Button
-            onPress={() => {
-              commit(convertToPath(asset, selected), "Convert to path");
-              onEditPoints();
-            }}
-          >
-            Convert to path
-          </Button>
+            Holes where lines cross
+          </label>
         ) : null}
-      </section>
-      <section className="ve-section" aria-label="Appearance">
-        <h3>Appearance</h3>
-        <FillControls node={first} dna={dna} onChange={style} onError={setError} />
-        {paint("stroke", "Outline")}
-        {error ? (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div className="ve-grid">
-          <NumberField
-            label="Outline width"
-            value={first.strokeWidth ?? 1}
-            onCommit={(v) =>
-              style({ strokeWidth: Math.min(1000, Math.max(0, v)) }, "Outline width")
-            }
-          />
-          <NumberField
-            label="Opacity %"
-            value={(node ?? first).opacity === undefined ? 100 : (node ?? first).opacity! * 100}
-            onCommit={(v) =>
-              style({ opacity: Math.min(100, Math.max(0, v)) / 100 }, "Change opacity")
-            }
-          />
-          {select("strokeLinecap", "Line ends", [
-            ["butt", "Flat"],
-            ["round", "Round"],
-            ["square", "Square"],
-          ])}
-          {select("strokeLinejoin", "Corners", [
-            ["miter", "Sharp"],
-            ["round", "Round"],
-            ["bevel", "Cut"],
-          ])}
-          {select("fillRule", "Overlaps", [
-            ["nonzero", "Filled"],
-            ["evenodd", "Holes"],
-          ])}
-        </div>
-      </section>
+      </PanelSection>
+      <PanelSection id="ve-line" title="Line">
+        <StrokeFields node={first} dna={dna} open={painted.some(isOpen)} onStyle={style} />
+      </PanelSection>
     </>
   );
 }
 
-function PointSection({ asset, point, subpaths, pathId, commit, onSplit }: Props) {
-  const anchor = point ? subpaths[point.subpath]?.anchors[point.anchor] : undefined;
-  if (!pathId || !point || !anchor) return null;
-  const apply = (next: SubPath[], label: string) => commit(withAnchors(asset, pathId, next), label);
+function ShapeNumbers({ asset, selected, commit, onEditPoints }: PanelProps) {
+  const node = selected.length === 1 ? asset.nodes[selected[0]!] : undefined;
+  if (!node || node.type === "group") return null;
+  const live = liveOf(node);
+  if (!live) return null;
   return (
-    <section className="ve-section" aria-label="Point">
-      <h3>Point</h3>
-      <div className="ve-row ve-wrap">
-        <Button
-          onPress={() => apply(toggleSmooth(subpaths, point), "Change point")}
-          aria-pressed={anchor.smooth}
-        >
-          {anchor.smooth ? "Make corner" : "Make smooth"}
-        </Button>
-        <Button
-          onPress={() => apply(addPointAfter(subpaths, point.subpath, point.anchor), "Add point")}
-        >
-          Add point after
-        </Button>
-        <Button onPress={() => apply(deletePoint(subpaths, point), "Delete point")}>
-          Delete point
-        </Button>
-        <Button onPress={onSplit}>Split here</Button>
-      </div>
-    </section>
+    <PanelSection id="ve-shape" title={KIND_NAMES[live.kind]}>
+      <LiveFields
+        live={live}
+        onChange={(next, label, key) =>
+          commit(
+            { ...asset, nodes: { ...asset.nodes, [node.id]: withLive(node, next) } },
+            label,
+            key,
+          )
+        }
+      />
+      <Button
+        onPress={() => {
+          commit(convertToPath(asset, selected), "Convert to path");
+          onEditPoints();
+        }}
+      >
+        Convert to path
+      </Button>
+    </PanelSection>
   );
 }
 
-function BrandColours({ asset, commit }: Props) {
+const POINT_MODES = [
+  { id: "corner", label: "Corner", icon: Workflow },
+  { id: "free", label: "Free handles", icon: SplinePointer },
+  { id: "smooth", label: "Smooth", icon: Spline, hint: "S" },
+  { id: "mirrored", label: "Mirrored", icon: Waypoints },
+] as const;
+
+function PointSection(props: PanelProps) {
+  const { asset, points, subpaths, pathId, commit, onSplit, adjusted, onAdjust } = props;
+  const anchors = points.flatMap((p) => subpaths[p.subpath]?.anchors[p.anchor] ?? []);
+  const first = anchors[0];
+  if (!pathId || !first) return null;
+  const apply = (next: SubPath[], label: string, key?: string) =>
+    commit(withAnchors(asset, pathId, next), label, key);
+  const modes = new Set(anchors.map(pointMode));
+  const at = toArtwork(asset, pathId, first);
+  const last = points.at(-1)!;
+  const handle = last.side && subpaths[last.subpath]?.anchors[last.anchor]?.[last.side];
+  return (
+    <PanelSection id="ve-point" title={anchors.length > 1 ? `${anchors.length} points` : "Point"}>
+      <IconChoice<PointMode>
+        label="Point type"
+        value={modes.size === 1 ? pointMode(first) : null}
+        options={POINT_MODES}
+        onChange={(mode) => apply(setPointMode(subpaths, points, mode), "Change point")}
+      />
+      <Row>
+        <Exact
+          label="Point X"
+          prefix="X"
+          value={at.x}
+          onCommit={(x) =>
+            commit(
+              movePointsBy(asset, pathId, subpaths, points, { x: x - at.x, y: 0 }),
+              "Move point",
+              "point-x",
+            )
+          }
+        />
+        <Exact
+          label="Point Y"
+          prefix="Y"
+          value={at.y}
+          onCommit={(y) =>
+            commit(
+              movePointsBy(asset, pathId, subpaths, points, { x: 0, y: y - at.y }),
+              "Move point",
+              "point-y",
+            )
+          }
+        />
+      </Row>
+      {handle ? (
+        <p className="sf-note">
+          Handle {Math.round(Math.hypot(handle.x - first.x, handle.y - first.y) * 10) / 10} long
+        </p>
+      ) : null}
+      <Amount
+        label="Corner radius"
+        value={adjusted("round")}
+        min={0}
+        max={Math.round(Math.min(asset.viewBox[2], asset.viewBox[3]) / 2) || 1}
+        limits={[0, 10000]}
+        neutral={0}
+        onChange={(v) => onAdjust("round", v)}
+      />
+      {anchors.length > 1 ? (
+        <div className="sf-icons">
+          {ALIGN.map(([mode, label, icon]) => (
+            <IconAction
+              key={mode}
+              icon={icon}
+              label={`${label} points`}
+              onPress={() => apply(alignPoints(subpaths, points, mode), "Align points")}
+            />
+          ))}
+        </div>
+      ) : null}
+      <div className="sf-icons">
+        <IconAction label="Add point after" icon={Plus} onPress={props.onAddPoint} />
+        <IconAction
+          label={anchors.length > 1 ? "Delete points" : "Delete point"}
+          hint="Del"
+          icon={Trash2}
+          onPress={() => {
+            apply(deletePoints(subpaths, points), "Delete point");
+            props.onPoints([]);
+          }}
+        />
+        <IconAction label="Split here" icon={Scissors} onPress={onSplit} />
+        {props.onJoinPoints ? <Button onPress={props.onJoinPoints}>Join ends</Button> : null}
+      </div>
+    </PanelSection>
+  );
+}
+
+function PathSection(props: PanelProps) {
+  const { asset, selected, adjusted, onAdjust, commit } = props;
+  const leaves = selected.flatMap((id) => leavesOf(asset, id));
+  const group = selected.length === 1 ? asset.nodes[selected[0]!] : undefined;
+  if (leaves.length === 0) return null;
+  const count = leaves.reduce(
+    (sum, leaf) => sum + (asPath(leaf).d.match(/[MLCQA]/gi)?.length ?? 0),
+    0,
+  );
+  const flatten = group?.type === "group" && (group.combine || group.repeat);
+  return (
+    <PanelSection
+      id="ve-path"
+      title="Path"
+      startOpen={false}
+      summary={`${count} ${count === 1 ? "point" : "points"}`}
+    >
+      <Amount
+        label="Offset"
+        value={adjusted("offset")}
+        min={-Math.round(Math.max(asset.viewBox[2], asset.viewBox[3]) / 4)}
+        max={Math.round(Math.max(asset.viewBox[2], asset.viewBox[3]) / 4)}
+        limits={[-10000, 10000]}
+        neutral={0}
+        onChange={(v) => onAdjust("offset", v)}
+      />
+      <Amount
+        label="Simplify"
+        value={adjusted("simplify")}
+        min={0}
+        max={100}
+        unit="%"
+        neutral={0}
+        onChange={(v) => onAdjust("simplify", v)}
+      />
+      <div className="sf-actions">
+        <Button isDisabled={!props.onOutline} onPress={() => props.onOutline?.()}>
+          Outline line
+        </Button>
+        <Button isDisabled={!props.onReverse} onPress={() => props.onReverse?.()}>
+          Reverse
+        </Button>
+        {flatten ? (
+          <Button
+            onPress={() => {
+              if (group.repeat) return commit(expandRepeat(asset, group.id), "Separate copies");
+              const { children, combine, type: _, ...rest } = group;
+              const nodes = { ...asset.nodes };
+              for (const child of children) delete nodes[child];
+              nodes[group.id] = { ...rest, type: "path", d: combine?.d ?? "M0 0" } as Leaf;
+              commit({ ...asset, nodes }, "Flatten shapes");
+            }}
+          >
+            {group.repeat ? "Separate copies" : "Flatten"}
+          </Button>
+        ) : null}
+      </div>
+    </PanelSection>
+  );
+}
+
+function RepeatSection({ asset, selected, commit, onSelect, scopeId }: PanelProps) {
+  if (selected.length === 0) return null;
+  const node = selected.length === 1 ? asset.nodes[selected[0]!] : undefined;
+  const repeat = node?.type === "group" ? node.repeat : undefined;
+  const { repeat: _, ...once } = (node ?? {}) as { repeat?: Repeat };
+  const size =
+    (repeat ? bounds(once as VectorNode, asset) : selectionBounds(asset, selected)) ??
+    ({ width: 10, height: 10 } as const);
+  return (
+    <PanelSection id="ve-repeat" title="Repeat" startOpen={Boolean(repeat)}>
+      <RepeatFields
+        repeat={repeat}
+        size={size}
+        onChange={(next, label, key) => {
+          const made = setRepeat(asset, selected, next);
+          commit(made.asset, label, key);
+          onSelect(made.ids, scopeId);
+        }}
+      />
+    </PanelSection>
+  );
+}
+
+function Recolour({ asset, commit }: PanelProps) {
   const dna = useEditor((s) => s.doc.dna);
+  const [error, setError] = useState<string | null>(null);
   const uses = listPaints(asset);
-  const tokens = Object.keys(dna.color);
   if (uses.length === 0) return null;
   const literal = uses.some((u) => typeof u.paint === "string" && u.paint !== "transparent");
   return (
-    <section className="ve-section" aria-label="Recolour">
-      <h3>Colours</h3>
+    <PanelSection id="ve-recolour" title="Recolour">
       <ul className="ve-colours">
-        {uses.map((use) => {
-          const current = typeof use.paint === "string" ? use.paint : use.paint.token;
+        {uses.map((use, i) => {
+          const name = typeof use.paint === "string" ? use.paint : use.paint.token.slice(6);
           const count = use.fills.length + use.strokes.length + use.stops.length;
           return (
-            <li key={current}>
-              <span
-                className="ve-swatch"
-                style={{ background: colorOf(dna, use.paint, "transparent") }}
-                aria-hidden
-              />
-              <select
-                className="input"
-                aria-label={`Recolour ${current}`}
-                title={`Used ${count} ${count === 1 ? "time" : "times"}`}
-                value={typeof use.paint === "string" ? "" : use.paint.token}
-                onChange={(e) =>
-                  e.target.value &&
-                  commit(
-                    replacePaint(asset, use.paint, { token: e.target.value }),
-                    "Recolour artwork",
-                  )
+            // By place, so that the picker stays open while its colour changes.
+            // biome-ignore lint/suspicious/noArrayIndexKey: see above
+            <li key={i}>
+              <PopoverButton
+                label={`Recolour ${name}`}
+                button={
+                  <>
+                    <span
+                      className="ve-swatch"
+                      style={{ background: colorOf(dna, use.paint, "transparent") }}
+                    />
+                    <span className="sf-paint-name">{name}</span>
+                  </>
                 }
               >
-                <option value="">{current}</option>
-                {tokens.map((key) => (
-                  <option key={key} value={`color.${key}`}>
-                    Brand: {key}
-                  </option>
-                ))}
-              </select>
+                <ColourPanel
+                  none={false}
+                  label="Colour"
+                  value={use.paint as never}
+                  onPick={(paint) =>
+                    commit(replacePaint(asset, use.paint, paint as Paint), "Recolour artwork")
+                  }
+                  onError={setError}
+                />
+                {error ? (
+                  <p className="field-error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+              </PopoverButton>
+              <span className="ve-count">{count}</span>
             </li>
           );
         })}
@@ -383,24 +585,50 @@ function BrandColours({ asset, commit }: Props) {
           Match brand
         </Button>
       ) : null}
-    </section>
+    </PanelSection>
   );
 }
 
-function Layers({ asset, selected, scopeId, onSelect, commit }: Props) {
+function Layers({ asset, selected, scopeId, onSelect, commit }: PanelProps) {
+  // Combined shapes and repeats read as one thing until they are opened.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const rows = (parent: string | null, depth: number): React.ReactNode =>
     [...childrenOf(asset, parent)].reverse().map((id) => {
       const node = asset.nodes[id];
       if (!node) return null;
       const label = nodeLabel(node);
       const chosen = selected.includes(id);
+      const folds = node.type === "group" && Boolean(node.combine || node.repeat);
+      const inside = scopeId === id || (scopeId !== null && leavesInclude(asset, id, scopeId));
+      const shown = node.type === "group" && (!folds || open.has(id) || inside);
       return (
         <li key={id}>
           <div className="ve-layer" data-chosen={chosen || undefined}>
+            <span style={{ width: depth * 12 }} />
+            {folds ? (
+              <button
+                type="button"
+                className="ve-fold"
+                aria-label={`Shapes in ${label}`}
+                aria-expanded={shown}
+                onClick={() => {
+                  const next = new Set(open);
+                  if (shown) next.delete(id);
+                  else next.add(id);
+                  setOpen(next);
+                  if (shown && inside) onSelect([id], parent);
+                }}
+              >
+                {shown ? (
+                  <ChevronDown size={12} aria-hidden />
+                ) : (
+                  <ChevronRight size={12} aria-hidden />
+                )}
+              </button>
+            ) : null}
             <button
               type="button"
               className="ve-layer-name"
-              style={{ paddingLeft: 6 + depth * 12 }}
               aria-pressed={chosen}
               disabled={!nodeBounds(asset, id)}
               onClick={(e) =>
@@ -416,7 +644,7 @@ function Layers({ asset, selected, scopeId, onSelect, commit }: Props) {
             >
               {label}
             </button>
-            <IconButton
+            <IconAction
               icon={node.hidden ? EyeOff : Eye}
               label={`${node.hidden ? "Show" : "Hide"} ${label}`}
               onPress={() =>
@@ -427,30 +655,41 @@ function Layers({ asset, selected, scopeId, onSelect, commit }: Props) {
               }
             />
           </div>
-          {node.type === "group" ? <ul>{rows(id, depth + 1)}</ul> : null}
+          {shown ? <ul>{rows(id, depth + 1)}</ul> : null}
         </li>
       );
     });
   return (
-    <section className="ve-section" aria-label="Shape layers">
-      <h3>Layers</h3>
+    <PanelSection id="ve-layers" title="Shape layers">
       {asset.rootIds.length === 0 ? (
-        <p className="hint">Empty</p>
+        <p className="sf-note">Empty</p>
       ) : (
         <ul className="ve-layers">{rows(null, 0)}</ul>
       )}
-    </section>
+    </PanelSection>
   );
 }
 
-export function SidePanel(props: Props) {
+const leavesInclude = (asset: VectorAsset, id: string, target: string): boolean => {
+  const node = asset.nodes[id];
+  return (
+    node?.type === "group" &&
+    node.children.some((c) => c === target || leavesInclude(asset, c, target))
+  );
+};
+
+export function SidePanel(props: PanelProps) {
   const dna = useEditor((s) => s.doc.dna);
   return (
     <StyleContext.Provider value={styleContext(dna)}>
       <div className="ve-panel">
         <PointSection {...props} />
-        <Properties {...props} />
-        <BrandColours {...props} />
+        <ShapeNumbers {...props} />
+        <Arrange {...props} />
+        <Appearance {...props} />
+        <RepeatSection {...props} />
+        <PathSection {...props} />
+        <Recolour {...props} />
         <Layers {...props} />
       </div>
     </StyleContext.Provider>

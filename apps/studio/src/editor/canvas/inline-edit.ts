@@ -49,7 +49,7 @@ export function readEditedText(root: Node): string {
       out += "\n";
       return;
     }
-    const block = !top && (el.tagName === "DIV" || el.tagName === "P");
+    const block = !top && (/^(DIV|P|LI)$/.test(el.tagName) || el.classList.contains("rl"));
     if (block && out !== "" && !out.endsWith("\n")) out += "\n";
     for (const c of Array.from(el.childNodes)) walk(c, false);
   };
@@ -143,7 +143,7 @@ export function beginInlineEdit(options: InlineEditOptions): InlineEditHandle {
     e.stopPropagation();
     if (e.key === "Escape") {
       e.preventDefault();
-      finish(false);
+      finish(true);
     } else if (e.key === "Enter" && (single || e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       finish(true);

@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 import { type RenderElement, renderPage } from "@rune/compiler";
-import { commit, createDocument, type RuneDocument, sequentialIds } from "@rune/document";
+import {
+  commit,
+  createDocument,
+  type RuneDocument,
+  type RuneNode,
+  sequentialIds,
+} from "@rune/document";
 import { createFromTemplate, TEMPLATES } from "@rune/patterns";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { createEditorStore } from "../../store/editor-store.ts";
-import { shapeAsset } from "../shapes.ts";
 import { EditorStoreContext } from "../store-context.tsx";
+import { RichText } from "../text/rich-view.tsx";
 import { CanvasEnvContext } from "./env.ts";
+import { shapeAsset } from "./live-shape.ts";
 import { NodeView } from "./NodeView.tsx";
 import { NodeStyles } from "./node-styles.ts";
 
@@ -87,7 +94,11 @@ describe("canvas markup matches the compiler's renderer", () => {
       if (!r.ok) throw new Error(r.error.message);
       doc = r.doc;
     };
-    const vector = shapeAsset("rectangle", Object.keys(doc.dna.color)[0]!);
+    const vector = shapeAsset({ kind: "rectangle", radius: 8 }, 100, 100, {
+      fill: { token: `color.${Object.keys(doc.dna.color)[0]}` },
+      stroke: "none",
+      strokeWidth: 0,
+    });
     const image = {
       id: "a_image00001",
       kind: "image" as const,
@@ -134,5 +145,67 @@ describe("canvas markup matches the compiler's renderer", () => {
       }),
     );
     compare(doc, new Map([[image.id, "blob:photo"]]));
+  });
+
+  it("formatted ranges, typed lines and lists", () => {
+    const ids = sequentialIds();
+    const base = createDocument({ name: "T", ids });
+    const parentId = base.pages[base.pageOrder[0]!]!.rootId;
+    const color = { token: `color.${Object.keys(base.dna.color)[0]}` };
+    const r = commit(
+      base,
+      [
+        {
+          type: "node.insert",
+          params: {
+            parentId,
+            node: {
+              type: "section",
+              children: [
+                {
+                  id: "n_rich00001",
+                  type: "heading",
+                  props: {
+                    level: 1,
+                    text: "Hello big world",
+                    runs: [
+                      { start: 0, end: 5, weight: 700, italic: true },
+                      { start: 6, end: 9, color, underline: true, scale: 1.5 },
+                      { start: 10, end: 15, href: "/", highlight: "#ffff00" },
+                    ],
+                  },
+                },
+                {
+                  type: "text",
+                  props: { text: "One\n\nTwo", runs: [{ start: 0, end: 8, strike: true }] },
+                },
+                { type: "text", props: { text: "One\nTwo", list: "bullet" } },
+              ],
+            },
+          },
+        },
+      ],
+      { actor: "user" },
+    );
+    if (!r.ok) throw new Error(r.error.message);
+    compare(r.doc);
+
+    // The same look, not only the same elements.
+    const node = r.doc.nodes.n_rich00001 as Extract<RuneNode, { type: "heading" }>;
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() => root.render(<RichText node={node} attrs={{}} />));
+    const styles = [...host.querySelectorAll("[data-rune-run]")].map((el) => [
+      el.localName,
+      el.getAttribute("href"),
+      (el as HTMLElement).style.color,
+      (el as HTMLElement).style.fontSize,
+    ]);
+    expect(styles).toEqual([
+      ["strong", null, "", ""],
+      ["span", null, `var(--color-${color.token.slice(6)})`, "1.5em"],
+      ["a", "/", "inherit", ""],
+    ]);
+    act(() => root.unmount());
   });
 });

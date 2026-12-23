@@ -1,7 +1,7 @@
 /** Direct manipulation on the canvas, and the clipboard between projects. */
 import { createRequire } from "node:module";
 import { expect, type Page, test } from "./fixtures.ts";
-import { canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
+import { advancedMode, canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -55,6 +55,7 @@ test("marquee, group, ungroup, align, distribute, resize and rotate", async ({ p
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await expect(inspector).toContainText("3 elements selected");
 
+  await advancedMode(page);
   const bar = page.getByRole("toolbar", { name: "Align and distribute" });
   await bar.getByRole("button", { name: "Distribute horizontally" }).click();
   await expect
@@ -86,7 +87,7 @@ test("marquee, group, ungroup, align, distribute, resize and rotate", async ({ p
   await expect
     .poll(async () => (await shapes.first().boundingBox())!.width)
     .toBeGreaterThan(before.width + 40);
-  const turn = (await page.getByTestId("handle-rotate").boundingBox())!;
+  const turn = (await page.getByTestId("rotate-ne").boundingBox())!;
   await drag(page, [turn.x + 5, turn.y + 5], [turn.x + 120, turn.y + 90]);
   await expect
     .poll(() => shapes.first().evaluate((el) => getComputedStyle(el).transform))

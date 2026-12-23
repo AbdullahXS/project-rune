@@ -61,3 +61,23 @@ test("a damaged project is restored from the last good copy without touching the
   expect(log).toContain("open project");
   expect(log).not.toContain("Harbor");
 });
+
+test("a change made just before the page closes is there again", async ({ page }) => {
+  await createProject(page, "Quick");
+  await insertSection(page, PATTERNS.hero);
+  const h1 = canvas(page).locator("h1").first();
+  await h1.click();
+  const words = page.getByRole("textbox", { name: "Text", exact: true });
+  for (const text of ["First change", "Second change", "Third change"]) {
+    await words.fill(text);
+    await expect(h1).toHaveText(text);
+    await page.reload();
+    await expect(h1).toHaveText(text);
+    await h1.click();
+  }
+  // Nothing stays behind once it is stored.
+  await waitSaved(page);
+  await expect
+    .poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /leftover/.test(k))))
+    .toEqual([]);
+});

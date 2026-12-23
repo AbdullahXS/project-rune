@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AssetIdSchema, ComponentIdSchema, NodeIdSchema, SafeHrefSchema } from "./primitives.ts";
 import { MotionSpecSchema, StyleSetSchema } from "./style.ts";
+import { TextRunsSchema } from "./text.ts";
 
 export const NODE_TYPES = [
   "root",
@@ -54,8 +55,16 @@ export const NODE_PROPS_SCHEMAS = {
   text: z.strictObject({
     text: PlainText,
     tag: z.enum(["p", "span", "small", "blockquote", "figcaption", "li"]).optional(),
+    /** Formatted ranges of `text`. */
+    runs: TextRunsSchema.optional(),
+    /** Every line becomes an item of a list. */
+    list: z.enum(["bullet", "number"]).optional(),
   }),
-  heading: z.strictObject({ text: z.string().max(500), level: z.number().int().min(1).max(6) }),
+  heading: z.strictObject({
+    text: z.string().max(500),
+    level: z.number().int().min(1).max(6),
+    runs: TextRunsSchema.optional(),
+  }),
   /** Non-destructive edits of the placed picture: cropped first, then flipped, then turned. */
   image: z.strictObject({
     assetId: AssetIdSchema.nullable(),
@@ -64,11 +73,15 @@ export const NODE_PROPS_SCHEMAS = {
       .strictObject({ horizontal: z.boolean().optional(), vertical: z.boolean().optional() })
       .optional(),
     turn: z.union([z.literal(90), z.literal(180), z.literal(270)]).optional(),
+    /** Degrees to level the horizon; the picture grows just enough to fill its crop. */
+    straighten: z.number().min(-45).max(45).optional(),
   }),
   button: z.strictObject({
     label: z.string().max(200),
     href: SafeHrefSchema.optional(),
     variant: z.enum(["primary", "secondary", "ghost"]).optional(),
+    /** Cannot be used; its link is left out. */
+    disabled: z.boolean().optional(),
     /** A vector shown beside the label. With an empty label, give the node an `a11y.label`. */
     icon: z
       .strictObject({ assetId: AssetIdSchema, side: z.enum(["start", "end"]).optional() })

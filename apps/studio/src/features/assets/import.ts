@@ -1,5 +1,6 @@
 import { type Asset, createId, type FontAsset, type ImageAsset } from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
+import type { EncodeJob } from "./encode.worker.ts";
 import { type ImageMime, sniffFont, sniffImage } from "./sniff.ts";
 
 export const MAX_INPUT_BYTES = 50 * 1024 * 1024;
@@ -23,7 +24,17 @@ export function fitWithin(width: number, height: number, max = MAX_DIMENSION) {
   return { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)) };
 }
 
-async function encode(bitmap: ImageBitmap, width: number, height: number, mime: string) {
+/** The worker takes the bitmap over; it is closed there. */
+function encodeAside(job: EncodeJob): Promise<Blob | null> {
+  const worker = new Worker(new URL("./encode.worker.ts", import.meta.url), { type: "module" });
+  return new Promise<Blob | null>((done) => {
+    worker.onmessage = (e: MessageEvent<Blob | null>) => done(e.data);
+    worker.onerror = () => done(null);
+    worker.postMessage(job, [job.bitmap]);
+  }).finally(() => worker.terminate());
+}
+
+function encodeHere({ bitmap, width, height, type }: EncodeJob): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -31,9 +42,15 @@ async function encode(bitmap: ImageBitmap, width: number, height: number, mime: 
   if (!ctx) throw new Error("No 2d context");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+  return new Promise((done) => canvas.toBlob(done, type, 0.9));
+}
+
+async function encode(bitmap: ImageBitmap, width: number, height: number, mime: string) {
   // JPEG stays JPEG; everything else becomes WebP, which keeps transparency.
   const type = mime === "image/jpeg" ? "image/jpeg" : "image/webp";
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.9));
+  const aside = typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined";
+  const blob = await (aside ? encodeAside : encodeHere)({ bitmap, width, height, type });
   if (!blob) throw new Error("Encoding failed");
   return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type as ImageMime };
 }
@@ -58,7 +75,12 @@ export async function importImage(file: File): Promise<ImportResult<ImageAsset>>
       return fail("is too large. Animated images are not resized; use a smaller GIF.");
     }
     const target = fitWithin(width, height);
-    const out = await encode(bitmap, target.width, target.height, mime);
+    let out: Awaited<ReturnType<typeof encode>>;
+    try {
+      out = await encode(bitmap, target.width, target.height, mime);
+    } catch {
+      return fail("could not be made smaller. Try a smaller picture.");
+    }
     ({ width, height } = target);
     bytes = out.bytes;
     mime = out.mime;

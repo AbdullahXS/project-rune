@@ -10,11 +10,8 @@ test("two levels: easy choices, then exact fields; shortcuts on ?", async ({ pag
   const before = await size();
 
   await page.getByRole("radio", { name: "Guided" }).click();
-  await page
-    .getByRole("radiogroup", { name: "Text size" })
-    .getByRole("radio", { name: "S" })
-    .click();
-  await expect.poll(size).toBe("14px");
+  await page.getByRole("slider", { name: "Text size" }).press("ArrowLeft");
+  await expect.poll(size).toBe(`${Number.parseFloat(before) - 1}px`);
   await expect(page.getByRole("textbox", { name: "Size", exact: true })).toHaveCount(0);
   await undo(page);
   await expect.poll(size).toBe(before);

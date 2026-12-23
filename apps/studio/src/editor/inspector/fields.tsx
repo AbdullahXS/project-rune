@@ -7,11 +7,11 @@ import {
   type StyleProps,
   type TokenGroup,
 } from "@rune/document";
-import { Pipette, RotateCcw } from "lucide-react";
-import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
-import { Button, IconButton } from "../../ui/primitives.tsx";
-import { useEditor } from "../store-context.tsx";
-import { designColours, splitAlpha, withAlpha } from "./colour-value.ts";
+import { RotateCcw } from "lucide-react";
+import { createContext, type ReactNode, useContext, useRef, useState } from "react";
+import { Button } from "../../ui/primitives.tsx";
+import { useAgainst } from "../colour/behind.ts";
+import { ColourField } from "../colour/ColourField.tsx";
 import { DraftInput } from "./DraftInput.tsx";
 import { type StyleChange, useStyleCtx } from "./style-context.tsx";
 import { TARGET_LABEL } from "./style-target.ts";
@@ -26,8 +26,6 @@ import {
   stepLength,
   stepNumber,
 } from "./units.ts";
-
-type EyeDropperApi = { open(): Promise<{ sRGBHex: string }> };
 
 // ── row ───────────────────────────────────────────────────────────────────────
 
@@ -437,7 +435,6 @@ export function TokenRow({
 // ── colour ────────────────────────────────────────────────────────────────────
 
 type ColorVal = string | TokenRef;
-const OPACITY: NumberRules = { min: 0, max: 100, int: true };
 
 /** Accepts `#abc`, `abc`, `#aabbcc`, `#aabbccdd` and `transparent`; validated by the document schema. */
 export function parseColor(
@@ -454,142 +451,32 @@ export function parseColor(
     : { ok: false, error: "Use a hex colour such as #3d5afe, or pick a token." };
 }
 
+/** The colour field for places that keep their own value, such as the vector editor. */
 export function ColorPicker({
   label,
   value,
   inherited,
+  effective,
   onPick,
   onError,
 }: {
   label: string;
   value: ColorVal | undefined;
   inherited?: unknown;
+  /** The colour on the canvas, shown while nothing is set. */
+  effective?: string | undefined;
   onPick: (v: ColorVal) => void;
   onError: (m: string | null) => void;
 }) {
-  const { dna } = useStyleCtx();
-  const tokens = useMemo(() => listTokens(dna, "color"), [dna]);
-  const current = value ?? (inherited as ColorVal | undefined);
-  const currentToken = isTokenRef(current) ? current.token : undefined;
-  const display =
-    current === undefined ? "None" : isTokenRef(current) ? (tokenName(current) ?? "") : current;
-  const solid = isTokenRef(current)
-    ? tokens.find((t) => t.path === current.token)?.swatch
-    : current;
-  const parts = splitAlpha(solid);
-  const nodes = useEditor((s) => s.doc.nodes);
-  const own = useMemo(
-    () =>
-      designColours(
-        nodes,
-        tokens.map((t) => t.swatch ?? ""),
-      ),
-    [nodes, tokens],
-  );
-  /** A new colour keeps the opacity that was set. */
-  const pickSolid = (base: string) => {
-    onError(null);
-    onPick(withAlpha(base, parts?.opacity || 100));
-  };
-  const pickFromScreen = async () => {
-    const Dropper = (window as unknown as { EyeDropper: new () => EyeDropperApi }).EyeDropper;
-    try {
-      const { sRGBHex } = await new Dropper().open();
-      pickSolid(sRGBHex);
-    } catch {
-      // Cancelled with Escape.
-    }
-  };
   return (
-    <div className="si-color">
-      <fieldset className="si-swatches" aria-label={`${label} tokens`}>
-        {tokens.map((t) => (
-          <button
-            key={t.path}
-            type="button"
-            className="si-swatch"
-            style={{ background: t.swatch }}
-            aria-label={t.key}
-            aria-pressed={value !== undefined && currentToken === t.path}
-            title={`${t.key} ${t.detail}`}
-            onClick={() => {
-              onError(null);
-              onPick({ token: t.path });
-            }}
-          />
-        ))}
-        <button
-          type="button"
-          className="si-swatch si-swatch-none"
-          aria-label="transparent"
-          aria-pressed={value === "transparent"}
-          title="transparent"
-          onClick={() => {
-            onError(null);
-            onPick("transparent");
-          }}
-        />
-      </fieldset>
-      {own.length ? (
-        <fieldset className="si-swatches" aria-label={`${label}: colours in this design`}>
-          {own.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className="si-swatch"
-              style={{ background: c }}
-              aria-label={c}
-              aria-pressed={value === c}
-              title={c}
-              onClick={() => {
-                onError(null);
-                onPick(c);
-              }}
-            />
-          ))}
-        </fieldset>
-      ) : null}
-      <div className="si-pair">
-        {/* The system picker brings the spectrum, and on most platforms an eyedropper. */}
-        <input
-          type="color"
-          className="color-well"
-          aria-label={`${label} picker`}
-          value={parts?.base ?? "#000000"}
-          onChange={(e) => pickSolid(e.target.value)}
-        />
-        {"EyeDropper" in window ? (
-          <IconButton
-            icon={Pipette}
-            label={`Pick ${label.toLowerCase()} from the screen`}
-            onPress={() => void pickFromScreen()}
-          />
-        ) : null}
-        <DraftInput<string>
-          label={`${label} custom value`}
-          value={typeof value === "string" ? value : undefined}
-          placeholder={display}
-          toText={(v) => v}
-          parse={parseColor}
-          onCommit={(v) => v !== undefined && onPick(v)}
-          onError={onError}
-        />
-        {parts ? (
-          <div className="si-opacity">
-            <DraftInput<number>
-              label={`${label} opacity`}
-              value={parts.opacity}
-              inputMode="decimal"
-              toText={(v) => `${v}%`}
-              parse={(t) => parseNumber(t.replace("%", ""), OPACITY)}
-              step={(t, d, s) => stepNumber(t.replace("%", ""), d, s, 1, OPACITY)}
-              onCommit={(v) => v !== undefined && onPick(withAlpha(parts.base, v))}
-              onError={onError}
-            />
-          </div>
-        ) : null}
-      </div>
-    </div>
+    <ColourField
+      label={label}
+      value={value}
+      inherited={inherited as ColorVal | undefined}
+      effective={effective}
+      onPick={onPick}
+      onError={onError}
+    />
   );
 }
 
@@ -604,13 +491,16 @@ export function ColorRow({
 }) {
   const ctx = useStyleCtx();
   const r = ctx.resolve(prop);
+  const against = useAgainst(ctx.node.id, prop);
   return (
-    <PropRow label={label} {...(short ? { short } : {})} keys={[prop]} wide>
+    <PropRow label={label} {...(short ? { short } : {})} keys={[prop]}>
       {(h) => (
-        <ColorPicker
+        <ColourField
           label={label}
-          value={r.state === "set" ? (r.value as ColorVal) : undefined}
-          inherited={r.state === "inherited" ? r.value : undefined}
+          value={r.state === "set" ? (r.value as ColorVal | undefined) : undefined}
+          inherited={r.state === "inherited" ? (r.value as ColorVal) : undefined}
+          effective={ctx.effective(prop)}
+          against={against}
           onPick={(v) => h.run(one(prop, v))}
           onError={h.setError}
         />

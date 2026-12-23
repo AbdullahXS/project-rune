@@ -4,13 +4,17 @@ import {
   type Anchor,
   alignRects,
   applyMatrix,
+  bakeNode,
   bounds,
+  copyMatrices,
+  copyOpacity,
   decompose,
   distributeRects,
   fromAnchors,
   IDENTITY,
   insertPoint,
   invert,
+  liveOf,
   type Matrix,
   matrixOf,
   multiply,
@@ -18,6 +22,7 @@ import {
   parsePath,
   type Rect,
   type SubPath,
+  scaling,
   serializePath,
   toAnchors,
   toPathNode,
@@ -56,6 +61,20 @@ export function leavesOf(asset: VectorAsset, id: string): Leaf[] {
   if (!node) return [];
   if (node.type !== "group") return [node];
   return node.children.flatMap((child) => leavesOf(asset, child));
+}
+
+/** What is painted by its own colours: shapes, and groups that show one combined outline. */
+export function paintedOf(asset: VectorAsset, id: string): VectorNode[] {
+  const node = asset.nodes[id];
+  if (!node) return [];
+  if (node.type !== "group" || node.combine) return [node];
+  return node.children.flatMap((child) => paintedOf(asset, child));
+}
+
+/** Turns a node into an ordinary path; it no longer remembers the numbers it was drawn from. */
+export function asPath(node: Leaf): PathNode {
+  const { live: _, ...path } = toPathNode(node);
+  return path;
 }
 
 const subtree = (asset: VectorAsset, id: string): string[] => {
@@ -167,6 +186,24 @@ function applyLocal(asset: VectorAsset, id: string, matrix: Matrix): VectorAsset
   if (!node) return asset;
   const combined = multiply(matrix, matrixOf(node.transform));
   const transform = decompose(combined);
+  // Shapes with numbers of their own take on the new size, so corners and strokes keep theirs.
+  if (transform && node.type !== "group" && liveOf(node)) {
+    const old = node.transform;
+    const sx = Math.abs(transform.scaleX);
+    const sy = Math.abs(transform.scaleY);
+    const changed =
+      Math.abs(sx - Math.abs(old?.scaleX ?? 1)) > 1e-9 ||
+      Math.abs(sy - Math.abs(old?.scaleY ?? 1)) > 1e-9;
+    if (changed) {
+      const { transform: _old, ...rest } = node;
+      const baked = bakeNode(rest as Leaf, scaling(sx, sy));
+      return applyLocal(
+        withNodes(asset, { [id]: baked }),
+        id,
+        multiply(combined, scaling(1 / sx, 1 / sy)),
+      );
+    }
+  }
   if (transform) {
     const identity =
       !transform.x &&
@@ -179,13 +216,14 @@ function applyLocal(asset: VectorAsset, id: string, matrix: Matrix): VectorAsset
       [id]: (identity ? rest : { ...rest, transform }) as VectorNode,
     });
   }
-  if (node.type === "group") {
+  if (node.type === "group" && !node.combine) {
     const { transform: _old, ...rest } = node;
     let next = withNodes(asset, { [id]: rest as VectorNode });
     for (const child of node.children) next = applyLocal(next, child, combined);
     return next;
   }
-  const { transform: _old, ...path } = toPathNode(node);
+  if (node.type === "group") return asset;
+  const { transform: _old, ...path } = asPath(node);
   return withNodes(asset, {
     [id]: { ...path, d: serializePath(transformSegments(parsePath(path.d), combined)) },
   });
@@ -218,8 +256,10 @@ export function ungroupNodes(asset: VectorAsset, ids: readonly string[]): Result
       out.push(id);
       continue;
     }
+    if (group.repeat) next = expandRepeat(next, id);
+    const members = childrenOf(next, id);
     const matrix = matrixOf(group.transform);
-    for (const child of group.children) {
+    for (const child of members) {
       next = applyLocal(next, child, matrix);
       // Paint and visibility set on the group move to the children that do not set their own.
       const node = next.nodes[child] as VectorNode;
@@ -233,6 +273,8 @@ export function ungroupNodes(asset: VectorAsset, ids: readonly string[]): Result
         "fillRule",
         "hidden",
       ] as const) {
+        // A combined group's paint is its own; the shapes inside kept theirs.
+        if (group.combine) continue;
         if (group[key] !== undefined && node[key] === undefined) inherited[key] = group[key];
       }
       if (group.opacity !== undefined) inherited.opacity = group.opacity * (node.opacity ?? 1);
@@ -240,13 +282,77 @@ export function ungroupNodes(asset: VectorAsset, ids: readonly string[]): Result
     }
     const parent = parentOf(next, id);
     const list = [...childrenOf(next, parent)];
-    list.splice(list.indexOf(id), 1, ...group.children);
+    list.splice(list.indexOf(id), 1, ...members);
     next = withChildren(next, parent, list);
     const { [id]: _gone, ...nodes } = next.nodes;
     next = { ...next, nodes };
-    out.push(...group.children);
+    out.push(...members);
   }
   return { asset: next, ids: out };
+}
+
+/** The copies of a repeating group as real, separate groups inside it. */
+export function expandRepeat(asset: VectorAsset, id: string): VectorAsset {
+  const group = asset.nodes[id];
+  if (group?.type !== "group" || !group.repeat) return asset;
+  const matrices = copyMatrices(group, asset);
+  const { repeat: _, ...plain } = group;
+  const nodes: VectorAsset["nodes"] = { ...asset.nodes };
+  const children: string[] = [];
+  matrices.forEach((matrix, i) => {
+    const map = new Map(
+      group.children.flatMap((c) => subtree(asset, c)).map((old) => [old, i ? createId("v") : old]),
+    );
+    for (const [old, fresh] of map) {
+      const node = asset.nodes[old] as VectorNode;
+      nodes[fresh] =
+        node.type === "group"
+          ? { ...node, id: fresh, children: node.children.map((c) => map.get(c)!) }
+          : { ...node, id: fresh };
+    }
+    const members = group.children.map((c) => map.get(c)!);
+    const opacity = copyOpacity(group, i, matrices.length);
+    const transform = decompose(matrix);
+    const copy = createId("v");
+    nodes[copy] = {
+      id: copy,
+      type: "group",
+      children: members,
+      ...(transform && i > 0 && { transform }),
+      ...(opacity < 1 && { opacity }),
+    };
+    children.push(copy);
+  });
+  nodes[id] = { ...plain, children };
+  return { ...asset, nodes };
+}
+
+export type Repeat = NonNullable<Extract<VectorNode, { type: "group" }>["repeat"]>;
+
+/** Repeats the selection as a whole; its copies follow every later change to the original. */
+export function setRepeat(
+  asset: VectorAsset,
+  ids: readonly string[],
+  repeat: Repeat | null,
+): Result {
+  const only = ids.length === 1 ? asset.nodes[ids[0]!] : undefined;
+  if (only?.type === "group" && !only.combine) {
+    const { repeat: _, ...rest } = only;
+    return {
+      asset: withNodes(asset, { [only.id]: repeat ? { ...rest, repeat } : rest }),
+      ids: [only.id],
+    };
+  }
+  if (!repeat || ids.length === 0) return { asset, ids: [...ids] };
+  const id = createId("v");
+  const parent = parentOf(asset, ids[0]!);
+  const siblings = childrenOf(asset, parent);
+  const members = siblings.filter((s) => ids.includes(s));
+  const list = siblings.flatMap((s) =>
+    s === members.at(-1) ? [id] : members.includes(s) ? [] : [s],
+  );
+  const next = withNodes(asset, { [id]: { id, type: "group", children: members, repeat } });
+  return { asset: withChildren(next, parent, list), ids: [id] };
 }
 
 /** Later siblings are drawn on top. */
@@ -309,7 +415,7 @@ export function distributeNodes(
 
 export function convertToPath(asset: VectorAsset, ids: readonly string[]): VectorAsset {
   const patch: VectorAsset["nodes"] = {};
-  for (const leaf of ids.flatMap((id) => leavesOf(asset, id))) patch[leaf.id] = toPathNode(leaf);
+  for (const leaf of ids.flatMap((id) => leavesOf(asset, id))) patch[leaf.id] = asPath(leaf);
   return withNodes(asset, patch);
 }
 
@@ -322,6 +428,11 @@ export type StylePatch = {
     | "strokeLinecap"
     | "strokeLinejoin"
     | "fillRule"
+    | "strokeDash"
+    | "strokeStart"
+    | "strokeEnd"
+    | "strokeEndSize"
+    | "strokeTaper"
     | "opacity"
     | "hidden"
     | "name"]?: VectorNode[K] | undefined;
@@ -347,14 +458,18 @@ export function setStyle(
     nodes[id] = node as VectorNode;
   };
   const entries = Object.entries(patch);
+  const isGroup = (id: string) => {
+    const node = asset.nodes[id];
+    return node?.type === "group" && !node.combine;
+  };
   for (const id of ids) {
     write(
       id,
-      entries.filter(([key]) => own.has(key) || asset.nodes[id]?.type !== "group"),
+      entries.filter(([key]) => own.has(key) || !isGroup(id)),
     );
-    if (asset.nodes[id]?.type !== "group") continue;
+    if (!isGroup(id)) continue;
     const paint = entries.filter(([key]) => !own.has(key));
-    for (const leaf of leavesOf(asset, id)) write(leaf.id, paint);
+    for (const leaf of paintedOf(asset, id)) write(leaf.id, paint);
     write(
       id,
       paint.map(([key]) => [key, undefined]),
@@ -365,7 +480,7 @@ export function setStyle(
 
 // ── anchors ──────────────────────────────────────────────────────────────────
 
-export const anchorsOf = (node: PathNode): SubPath[] => toAnchors(parsePath(node.d));
+export const anchorsOf = (node: Leaf): SubPath[] => toAnchors(parsePath(toPathNode(node).d));
 
 export function withAnchors(
   asset: VectorAsset,
@@ -373,10 +488,10 @@ export function withAnchors(
   subpaths: readonly SubPath[],
 ): VectorAsset {
   const node = asset.nodes[id];
-  if (node?.type !== "path") return asset;
+  if (!node || node.type === "group") return asset;
   const usable = subpaths.filter((s) => s.anchors.length > 1);
   if (usable.length === 0) return removeNodes(asset, [id]);
-  return withNodes(asset, { [id]: { ...node, d: serializePath(fromAnchors(usable)) } });
+  return withNodes(asset, { [id]: { ...asPath(node), d: serializePath(fromAnchors(usable)) } });
 }
 
 /** Adds a point halfway along the side that leaves the given anchor. */

@@ -1,37 +1,46 @@
-import type { Operation, RuneNode, StyleKey } from "@rune/document";
-import { useState } from "react";
+import type { Operation, RuneNode, StyleKey, StyleState } from "@rune/document";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { Region } from "../../engine/Region.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import "./inspector.css";
+import "./inspector-shell.css";
 import { useEffective } from "./effective.ts";
-import {
-  LayoutPanel,
-  PositionPanel,
-  SizeGuided,
-  SizePanel,
-  SpacingGuided,
-  SpacingPanel,
-} from "./panels/LayoutPanel.tsx";
-import {
-  BorderGuided,
-  BorderPanel,
-  EffectsGuided,
-  EffectsPanel,
-  FillGuided,
-  FillPanel,
-} from "./panels/PaintPanel.tsx";
-import { TextGuided, TextPanel } from "./panels/TextPanel.tsx";
+import { useStateOnCanvas } from "./live-element.ts";
+import { ArrangePanel } from "./panels/ArrangePanel.tsx";
+import { GuidedPanel } from "./panels/GuidedPanel.tsx";
+import { LayoutPanel } from "./panels/LayoutPanel.tsx";
+import { BorderPanel, EffectsPanel, FillPanel } from "./panels/PaintPanel.tsx";
+import { StatesPanel } from "./panels/StatesPanel.tsx";
+import { TextPanel } from "./panels/TextPanel.tsx";
 import { type SectionId, sectionsFor } from "./sections.ts";
 import { type StyleChange, StyleContext, type StyleCtx } from "./style-context.tsx";
-import { resolveStyleValue, resolveTarget, TARGET_LABEL } from "./style-target.ts";
+import { resolveStyleValue, resolveTarget } from "./style-target.ts";
+import { TargetBar } from "./TargetBar.tsx";
 
-/** `nodes` holds every selected node when several are edited together; `node` is the primary. */
-export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes?: RuneNode[] }) {
+/**
+ * `nodes` holds every selected node when several are edited together; `node` is the primary.
+ * `picture` sits after Arrange, `children` after everything about the look.
+ */
+export function StyleInspector({
+  node,
+  nodes: given,
+  picture,
+  children,
+}: {
+  node: RuneNode;
+  nodes?: RuneNode[];
+  picture?: ReactNode;
+  children?: ReactNode;
+}) {
+  const nodes = useMemo(() => given ?? [node], [given, node]);
   const store = useEditorStore();
   const viewport = useEditor((s) => s.viewport);
   const mode = useEditor((s) => s.mode);
   const dna = useEditor((s) => s.doc.dna);
-  const [hover, setHover] = useState(false);
-  const target = resolveTarget(viewport, hover);
+  const [state, setState] = useState<StyleState | null>(null);
+  const editState = useCallback((next: StyleState | null) => setState(next), []);
+  const target = resolveTarget(viewport, state);
+  useStateOnCanvas(nodes, state);
 
   const effective = useEffective(node.id);
   const states = (key: StyleKey) =>
@@ -43,11 +52,14 @@ export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes
   };
   const ctx: StyleCtx = {
     node,
+    nodes,
     mixed,
     dna,
     target,
     viewport,
     mode,
+    state,
+    editState,
     effective: (key) => (mixed(key) ? "Mixed" : effective(key)),
     resolve: (key) =>
       mixed(key)
@@ -73,47 +85,57 @@ export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes
 
   // Only what applies to every selected node.
   const has = (id: SectionId) => nodes.every((n) => sectionsFor(n.type).includes(id));
+  const isRoot = nodes.some((n) => n.type === "root");
   return (
     <StyleContext.Provider value={ctx}>
-      <div className="si">
-        <fieldset className="si-target" aria-label="Style target">
-          <div className="si-target-text">
-            <span className="si-target-label">Editing</span>
-            <strong data-testid="style-target">{TARGET_LABEL[target]}</strong>
-            {target === "hover" ? (
-              <span className="si-hint">on {TARGET_LABEL[resolveTarget(viewport, false)]}</span>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="si-chip"
-            aria-pressed={hover}
-            onClick={() => setHover(!hover)}
-          >
-            Hover
-          </button>
-        </fieldset>
+      <div className="si" data-mode={mode}>
+        <TargetBar />
         {mode === "guided" ? (
-          <section className="panel-section" aria-label="Look">
-            {has("typography") ? <TextGuided /> : null}
-            {has("fill") ? <FillGuided /> : null}
-            {has("spacing") ? <SpacingGuided /> : null}
-            {has("border") ? <BorderGuided /> : null}
-            {has("effects") ? <EffectsGuided /> : null}
-            {has("size") ? <SizeGuided /> : null}
-          </section>
+          <>
+            <Region name="Guided">
+              <GuidedPanel />
+            </Region>
+            {picture}
+          </>
         ) : (
           <>
-            {has("typography") ? <TextPanel /> : null}
-            {has("layout") ? <LayoutPanel /> : null}
-            {has("size") ? <SizePanel node={node} /> : null}
-            {has("spacing") ? <SpacingPanel /> : null}
-            {has("fill") ? <FillPanel /> : null}
-            {has("border") ? <BorderPanel /> : null}
-            {has("effects") ? <EffectsPanel /> : null}
-            {has("position") ? <PositionPanel /> : null}
+            {isRoot ? null : (
+              <Region name="Arrange">
+                <ArrangePanel />
+              </Region>
+            )}
+            {picture}
+            {has("size") ? (
+              <Region name="Layout">
+                <LayoutPanel />
+              </Region>
+            ) : null}
+            {has("typography") ? (
+              <Region name="Text">
+                <TextPanel />
+              </Region>
+            ) : null}
+            {has("fill") ? (
+              <Region name="Fill">
+                <FillPanel />
+              </Region>
+            ) : null}
+            {has("border") ? (
+              <Region name="Stroke">
+                <BorderPanel />
+              </Region>
+            ) : null}
+            {has("effects") ? (
+              <Region name="Effects">
+                <EffectsPanel />
+              </Region>
+            ) : null}
+            <Region name="States">
+              <StatesPanel />
+            </Region>
           </>
         )}
+        {children}
       </div>
     </StyleContext.Provider>
   );

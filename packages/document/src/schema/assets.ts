@@ -3,6 +3,7 @@ import {
   AssetIdSchema,
   ColorValueSchema,
   GradientSchema,
+  HexColorSchema,
   VectorNodeIdSchema,
 } from "./primitives.ts";
 
@@ -31,11 +32,42 @@ export const AssetCreditSchema = z.strictObject({
   license: z.string().max(200).optional(),
 });
 
+const Signed = z.number().min(-100).max(100);
+const Share = z.number().min(0).max(100);
+/** Corrections computed on the pixels. All are neutral at 0 or when absent. */
+export const PictureAdjustSchema = z.strictObject({
+  exposure: Signed.optional(),
+  highlights: Signed.optional(),
+  shadows: Signed.optional(),
+  vibrance: Signed.optional(),
+  temperature: Signed.optional(),
+  tint: Signed.optional(),
+  sharpness: Share.optional(),
+  grain: Share.optional(),
+  vignette: Signed.optional(),
+  /** Dark and light end of a two-colour picture, and how strongly it replaces the original. */
+  duotone: z
+    .strictObject({ dark: HexColorSchema, light: HexColorSchema, amount: Share })
+    .optional(),
+  /** One colour made transparent. `edges` keeps areas that do not touch the border. */
+  cutout: z
+    .strictObject({
+      color: HexColorSchema,
+      tolerance: Share,
+      soft: Share,
+      edges: z.boolean().optional(),
+    })
+    .optional(),
+});
+export type PictureAdjust = z.infer<typeof PictureAdjustSchema>;
+
 export const ImageAssetSchema = z.strictObject({
   id: AssetIdSchema,
   kind: z.literal("image"),
   name: NameSchema,
   storage: StorageRefSchema,
+  /** How this picture was made from another one, so that it can be adjusted again. */
+  edit: z.strictObject({ source: AssetIdSchema, adjust: PictureAdjustSchema }).optional(),
   origin: z.enum(["upload", "generated", "library"]),
   credit: AssetCreditSchema.optional(),
 });
@@ -55,6 +87,16 @@ export const FontAssetSchema = z.strictObject({
 });
 
 // ── vector ────────────────────────────────────────────────────────────────────
+export const LINE_ENDS = [
+  "none",
+  "arrow",
+  "triangle",
+  "circle",
+  "square",
+  "diamond",
+  "bar",
+] as const;
+export type LineEnd = (typeof LINE_ENDS)[number];
 const Paint = z.union([ColorValueSchema, z.literal("none")]);
 
 const vectorBase = {
@@ -70,6 +112,17 @@ const vectorBase = {
   strokeLinejoin: z.enum(["miter", "round", "bevel"]).optional(),
   fillRule: z.enum(["nonzero", "evenodd"]).optional(),
   opacity: z.number().min(0).max(1).optional(),
+  /** Dash and gap lengths along the outline, in artwork units. */
+  strokeDash: z.array(z.number().min(0).max(1000)).min(1).max(6).optional(),
+  /** Marks at the two ends of an open outline. */
+  strokeStart: z.enum(LINE_ENDS).optional(),
+  strokeEnd: z.enum(LINE_ENDS).optional(),
+  /** Size of those marks, in outline widths. */
+  strokeEndSize: z.number().min(1).max(20).optional(),
+  /** Width at the two ends as a share of the full width in the middle. */
+  strokeTaper: z
+    .strictObject({ start: z.number().min(0).max(1), end: z.number().min(0).max(1) })
+    .optional(),
   transform: z
     .strictObject({
       x: z.number(),
@@ -86,13 +139,108 @@ const pos = z.number().min(0).max(1e6);
 /** Path data restricted to SVG path command characters and numbers. */
 export const PathDataSchema = z.string().regex(/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]{1,200000}$/);
 
+const liveBox = { x: num, y: num, width: pos, height: pos };
+const Ratio = z.number().min(0).max(1);
+const Turn = z.number().min(-360).max(360);
+/** The numbers a path was drawn from. `d` always holds the finished outline. */
+export const LiveShapeSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    ...liveBox,
+    kind: z.literal("rect"),
+    /** Clockwise from the top left. */
+    corners: z.tuple([pos, pos, pos, pos]),
+    corner: z.enum(["round", "cut", "scoop"]).optional(),
+  }),
+  z.strictObject({
+    ...liveBox,
+    kind: z.literal("ellipse"),
+    /** Degrees clockwise from the top. */
+    start: Turn,
+    sweep: Turn,
+    inner: Ratio,
+  }),
+  z.strictObject({
+    ...liveBox,
+    kind: z.literal("polygon"),
+    sides: z.number().int().min(3).max(64),
+    round: Ratio,
+  }),
+  z.strictObject({
+    ...liveBox,
+    kind: z.literal("star"),
+    points: z.number().int().min(3).max(64),
+    /** How far the inner corners are pulled in. */
+    depth: Ratio,
+    round: Ratio,
+  }),
+  z.strictObject({
+    ...liveBox,
+    kind: z.literal("arrow"),
+    head: Ratio,
+    thickness: Ratio,
+    double: z.boolean().optional(),
+  }),
+  z.strictObject({
+    ...liveBox,
+    kind: z.literal("bubble"),
+    radius: pos,
+    side: z.enum(["top", "right", "bottom", "left"]),
+    at: Ratio,
+    tail: Ratio,
+    spread: Ratio,
+  }),
+]);
+export type LiveShape = z.infer<typeof LiveShapeSchema>;
+
+/** Copies of a group's contents. The first copy is the contents themselves. */
+export const RepeatSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("radial"),
+    count: z.number().int().min(2).max(64),
+    radius: num,
+    /** Degrees the copies are spread over. */
+    sweep: Turn,
+    turn: z.boolean(),
+    /** Change from the first to the last copy. */
+    scale: z.number().min(0.05).max(4).optional(),
+    fade: Ratio.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("grid"),
+    columns: z.number().int().min(1).max(24),
+    rows: z.number().int().min(1).max(24),
+    gapX: num,
+    gapY: num,
+    /** Every second row moved by this share of a step. */
+    shift: Ratio.optional(),
+    /** Degrees added from the first to the last copy. */
+    rotate: Turn.optional(),
+    scale: z.number().min(0.05).max(4).optional(),
+    fade: Ratio.optional(),
+  }),
+]);
+export type Repeat = z.infer<typeof RepeatSchema>;
+
 export const VectorNodeSchema = z.discriminatedUnion("type", [
   z.strictObject({
     ...vectorBase,
     type: z.literal("group"),
     children: z.array(VectorNodeIdSchema).max(5000),
+    repeat: RepeatSchema.optional(),
+    /** The children drawn as one outline. They stay in the group, so they can still be moved. */
+    combine: z
+      .strictObject({
+        kind: z.enum(["union", "subtract", "intersect", "exclude"]),
+        d: PathDataSchema,
+      })
+      .optional(),
   }),
-  z.strictObject({ ...vectorBase, type: z.literal("path"), d: PathDataSchema }),
+  z.strictObject({
+    ...vectorBase,
+    type: z.literal("path"),
+    d: PathDataSchema,
+    live: LiveShapeSchema.optional(),
+  }),
   z.strictObject({
     ...vectorBase,
     type: z.literal("rect"),

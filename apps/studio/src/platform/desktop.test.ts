@@ -92,6 +92,32 @@ describe.each(adapters)("%s platform contract", (_name, create) => {
     expect(await p.blobs.collectGarbage()).toBe(1);
   });
 
+  it("keeps versions, and their files, until the project is deleted", async () => {
+    const p = create();
+    const doc = createDocument({ name: "One" });
+    await p.projects.put(doc);
+    const picture = await p.blobs.put(new Uint8Array([4, 5]), "image/png");
+    const asset = { id: "a_pic00001", kind: "image", storage: { sha256: picture.sha256 } };
+    const withPicture = { ...doc, assets: { a_pic00001: asset } } as unknown as typeof doc;
+    const [first, second] = [
+      await p.versions.add(withPicture, { reason: "auto", at: "2026-01-01T00:00:00.000Z" }),
+      await p.versions.add(doc, { reason: "manual", label: "Sent" }),
+    ];
+    expect((await p.versions.list(doc.id)).map((v) => v.id)).toEqual([second.id, first.id]);
+    expect(await p.versions.get(doc.id, first.id)).toEqual(withPicture);
+    // No project mentions the picture any more, but the version does.
+    expect(await p.blobs.collectGarbage()).toBe(0);
+    await p.versions.rename(doc.id, first.id, "With picture");
+    expect((await p.versions.list(doc.id))[1]?.label).toBe("With picture");
+    await p.versions.remove(doc.id, [second.id]);
+    expect(await p.versions.get(doc.id, second.id)).toBeUndefined();
+
+    await p.projects.remove(doc.id);
+    expect(await p.versions.list(doc.id)).toEqual([]);
+    expect(await p.versions.get(doc.id, first.id)).toBeUndefined();
+    expect(await p.blobs.collectGarbage()).toBe(1);
+  });
+
   it("keeps kits and collects only unused blobs", async () => {
     const p = create();
     const used = await p.blobs.put(new Uint8Array([1, 2]), "image/png");

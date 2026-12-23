@@ -39,7 +39,7 @@ const fail = (reason: PackageFailureReason, message: string): Failure => ({
 export function documentBlobs(doc: RuneDocument): Map<string, string> {
   const out = new Map<string, string>();
   for (const asset of Object.values(doc.assets)) {
-    if (asset.kind !== "vector") out.set(asset.storage.sha256, asset.storage.mime);
+    if ("storage" in asset) out.set(asset.storage.sha256, asset.storage.mime);
   }
   return out;
 }

@@ -8,8 +8,11 @@ test("choose an entrance, preview it, and be told about reduced motion", async (
   await heading.click();
   const motion = page.getByRole("region", { name: "Motion" });
   await expect(motion.getByRole("button", { name: "Preview motion" })).toBeDisabled();
-  await motion.getByRole("combobox", { name: "When it appears" }).selectOption("rise");
-  await motion.getByRole("spinbutton", { name: "Delay (ms)" }).fill("200");
+  const title = motion.getByRole("button", { name: "Motion", exact: true });
+  if ((await title.getAttribute("aria-expanded")) === "false") await title.click();
+  await motion.getByRole("button", { name: /^When it appears/ }).click();
+  await page.getByRole("menuitem", { name: "Rise up" }).click();
+  await motion.getByRole("textbox", { name: "Delay" }).fill("200");
   await motion.getByRole("button", { name: "Preview motion" }).click();
   await expect(heading).toHaveCSS("animation-name", "rm-rise");
   await motion.scrollIntoViewIfNeeded();
@@ -18,7 +21,7 @@ test("choose an entrance, preview it, and be told about reduced motion", async (
 
   await undo(page);
   await undo(page);
-  await expect(motion.getByRole("combobox", { name: "When it appears" })).toHaveValue("");
+  await expect(motion.getByRole("button", { name: "When it appears: None" })).toBeVisible();
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(motion.getByRole("note")).toContainText("reduced motion");

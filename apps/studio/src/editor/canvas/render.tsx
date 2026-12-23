@@ -1,6 +1,7 @@
 import { nodeClass } from "@rune/compiler";
 import type { RuneDocument, RuneNode } from "@rune/document";
 import type { ElementType, ReactNode } from "react";
+import { RichText } from "../text/rich-view.tsx";
 
 const PLACEHOLDER: React.CSSProperties = {
   display: "grid",
@@ -43,22 +44,9 @@ export function RenderNode({ doc, id }: { doc: RuneDocument; id: string }): Reac
         </Tag>
       );
     }
-    case "heading": {
-      const Tag = `h${node.props.level}` as ElementType;
-      return (
-        <Tag {...common} {...aria}>
-          {node.props.text}
-        </Tag>
-      );
-    }
-    case "text": {
-      const Tag: ElementType = node.props.tag ?? "p";
-      return (
-        <Tag {...common} {...aria}>
-          {node.props.text}
-        </Tag>
-      );
-    }
+    case "heading":
+    case "text":
+      return <RichText node={node} attrs={{ ...common, ...(label && { "aria-label": label }) }} />;
     case "button":
       return node.props.href ? (
         <a {...common} {...aria} href={node.props.href}>

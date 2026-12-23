@@ -8,6 +8,9 @@ import {
   matrixOf,
   multiply,
   type Point,
+  rotation,
+  scaling,
+  translation,
 } from "./matrix.ts";
 import { type Cubic, parsePath, type Segment, serializePath, toCubicSubpaths } from "./path.ts";
 
@@ -94,6 +97,11 @@ export function toPathNode(node: Leaf): Extract<VectorNode, { type: "path" }> {
     "strokeLinejoin",
     "fillRule",
     "opacity",
+    "strokeDash",
+    "strokeStart",
+    "strokeEnd",
+    "strokeEndSize",
+    "strokeTaper",
     "transform",
   ] as const) {
     if (node[key] !== undefined) out[key] = node[key];
@@ -165,14 +173,74 @@ export function bounds(
 ): Rect | null {
   const m = multiply(parent, matrixOf(node.transform));
   if (node.type !== "group") return unionRects(curvesOf(node, m).map(cubicBounds));
+  if (node.combine) {
+    const { d } = node.combine;
+    return unionRects(
+      toCubicSubpaths(parsePath(d)).flatMap((s) => s.curves.map((c) => cubicBounds(map(c, m)))),
+    );
+  }
   const rects: Rect[] = [];
-  for (const id of node.children) {
-    const child = asset.nodes[id];
-    if (!child || child.hidden) continue;
-    const r = bounds(child, asset, m);
-    if (r) rects.push(r);
+  for (const copy of copyMatrices(node, asset)) {
+    const placed = multiply(m, copy);
+    for (const id of node.children) {
+      const child = asset.nodes[id];
+      if (!child || child.hidden) continue;
+      const r = bounds(child, asset, placed);
+      if (r) rects.push(r);
+    }
   }
   return unionRects(rects);
+}
+
+type Group = Extract<VectorNode, { type: "group" }>;
+
+/** Where the copies of a repeating group sit, in the group's own coordinates. One for others. */
+export function copyMatrices(group: Group, asset: VectorAsset): Matrix[] {
+  const { repeat } = group;
+  if (!repeat) return [IDENTITY];
+  const { repeat: _repeat, transform: _transform, ...once } = group;
+  const box = bounds(once as VectorNode, asset);
+  if (!box) return [IDENTITY];
+  const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const about = (p: Point, m: Matrix) =>
+    multiply(translation(p.x, p.y), multiply(m, translation(-p.x, -p.y)));
+  const own = (k: number, turn: number) =>
+    about(
+      c,
+      multiply(
+        rotation(turn),
+        scaling(1 + ((repeat.scale ?? 1) - 1) * k, 1 + ((repeat.scale ?? 1) - 1) * k),
+      ),
+    );
+  if (repeat.kind === "radial") {
+    const { count, radius, sweep, turn } = repeat;
+    const step = sweep / (Math.abs(sweep) >= 360 ? count : count - 1);
+    const centre = { x: c.x, y: c.y + radius };
+    return Array.from({ length: count }, (_, i) =>
+      multiply(about(centre, rotation(step * i)), own(i / (count - 1), turn ? 0 : -step * i)),
+    );
+  }
+  const { columns, rows, gapX, gapY } = repeat;
+  const total = columns * rows;
+  return Array.from({ length: total }, (_, i) => {
+    const row = Math.floor(i / columns);
+    const stepX = box.width + gapX;
+    const x = (i % columns) * stepX + (row % 2 ? (repeat.shift ?? 0) * stepX : 0);
+    const k = total > 1 ? i / (total - 1) : 0;
+    return multiply(translation(x, row * (box.height + gapY)), own(k, (repeat.rotate ?? 0) * k));
+  });
+}
+
+/** Opacity of one copy of a repeating group. */
+export function copyOpacity(group: Group, index: number, count: number): number {
+  const fade = group.repeat?.fade ?? 1;
+  return count > 1 ? 1 + ((fade - 1) * index) / (count - 1) : 1;
+}
+
+/** A group drawn as one outline, as the path that is shown. */
+export function combinedPath(group: Group): Leaf {
+  const { children: _children, combine, repeat: _repeat, ...rest } = group;
+  return { ...rest, type: "path", d: combine?.d ?? "M0 0" };
 }
 
 export function assetBounds(asset: VectorAsset): Rect | null {
@@ -197,7 +265,7 @@ interface Placed {
 /** Visible leaves in paint order (first = bottom), with accumulated transform and paint presence. */
 function placedLeaves(asset: VectorAsset): Placed[] {
   const out: Placed[] = [];
-  const seen = new Set<string>();
+  const path = new Set<string>();
   interface Inherited {
     matrix: Matrix;
     fill: VectorNode["fill"];
@@ -207,8 +275,7 @@ function placedLeaves(asset: VectorAsset): Placed[] {
   }
   const visit = (id: string, up: Inherited) => {
     const node = asset.nodes[id];
-    if (!node || node.hidden || seen.has(id)) return;
-    seen.add(id);
+    if (!node || node.hidden || path.has(id)) return;
     const own: Inherited = {
       matrix: multiply(up.matrix, matrixOf(node.transform)),
       fill: node.fill ?? up.fill,
@@ -217,11 +284,18 @@ function placedLeaves(asset: VectorAsset): Placed[] {
       rule: node.fillRule ?? up.rule,
     };
     if (node.type === "group") {
-      for (const child of node.children) visit(child, own);
-      return;
+      if (!node.combine) {
+        path.add(id);
+        for (const copy of copyMatrices(node, asset)) {
+          const placed = { ...own, matrix: multiply(own.matrix, copy) };
+          for (const child of node.children) visit(child, placed);
+        }
+        path.delete(id);
+        return;
+      }
     }
     out.push({
-      node,
+      node: node.type === "group" ? combinedPath(node) : node,
       matrix: own.matrix,
       fill: own.fill !== "none" && node.type !== "line",
       stroke: own.stroke !== undefined && own.stroke !== "none" ? own.width : null,

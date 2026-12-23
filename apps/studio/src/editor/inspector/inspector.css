@@ -1,7 +1,6 @@
 .si {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--border);
 }
 .si-target {
   display: flex;

@@ -1,0 +1,58 @@
+/* Names come first: the tools lie over the end of the row and take no room until wanted. */
+.tree-row {
+  position: relative;
+  gap: 4px;
+}
+.tree-row > span:empty,
+.tree-row .tree-chevron {
+  flex: none;
+}
+.tree-row .tree-drag {
+  position: absolute;
+  left: -2px;
+  margin: 0;
+}
+.tree-item {
+  padding-right: 2px;
+}
+.tree-tools {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  border-radius: 6px;
+  background: linear-gradient(to right, transparent, var(--bg-panel) 14px);
+  opacity: 0;
+}
+.tree-item[data-hovered] .tree-tools,
+.tree-item[data-selected] .tree-tools {
+  background: none;
+}
+.tree-row:hover .tree-tools,
+.tree-row:focus-within .tree-tools,
+.tree-tools:has([aria-expanded="true"]),
+.tree-tools:has([data-on]) {
+  position: static;
+  padding: 0;
+  opacity: 1;
+}
+.tree-tools .tree-toggle {
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 4px;
+  opacity: 1;
+}
+.tree-tools .tree-toggle[data-hovered] {
+  background: var(--bg-active);
+}
+.tree-row:not(:hover, :focus-within) .tree-tools:has([data-on]) > .tree-toggle:not([data-on]) {
+  width: 0;
+  opacity: 0;
+}
+.panel-left > .panel-section:first-child {
+  padding-block: 8px;
+}

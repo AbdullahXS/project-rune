@@ -8,6 +8,7 @@ import {
   LIST_STYLE_POSITION_VALUES,
   LIST_STYLE_TYPE_VALUES,
   OVERFLOW_WRAP_VALUES,
+  PIN_VALUES,
   parseTokenPath,
   type RuneNode,
   type StyleProps,
@@ -16,6 +17,8 @@ import {
   WHITE_SPACE_VALUES,
   WORD_BREAK_VALUES,
 } from "@rune/document";
+import { backgroundDecls } from "./fill-css.ts";
+import { gradientTextDecls, textDecls } from "./text.ts";
 import { tokenVar } from "./tokens-css.ts";
 
 export interface StyleContext {
@@ -30,10 +33,14 @@ export interface StyleContext {
 const HEX = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const LENGTH = /^(?:-?\d{1,5}(?:\.\d{1,3})?(?:px|%|rem|em|vw|vh|svh|dvh)|auto)$/;
 
-function tokenOf(value: unknown, group: string): string | null {
+export function tokenOf(value: unknown, group: string): string | null {
   if (!isTokenRef(value)) return null;
   const parsed = parseTokenPath(value.token);
   return parsed && parsed.group === group ? tokenVar(value.token) : null;
+}
+
+export function cssColor(value: unknown): string | null {
+  return color(value);
 }
 
 function color(value: unknown): string | null {
@@ -82,6 +89,7 @@ const ENUMS: Partial<Record<keyof StyleProps, readonly string[]>> = {
   borderRightStyle: BORDER_STYLE_VALUES,
   borderBottomStyle: BORDER_STYLE_VALUES,
   borderLeftStyle: BORDER_STYLE_VALUES,
+  outlineStyle: BORDER_STYLE_VALUES,
 };
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -166,6 +174,10 @@ const AFTER_TEXT_STYLE: Decl[] = [
   d("borderTopRightRadius", "radius"),
   d("borderBottomRightRadius", "radius"),
   d("borderBottomLeftRadius", "radius"),
+  d("outlineWidth", "px"),
+  d("outlineStyle", "enum"),
+  d("outlineColor", "color"),
+  d("outlineOffset", "px"),
   // boxShadow handled separately
   d("opacity", "num"),
   d("objectFit", "raw"),
@@ -228,14 +240,20 @@ function gridTrack(v: unknown): string | null {
   return fr(v) ?? trackLength(v);
 }
 
-/** `grid-template-columns` value, or null when absent/invalid/empty. Invalid tracks drop the whole list. */
-function gridTemplateColumns(v: unknown): string | null {
+/** Value for grid tracks in either direction, or null when absent/invalid/empty. Invalid tracks drop the whole list. */
+function trackList(v: unknown): string | null {
   if (!Array.isArray(v) || v.length === 0 || v.length > 12) return null;
   const tracks = v.map(gridTrack);
   return tracks.every((t): t is string => t !== null) ? tracks.join(" ") : null;
 }
 
 const TRANSITION_PROPS: readonly string[] = TRANSITION_PROPERTIES;
+/** A curve's four numbers as `cubic-bezier()`, or null when any is not a number. */
+function curve(v: unknown): string | null {
+  return Array.isArray(v) && v.length === 4 && v.every(finite)
+    ? `cubic-bezier(${v.join(", ")})`
+    : null;
+}
 const EASING_KEYWORDS = ["linear", "ease", "ease-in", "ease-out", "ease-in-out"];
 
 function time(v: unknown): string | null {
@@ -244,7 +262,7 @@ function time(v: unknown): string | null {
 }
 
 function transitionList(v: unknown): string | null {
-  if (!Array.isArray(v) || v.length === 0 || v.length > 4) return null;
+  if (!Array.isArray(v) || v.length === 0 || v.length > 8) return null;
   const items: string[] = [];
   for (const t of v as Record<string, unknown>[]) {
     if (typeof t !== "object" || t === null) continue;
@@ -255,7 +273,7 @@ function transitionList(v: unknown): string | null {
         ? EASING_KEYWORDS.includes(t.easing)
           ? t.easing
           : null
-        : tokenOf(t.easing, "easing");
+        : (curve(t.easing) ?? tokenOf(t.easing, "easing"));
     if (!prop || duration === null || easing === null) continue;
     const delay = t.delay === undefined ? null : time(t.delay);
     items.push(`${t.property} ${duration} ${easing}${delay === null ? "" : ` ${delay}`}`);
@@ -276,7 +294,11 @@ function transformString(v: unknown): string | null {
   }
   const inRange = (x: unknown, lo: number, hi: number): x is number =>
     typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
-  if (inRange(t.scale, 0.1, 4)) parts.push(`scale(${t.scale})`);
+  const size = inRange(t.scale, 0.1, 4) ? t.scale : null;
+  if (t.flipX === true || t.flipY === true) {
+    const by = size ?? 1;
+    parts.push(`scale(${t.flipX === true ? -by : by}, ${t.flipY === true ? -by : by})`);
+  } else if (size !== null) parts.push(`scale(${size})`);
   if (inRange(t.rotate, -360, 360)) parts.push(`rotate(${t.rotate}deg)`);
   return parts.length > 0 ? parts.join(" ") : null;
 }
@@ -291,6 +313,11 @@ function filterString(v: StyleProps["filter"]): string | null {
     if (finite(v[fn])) parts.push(`${fn}(${v[fn]})`);
   }
   if (finite(v.hueRotate)) parts.push(`hue-rotate(${v.hueRotate}deg)`);
+  const s = v.dropShadow;
+  if (s && [s.x, s.y, s.blur].every(finite)) {
+    const paint = color(s.color);
+    if (paint !== null) parts.push(`drop-shadow(${s.x}px ${s.y}px ${s.blur}px ${paint})`);
+  }
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
@@ -298,6 +325,8 @@ function clipPath(v: StyleProps["clipShape"]): string | null {
   if (typeof v !== "object" || v === null) return null;
   const pct = (...values: unknown[]) => (values.every(finite) ? values.map((n) => `${n}%`) : null);
   switch (v.type) {
+    case "none":
+      return "none";
     case "circle": {
       const p = pct(v.radius, v.x, v.y);
       return p && `circle(${p[0]} at ${p[1]} ${p[2]})`;
@@ -321,6 +350,45 @@ function clipPath(v: StyleProps["clipShape"]): string | null {
   }
 }
 
+const px = (v: number) => `${Math.round(v * 100) / 100}px`;
+const percent = (v: number, of: number) => `${Math.round((v / of) * 100000) / 1000}%`;
+
+/**
+ * One axis of a pinned element. The stored pixels were measured in a parent of size `parent`;
+ * what comes out keeps the chosen distances in a parent of any size. Null leaves them as they are.
+ */
+function pinned(pin: unknown, start: unknown, size: unknown, parent: unknown) {
+  if (!PIN_VALUES.some((v) => v === pin) || !finite(start) || !finite(parent) || parent <= 0) {
+    return null;
+  }
+  const from = (edge: string, offset: number) =>
+    offset === 0 ? edge : `calc(${edge} ${offset < 0 ? "-" : "+"} ${px(Math.abs(offset))})`;
+  switch (pin) {
+    case "end":
+      return { start: from("100%", start - parent), size: null };
+    case "center":
+      return { start: from("50%", start - parent / 2), size: null };
+    case "both":
+      return { start: px(start), size: finite(size) ? from("100%", size - parent) : null };
+    case "scale":
+      return { start: percent(start, parent), size: finite(size) ? percent(size, parent) : null };
+    default:
+      return null;
+  }
+}
+
+/** Declarations that replace the plain ones of a pinned element, so they come after them. */
+function pinDecls(props: StyleProps): string[] {
+  const { pin } = props;
+  if (!pin) return [];
+  const x = pinned(pin.x, props.left, props.width, pin.parentWidth);
+  const y = pinned(pin.y, props.top, props.height, pin.parentHeight);
+  return [
+    ...(x ? [`left:${x.start}`, ...(x.size ? [`width:${x.size}`] : [])] : []),
+    ...(y ? [`top:${y.start}`, ...(y.size ? [`height:${y.size}`] : [])] : []),
+  ];
+}
+
 function textStyleDecls(ref: unknown): string[] {
   if (!isTokenRef(ref)) return [];
   const parsed = parseTokenPath(ref.token);
@@ -336,45 +404,6 @@ function textStyleDecls(ref: unknown): string[] {
   ];
 }
 
-function backgroundDecls(props: StyleProps, ctx: StyleContext): string[] {
-  const layers: { image: string; size: string; position: string; repeat: string }[] = [];
-  const grad = props.backgroundGradient;
-  if (grad) {
-    const stops = grad.stops.flatMap((s) => {
-      const c = color(s.color);
-      return c === null ? [] : [`${c} ${s.at}%`];
-    });
-    if (stops.length >= 2) {
-      const image =
-        grad.type === "linear"
-          ? `linear-gradient(${grad.angle ?? 180}deg, ${stops.join(", ")})`
-          : `radial-gradient(circle, ${stops.join(", ")})`;
-      layers.push({ image, size: "auto", position: "center", repeat: "no-repeat" });
-    }
-  }
-  const asset = props.backgroundAsset;
-  if (asset) {
-    const url = ctx.assetUrl?.(asset.assetId);
-    const safe = url === undefined ? null : safeCssUrl(url);
-    if (safe !== null) {
-      layers.push({
-        image: `url("${safe}")`,
-        size: asset.size ?? "cover",
-        position: asset.position ?? "center",
-        repeat: asset.repeat ? "repeat" : "no-repeat",
-      });
-    }
-  }
-  if (layers.length === 0) return [];
-  const join = (f: (l: (typeof layers)[number]) => string) => layers.map(f).join(", ");
-  return [
-    `background-image:${join((l) => l.image)}`,
-    `background-size:${join((l) => l.size)}`,
-    `background-position:${join((l) => l.position)}`,
-    `background-repeat:${join((l) => l.repeat)}`,
-  ];
-}
-
 /** Compile a StyleProps object to `prop:value` declarations (no trailing semicolons). */
 export function compileStyleProps(props: StyleProps, ctx: StyleContext = {}): string[] {
   const out: string[] = [];
@@ -382,18 +411,29 @@ export function compileStyleProps(props: StyleProps, ctx: StyleContext = {}): st
     if (s !== null) out.push(s);
   };
   for (const row of BEFORE_BACKGROUND) push(decl(props, row));
+  out.push(...pinDecls(props));
   // `gridTemplateColumns` wins over `gridColumns`: only one grid-template-columns is emitted.
-  const tracks = gridTemplateColumns(props.gridTemplateColumns);
+  const tracks = trackList(props.gridTemplateColumns);
   if (tracks !== null) out.push(`grid-template-columns:${tracks}`);
   else if (typeof props.gridColumns === "number") {
     out.push(`grid-template-columns:repeat(${props.gridColumns}, minmax(0, 1fr))`);
   }
   if (typeof props.gridColumnSpan === "number")
     out.push(`grid-column:span ${props.gridColumnSpan}`);
+  const rows = trackList(props.gridTemplateRows);
+  if (rows !== null) out.push(`grid-template-rows:${rows}`);
+  if (typeof props.gridRowSpan === "number") out.push(`grid-row:span ${props.gridRowSpan}`);
   if (props.aspectRatio !== undefined && /^(?:\d{1,4}\/\d{1,4}|auto)$/.test(props.aspectRatio)) {
     out.push(`aspect-ratio:${props.aspectRatio}`);
   }
-  out.push(...backgroundDecls(props, ctx));
+  const paints = backgroundDecls(props, {
+    color,
+    url: (id) => {
+      const url = ctx.assetUrl?.(id);
+      return url === undefined ? null : safeCssUrl(url);
+    },
+  });
+  out.push(...gradientTextDecls(props, paints, color));
   // Typography: the composite text style first so explicit properties override it.
   out.push(...textStyleDecls(props.textStyle));
   const family = tokenOf(props.fontFamily, "font");
@@ -401,6 +441,7 @@ export function compileStyleProps(props: StyleProps, ctx: StyleContext = {}): st
   for (const row of AFTER_TEXT_STYLE.slice(0, 3)) push(decl(props, row));
   if (typeof props.letterSpacing === "number") out.push(`letter-spacing:${props.letterSpacing}em`);
   for (const row of AFTER_TEXT_STYLE.slice(3)) push(decl(props, row));
+  out.push(...textDecls(props, color));
   const transition = transitionList(props.transition);
   if (transition !== null) out.push(`transition:${transition}`);
   const transform = transformString(props.transform);
@@ -419,11 +460,13 @@ export function compileStyleProps(props: StyleProps, ctx: StyleContext = {}): st
   if (props.boxShadow === "none") out.push("box-shadow:none");
   else if (Array.isArray(props.boxShadow)) {
     const layers = props.boxShadow.flatMap((l) => {
+      if (l.hidden) return [];
       const paint = color(l.color);
       if (paint === null || ![l.x, l.y, l.blur, l.spread].every(finite)) return [];
       return `${l.inset ? "inset " : ""}${l.x}px ${l.y}px ${l.blur}px ${l.spread}px ${paint}`;
     });
     if (layers.length) out.push(`box-shadow:${layers.join(",")}`);
+    else if (props.boxShadow.some((l) => l.hidden)) out.push("box-shadow:none");
   } else {
     const shadow = tokenOf(props.boxShadow, "shadow");
     if (shadow !== null) out.push(`box-shadow:${shadow}`);

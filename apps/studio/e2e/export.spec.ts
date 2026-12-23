@@ -147,7 +147,7 @@ test("artboard: PNG and SVG match the exported page", async ({ page, baseURL }) 
   await page.locator('iframe[title="Page preview"]').waitFor();
   // A wrapping paragraph, a shape and an icon.
   await page.getByRole("tab", { name: "Assets" }).click();
-  await page.getByRole("button", { name: "Shapes and icons" }).click();
+  await page.getByRole("button", { name: "Shape library" }).click();
   await page.getByRole("button", { name: "Star shape" }).click();
   await page.getByRole("radio", { name: "Text" }).click();
   await canvas(page)
@@ -429,6 +429,11 @@ test("cropped, flipped and turned pictures: PNG, SVG and website agree", async (
       [
         { crop, turn: 90 },
         { height: 200, objectFit: "fill" },
+      ],
+      [{ crop, straighten: 12 }, {}],
+      [
+        { turn: 90, flip: { horizontal: true }, straighten: -20 },
+        { height: 240, objectFit: "cover" },
       ],
     ];
     const start = createDocument({ name: "Pictures", kind: "graphic" });

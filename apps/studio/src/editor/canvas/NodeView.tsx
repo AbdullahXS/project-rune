@@ -5,7 +5,7 @@ import {
   nodeClass,
   pictureGeometry,
 } from "@rune/compiler";
-import { applyOverride, type InstanceOverride, type RuneNode } from "@rune/document";
+import { applyOverride, type InstanceOverride, type RuneNode, styleAssetIds } from "@rune/document";
 import {
   type ElementType,
   memo,
@@ -15,6 +15,7 @@ import {
   useMemo,
 } from "react";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { RichText } from "../text/rich-view.tsx";
 import { CanvasEnvContext } from "./env.ts";
 import { VectorSvg } from "./VectorSvg.tsx";
 
@@ -62,7 +63,7 @@ function useNodeCss(node: RuneNode | undefined) {
   const intensity = useEditor((s) => s.doc.dna.motion.intensity);
   const store = useEditorStore();
   const id = node?.id;
-  const bg = node ? Object.values(node.style).map((t) => t?.backgroundAsset?.assetId) : undefined;
+  const bg = node ? Object.values(node.style).flatMap(styleAssetIds) : undefined;
   const bgUrls = bg?.map((a) => (a ? env.urls.get(a) : "")).join("|") ?? "";
   useLayoutEffect(() => (id ? env.styles.acquire(id) : undefined), [env.styles, id]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: bgUrls stands for the URL map entries used
@@ -160,21 +161,20 @@ function Element({
         </Tag>
       );
     }
-    case "heading": {
-      const Tag = `h${node.props.level}` as ElementType;
-      return <Tag {...common}>{node.props.text}</Tag>;
-    }
-    case "text": {
-      const Tag: ElementType = node.props.tag ?? "p";
-      return <Tag {...common}>{node.props.text}</Tag>;
-    }
+    case "heading":
+    case "text":
+      return <RichText node={node} attrs={common} />;
     case "button":
-      return node.props.href ? (
+      return node.props.href && !node.props.disabled ? (
         <a {...common} href={node.props.href}>
           <ButtonContent node={node} />
         </a>
       ) : (
-        <button {...common} type="button">
+        <button
+          {...common}
+          type="button"
+          {...(node.props.disabled ? { "aria-disabled": true } : {})}
+        >
           <ButtonContent node={node} />
         </button>
       );
@@ -264,7 +264,7 @@ function VectorView({
   if (asset?.kind === "vector") {
     return (
       <div {...shared}>
-        <VectorSvg asset={asset} />
+        <VectorSvg asset={asset} width={node.style.base.width} height={node.style.base.height} />
       </div>
     );
   }

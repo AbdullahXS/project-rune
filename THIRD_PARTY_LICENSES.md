@@ -1,5 +1,7 @@
 # Third-party licences
 
+The Windows app also brings PostgreSQL, Python, fonts and Rust packages. Their licences are in the app's folder: `service/licences`, `service/python`, `service/site` and `fonts`. Those of the interface are in `licenses.md` of the built studio.
+
 ## Lucide icons (via lucide-static)
 
 Icon path data in `packages/graphics/src/icons.data.ts` is generated from Lucide (https://lucide.dev).

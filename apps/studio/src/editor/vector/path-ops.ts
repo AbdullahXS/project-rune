@@ -15,7 +15,7 @@ import {
   toAnchors,
   transformSegments,
 } from "@rune/graphics";
-import { childrenOf, leavesOf, type PathNode, parentMatrix, removeNodes } from "./model.ts";
+import { asPath, childrenOf, leavesOf, type PathNode, parentMatrix, removeNodes } from "./model.ts";
 
 export type End = "start" | "end";
 export interface PathEnd {
@@ -34,8 +34,8 @@ const mapped = (segments: ReturnType<typeof parsePath>, m: Matrix) =>
 /** The subpaths of a path node, as anchors in artwork coordinates. */
 export function artSubpaths(asset: VectorAsset, id: string): SubPath[] {
   const node = asset.nodes[id];
-  if (node?.type !== "path") return [];
-  return toAnchors(mapped(parsePath(node.d), matrixFor(asset, id)));
+  if (!node || node.type === "group") return [];
+  return toAnchors(mapped(parsePath(asPath(node).d), matrixFor(asset, id)));
 }
 
 /** The same curve walked the other way: handles swap and arcs turn the other way round. */
@@ -58,9 +58,9 @@ export function reverseAnchors(anchors: readonly Anchor[]): Anchor[] {
 function write(asset: VectorAsset, id: string, subpaths: readonly SubPath[]): VectorAsset {
   const node = asset.nodes[id];
   const inverse = invert(matrixFor(asset, id));
-  if (node?.type !== "path" || !inverse) return asset;
+  if (!node || node.type === "group" || !inverse) return asset;
   const d = serializePath(mapped(fromAnchors(subpaths), inverse));
-  return { ...asset, nodes: { ...asset.nodes, [id]: { ...node, d } } };
+  return { ...asset, nodes: { ...asset.nodes, [id]: { ...asPath(node), d } } };
 }
 
 /** The end of an open path within `reach` of the point, topmost first. */

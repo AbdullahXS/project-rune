@@ -1,14 +1,20 @@
 import type { EditorStore, Tool } from "../store/editor-store.ts";
 import { getBridge } from "./bridge.ts";
+import { duplicateAgain } from "./canvas/duplicates.ts";
+import { autoLayout, flipSelection } from "./canvas/edit-commands.ts";
+import { pasteInPlace } from "./canvas/paste-modes.ts";
+import { toolState } from "./canvas/tool-state.ts";
+import { TOOLS } from "./canvas/tools.ts";
+import { getView } from "./canvas/view.ts";
 import {
   deleteNode,
-  duplicateNode,
   group,
   moveAmongSiblings,
   nudge,
   reorderZ,
   selectFirstChild,
   selectParent,
+  targetsOf,
   toggleHidden,
   toggleLocked,
   ungroup,
@@ -16,7 +22,7 @@ import {
 } from "./commands.ts";
 import { deleteFrames, duplicateFrames, moveFrames } from "./frames/frame-commands.ts";
 import { placeArmedTool, startDrawing } from "./insert.ts";
-import { viewRootId } from "./selection.ts";
+import { viewArtboard, viewRootId } from "./selection.ts";
 import { copyStyle, pasteStyle } from "./style-clipboard.ts";
 
 const EDITABLE = "[contenteditable]:not([contenteditable='false'])";
@@ -60,22 +66,26 @@ export type ShortcutAction =
   | "layoutGrid"
   | "copyStyle"
   | "pasteStyle"
+  | "commands"
+  | "pasteInPlace"
+  | "flipX"
+  | "flipY"
+  | "autoLayout"
+  | "nextSibling"
+  | "previousSibling"
   | `z-${ZOrder}`
   | `tool-${Tool}`
   | `nudge:${number}:${number}`;
 
-const TOOL_KEYS: Record<string, Tool> = {
-  v: "select",
-  h: "hand",
-  t: "text",
-  f: "frame",
-  r: "rectangle",
-  o: "ellipse",
-  l: "line",
-  i: "image",
-  b: "button",
-  d: "divider",
-};
+const toolKeys = (shift: boolean): Record<string, Tool> =>
+  Object.fromEntries(
+    TOOLS.filter((t) => t.key.startsWith("Shift+") === shift).map((t) => [
+      t.key.replace("Shift+", "").toLowerCase(),
+      t.id,
+    ]),
+  );
+const TOOL_KEYS = toolKeys(false);
+const SHIFT_TOOLS = toolKeys(true);
 
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -84,14 +94,14 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 };
 
-/** Widgets that use letters and arrows themselves. */
-function ownsKeys(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return Boolean(
-    el?.closest?.(
-      "[role='menu'], [role='listbox'], [role='tree'], [role='treegrid'], [role='dialog'], [role='radiogroup'], [role='toolbar'], .guide",
-    ),
-  );
+/** Widgets that use letters themselves. */
+const LETTERS =
+  "[role='menu'], [role='listbox'], [role='tree'], [role='treegrid'], [role='dialog'], .guide";
+/** Widgets that use the arrow keys themselves. */
+const ARROW_KEYS = `${LETTERS}, [role='radiogroup'], [role='toolbar']`;
+
+function ownsKeys(target: EventTarget | null, widgets = ARROW_KEYS): boolean {
+  return Boolean((target as HTMLElement | null)?.closest?.(widgets));
 }
 
 type KeyLike = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">;
@@ -112,6 +122,8 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     if (key === "l" && e.shiftKey) return "toggleLocked";
     if (key === "g") return e.shiftKey ? "ungroup" : "group";
     if (key === "a" && !e.shiftKey) return "selectAll";
+    if (key === "/" || (key === "k" && !e.shiftKey)) return "commands";
+    if (key === "v" && e.shiftKey) return "pasteInPlace";
     if (key === "]") return "z-forward";
     if (key === "[") return "z-backward";
     return null;
@@ -130,7 +142,15 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
   }
   if (e.key === "?") return "help";
   if (e.shiftKey && key === "g") return "layoutGrid";
-  if (e.shiftKey) return null;
+  if (e.key === "Tab") return e.shiftKey ? "previousSibling" : "nextSibling";
+  if (e.shiftKey) {
+    if (key === "h") return "flipX";
+    if (key === "v") return "flipY";
+    if (key === "a") return "autoLayout";
+    if (e.key === "Enter") return "selectParent";
+    const shifted = SHIFT_TOOLS[key];
+    return shifted ? `tool-${shifted}` : null;
+  }
   if (e.key === "]") return "z-front";
   if (e.key === "[") return "z-back";
   const tool = TOOL_KEYS[key];
@@ -139,6 +159,17 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
   if (e.key === "Enter") return "selectFirstChild";
   if (e.key === "Delete" || e.key === "Backspace") return "delete";
   return null;
+}
+
+/** Selects the element after or before the selected one, going round at the ends. */
+function stepSibling(store: EditorStore, by: 1 | -1): boolean {
+  const { doc, selection, select } = store.getState();
+  const parentId = selection ? doc.nodes[selection]?.parentId : null;
+  const siblings = doc.nodes[parentId ?? ""]?.children ?? [];
+  if (siblings.length < 2) return false;
+  const at = siblings.indexOf(selection!);
+  select(siblings[(at + by + siblings.length) % siblings.length]!);
+  return true;
 }
 
 /** Keys that act on selected frames. */
@@ -167,7 +198,7 @@ function frameKey(store: EditorStore, action: string): boolean {
 
 /** Shared by the app window and the canvas iframe document. Returns true when handled. */
 export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
-  if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     if (!isTypingTarget(e.target)) {
       e.preventDefault();
       startDrawing(store);
@@ -179,6 +210,11 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
     e.preventDefault();
     return true;
   }
+  // A page's own buttons and links would take the Tab key otherwise.
+  const onCanvas =
+    (e.target as Element | null)?.ownerDocument?.documentElement?.dataset?.runeShell === "1" ||
+    e.target === document.body;
+  if (e.key === "Tab" && (!onCanvas || !store.getState().selection)) return false;
   if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target)) return false;
   const action = resolveShortcut(e);
   if (!action) return false;
@@ -189,11 +225,13 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
     e.preventDefault();
     return true;
   }
-  if ((action.startsWith("tool-") || action.startsWith("nudge:")) && ownsKeys(e.target)) {
-    return false;
-  }
+  if (action.startsWith("tool-") && ownsKeys(e.target, LETTERS)) return false;
+  if (action.startsWith("nudge:") && ownsKeys(e.target)) return false;
   if (action.startsWith("tool-")) {
-    s.setTool(action.slice(5) as Tool);
+    const tool = action.slice(5) as Tool;
+    // Artboards hold one section of their own.
+    if (tool === "section" && viewArtboard(s)) return false;
+    s.setTool(tool);
     e.preventDefault();
     return true;
   }
@@ -222,8 +260,19 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
     case "redo":
       s.redo();
       break;
+    case "commands":
+      toolState.setState({ commands: true });
+      break;
+    case "pasteInPlace":
+      pasteInPlace(store);
+      break;
+    case "nextSibling":
+    case "previousSibling":
+      if (!stepSibling(store, action === "nextSibling" ? 1 : -1)) return false;
+      break;
     case "selectParent":
-      if (s.tool !== "select") s.setTool("select");
+      if (toolState.getState().repeat) toolState.setState({ repeat: null });
+      else if (s.tool !== "select") s.setTool("select");
       else selectParent(store);
       break;
     case "selectAll": {
@@ -242,16 +291,20 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
     }
     case "selectFirstChild":
       // Enter places an armed insert tool; otherwise it steps into the selection.
-      if (!placeArmedTool(store) && !selectFirstChild(store)) return false;
+      if (placeArmedTool(store) || selectFirstChild(store)) break;
+      if (!id || !getView(store)?.editText(id)) return false;
       break;
     default: {
       if (!id) return false;
       if (action === "delete") deleteNode(store, id);
-      else if (action === "duplicate") duplicateNode(store, id);
+      else if (action === "duplicate") duplicateAgain(store, targetsOf(store));
       else if (action === "toggleHidden") toggleHidden(store, id);
       else if (action === "toggleLocked") toggleLocked(store, id);
       else if (action === "group") group(store);
       else if (action === "ungroup") ungroup(store);
+      else if (action === "flipX" || action === "flipY") {
+        flipSelection(store, action === "flipX" ? "x" : "y");
+      } else if (action === "autoLayout") autoLayout(store);
       else if (action.startsWith("z-")) reorderZ(store, action.slice(2) as ZOrder);
       else moveAmongSiblings(store, id, action === "moveUp" ? -1 : 1);
     }

@@ -10,6 +10,9 @@ export interface PictureGeometry {
   turn: 0 | 90 | 180 | 270;
   flipX: boolean;
   flipY: boolean;
+  /** Degrees the source is turned inside its crop, and how much it grows to leave no empty corner. */
+  tilt: number;
+  grow: number;
   /** Natural size of what is shown: cropped, then turned. */
   width: number;
   height: number;
@@ -24,15 +27,20 @@ export function pictureGeometry(
   const flipX = props.flip?.horizontal === true;
   const flipY = props.flip?.vertical === true;
   const whole = crop.x === 0 && crop.y === 0 && crop.width === 1 && crop.height === 1;
-  if (whole && !turn && !flipX && !flipY) return null;
+  if (whole && !turn && !flipX && !flipY && !props.straighten) return null;
   const width = crop.width * source.width;
   const height = crop.height * source.height;
   const sideways = turn === 90 || turn === 270;
+  const tilt = props.straighten ?? 0;
+  const angle = (Math.abs(tilt) * Math.PI) / 180;
+  const longer = Math.max(width / height, height / width);
   return {
     crop,
     turn,
     flipX,
     flipY,
+    tilt,
+    grow: Math.cos(angle) + longer * Math.sin(angle),
     width: sideways ? height : width,
     height: sideways ? width : height,
   };
@@ -79,6 +87,9 @@ export function pictureRules(selector: string, picture: PictureGeometry): string
   const { crop, turn } = picture;
   const sideways = turn === 90 || turn === 270;
   const percent = (value: number) => `${n(value * 100)}%`;
+  const tilted = picture.tilt
+    ? `transform-origin:${percent(crop.x + crop.width / 2)} ${percent(crop.y + crop.height / 2)};transform:rotate(${n(picture.tilt)}deg) scale(${n(picture.grow)});`
+    : "";
   const transform = [
     "translate(-50%,-50%)",
     turn ? `rotate(${turn}deg)` : "",
@@ -91,7 +102,7 @@ export function pictureRules(selector: string, picture: PictureGeometry): string
   return [
     `${selector} .rp-v{position:absolute;overflow:hidden;container-type:size;width:var(--rp-pw);height:var(--rp-ph);left:calc((100cqw - var(--rp-pw)) * var(--rp-x));top:calc((100cqh - var(--rp-ph)) * var(--rp-y));}`,
     `${selector} .rp-t{position:absolute;overflow:hidden;left:50%;top:50%;${sideways ? "width:100cqh;height:100cqw" : "width:100%;height:100%"};transform:${transform};}`,
-    `${selector} img{position:absolute;max-width:none;width:${percent(1 / crop.width)};height:${percent(1 / crop.height)};left:${percent(-crop.x / crop.width)};top:${percent(-crop.y / crop.height)};}`,
+    `${selector} img{position:absolute;max-width:none;width:${percent(1 / crop.width)};height:${percent(1 / crop.height)};left:${percent(-crop.x / crop.width)};top:${percent(-crop.y / crop.height)};${tilted}}`,
   ].join("\n");
 }
 

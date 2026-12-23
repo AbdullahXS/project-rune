@@ -8,6 +8,7 @@ import { editorExtensions } from "./extensions.ts";
 import { DesignDialogs } from "./generate/DesignDialogs.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { LeftPanel } from "./LeftPanel.tsx";
+import { PanelResizer, usePanelWidths } from "./PanelResizer.tsx";
 import { Present } from "./Present.tsx";
 import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
 import { handleEditorKey } from "./shortcuts.ts";
@@ -40,6 +41,7 @@ export function Editor() {
   const drawer = useEditor((s) => s.drawer);
   const presenting = useEditor((s) => s.presenting);
   const hidden = useEditor((s) => s.hidden);
+  const widths = usePanelWidths();
   const closePanel = () => store.getState().openPanel(null);
   return (
     <div className="editor">
@@ -50,6 +52,7 @@ export function Editor() {
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the drawer from anywhere inside it */}
       <div
         className="workspace"
+        style={widths}
         data-drawer={drawer ?? undefined}
         data-hide-left={hidden.left ? "" : undefined}
         data-hide-right={hidden.right ? "" : undefined}
@@ -74,6 +77,8 @@ export function Editor() {
         <Region name="Inspector">
           <Inspector />
         </Region>
+        <PanelResizer side="left" />
+        <PanelResizer side="right" />
         {shortcuts ? (
           <ShortcutsDialog onClose={() => store.getState().showShortcuts(false)} />
         ) : null}

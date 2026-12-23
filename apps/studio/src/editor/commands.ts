@@ -29,7 +29,42 @@ export function styleOp(
 ): Operation {
   return {
     type: "node.updateStyle",
-    params: { nodeId, target: styleTarget(store), set, ...(unset?.length && { unset }) },
+    params: {
+      nodeId,
+      target: styleTarget(store),
+      set: withPin(store, nodeId, set),
+      ...(unset?.length && { unset }),
+    },
+  };
+}
+
+/** Size of the box a free element is placed in. */
+export function parentSize(store: EditorStore, nodeId: string) {
+  const css = getBridge(store)?.style(nodeId);
+  if (!css) return null;
+  const sum = (...names: string[]) =>
+    names.reduce((n, name) => n + (Number.parseFloat(css.getPropertyValue(name)) || 0), 0);
+  const width = sum("left", "margin-left", "width", "margin-right", "right");
+  const height = sum("top", "margin-top", "height", "margin-bottom", "bottom");
+  return width >= 1 && height >= 1 ? { width: round(width), height: round(height) } : null;
+}
+
+/** A pinned element's pixels belong to the parent size they were measured in: write both. */
+function withPin(store: EditorStore, nodeId: string, set: Record<string, unknown>) {
+  const style = nodeOf(store, nodeId)?.style;
+  const now = { ...style?.base, ...style?.[styleTarget(store)] };
+  const { pin } = now;
+  const keys = ["left", "top", "width", "height"] as const;
+  if (!pin || "pin" in set || !keys.some((k) => k in set)) return set;
+  const size = parentSize(store, nodeId);
+  const box = getBridge(store)?.box(nodeId);
+  if (!size || !box) return set;
+  if (size.width === pin.parentWidth && size.height === pin.parentHeight) return set;
+  const measured = keys.flatMap((k) => (typeof now[k] === "number" ? [[k, round(box[k])]] : []));
+  return {
+    ...Object.fromEntries(measured),
+    ...set,
+    pin: { ...pin, parentWidth: size.width, parentHeight: size.height },
   };
 }
 

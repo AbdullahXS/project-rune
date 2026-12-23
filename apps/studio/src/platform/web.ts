@@ -1,6 +1,7 @@
 import type { RuneDocument } from "@rune/document";
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
-import type { BrandKit, CloudLink, PlatformAdapter, ProjectSummary } from "./types.ts";
+import type { BrandKit, CloudLink, PlatformAdapter, ProjectSummary, VersionInfo } from "./types.ts";
+import { createVersionStore, versionKey } from "./versions.ts";
 import { createBlobStore } from "./web-blobs.ts";
 
 interface RuneDB extends DBSchema {
@@ -9,6 +10,8 @@ interface RuneDB extends DBSchema {
   kits: { key: string; value: BrandKit };
   blobs: { key: string; value: BlobRecord };
   backups: { key: string; value: unknown };
+  history: { key: string; value: VersionInfo[] };
+  versions: { key: string; value: Uint8Array };
 }
 
 export interface BlobRecord {
@@ -19,8 +22,8 @@ export interface BlobRecord {
   addedAt: number;
 }
 
-/** IndexedDB schema version. 1: documents + summaries. 2: `kits`. 3: `blobs`. 4: `backups`. */
-export const DB_VERSION = 4;
+/** IndexedDB schema version. 1: documents + summaries. 2: `kits`. 3: `blobs`. 4: `backups`. 5: `history`, `versions`. */
+export const DB_VERSION = 5;
 
 async function saveFile(blob: Blob, suggestedName: string): Promise<void> {
   const picker = (
@@ -81,6 +84,10 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
         }
         if (oldVersion < 4) {
           database.createObjectStore("backups");
+        }
+        if (oldVersion < 5) {
+          database.createObjectStore("history");
+          database.createObjectStore("versions");
         }
       },
       // A newer tab wants to upgrade: let go so it is not blocked forever.
@@ -162,8 +169,15 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
         return result;
       },
       async remove(id) {
-        const tx = (await db()).transaction(["documents", "summaries", "backups"], "readwrite");
+        const tx = (await db()).transaction(
+          ["documents", "summaries", "backups", "history", "versions"],
+          "readwrite",
+        );
         await Promise.all([
+          tx.objectStore("history").delete(id),
+          tx
+            .objectStore("versions")
+            .delete(IDBKeyRange.bound(versionKey(id, ""), versionKey(id, "\uffff"))),
           tx.objectStore("backups").delete(id),
           tx.objectStore("documents").delete(id),
           tx.objectStore("summaries").delete(id),
@@ -179,6 +193,16 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
         await (await db()).put("backups", doc, doc.id);
       },
     },
+    versions: createVersionStore({
+      readList: async (id) => (await db()).get("history", id),
+      writeList: async (id, list) => void (await (await db()).put("history", list, id)),
+      readDocument: async (key) => (await db()).get("versions", key),
+      writeDocument: async (key, bytes) => void (await (await db()).put("versions", bytes, key)),
+      removeDocument: async (key) => (await db()).delete("versions", key),
+      // Shared across tabs where the Web Locks API exists.
+      exclusive: (work) =>
+        navigator.locks ? navigator.locks.request(`rune-versions:${dbName}`, work) : work(),
+    }),
     kits: {
       async list() {
         const all = await (await db()).getAll("kits");

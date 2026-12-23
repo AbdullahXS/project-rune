@@ -582,7 +582,10 @@ textarea.input {
 .workspace {
   position: relative;
   display: grid;
-  grid-template-columns: clamp(220px, 16vw, 320px) minmax(0, 1fr) clamp(256px, 18vw, 360px);
+  grid-template-columns: var(--left-w, clamp(220px, 16vw, 320px)) minmax(0, 1fr) var(
+      --right-w,
+      clamp(256px, 18vw, 360px)
+    );
   min-height: 0;
 }
 .panel {
@@ -1613,10 +1616,10 @@ input.frame-title-input {
 }
 @media (min-width: 900px) {
   .workspace[data-hide-left] {
-    grid-template-columns: minmax(0, 1fr) clamp(256px, 18vw, 360px);
+    grid-template-columns: minmax(0, 1fr) var(--right-w, clamp(256px, 18vw, 360px));
   }
   .workspace[data-hide-right] {
-    grid-template-columns: clamp(220px, 16vw, 320px) minmax(0, 1fr);
+    grid-template-columns: var(--left-w, clamp(220px, 16vw, 320px)) minmax(0, 1fr);
   }
   .workspace[data-hide-left][data-hide-right] {
     grid-template-columns: minmax(0, 1fr);
@@ -1887,11 +1890,6 @@ input.frame-title-input {
 .shortcut-grid kbd {
   font: inherit;
 }
-.align-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
 .tree-toggle {
   display: inline-flex;
   flex: none;
@@ -1938,28 +1936,6 @@ input.frame-title-input {
 .layer-matches button:hover,
 .layer-matches button[aria-current] {
   background: var(--accent-bg);
-}
-.auto-layout {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-}
-.align-grid {
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, 20px);
-  margin-left: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.align-grid button {
-  width: 20px;
-  height: 20px;
-  border: 0;
-  background: radial-gradient(circle, var(--text-muted) 1.5px, transparent 2px);
-}
-.align-grid button[aria-pressed="true"] {
-  background: radial-gradient(circle, var(--accent) 4px, transparent 4.5px);
 }
 input[data-scrub]:not(:focus) {
   cursor: ew-resize;

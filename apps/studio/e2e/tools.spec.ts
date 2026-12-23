@@ -15,7 +15,7 @@ test("tools: library shapes, the pen, shapes and icons, and tools that follow th
   await expect(page.getByRole("radio", { name: "Divider" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "More shapes" }).click();
-  await page.getByRole("menuitem", { name: "Star", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Star S", exact: true }).click();
   await page.getByRole("radio", { name: "Star" }).press("Enter");
   await expect(shapes).toHaveCount(1);
 
@@ -73,14 +73,30 @@ test("a gradient is added, edited and undone in one step each", async ({ page })
   const image = () => section.evaluate((el) => getComputedStyle(el).backgroundImage);
   await page.getByRole("radio", { name: "Advanced" }).click();
   await section.click({ position: { x: 10, y: 10 } });
-  await page.getByRole("button", { name: "Add gradient" }).click();
+  const fill = page.getByRole("region", { name: "Fill", exact: true });
+  if ((await fill.getByRole("listitem").count()) === 0) {
+    await fill.getByRole("button", { name: "Add fill" }).click();
+  }
+  await fill
+    .getByRole("button", { name: /^Fill: / })
+    .first()
+    .click();
+  await page.getByRole("radio", { name: "Linear" }).click();
   await expect.poll(image).toContain("linear-gradient(");
-  await page.getByRole("spinbutton", { name: "Gradient angle" }).fill("90");
+  await page.getByRole("textbox", { name: "Gradient angle" }).fill("90");
   await expect.poll(image).toContain("linear-gradient(90deg");
   await page.getByRole("radio", { name: "Radial" }).click();
   await expect.poll(image).toContain("radial-gradient");
+  await page.waitForTimeout(900);
   await page.getByRole("button", { name: "Add stop" }).click();
-  await expect(page.getByRole("spinbutton", { name: "Stop 3 position" })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Stop 3" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await undo(page);
-  await expect(page.getByRole("spinbutton", { name: "Stop 3 position" })).toHaveCount(0);
+  await expect.poll(image).toContain("radial-gradient");
+  await page
+    .getByRole("button", { name: /^Fill: / })
+    .first()
+    .click();
+  await expect(page.getByRole("slider", { name: "Stop 2" })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Stop 3" })).toHaveCount(0);
 });

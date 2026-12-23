@@ -204,3 +204,26 @@ describe("caps, joins and fill rule", () => {
     expect(hit("nonzero")).not.toBeNull();
   });
 });
+
+describe("dashes", () => {
+  const dash = (value: string, wrap = "") => {
+    const r = ok(
+      svg(
+        `<g ${wrap}><path d="M0 0H20" stroke="#000000" stroke-width="2" stroke-dasharray="${value}"/></g>`,
+      ),
+    );
+    return { node: Object.values(r.asset.nodes).find((n) => n.type === "path"), r };
+  };
+  it("keeps dash lengths, scaled with the drawing", () => {
+    expect(dash("4 2").node).toMatchObject({ strokeDash: [4, 2] });
+    expect(dash("4, 2px", 'transform="scale(2)"').node).toMatchObject({ strokeDash: [8, 4] });
+    expect(dash("3").node).toMatchObject({ strokeDash: [3, 3] });
+  });
+  it("leaves out what it cannot check, and says so", () => {
+    for (const bad of ["10% 5%", "-4 2", "calc(1px)", "1 2 3 4 5 6 7 8", "9999 1"]) {
+      const { node, r } = dash(bad);
+      expect(node).not.toHaveProperty("strokeDash");
+      expect(r.warnings).toContain("Dashed strokes are drawn solid");
+    }
+  });
+});

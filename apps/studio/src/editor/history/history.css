@@ -1,0 +1,141 @@
+.hy {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hy-keep,
+.hy-rename {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.hy-keep .field,
+.hy-rename .field {
+  flex: 1;
+}
+.hy-day {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.hy-list,
+.hy-lost {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hy-list li {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius);
+}
+.hy-list li:hover {
+  background: var(--bg-hover);
+}
+.hy-version {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hy-version:focus-visible {
+  outline: 2px solid var(--focus);
+  border-radius: var(--radius);
+}
+.hy-list li[data-named] .hy-version {
+  color: var(--text);
+  font-weight: 500;
+}
+.hy-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hy-time {
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+.hy-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hy-pages {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.hy-pages label {
+  flex: none;
+  padding: 5px 10px;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.hy-pages label[data-on] {
+  background: var(--fill);
+  color: var(--text);
+}
+.hy-pages label:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.hy-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.hy-sides figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.hy-sides figcaption {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.hy-sides figure > div {
+  display: grid;
+  place-items: center;
+  height: min(56vh, 720px);
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--bg-canvas);
+}
+.hy-lost li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+}
+.hy-lost li + li {
+  border-top: 1px solid var(--border);
+}
+.hy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .hy-sides {
+    grid-template-columns: 1fr;
+  }
+  .hy-sides figure > div {
+    height: 34vh;
+  }
+}

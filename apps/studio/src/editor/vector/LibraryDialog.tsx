@@ -1,14 +1,81 @@
-/** Searchable library of shapes and icons. */
+/** Searchable library of shapes and icons, shown in the colour and line they will arrive in. */
 import type { VectorAsset } from "@rune/document";
-import { iconAsset, SHAPES, searchIcons, vectorToSvg } from "@rune/graphics";
-import { useMemo, useState } from "react";
-import { Button, Dialog } from "../../ui/primitives.tsx";
-import { useEditor } from "../store-context.tsx";
+import { ICONS, type IconInfo, iconAsset, SHAPES, type ShapeDefinition } from "@rune/graphics";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Dialog } from "../../ui/primitives.tsx";
+import { ColourPanel } from "../colour/ColourPanel.tsx";
+import { PopoverButton } from "../controls/index.tsx";
+import { StyleContext, type StyleCtx } from "../inspector/style-context.tsx";
+import "../inspector/inspector.css";
+import { useEditor, useEditorStore } from "../store-context.tsx";
+import { Amount } from "./Amount.tsx";
 import { colorOf } from "./Artwork.tsx";
+import { dropOnPage, useDragOntoPage } from "./drag-place.ts";
+import {
+  CATEGORIES,
+  type Category,
+  findIcons,
+  findShapes,
+  iconGroup,
+  recentPicks,
+  rememberPick,
+  SHAPE_GROUPS,
+} from "./library-index.ts";
+import type { Paint } from "./model.ts";
+import { ArtPreview } from "./Preview.tsx";
 import "./vector.css";
 
-const matches = (query: string, words: readonly string[]) =>
-  words.some((w) => w.toLowerCase().includes(query));
+type Entry = { shape: ShapeDefinition } | { icon: IconInfo };
+const idOf = (e: Entry) => ("shape" in e ? `shape:${e.shape.id}` : `icon:${e.icon.name}`);
+
+/** Shapes stretch with their box and stay adjustable; icons keep their proportions. */
+function build(entry: Entry, paint: Paint, width: number): VectorAsset {
+  if ("icon" in entry) return iconAsset(entry.icon.name, { stroke: paint, strokeWidth: width });
+  const { shape } = entry;
+  const filled = shape.create(undefined, { fill: paint, name: shape.name });
+  // Only what is a line by nature takes the colour as its line.
+  const open = Object.values(filled.nodes).some((n) => n.type !== "group" && n.fill === "none");
+  const asset = open ? shape.create(undefined, { stroke: paint, name: shape.name }) : filled;
+  return { ...asset, origin: "drawn" };
+}
+
+const Tile = memo(function Tile({
+  entry,
+  paint,
+  width,
+  onPick,
+  onGrab,
+}: {
+  entry: Entry;
+  paint: Paint;
+  width: number;
+  onPick: (entry: Entry) => void;
+  onGrab: (e: React.PointerEvent<HTMLElement>, entry: Entry) => void;
+}) {
+  const asset = useMemo(() => build(entry, paint, width), [entry, paint, width]);
+  const name = "shape" in entry ? entry.shape.name : entry.icon.name;
+  return (
+    <button
+      type="button"
+      data-tile=""
+      aria-label={"shape" in entry ? `${name} shape` : `${name} icon`}
+      title={name}
+      onClick={() => onPick(entry)}
+      onPointerDown={(e) => onGrab(e, entry)}
+      onDragStart={(e) => e.preventDefault()}
+    >
+      <ArtPreview asset={asset} />
+      <span>{name.replaceAll("-", " ")}</span>
+    </button>
+  );
+});
+
+const byId = new Map<string, Entry>([
+  ...SHAPES.map((shape) => [`shape:${shape.id}`, { shape }] as const),
+  ...ICONS.map((icon) => [`icon:${icon.name}`, { icon }] as const),
+]);
+const entryOf = (id: string) => byId.get(id) as Entry;
+const PAGE = 120;
 
 export default function LibraryDialog({
   onPick,
@@ -17,79 +84,210 @@ export default function LibraryDialog({
   onPick: (asset: VectorAsset) => void;
   onClose: () => void;
 }) {
+  const store = useEditorStore();
   const dna = useEditor((s) => s.doc.dna);
   const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const accent =
-    Object.entries(dna.color).find(([, c]) => c.role === "accent")?.[0] ??
-    Object.keys(dna.color)[0] ??
-    "accent";
-  const paint = { token: `color.${accent}` };
-  const shapes = SHAPES.filter((s) => !q || matches(q, [s.name, s.id, ...s.keywords]));
-  const icons = useMemo(() => searchIcons(q, 90), [q]);
-  // Previews follow the text colour of the dialog; the placed artwork keeps its brand colour.
-  const thumb = (asset: VectorAsset) => (
-    <span
-      aria-hidden
-      className="ve-thumb"
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: built-in artwork, escaped by the serialiser
-      dangerouslySetInnerHTML={{
-        __html: vectorToSvg(asset, {
-          resolveColor: () => colorOf(dna, undefined, "currentColor"),
-        }),
-      }}
-    />
+  const [category, setCategory] = useState<Category>("All");
+  const [limit, setLimit] = useState(PAGE);
+  const [recent] = useState(recentPicks);
+  const [error, setError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [paint, setPaint] = useState<Paint>(() => ({
+    token: `color.${
+      Object.entries(dna.color).find(([, c]) => c.role === "accent")?.[0] ??
+      Object.keys(dna.color)[0] ??
+      "accent"
+    }`,
+  }));
+  const [width, setWidth] = useState(2);
+  const scroller = useRef<HTMLDivElement>(null);
+  const drag = useDragOntoPage(setDragging);
+
+  const q = query.trim();
+  const groups = useMemo(() => {
+    const out: [string, Entry[]][] = [];
+    if (q) {
+      const shapes = findShapes(q);
+      const icons = findIcons(q);
+      if (shapes.length > 0) out.push(["Shapes", shapes.map((s) => entryOf(`shape:${s.id}`))]);
+      if (icons.length > 0) out.push(["Icons", icons.map((i) => entryOf(`icon:${i.name}`))]);
+      return out;
+    }
+    if (category === "All") {
+      const known = recent.flatMap((id) => byId.get(id) ?? []);
+      if (known.length > 0) out.push(["Recent", known]);
+    }
+    if (category === "All" || category === "Shapes") {
+      for (const [name, ids] of SHAPE_GROUPS) {
+        out.push([name, ids.flatMap((id) => byId.get(`shape:${id}`) ?? [])]);
+      }
+    }
+    if (category !== "Shapes") {
+      const icons = ICONS.filter((i) => category === "All" || iconGroup(i) === category);
+      out.push([
+        category === "All" ? "Icons" : category,
+        icons.map((i) => entryOf(`icon:${i.name}`)),
+      ]);
+    }
+    return out;
+  }, [q, category, recent]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new list starts at its top
+  useEffect(() => {
+    setLimit(PAGE);
+    scroller.current?.scrollTo(0, 0);
+  }, [q, category]);
+
+  const latest = useRef({ paint, width, onPick, onClose, drag });
+  latest.current = { paint, width, onPick, onClose, drag };
+  const pick = useCallback((entry: Entry) => {
+    const now = latest.current;
+    if (now.drag.wasDrag()) return;
+    rememberPick(idOf(entry));
+    now.onPick(build(entry, now.paint, now.width));
+  }, []);
+  const grab = useCallback(
+    (e: React.PointerEvent<HTMLElement>, entry: Entry) =>
+      latest.current.drag.begin(e, (at) => {
+        const now = latest.current;
+        if (!dropOnPage(store, at, build(entry, now.paint, now.width))) return;
+        rememberPick(idOf(entry));
+        now.onClose();
+      }),
+    [store],
   );
+
+  let left = limit;
+  const total = groups.reduce((n, [, list]) => n + list.length, 0);
+
+  /** Arrow keys walk through the grid the way it looks. */
+  const walk = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-tile]")];
+    const at = tiles.indexOf(document.activeElement as HTMLElement);
+    const here = tiles[at]?.getBoundingClientRect();
+    if (!here) return;
+    let next: HTMLElement | undefined;
+    if (e.key === "ArrowRight") next = tiles[at + 1];
+    else if (e.key === "ArrowLeft") next = tiles[at - 1];
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const down = e.key === "ArrowDown";
+      const list = down ? tiles.slice(at + 1) : tiles.slice(0, at).reverse();
+      next = list.find((t) => {
+        const r = t.getBoundingClientRect();
+        return Math.abs(r.x - here.x) < 4 && (down ? r.y > here.y + 4 : r.y < here.y - 4);
+      });
+    } else return;
+    e.preventDefault();
+    next?.focus();
+  };
+
   return (
-    <Dialog title="Shapes and icons" isOpen onOpenChange={(open) => !open && onClose()} wide>
-      <div className="ve-library">
-        <input
-          className="input"
-          type="search"
-          aria-label="Search shapes and icons"
-          placeholder="Search, e.g. arrow or heart"
-          value={query}
-          // biome-ignore lint/a11y/noAutofocus: the dialog exists to search
-          autoFocus
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div className="ve-library-scroll">
-          {shapes.length > 0 ? <h3>Shapes</h3> : null}
-          <ul className="ve-library-grid">
-            {shapes.map((shape) => (
-              <li key={shape.id}>
+    <StyleContext.Provider value={{ dna } as StyleCtx}>
+      <Dialog title="Shapes and icons" isOpen onOpenChange={(open) => !open && onClose()} wide>
+        <div className="lib" data-dragging={dragging || undefined}>
+          <div className="lib-side">
+            <input
+              className="input"
+              type="search"
+              aria-label="Search shapes and icons"
+              placeholder="Search"
+              value={query}
+              // biome-ignore lint/a11y/noAutofocus: the dialog exists to search
+              autoFocus
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <fieldset className="lib-cats">
+              <legend className="sr-only">Category</legend>
+              {CATEGORIES.map((c) => (
                 <button
+                  key={c}
                   type="button"
-                  aria-label={`${shape.name} shape`}
-                  title={shape.name}
-                  onClick={() => onPick(shape.create(undefined, { fill: paint, name: shape.name }))}
+                  aria-pressed={!q && category === c}
+                  onClick={() => {
+                    setQuery("");
+                    setCategory(c);
+                  }}
                 >
-                  {thumb(shape.create())}
+                  {c}
                 </button>
-              </li>
-            ))}
-          </ul>
-          {icons.length > 0 ? <h3>Icons</h3> : null}
-          <ul className="ve-library-grid">
-            {icons.map((icon) => (
-              <li key={icon.name}>
-                <button
-                  type="button"
-                  aria-label={`${icon.name} icon`}
-                  title={icon.name}
-                  onClick={() => onPick(iconAsset(icon.name, { stroke: paint }))}
-                >
-                  {thumb(iconAsset(icon.name))}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {shapes.length + icons.length === 0 ? <p className="hint">Nothing matches.</p> : null}
+              ))}
+            </fieldset>
+            <div className="lib-look">
+              <PopoverButton
+                label={`Colour, ${typeof paint === "string" ? paint : paint.token.slice(6)}`}
+                button={
+                  <>
+                    <span
+                      className="ve-swatch"
+                      style={{ background: colorOf(dna, paint, "transparent") }}
+                    />
+                    <span className="sf-paint-name">
+                      {typeof paint === "string" ? paint : paint.token.slice(6)}
+                    </span>
+                  </>
+                }
+              >
+                <ColourPanel
+                  none={false}
+                  label="Colour"
+                  value={paint as never}
+                  onPick={(v) => setPaint(v as Paint)}
+                  onError={setError}
+                />
+                {error ? (
+                  <p className="field-error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+              </PopoverButton>
+              <Amount
+                label="Icon line"
+                value={width}
+                min={0.5}
+                max={4}
+                step={0.25}
+                neutral={2}
+                onChange={setWidth}
+              />
+            </div>
+          </div>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: arrow keys between the tiles */}
+          <div
+            ref={scroller}
+            className="lib-list"
+            onKeyDown={walk}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (limit < total && el.scrollTop + el.clientHeight > el.scrollHeight - 600) {
+                setLimit(limit + PAGE);
+              }
+            }}
+          >
+            {groups.map(([name, list]) => {
+              const shown = list.slice(0, Math.max(0, left));
+              left -= shown.length;
+              return shown.length > 0 ? (
+                <section key={name} aria-label={name}>
+                  <h3>{name}</h3>
+                  <div className="lib-grid">
+                    {shown.map((entry) => (
+                      <Tile
+                        key={idOf(entry)}
+                        entry={entry}
+                        paint={paint}
+                        width={width}
+                        onPick={pick}
+                        onGrab={grab}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ) : null;
+            })}
+            {total === 0 ? <p className="lib-none">No matches</p> : null}
+          </div>
         </div>
-        <div className="dialog-actions">
-          <Button onPress={onClose}>Close</Button>
-        </div>
-      </div>
-    </Dialog>
+      </Dialog>
+    </StyleContext.Provider>
   );
 }

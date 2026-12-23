@@ -3,7 +3,7 @@
  * wherever it appears. Rules: docs/design/editor-tools.md.
  */
 import { ChevronDown, type LucideIcon, Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogTrigger,
@@ -13,11 +13,13 @@ import {
   SliderThumb,
   SliderTrack,
   ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   TooltipTrigger,
 } from "react-aria-components";
 import { Menu, MenuItem } from "../../ui/primitives.tsx";
 import { DraftInput, type DraftInputProps } from "../inspector/DraftInput.tsx";
+import { openSections, shownSections, usePanelView, useShownSection } from "../panels/view.ts";
 import "./controls.css";
 
 /** An icon with its tooltip; the label is the accessible name. */
@@ -32,8 +34,6 @@ function Tipped({ label, hint, children }: { label: string; hint?: string; child
     </TooltipTrigger>
   );
 }
-
-const openPanels = new Map<string, boolean>();
 
 /** A titled group. `actions` sit in the title row (add, more); a closed group shows `summary`. */
 export function PanelSection({
@@ -51,20 +51,22 @@ export function PanelSection({
   startOpen?: boolean;
   children?: ReactNode;
 }) {
-  const [open, setOpen] = useState(openPanels.get(id) ?? startOpen);
+  const open = usePanelView((v) => v.sections[id]) ?? startOpen;
+  const ref = useShownSection(id, title);
   return (
-    <section className="ct-section" aria-label={title} data-open={open ? "" : undefined}>
+    <section ref={ref} className="ct-section" aria-label={title} data-open={open ? "" : undefined}>
       <header className="ct-head">
         <h3>
           <button
             type="button"
             aria-expanded={open}
-            onClick={() => {
-              openPanels.set(id, !open);
-              setOpen(!open);
-            }}
+            onClick={(e) =>
+              // With Alt, every section follows.
+              openSections(e.altKey ? shownSections.getState().list.map((s) => s.id) : [id], !open)
+            }
           >
             {title}
+            <ChevronDown size={12} strokeWidth={1.75} className="ct-fold" aria-hidden />
           </button>
         </h3>
         {!open && summary ? <span className="ct-summary">{summary}</span> : null}
@@ -187,22 +189,30 @@ export function IconChoice<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="ct-icons" role="radiogroup" aria-label={label}>
+    <ToggleButtonGroup
+      className="ct-icons"
+      aria-label={label}
+      selectionMode="single"
+      disallowEmptySelection={value !== null}
+      selectedKeys={value === null ? [] : [value]}
+      onSelectionChange={(keys) => {
+        const next = options.find((o) => keys.has(o.id));
+        if (next) onChange(next.id);
+      }}
+    >
       {options.map((o) => (
         <Tipped key={o.id} label={o.label} {...(o.hint ? { hint: o.hint } : {})}>
-          <RacButton
+          <ToggleButton
+            id={o.id}
             className="ct-icon"
-            // biome-ignore lint/a11y/useSemanticElements: an icon button in a single choice
-            {...{ role: "radio", "aria-checked": value === o.id }}
             aria-label={o.label}
             data-on={value === o.id ? "" : undefined}
-            onPress={() => onChange(o.id)}
           >
             <o.icon size={16} strokeWidth={1.5} aria-hidden />
-          </RacButton>
+          </ToggleButton>
         </Tipped>
       ))}
-    </div>
+    </ToggleButtonGroup>
   );
 }
 
@@ -306,7 +316,11 @@ export function SliderField({
         {label}
       </span>
       <output className="ct-slider-value">{format(value)}</output>
-      <SliderTrack className="ct-track" style={track ? { background: track } : undefined}>
+      <SliderTrack
+        className="ct-track"
+        {...(track && { "data-scale": "" })}
+        style={track ? { background: track } : undefined}
+      >
         <div
           className="ct-track-fill"
           hidden={Boolean(track)}
@@ -321,23 +335,71 @@ export function SliderField({
 /** A button that opens a floating panel beside the inspector, such as the colour picker. */
 export function PopoverButton({
   label,
+  shows,
   button,
   className = "ct-open",
   width = 264,
+  floating = false,
+  onOpenChange,
   children,
 }: {
   label: string;
+  /** The value the button shows as words, read out after its name. */
+  shows?: string | undefined;
   button: ReactNode;
   className?: string;
   width?: number;
+  /** Stays open while its handles on the canvas (`[data-keep-open]`) are used. */
+  floating?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Beside the whole inspector, wherever in it the button stands, so nothing in it is covered.
+  const [offset, setOffset] = useState(12);
+  const [isOpen, setOpen] = useState(false);
+  // A floating panel would close as soon as the inspector scrolls, even while it settles.
+  const scrolling = useRef(false);
+  useEffect(() => {
+    if (!floating) return;
+    const note = () => {
+      scrolling.current = true;
+      setTimeout(() => {
+        scrolling.current = false;
+      });
+    };
+    window.addEventListener("scroll", note, true);
+    return () => window.removeEventListener("scroll", note, true);
+  }, [floating]);
   return (
-    <DialogTrigger>
-      <RacButton className={className} aria-label={label}>
+    <DialogTrigger
+      isOpen={isOpen}
+      onOpenChange={(open) => {
+        if (!open && scrolling.current) return;
+        setOpen(open);
+        const panel = trigger.current?.closest(".panel-right")?.getBoundingClientRect();
+        const left = trigger.current?.getBoundingClientRect().left ?? 0;
+        if (open) setOffset(panel ? left - panel.left + 8 : 12);
+        onOpenChange?.(open);
+      }}
+    >
+      <RacButton
+        ref={trigger}
+        className={className}
+        aria-label={shows ? `${label}: ${shows}` : label}
+      >
         {button}
       </RacButton>
-      <Popover placement="left top" offset={12} className="ct-popover" style={{ width }}>
+      <Popover
+        placement="left top"
+        offset={offset}
+        className="ct-popover"
+        style={{ width }}
+        {...(floating && {
+          isNonModal: true,
+          shouldCloseOnInteractOutside: (el: Element) => !el.closest("[data-keep-open]"),
+        })}
+      >
         <Dialog className="ct-dialog" aria-label={label}>
           {children}
         </Dialog>

@@ -12,7 +12,7 @@ const HOSTILE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" o
 test("draw with the pen, edit a point, recolour by brand token and undo", async ({ page }) => {
   await createProject(page, "Vector");
   await page.getByRole("tab", { name: "Assets" }).click();
-  await page.getByRole("button", { name: "Shapes and icons" }).click();
+  await page.getByRole("button", { name: "Shape library" }).click();
   await page.getByRole("searchbox", { name: "Search shapes and icons" }).fill("star");
   await page.getByRole("button", { name: "Star shape" }).click();
   await expect(canvas(page).locator(".rv svg")).toBeVisible();
@@ -67,18 +67,17 @@ test("draw with the pen, edit a point, recolour by brand token and undo", async 
   await expect(path).toHaveAttribute("d", moved!);
 
   // Recolour every use of the outline colour with another brand token.
-  const recolour = editor.getByRole("region", { name: "Recolour" }).getByRole("combobox").first();
-  const oldToken = await recolour.inputValue();
-  const other = await recolour
-    .locator("option")
-    .evaluateAll(
-      (options, current) =>
-        (options as HTMLOptionElement[]).map((o) => o.value).find((v) => v && v !== current),
-      oldToken,
-    );
   const colour = await path.getAttribute("stroke");
-  await recolour.selectOption(other!);
+  await editor
+    .getByRole("region", { name: "Recolour" })
+    .getByRole("button", { name: /^Recolour / })
+    .last()
+    .click();
+  const swatches = page.getByRole("group", { name: "Colour tokens" }).getByRole("button");
+  await page.locator('[aria-label="Colour tokens"] [aria-pressed="false"]').last().click();
+  await expect(swatches.first()).toBeVisible();
   await expect(path).not.toHaveAttribute("stroke", colour!);
+  await page.keyboard.press("Escape");
   await undo(page);
   await expect(path).toHaveAttribute("stroke", colour!);
 
@@ -117,7 +116,7 @@ test("a hostile SVG is imported without anything that can run or call out", asyn
 test("gradient fill, combining shapes and carrying a path on", async ({ page }) => {
   await createProject(page, "Design tools");
   await page.getByRole("tab", { name: "Assets" }).click();
-  await page.getByRole("button", { name: "Shapes and icons" }).click();
+  await page.getByRole("button", { name: "Shape library" }).click();
   await page.getByRole("searchbox", { name: "Search shapes and icons" }).fill("star");
   await page.getByRole("button", { name: "Star shape" }).click();
   await canvas(page).locator(".rv").dblclick();
@@ -142,14 +141,16 @@ test("gradient fill, combining shapes and carrying a path on", async ({ page }) 
   await surface.press("Control+a");
   await editor.getByRole("button", { name: "Union" }).click();
   await expect(layers).toHaveCount(1);
-  await expect(layers.first()).toContainText("Path");
+  await expect(layers.first()).toContainText("Union");
 
   // A linear gradient shows in the editor and on the page; one undo step removes it.
-  await editor.getByRole("button", { name: "Linear" }).click();
+  await editor.getByRole("button", { name: "Fill colour" }).click();
+  await page.getByRole("radio", { name: "Linear" }).click();
   await expect(surface.locator("linearGradient stop")).toHaveCount(2);
-  await editor.getByRole("button", { name: "Add colour" }).click();
+  await page.getByRole("button", { name: "Add colour" }).click();
   await expect(surface.locator("linearGradient stop")).toHaveCount(3);
   await page.screenshot({ path: "test-results/vector-gradient.png" });
+  await page.keyboard.press("Escape");
 
   // The pen carries an open path on from its end.
   await editor.getByRole("radio", { name: "Pen (P)" }).click();

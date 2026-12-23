@@ -91,14 +91,13 @@ describe("beginInlineEdit", () => {
     other.remove();
   });
 
-  it("Escape cancels and restores the original text", () => {
+  it("Escape ends the edit and keeps the words", () => {
     const el = mount("Keep me");
     const onCommit = vi.fn();
     beginInlineEdit({ el, type: "text", onCommit, onEnd: () => {} });
     (el.firstChild as Text).data = "changed";
     keydown(el, "Escape");
-    expect(onCommit).not.toHaveBeenCalled();
-    expect(el.textContent).toBe("Keep me");
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("changed");
     el.remove();
   });
 

@@ -8,8 +8,10 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-pub const COLLECTIONS: [&str; 6] = [
+pub const COLLECTIONS: [&str; 8] = [
     "documents",
+    "history",
+    "versions",
     "summaries",
     "kits",
     "blobs",

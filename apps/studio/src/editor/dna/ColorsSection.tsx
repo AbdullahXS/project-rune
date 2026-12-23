@@ -50,9 +50,8 @@ export function ColorsSection() {
           <Plus size={14} aria-hidden /> Add colour
         </Button>
       </header>
-      <ContrastBadges />
       <ErrorLine message={error} />
-      <ul className="dna-rows">
+      <ul className="dna-rows dna-colours">
         {keys.map((key) => {
           const token = dna.color[key];
           if (!token) return null;
@@ -64,7 +63,12 @@ export function ColorsSection() {
           };
           return (
             <li key={key} className="dna-row dna-row-color">
-              <span className="dna-swatch" style={{ background: token.value }} aria-hidden />
+              <ColorInput
+                label={`Colour ${key}`}
+                value={token.value}
+                onError={setError}
+                onChange={(hex) => save({ value: hex, ...(token.role && { role: token.role }) })}
+              />
               <NameInput
                 label={`Colour name ${key}`}
                 value={key}
@@ -92,12 +96,6 @@ export function ColorsSection() {
                   })
                 }
               />
-              <ColorInput
-                label={`Colour ${key}`}
-                value={token.value}
-                onError={setError}
-                onChange={(hex) => save({ value: hex, ...(token.role && { role: token.role }) })}
-              />
               <IconButton
                 icon={Trash2}
                 label={`Delete colour ${key}`}
@@ -107,6 +105,7 @@ export function ColorsSection() {
           );
         })}
       </ul>
+      <ContrastBadges />
       {deleting && Object.hasOwn(dna.color, deleting) ? (
         <DeleteTokenDialog group="color" tokenKey={deleting} onClose={() => setDeleting(null)} />
       ) : null}

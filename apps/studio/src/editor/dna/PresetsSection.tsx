@@ -204,12 +204,14 @@ export function PresetsSection() {
             <li key={p.id} className="dna-card">
               <span
                 className="dna-pair-display"
+                data-look-skip
                 style={{ fontFamily: cssFamily(p.display.family, p.display.fallback) }}
               >
                 {p.display.family}
               </span>
               <span
                 className="dna-pair-body"
+                data-look-skip
                 style={{ fontFamily: cssFamily(p.body.family, p.body.fallback) }}
               >
                 {p.body.family}

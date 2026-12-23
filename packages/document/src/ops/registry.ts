@@ -3,9 +3,15 @@ import { COMPONENT_OPS } from "./component-ops.ts";
 import type { Actor, OperationDef } from "./core.ts";
 import { DOC_OPS } from "./doc-ops.ts";
 import { NODE_OPS } from "./node-ops.ts";
+import { VERSION_OPS } from "./version-ops.ts";
 
 /** Every operation the editor, AI, importer and Quality Lab may perform. */
-export const OPERATIONS: readonly OperationDef[] = [...NODE_OPS, ...DOC_OPS, ...COMPONENT_OPS];
+export const OPERATIONS: readonly OperationDef[] = [
+  ...NODE_OPS,
+  ...DOC_OPS,
+  ...COMPONENT_OPS,
+  ...VERSION_OPS,
+];
 
 const BY_TYPE = new Map<string, OperationDef>(OPERATIONS.map((op) => [op.type, op]));
 if (BY_TYPE.size !== OPERATIONS.length) throw new Error("Duplicate operation type in registry");

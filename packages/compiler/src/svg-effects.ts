@@ -9,10 +9,45 @@ export interface Box {
   height: number;
 }
 
+/** Horizontal and vertical radius of each corner, clockwise from the top left. */
+export type Corners = [[number, number], [number, number], [number, number], [number, number]];
+
+const CORNERS = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"] as const;
+
+/** Corner radii as the browser uses them: resolved, and scaled down together when they collide. */
+export function cornersOf(
+  s: StyleProps,
+  box: Box,
+  token: (value: { token: string }) => number,
+): Corners {
+  const one = (value: unknown, whole: number): number => {
+    if (typeof value === "number") return value;
+    const m = typeof value === "string" ? /^([\d.]+)(px|%|rem)$/.exec(value) : null;
+    if (m) return Number(m[1]) * (m[2] === "%" ? whole / 100 : m[2] === "rem" ? 16 : 1);
+    return typeof value === "object" && value !== null ? token(value as { token: string }) : 0;
+  };
+  const raw = CORNERS.map((c) => {
+    const value = s[`border${c}Radius`] ?? s.borderRadius;
+    return [one(value, box.width), one(value, box.height)];
+  }) as Corners;
+  const [tl, tr, br, bl] = raw;
+  const room = (space: number, sum: number) => (sum > space && sum > 0 ? space / sum : 1);
+  const k = Math.min(
+    room(box.width, tl[0] + tr[0]),
+    room(box.width, bl[0] + br[0]),
+    room(box.height, tl[1] + bl[1]),
+    room(box.height, tr[1] + br[1]),
+  );
+  return raw.map(([x, y]) => [Math.max(0, x * k), Math.max(0, y * k)]) as Corners;
+}
+
 type Shape = { tag: string; attrs: Record<string, string> };
 
 /** The element that a `clip-path` CSS shape corresponds to, in the same user space as the box. */
-export function clipShapeElement(clip: NonNullable<StyleProps["clipShape"]>, box: Box): Shape {
+export function clipShapeElement(
+  clip: Exclude<NonNullable<StyleProps["clipShape"]>, { type: "none" }>,
+  box: Box,
+): Shape {
   const x = (percent: number) => box.x + (percent / 100) * box.width;
   const y = (percent: number) => box.y + (percent / 100) * box.height;
   switch (clip.type) {
@@ -57,7 +92,7 @@ export function clipShapeElement(clip: NonNullable<StyleProps["clipShape"]>, box
 }
 
 /** A rounded rectangle whose corners may be elliptical, clockwise from the top left. */
-function rounded(box: Box, radii: [number, number][]): string {
+export function rounded(box: Box, radii: [number, number][]): string {
   const { x, y, width, height } = box;
   const [tl, tr, br, bl] = radii.map(([rx, ry]) =>
     rx > 0 && ry > 0 ? ([rx, ry] as const) : ([0, 0] as const),
@@ -84,7 +119,7 @@ function rounded(box: Box, radii: [number, number][]): string {
 /** The ring between the outer and inner edge of a border; fill it with `evenodd`. */
 export function borderPath(
   box: Box,
-  radius: number,
+  corners: Corners,
   widths: { top: number; right: number; bottom: number; left: number },
 ): string {
   const { top, right, bottom, left } = widths;
@@ -94,19 +129,14 @@ export function borderPath(
     width: Math.max(0, box.width - left - right),
     height: Math.max(0, box.height - top - bottom),
   };
-  const outer = rounded(box, [
-    [radius, radius],
-    [radius, radius],
-    [radius, radius],
-    [radius, radius],
-  ]);
+  const [tl, tr, br, bl] = corners;
   return (
-    outer +
+    rounded(box, corners) +
     rounded(inner, [
-      [radius - left, radius - top],
-      [radius - right, radius - top],
-      [radius - right, radius - bottom],
-      [radius - left, radius - bottom],
+      [tl[0] - left, tl[1] - top],
+      [tr[0] - right, tr[1] - top],
+      [br[0] - right, br[1] - bottom],
+      [bl[0] - left, bl[1] - bottom],
     ])
   );
 }

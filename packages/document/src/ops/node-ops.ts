@@ -19,6 +19,7 @@ import {
   type StyleSet,
   StyleSetSchema,
 } from "../schema/style.ts";
+import { adjustRuns } from "../text-runs.ts";
 import {
   ALL_ACTORS,
   assertEditable,
@@ -258,12 +259,22 @@ export const nodeUpdateProps = defineOp({
     const node = getNode(draft, p.nodeId);
     assertEditable(draft, node.id, ctx);
     const props = node.props as Record<string, unknown>;
+    const formatted =
+      "runs" in node.props && node.props.runs && !(p.props && "runs" in p.props)
+        ? { text: node.props.text, runs: plainCopy(node.props.runs) }
+        : null;
     for (const [key, value] of Object.entries(structuredClone(p.props ?? {}))) {
       // An undefined value means "remove"; never store undefined in the document.
       if (value === undefined) delete props[key];
       else props[key] = value;
     }
     for (const key of p.unset ?? []) delete props[key];
+    // Whoever changes only the words keeps the formatting of those that stay.
+    if (formatted && props.runs && typeof props.text === "string") {
+      const runs = adjustRuns(formatted.text, formatted.runs, props.text);
+      if (runs.length > 0) props.runs = runs;
+      else delete props.runs;
+    }
     // Removing a required prop fails validation here and rolls back the whole transaction.
     assertValidNode(draft, node);
     assertInstancesFit(draft, [node.id]);
@@ -273,7 +284,7 @@ export const nodeUpdateProps = defineOp({
 export const nodeUpdateStyle = defineOp({
   type: "node.updateStyle",
   summary:
-    "Set and/or unset style properties of a node for one target: base (all sizes), tablet, mobile or hover.",
+    "Set and/or unset style properties of a node for one target: base (all sizes), tablet, mobile, or a state (hover, focus, pressed, disabled).",
   params: z.strictObject({
     nodeId: NodeIdSchema,
     target: z.enum(STYLE_TARGETS),

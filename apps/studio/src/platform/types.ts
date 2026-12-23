@@ -75,6 +75,35 @@ export interface StorageInfo {
   persisted: boolean;
 }
 
+export interface VersionInfo {
+  id: string;
+  /** ISO time. */
+  at: string;
+  /** Given by a person; empty for automatic versions. */
+  label: string;
+  /** `restore`: how the project was right before an earlier version replaced it. */
+  reason: "auto" | "manual" | "restore";
+  pages: number;
+  /** Bytes stored. */
+  size: number;
+  /** Hashes of the pictures and fonts it uses, which must outlive it. */
+  files: string[];
+}
+
+/** Earlier versions of a project, on this device. They go with the project. */
+export interface VersionStore {
+  /** Newest first. */
+  list(projectId: string): Promise<VersionInfo[]>;
+  /** The stored document, unvalidated. */
+  get(projectId: string, id: string): Promise<unknown | undefined>;
+  add(
+    doc: RuneDocument,
+    info: { reason: VersionInfo["reason"]; label?: string; at?: string },
+  ): Promise<VersionInfo>;
+  rename(projectId: string, id: string, label: string): Promise<void>;
+  remove(projectId: string, ids: readonly string[]): Promise<void>;
+}
+
 export interface PlatformAdapter {
   blobs: BlobStore;
   storage: {
@@ -104,6 +133,7 @@ export interface PlatformAdapter {
     get(id: string): Promise<unknown | undefined>;
     put(doc: RuneDocument): Promise<void>;
   };
+  versions: VersionStore;
   kits: {
     /** Newest first. */
     list(): Promise<BrandKit[]>;
@@ -111,6 +141,11 @@ export interface PlatformAdapter {
     put(kit: BrandKit): Promise<void>;
     remove(id: string): Promise<void>;
   };
+  /**
+   * Where the app owns its window: waits for `ready` before closing it. When that answers false,
+   * the person is asked first. Browsers have an event of their own for this.
+   */
+  beforeClose?(ready: () => Promise<boolean>): () => void;
   files: {
     save(blob: Blob, suggestedName: string): Promise<void>;
     open(accept: string[]): Promise<File | null>;

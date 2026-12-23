@@ -14,6 +14,8 @@ const CSS_NAME: Partial<Record<StyleKey, string>> = {
   borderColor: "border-top-color",
   borderRadius: "border-top-left-radius",
   textDecoration: "text-decoration-line",
+  decorationStyle: "text-decoration-style",
+  decorationColor: "text-decoration-color",
   backdropBlur: "backdrop-filter",
 };
 

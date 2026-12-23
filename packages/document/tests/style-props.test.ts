@@ -84,7 +84,7 @@ describe("new style props: invalid values", () => {
     ["transition", []],
     [
       "transition",
-      Array.from({ length: 5 }, () => ({ property: "opacity", duration: 1, easing: "ease" })),
+      Array.from({ length: 9 }, () => ({ property: "opacity", duration: 1, easing: "ease" })),
     ],
     ["transition", [{ property: "width", duration: 1, easing: "ease" }]],
     ["transition", [{ property: "opacity", duration: 1 }]],

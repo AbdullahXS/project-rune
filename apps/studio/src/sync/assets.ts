@@ -86,7 +86,7 @@ export type AssetLedger = ReturnType<typeof createAssetLedger>;
 type StoredAsset = Extract<RuneDocument["assets"][string], { storage: unknown }>;
 
 function storedAssets(doc: RuneDocument): StoredAsset[] {
-  return Object.values(doc.assets).filter((a): a is StoredAsset => a.kind !== "vector");
+  return Object.values(doc.assets).filter((a): a is StoredAsset => "storage" in a);
 }
 
 export type Prepared =

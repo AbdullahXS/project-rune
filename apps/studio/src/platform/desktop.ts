@@ -1,8 +1,10 @@
 import type { RuneDocument } from "@rune/document";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { reportError } from "../engine/errors.ts";
 import { sha256Hex } from "./hash.ts";
-import type { BrandKit, PlatformAdapter, ProjectSummary } from "./types.ts";
+import type { BrandKit, PlatformAdapter, ProjectSummary, VersionInfo } from "./types.ts";
+import { createVersionStore, versionKey } from "./versions.ts";
 import { referencedHashes } from "./web-blobs.ts";
 
 type Args = Record<string, unknown>;
@@ -120,7 +122,7 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
         exclusive(async () => {
           if (holders > 0) return 0;
           const used = new Set<string>(keep);
-          for (const collection of ["documents", "backups", "kits"]) {
+          for (const collection of ["documents", "backups", "history", "kits"]) {
             for (const key of await keys(collection)) {
               // Raw text, so even a record that no longer parses keeps its blobs.
               const bytes = await get(collection, key);
@@ -205,6 +207,10 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
         exclusive(async () => {
           await remove("documents", id);
           await remove("backups", id);
+          await remove("history", id);
+          for (const key of await keys("versions")) {
+            if (key.startsWith(versionKey(id, ""))) await remove("versions", key);
+          }
           await remove("summaries", id);
         }),
     },
@@ -214,6 +220,14 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
         await exclusive(() => putJson("backups", doc.id, doc));
       },
     },
+    versions: createVersionStore({
+      readList: (id) => getJson<VersionInfo[]>("history", id),
+      writeList: async (id, list) => void (await putJson("history", id, list)),
+      readDocument: async (key) => (await get("versions", key))?.slice(),
+      writeDocument: async (key, bytes) => void (await put("versions", key, bytes)),
+      removeDocument: async (key) => void (await remove("versions", key)),
+      exclusive,
+    }),
     kits: {
       async list() {
         const all = await Promise.all(
@@ -230,6 +244,15 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
       async remove(id) {
         await exclusive(() => remove("kits", id));
       },
+    },
+    beforeClose(ready) {
+      const listening = getCurrentWindow().onCloseRequested(async (event) => {
+        if (await ready()) return;
+        if (!window.confirm("The last changes could not be saved. Close anyway?")) {
+          event.preventDefault();
+        }
+      });
+      return () => void listening.then((stop) => stop());
     },
     files: {
       async save(blob, suggestedName) {

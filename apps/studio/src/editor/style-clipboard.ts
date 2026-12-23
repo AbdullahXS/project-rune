@@ -6,6 +6,7 @@ import { run, targetsOf } from "./commands.ts";
 let copied: StyleSet | null = null;
 
 export const hasStyle = (): boolean => copied !== null;
+export const copiedStyle = (): StyleSet | null => copied;
 
 export function copyStyle(store: EditorStore): void {
   const { doc, selection } = store.getState();

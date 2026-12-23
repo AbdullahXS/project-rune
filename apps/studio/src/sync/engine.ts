@@ -287,7 +287,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
     sent: RuneDocument,
   ): Promise<void> {
     ledger.setTenant(remote.id, remote.org_id);
-    const hasFiles = Object.values(sent.assets).some((a) => a.kind !== "vector");
+    const hasFiles = Object.values(sent.assets).some((a) => "storage" in a);
     await platform.projects.updateCloud(id, (s) =>
       s.cloud
         ? undefined

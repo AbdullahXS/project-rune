@@ -11,7 +11,7 @@ describe("resolveTarget", () => {
   });
   it("hover wins at every viewport", () => {
     for (const v of ["desktop", "tablet", "mobile"] as const)
-      expect(resolveTarget(v, true)).toBe("hover");
+      expect(resolveTarget(v, "hover")).toBe("hover");
   });
 });
 

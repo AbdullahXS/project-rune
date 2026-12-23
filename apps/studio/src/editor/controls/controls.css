@@ -6,8 +6,8 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 36px;
-  padding: 0 8px 0 12px;
+  height: 42px;
+  padding: 0 calc(var(--pad) - 6px) 0 var(--pad);
 }
 .ct-head h3 {
   flex: 1;
@@ -15,6 +15,9 @@
   min-width: 0;
 }
 .ct-head h3 button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   height: 28px;
   padding: 0;
@@ -22,13 +25,28 @@
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
 }
 .ct-section:not([data-open]) .ct-head h3 button {
   color: var(--text-muted);
+}
+.ct-fold {
+  color: var(--text-faint);
+  opacity: 0;
+  transition:
+    opacity var(--dur),
+    transform var(--dur);
+}
+.ct-head:hover .ct-fold,
+.ct-head h3 button:focus-visible .ct-fold,
+.ct-section:not([data-open]) .ct-fold {
+  opacity: 1;
+}
+.ct-section:not([data-open]) .ct-fold {
+  transform: rotate(-90deg);
 }
 .ct-summary {
   color: var(--text-faint);
@@ -37,8 +55,8 @@
 .ct-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 0 12px 14px;
+  gap: var(--gap);
+  padding: 0 var(--pad) calc(var(--pad) + 2px);
 }
 .ct-row {
   display: flex;
@@ -51,7 +69,7 @@
 }
 .ct-cells {
   display: flex;
-  gap: 6px;
+  gap: var(--gap);
   align-items: flex-start;
 }
 .ct-cells > * {
@@ -63,7 +81,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  min-height: 28px;
+  min-height: var(--row);
   padding: 0 2px 0 8px;
   border-radius: var(--radius);
   background: var(--fill);
@@ -89,13 +107,13 @@
 .ct-unit {
   padding-right: 4px;
   font-size: 11px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 .ct-field .si-input {
   flex: 1 1 0;
   width: 0;
   min-width: 24px;
-  height: 28px;
+  height: var(--row);
   padding: 0 4px 0 6px;
   border: 0;
   background: none;
@@ -142,7 +160,7 @@
 }
 .ct-icons > .ct-icon {
   flex: 1;
-  height: 24px;
+  height: calc(var(--row) - 4px);
 }
 .ct-icon {
   display: inline-grid;
@@ -164,6 +182,9 @@
 .ct-icon[data-on] {
   color: var(--text);
   background: var(--bg-active, var(--bg-hover));
+}
+.ct-icon.ct-icon:active {
+  background: var(--bg-active);
 }
 .ct-icon[data-disabled] {
   opacity: 0.35;
@@ -205,10 +226,10 @@
   right: 0;
   background: var(--fill);
 }
-.ct-track[style]::before {
+.ct-track[data-scale]::before {
   display: none;
 }
-.ct-track[style] {
+.ct-track[data-scale] {
   height: 12px;
   margin: 3px 0;
   border-radius: 6px;
@@ -235,7 +256,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 28px;
+  min-height: var(--row);
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius);

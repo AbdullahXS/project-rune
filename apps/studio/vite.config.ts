@@ -18,6 +18,8 @@ export default defineConfig({
       },
     },
   },
+  // The licences of everything in the bundle, beside it.
+  build: { license: { fileName: "licenses.md" } },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],

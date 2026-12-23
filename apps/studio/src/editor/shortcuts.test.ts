@@ -107,6 +107,26 @@ describe("handleEditorKey", () => {
     for (const el of [input, area, editable]) el.remove();
   });
 
+  it("takes tool letters from a toolbar, but not its arrow keys", () => {
+    const { store, t1 } = setup();
+    store.getState().select(t1);
+    for (const [role, letters] of [
+      ["toolbar", true],
+      ["radiogroup", true],
+      ["listbox", false],
+      ["dialog", false],
+    ] as const) {
+      const box = document.body.appendChild(document.createElement("div"));
+      box.setAttribute("role", role);
+      const button = box.appendChild(document.createElement("button"));
+      store.getState().setTool("select");
+      expect(press(store, button, { key: "L", shiftKey: true })).toBe(letters);
+      expect(store.getState().tool).toBe(letters ? "arrow" : "select");
+      expect(press(store, button, { key: "ArrowRight" })).toBe(false);
+      box.remove();
+    }
+  });
+
   it("runs commands on the selection elsewhere", () => {
     const { store, section, t1, t2 } = setup();
     const div = document.body.appendChild(document.createElement("div"));

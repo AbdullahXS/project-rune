@@ -55,10 +55,14 @@ export function createBlobStore(
       if (holders > 0) return 0;
       const sweep = async () => {
         const database = await db();
-        const tx = database.transaction(["documents", "kits", "backups", "blobs"], "readwrite");
+        const tx = database.transaction(
+          ["documents", "kits", "backups", "history", "blobs"],
+          "readwrite",
+        );
         const used = new Set<string>(keep);
         for (const doc of await tx.objectStore("documents").getAll()) referencedHashes(doc, used);
         for (const doc of await tx.objectStore("backups").getAll()) referencedHashes(doc, used);
+        for (const list of await tx.objectStore("history").getAll()) referencedHashes(list, used);
         for (const kit of await tx.objectStore("kits").getAll()) referencedHashes(kit, used);
         let removed = 0;
         for (const key of await tx.objectStore("blobs").getAllKeys()) {

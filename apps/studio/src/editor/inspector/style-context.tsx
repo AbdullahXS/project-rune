@@ -1,4 +1,11 @@
-import type { RuneNode, StyleKey, StyleProps, StyleTarget, VisualDNA } from "@rune/document";
+import type {
+  RuneNode,
+  StyleKey,
+  StyleProps,
+  StyleState,
+  StyleTarget,
+  VisualDNA,
+} from "@rune/document";
 import { createContext, useContext } from "react";
 import type { EditorMode, Viewport } from "../../store/editor-store.ts";
 import type { ValueState } from "./style-target.ts";
@@ -10,10 +17,15 @@ export interface StyleChange {
 
 export interface StyleCtx {
   node: RuneNode;
+  /** Every selected node; contains `node`. */
+  nodes: readonly RuneNode[];
   dna: VisualDNA;
   target: StyleTarget;
   viewport: Viewport;
   mode: EditorMode;
+  /** The state being edited, or null for the normal look. */
+  state: StyleState | null;
+  editState(state: StyleState | null): void;
   resolve(key: StyleKey): ValueState;
   /** The selected nodes do not agree on this property. */
   mixed(key: StyleKey): boolean;

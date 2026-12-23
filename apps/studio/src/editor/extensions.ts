@@ -3,17 +3,20 @@
  * panels, vector editing). Register by adding to these lists; empty lists render nothing.
  */
 import type { RuneNode } from "@rune/document";
-import { type LucideIcon, ShieldCheck } from "lucide-react";
+import { History, type LucideIcon, ShieldCheck } from "lucide-react";
 import { type ComponentType, createElement, type LazyExoticComponent, lazy, Suspense } from "react";
 import { ExportButton } from "./export/ExportButton.tsx";
 import { QualityBadge } from "./quality/QualityBadge.tsx";
 import { AssetActions } from "./vector/AssetActions.tsx";
 
 // Only small triggers are imported directly; everything behind them loads on first use.
+const HistoryPanel = lazy(() => import("./history/HistoryPanel.tsx"));
 const Matches = lazy(() => import("./generate/Matches.tsx"));
 const MotionSection = lazy(() => import("./motion/MotionSection.tsx"));
 const PictureSection = lazy(() => import("./picture/PictureSection.tsx"));
 const QualityPanel = lazy(() => import("./quality/QualityPanel.tsx"));
+const ShapeSection = lazy(() => import("./vector/ShapeSection.tsx"));
+const PatternSection = lazy(() => import("./vector/PatternSection.tsx"));
 const VectorEditor = lazy(() => import("./vector/VectorEditor.tsx"));
 
 /** A lazy component with its own placeholder, so the editor around it never suspends. */
@@ -60,6 +63,9 @@ export interface EditorExtensions {
   vectorEditor?: ComponentType<{ assetId: string; onDone: () => void }> | undefined;
 }
 
+/** Shown while several elements are selected. */
+export const SeveralPattern = lazily(PatternSection);
+
 const applies = (node: RuneNode) => node.type !== "root";
 
 export const editorExtensions: EditorExtensions = {
@@ -70,9 +76,16 @@ export const editorExtensions: EditorExtensions = {
       applies: (node) => node.type === "image" && Boolean(node.props.assetId),
       Component: lazily(PictureSection),
     },
+    {
+      id: "shape",
+      applies: (node) =>
+        (node.type === "vector" || node.type === "icon") && Boolean(node.props.assetId),
+      Component: lazily(ShapeSection),
+    },
     { id: "motion", applies, Component: lazily(MotionSection) },
   ],
   panels: [
+    { id: "history", title: "History", icon: History, Component: lazily(HistoryPanel) },
     {
       id: "quality",
       title: "Quality",

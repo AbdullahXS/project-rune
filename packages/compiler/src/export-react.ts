@@ -1,4 +1,5 @@
 import {
+  applyOverride,
   owningComponent,
   type Page,
   type RuneComponent,
@@ -11,6 +12,8 @@ import { collectAssets, type ExportAsset, type ExportFiles, slugify } from "./ex
 import { type ExportResult, fontLinks, pageFileNames, pageTitle, siteHref } from "./export-site.ts";
 import { compileMotion } from "./motion.ts";
 import { type RenderHooks, renderNode, renderPage } from "./render.ts";
+import { cssColor, tokenOf } from "./style-css.ts";
+import { contentOfText, textChildren } from "./text.ts";
 
 export interface ExportReactOptions {
   assets?: ReadonlyMap<string, ExportAsset> | undefined;
@@ -147,7 +150,10 @@ function describeComponents(doc: RuneDocument): Map<string, ComponentInfo> {
         entry[key] = `${stem}${suffix}`;
         info.props.push({ name: `${stem}${suffix}`, type });
       };
-      if (["text", "heading", "link"].includes(node.type)) add("text", "Text", "string");
+      if (node.type === "text" || node.type === "heading") {
+        add("text", "Text", needsMarkup(doc, node) ? "ReactNode" : "string");
+      }
+      if (node.type === "link") add("text", "Text", "string");
       if (node.type === "button") add("text", "Label", "string");
       if (node.type === "link" || node.type === "button") add("href", "Href", "string");
       if (node.type === "image") {
@@ -162,6 +168,36 @@ function describeComponents(doc: RuneDocument): Map<string, ComponentInfo> {
   }
   return out;
 }
+
+/** What a text shows when it is more than one plain string: formatted ranges, lines or a list. */
+function richText(
+  node: RuneNode,
+  text: string | undefined,
+  href: (href: string) => string,
+): Jsx["children"] | null {
+  const shown = text === undefined ? node : applyOverride(node, { text });
+  if (shown.type !== "text" && shown.type !== "heading") return null;
+  const children = textChildren(contentOfText(shown), {
+    color: cssColor,
+    font: (value) => tokenOf(value, "font"),
+    href,
+    marks: false,
+  });
+  if (children.every((c) => typeof c === "string")) return null;
+  const convert = (el: ElementNode): Jsx => toJsx(el, convert);
+  return children.map((c) => (typeof c === "string" ? c : convert(c)));
+}
+const inlineJsx = (children: Jsx["children"]) =>
+  `(\n<>\n${children.map((c) => print(c, "  ")).join("\n")}\n</>\n)`;
+
+/** Whether this text, or any instance's version of it, needs more than a string. */
+const needsMarkup = (doc: RuneDocument, node: RuneNode): boolean =>
+  richText(node, undefined, String) !== null ||
+  Object.values(doc.nodes).some((other) => {
+    if (other.type !== "instance") return false;
+    const text = other.props.overrides?.[node.id]?.text;
+    return text !== undefined && richText(node, text, String) !== null;
+  });
 
 interface Emitter {
   doc: RuneDocument;
@@ -190,7 +226,11 @@ function componentCall(
   for (const [target, o] of Object.entries(node.props.overrides ?? {})) {
     const props = info.byNode.get(target);
     if (!props) continue;
-    if (o.text !== undefined && props.text) attrs[props.text] = o.text;
+    if (o.text !== undefined && props.text) {
+      const part = emit.doc.nodes[target];
+      const rich = part && richText(part, o.text, emit.href);
+      attrs[props.text] = rich ? { code: inlineJsx(rich) } : o.text;
+    }
     if (o.href !== undefined && props.href) attrs[props.href] = emit.href(o.href);
     if (o.hidden !== undefined && props.hidden) attrs[props.hidden] = { code: String(o.hidden) };
     if (o.assetId !== undefined) {
@@ -256,7 +296,11 @@ function emitTree(
     // A button's icon may come before its label.
     const at = el.children.findIndex((child) => typeof child === "string");
     const text = el.children[at];
-    if (props.text && typeof text === "string") jsx.children[at] = fallback(props.text, text);
+    if (props.text && richText(node, undefined, emit.href)) {
+      jsx.children = [{ code: `${props.text} ?? ${inlineJsx(jsx.children)}` }];
+    } else if (props.text && typeof text === "string") {
+      jsx.children[at] = fallback(props.text, text);
+    }
     if (props.href) {
       const current = el.attrs.href;
       if (current !== undefined) jsx.attrs.href = fallback(props.href, current);

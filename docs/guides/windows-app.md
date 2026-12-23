@@ -12,6 +12,8 @@ Until the installer carries a paid signature, Windows shows "Windows protected y
 
 Projects are kept on this computer and saved while you work. **Export** makes websites, React projects, and PDF, PNG, JPEG, WebP and SVG files; a `.rune` file holds a whole project for another computer.
 
+**History** shows earlier versions beside the design of today. Rune keeps one when a project opens and about every ten minutes while you work; give one a name to keep it for good. Bring back everything, one page, or a single deleted element. Restoring can be undone.
+
 ## Clients, jobs, reviews and deliveries
 
 **Sign in**, then **Use on this computer**. Rune starts a private workspace of its own: no account, no password, no server. It runs only while Rune is open and is reachable only from this computer. Its database has a random password of its own, so other programs and Windows accounts cannot read it.

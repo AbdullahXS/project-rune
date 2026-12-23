@@ -4,10 +4,18 @@ import {
   type RuneDocument,
   type RuneNode,
 } from "@rune/document";
-import { type ElementNode, element, serializeElement, vectorToElement } from "@rune/graphics";
+import {
+  type ElementNode,
+  element,
+  serializeElement,
+  sizedShape,
+  vectorToElement,
+} from "@rune/graphics";
 import { nodeClass, pageNodeIds } from "./document-css.ts";
 import { compileMotion } from "./motion.ts";
 import { pictureGeometry } from "./picture.ts";
+import { cssColor, tokenOf } from "./style-css.ts";
+import { contentOfText, textChildren, textClass, textTag } from "./text.ts";
 
 /** The semantic element tree of a page: the one description of its markup. */
 export type RenderElement = ElementNode;
@@ -124,18 +132,28 @@ export function renderNode(
         aria();
         return finish(node.props.tag ?? "div", kids());
       case "heading":
+      case "text": {
         aria();
-        return finish(`h${node.props.level}`, [node.props.text]);
-      case "text":
-        aria();
-        return finish(node.props.tag ?? "p", [node.props.text]);
+        const extra = textClass(node);
+        if (extra) classes.push(extra);
+        return finish(
+          textTag(node),
+          textChildren(contentOfText(node), {
+            color: cssColor,
+            font: (value) => tokenOf(value, "font"),
+            href,
+            marks: runeIds,
+          }),
+        );
+      }
       case "button":
         aria();
-        if (node.props.href) {
+        if (node.props.href && !node.props.disabled) {
           attrs.href = href(node.props.href);
           return finish("a", buttonContent(doc, node, scope?.path ?? ""));
         }
         attrs.type = "button";
+        if (node.props.disabled) attrs["aria-disabled"] = "true";
         return finish("button", buttonContent(doc, node, scope?.path ?? ""));
       case "link":
         aria();
@@ -188,7 +206,9 @@ export function renderNode(
         }
         if (asset?.kind === "vector") {
           return finish("div", [
-            vectorToElement(asset, { idPrefix: `${scope?.path ?? ""}${node.id}-` }),
+            vectorToElement(sizedShape(asset, node.style.base.width, node.style.base.height), {
+              idPrefix: `${scope?.path ?? ""}${node.id}-`,
+            }),
           ]);
         }
         if (placeholders) attrs.style = `${PLACEHOLDER};min-height:48px;min-width:48px`;

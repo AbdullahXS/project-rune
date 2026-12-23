@@ -94,7 +94,8 @@ export async function look(
       const axe = await page.evaluate(async () => {
         const { axe } = window as unknown as { axe: typeof import("axe-core") };
         const r = await axe.run(
-          { exclude: [["iframe"], [".canvas-stage"]] },
+          // `.ep` is a picture of the person's design, like the canvas.
+          { exclude: [["iframe"], [".canvas-stage"], [".ep"], ["[data-look-skip]"]] },
           { resultTypes: ["violations"], iframes: false },
         );
         return r.violations

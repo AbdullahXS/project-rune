@@ -10,19 +10,27 @@ import { IMAGE_ACCEPT, importImage } from "../features/assets/import.ts";
 import { getPlatform } from "../platform/index.ts";
 import type { EditorStore, Tool } from "../store/editor-store.ts";
 import { getBridge } from "./bridge.ts";
+import { flows } from "./canvas/gestures.ts";
+import { isLiveKind, type LiveShape, shapeAsset } from "./canvas/live-shape.ts";
+import { lookOf, toolState } from "./canvas/tool-state.ts";
+import { isHelper } from "./canvas/tools.ts";
 import { run, styleOp } from "./commands.ts";
 import type { Point, Rect } from "./geometry/rect.ts";
 import { viewArtboard, viewRootId } from "./selection.ts";
-import { shapeAsset } from "./shapes.ts";
 
-export type InsertKind = Exclude<Tool, "select" | "hand">;
+export type InsertKind = Exclude<Tool, "select" | "hand" | "scale" | "zoom" | "eyedropper">;
 
 export const DEFAULT_SIZE: Record<InsertKind, { w: number; h: number }> = {
   text: { w: 240, h: 32 },
   frame: { w: 240, h: 160 },
   rectangle: { w: 160, h: 120 },
   ellipse: { w: 120, h: 120 },
-  line: { w: 200, h: 20 },
+  line: { w: 200, h: 12 },
+  arrow: { w: 200, h: 12 },
+  polygon: { w: 120, h: 120 },
+  star: { w: 120, h: 120 },
+  pencil: { w: 160, h: 120 },
+  section: { w: 1440, h: 320 },
   shape: { w: 120, h: 120 },
   image: { w: 320, h: 220 },
   button: { w: 140, h: 44 },
@@ -38,6 +46,24 @@ export interface Placement {
   at: Point;
   /** Set when the user dragged out a size. */
   size?: { w: number; h: number };
+}
+
+/** The shape a tool places without dragging, with the settings of the tool. */
+function defaultShape(store: EditorStore, kind: InsertKind): VectorAsset {
+  const { w, h } = DEFAULT_SIZE[kind];
+  const s = toolState.getState();
+  const shape: LiveShape = !isLiveKind(kind)
+    ? { kind: "rectangle", radius: 0 }
+    : kind === "rectangle"
+      ? { kind, radius: s.radius }
+      : kind === "ellipse"
+        ? { kind }
+        : kind === "polygon"
+          ? { kind, sides: s.sides }
+          : kind === "star"
+            ? { kind, points: s.points, inner: s.inner }
+            : { kind, from: { x: 0, y: 0.5 }, to: { x: 1, y: 0.5 } };
+  return shapeAsset(shape, w, h, lookOf(store.getState().doc, kind));
 }
 
 function specFor(
@@ -56,11 +82,16 @@ function specFor(
         spec: {
           type: "text",
           props: { text: "Text" },
-          style: style(dna.text.body ? { textStyle: { token: "text.body" } } : {}),
+          style: style({
+            ...(dna.text.body && { textStyle: { token: "text.body" } }),
+            ...(toolState.getState().textSize && { fontSize: toolState.getState().textSize }),
+          }),
         },
       };
     case "frame":
       return { spec: { type: "frame", style: style({ minHeight: 80 }) } };
+    case "section":
+      return { spec: { type: "section", style: style({ minHeight: DEFAULT_SIZE.section.h }) } };
     case "button":
       return {
         spec: {
@@ -90,9 +121,9 @@ function specFor(
       const asset =
         kind === "shape"
           ? createShape(store.getState().shapeId, undefined, {
-              fill: { token: `color.${accent}` },
+              fill: lookOf(store.getState().doc, kind).fill,
             })
-          : shapeAsset(kind, accent);
+          : defaultShape(store, kind);
       return {
         spec: { type: "vector", name: asset.name, props: { assetId: asset.id } },
         asset,
@@ -135,20 +166,26 @@ export function insertNode(
     ? { type: "vector", name: options.vector.name, props: { assetId: options.vector.id } }
     : drawn.spec;
   const ops: Operation[] = [...(options.assetOps ?? [])];
-  if (asset) ops.push({ type: "asset.add", params: { asset } });
+  // Artwork that is already in the project is shared, not added again.
+  if (asset && !state.doc.assets[asset.id]) {
+    ops.push({ type: "asset.add", params: { asset } });
+  }
 
   const id = createId("n");
-  const containerId = place.containerId ?? fallbackContainer(store);
+  const containerId =
+    kind === "section" ? viewRootId(state) : (place.containerId ?? fallbackContainer(store));
+  const flowing = !freeform || kind === "section" || flows(store, containerId);
   const size = place.size ?? DEFAULT_SIZE[kind];
   const sized = Boolean(place.size);
   const shape = Boolean(asset);
   const base: Record<string, unknown> = { ...spec.style?.base };
-  if (freeform) {
+  if (!flowing) {
     const origin = (containerId && bridge?.rect(containerId)) || { x: 0, y: 0 };
     base.position = "absolute";
     base.left = Math.round(place.at.x - origin.x);
     base.top = Math.round(place.at.y - origin.y);
-    if (kind !== "divider") base.width = Math.round(size.w);
+    // A clicked text is as wide as its words.
+    if (kind !== "divider" && (kind !== "text" || sized)) base.width = Math.round(size.w);
     // Text and buttons take their height from their content unless it was dragged out.
     if (shape || kind === "frame" || kind === "image" || (sized && kind !== "divider")) {
       base.height = Math.round(size.h);
@@ -157,7 +194,7 @@ export function insertNode(
   } else if (shape || kind === "image") {
     base.width = Math.round(size.w);
     base.height = Math.round(size.h);
-  } else if (sized && kind === "frame") {
+  } else if (sized && (kind === "frame" || kind === "section")) {
     base.minHeight = Math.round(size.h);
   }
   const node: NodeSpec = { ...spec, id, style: { base: base as never } };
@@ -166,7 +203,7 @@ export function insertNode(
     const container = state.doc.nodes[containerId]!;
     const position = container.style.base.position;
     // Absolute children are placed against their container, so it must establish a box.
-    if (freeform && (position === undefined || position === "static")) {
+    if (!flowing && (position === undefined || position === "static")) {
       ops.push(styleOp(store, containerId, { position: "relative" }));
     }
     ops.push({
@@ -198,7 +235,7 @@ export function insertNode(
   }
   if (!run(store, ops, `Insert ${kind}`)) return null;
   store.getState().select(id);
-  store.getState().setTool("select");
+  if (!store.getState().toolLocked) store.getState().setTool("select");
   return id;
 }
 
@@ -246,11 +283,10 @@ export function centrePlacement(store: EditorStore, kind: InsertKind, rect?: Rec
 /** The keyboard way to use an armed tool: places it in the middle of the view. */
 export function placeArmedTool(store: EditorStore): boolean {
   const { tool } = store.getState();
-  if (tool === "select" || tool === "hand") return false;
+  if (isHelper(tool) || tool === "pencil") return false;
   const place = centrePlacement(store, tool);
   if (tool !== "image") {
     insertNode(store, tool, place);
-    store.getState().setTool("select");
   } else {
     void getPlatform()
       .files.open(IMAGE_ACCEPT)

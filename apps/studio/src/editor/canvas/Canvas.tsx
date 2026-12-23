@@ -36,26 +36,57 @@ import { transferNodes } from "../frames/transfer.ts";
 import { intersects, type Point, type Rect, rectFromPoints, union } from "../geometry/rect.ts";
 import { HANDLES, type Handle } from "../geometry/resize.ts";
 import { snapRect, snapTargets } from "../geometry/snap.ts";
+import { rowOf } from "../geometry/spacing.ts";
 import { clampZoom, fitZoom, zoomStep } from "../geometry/zoom.ts";
 import { isFree, viewRootId } from "../selection.ts";
 import { isTypingTarget } from "../shortcuts.ts";
+import "../text/TextBar.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { CommandMenu } from "./CommandMenu.tsx";
 import { Connectors } from "./Connectors.tsx";
 import { ContextMenu } from "./ContextMenu.tsx";
-import { elementRect, layoutBox, nodeElement, visualBox } from "./dom.ts";
+import "./canvas.css";
+import { elementRect, layoutBox, nodeElement, nodeIndex, visualBox } from "./dom.ts";
+import { fitToContent } from "./edit-commands.ts";
 import { FrameTitle } from "./FrameTitle.tsx";
 import { type FrameHandle, FrameView } from "./FrameView.tsx";
 import { GridLayer } from "./GridLayer.tsx";
-import type { GestureEnv } from "./gestures.ts";
-import { Overlay, type SelectionBox } from "./Overlay.tsx";
+import {
+  type Gesture,
+  type GestureEnv,
+  isLocked,
+  resizeGesture,
+  resizeManyGesture,
+  rotateGesture,
+  selectedTopLevel,
+} from "./gestures.ts";
+import {
+  CORNERS,
+  cornerOf,
+  gapGesture,
+  hasCorners,
+  layoutHandles,
+  paddingGesture,
+  radiusGesture,
+  repeatGesture,
+  scaleGesture,
+  spaceGesture,
+} from "./handle-gestures.ts";
+import { type Extras, type Grab, NO_EXTRAS, Overlay, type SelectionBox } from "./Overlay.tsx";
 import { drag } from "./pointer.ts";
+import { QuickBar } from "./QuickBar.tsx";
 import { type Axis, Rulers } from "./Rulers.tsx";
 import { Toolbar } from "./Toolbar.tsx";
+import { ToolOptions } from "./ToolOptions.tsx";
+import { toolState, useToolState } from "./tool-state.ts";
 import { useInteractions } from "./use-interactions.ts";
+import { setView } from "./view.ts";
 
 const NO_GUIDES = { x: [] as number[], y: [] as number[] };
 const ZOOM_PADDING = 48;
 const ALL_PADDING = 96;
+/** Elements whose name stands above them while selected. */
+const NAMED = new Set(["frame", "section", "instance"]);
 /** Frames kept alive once seen. */
 const MAX_LIVE = 60;
 /** Quiet time after the last wheel event before the zoom is painted sharp. */
@@ -107,6 +138,9 @@ export function Canvas() {
   const [frameDrag, setFrameDrag] = useState<FrameDrag | null>(null);
   const [resized, setResized] = useState<{ id: string; w: number; h: number } | null>(null);
   const [draft, setDraft] = useState<Rect | null>(null);
+  const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
+  const [editing, setEditing] = useState<string | null>(null);
+  const repeating = useToolState((s) => s.repeat !== null);
 
   // ── layout ──────────────────────────────────────────────────────────────────
   const sizeOf = (id: string) => {
@@ -285,13 +319,13 @@ export function Canvas() {
 
   /** Shows `rect` (canvas coordinates) as large as fits, up to 100%. */
   const zoomTo = useCallback(
-    (rect: Rect) => {
+    (rect: Rect, most = 1) => {
       autoFit.current = false;
       const scroll = scrollRef.current;
       if (!scroll) return;
       const z = clampZoom(
         Math.min(
-          1,
+          most,
           (scroll.clientWidth - ALL_PADDING) / rect.w,
           (scroll.clientHeight - ALL_PADDING) / rect.h,
         ),
@@ -400,16 +434,59 @@ export function Canvas() {
   );
 
   // ── measuring ───────────────────────────────────────────────────────────────
+  const extrasOf = (frameDoc: Document, ids: string[], rects: SelectionBox[]): Extras => {
+    const { doc } = store.getState();
+    if (rects.length > 1) {
+      const free = ids.length === rects.length && ids.every((id) => isFree(doc.nodes[id]));
+      const row = free && rects.length <= 60 ? rowOf(rects) : null;
+      const parent = nodeElement(frameDoc, ids[0]!)?.parentElement;
+      // A handle must not lie on something else that stands in the gap.
+      const clear = row?.gaps.every((g) => {
+        const half = g.length / 2;
+        const x = g.x + (g.axis === "x" ? half : 0);
+        const y = g.y + (g.axis === "y" ? half : 0);
+        const under = frameDoc.elementFromPoint(x, y);
+        return !under || under.contains(parent ?? null);
+      });
+      return { ...NO_EXTRAS, row: clear ? row : null };
+    }
+    const id = rects[0]?.id;
+    const el = id ? nodeElement(frameDoc, id) : null;
+    if (!id || !el) return NO_EXTRAS;
+    return {
+      corners: hasCorners(doc, id)
+        ? (Object.fromEntries(
+            CORNERS.map((c) => [c, cornerOf(doc, id, el, c)]),
+          ) as Extras["corners"])
+        : null,
+      layout: layoutHandles(doc, id, el, (child) => nodeElement(frameDoc, child)),
+      row: null,
+    };
+  };
   measure.current = () => {
     const frameDoc = activeHandle()?.doc;
     if (!frameDoc) return;
     const state = store.getState();
+    // One walk is cheaper than a search for each of many elements.
+    const index = state.selected.length > 20 ? nodeIndex(frameDoc) : null;
     const boxOf = (id: string): SelectionBox[] => {
       const node = state.doc.nodes[id];
-      const el = node && nodeElement(frameDoc, id);
-      return el ? [{ id, tag: node.name ?? node.type, ...visualBox(el) }] : [];
+      const el = node && (index ? index.get(id) : nodeElement(frameDoc, id));
+      const flip = node?.style.base.transform;
+      return el
+        ? [
+            {
+              id,
+              // A text or shape says what it is by itself.
+              tag: NAMED.has(node.type) ? (node.name ?? node.type) : "",
+              ...visualBox(el, Boolean(flip?.flipX && flip.flipY)),
+            },
+          ]
+        : [];
     };
-    setBoxes(state.selected.flatMap(boxOf));
+    const selection = state.selected.flatMap(boxOf);
+    setBoxes(selection);
+    setExtras(extrasOf(frameDoc, state.selected, selection));
     setHover(hoverId && !state.selected.includes(hoverId) ? (boxOf(hoverId)[0] ?? null) : null);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever content or layout inputs change
@@ -478,7 +555,51 @@ export function Canvas() {
     report: setErrors,
     zoomKey,
     zoomWheel: (deltaY, client) => zoomGesture(Math.exp(-deltaY * 0.0015), client),
+    zoomClick: (point, out) => {
+      const r = iframeRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const { scale } = latest.current;
+      zoomAt(zoomStep(scale, out ? -1 : 1), {
+        x: r.left + point.x * scale,
+        y: r.top + point.y * scale,
+      });
+    },
+    zoomRect: (rect) => zoomTo(onSurface(rect), 8),
+    onEditing: setEditing,
   });
+
+  /** A box of the active page in canvas coordinates. */
+  const onSurface = (rect: Rect): Rect => {
+    const at = latest.current.frames.get(latest.current.pageId) ?? { x: 0, y: 0 };
+    return { ...rect, x: at.x + rect.x, y: at.y + rect.y };
+  };
+  const viewRef = useRef<Parameters<typeof setView>[1] | null>(null);
+  viewRef.current = {
+    zoomIn: () => zoomAt(zoomStep(latest.current.scale, 1)),
+    zoomOut: () => zoomAt(zoomStep(latest.current.scale, -1)),
+    actual: () => zoomAt(1),
+    fit: () => zoomAt("fit"),
+    selection: () => boxes.length > 0 && zoomTo(onSurface(union(boxes)), 4),
+    editText: ui.editText,
+    env: () => envFor(store.getState().activePageId),
+    report: (message) => setErrors([message]),
+  };
+  useEffect(() => {
+    const now = () => viewRef.current!;
+    return setView(store, {
+      zoomIn: () => now().zoomIn(),
+      zoomOut: () => now().zoomOut(),
+      actual: () => now().actual(),
+      fit: () => now().fit(),
+      selection: () => now().selection(),
+      editText: (id) => now().editText(id),
+      env: () => now().env(),
+      report: (message) => now().report(message),
+    });
+  }, [store]);
+  // Repeat is about one selection.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different selection ends it
+  useEffect(() => toolState.setState({ repeat: null }), [selected, tool]);
 
   useEffect(
     () =>
@@ -642,6 +763,10 @@ export function Canvas() {
       target.classList.contains(c),
     );
     if (e.button !== 0 || !empty) return;
+    if (state.tool === "zoom") {
+      e.preventDefault();
+      return zoomAt(zoomStep(scale, e.altKey ? -1 : 1), { x: e.clientX, y: e.clientY });
+    }
     if (!all) return state.select(null);
     if (isTypingTarget(document.activeElement)) (document.activeElement as HTMLElement).blur();
     e.preventDefault();
@@ -673,7 +798,7 @@ export function Canvas() {
           dragged ? { x: rect!.x, y: rect!.y } : start,
           dragged ? "Frame" : device.label,
         );
-        store.getState().setTool("select");
+        if (!store.getState().toolLocked) store.getState().setTool("select");
       },
       cancel: () => setDraft(null),
       // A click with the frame tool places the chosen device.
@@ -685,11 +810,65 @@ export function Canvas() {
   const single = selected.length === 1 && selection ? doc.nodes[selection] : undefined;
   const isRootSection = single?.type === "section" && single.parentId === rootId;
   let handles: readonly Handle[] = [];
-  if (single && single.parentId !== null && single.type !== "instance") {
+  const lockCheck = envFor(pageId);
+  const fixed = Boolean(lockCheck && selected.some((id) => isLocked(lockCheck, id)));
+  const scaling = tool === "scale";
+  const many =
+    selected.length > 1 &&
+    selected.every((id) => isFree(doc.nodes[id])) &&
+    !selected.some((id) => doc.nodes[id]?.type === "instance");
+  if (fixed || editing) handles = [];
+  else if (single && single.parentId !== null && single.type !== "instance") {
     if (isRootSection) handles = artboard ? [] : ["s"];
     else handles = isFree(single) ? HANDLES : ["e", "s", "se"];
-  }
-  const rotatable = Boolean(single && single.parentId !== null && !isRootSection);
+  } else if (many) handles = HANDLES;
+  const rotatable =
+    !fixed &&
+    !editing &&
+    !scaling &&
+    (many || Boolean(single && single.parentId !== null && !isRootSection));
+
+  const grab = (what: Grab, e: React.PointerEvent) => {
+    const ids = selectedTopLevel(store);
+    const id = ids[0];
+    if (!id) return;
+    ui.startHandle(
+      e,
+      (env, start): Gesture | null => {
+        switch (what.kind) {
+          case "resize":
+            if (scaling) return scaleGesture(env, ids, what.handle, start);
+            return ids.length > 1
+              ? resizeManyGesture(env, ids, what.handle, start)
+              : resizeGesture(env, id, what.handle, start);
+          case "rotate":
+            return rotateGesture(env, ids, start);
+          case "radius":
+            return radiusGesture(env, id, what.corner, start);
+          case "padding":
+            return paddingGesture(env, id, what.side, start);
+          case "gap":
+            return gapGesture(env, id, what.axis, start);
+          case "space":
+            return spaceGesture(env, store.getState().selected, what.at, start);
+          case "repeat":
+            return repeatGesture(env, ids, what.handle, start);
+        }
+      },
+      wrapRef.current!,
+    );
+  };
+  const fitEdge = (handle: Handle) => {
+    const sides = [
+      ...(/[ew]/.test(handle) ? ["width"] : []),
+      ...(/[ns]/.test(handle) ? ["height"] : []),
+    ];
+    // A picture or shape has no content to measure.
+    const ids = selectedTopLevel(store).filter(
+      (id) => !["vector", "icon", "image", "divider"].includes(doc.nodes[id]?.type ?? ""),
+    );
+    if (ids.length > 0) fitToContent(store, ids, sides);
+  };
   const showRulers = !component && (Boolean(artboard) || mode === "advanced");
 
   const shown = new Set(visible.split(" "));
@@ -702,7 +881,8 @@ export function Canvas() {
       ref={wrapRef}
       data-rulers={showRulers ? "" : undefined}
       data-pan={ui.panning || tool === "hand" ? "" : undefined}
-      data-tool={tool === "select" || tool === "hand" ? undefined : tool}
+      data-tool={tool === "select" || tool === "hand" || tool === "scale" ? undefined : tool}
+      data-dragging={ui.dragging ? "" : undefined}
       data-view={all ? "all" : "page"}
       onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
       onDrop={(e) => {
@@ -814,15 +994,20 @@ export function Canvas() {
                             boxes={boxes}
                             handles={handles}
                             rotatable={rotatable}
+                            extras={
+                              fixed || editing || scaling
+                                ? NO_EXTRAS
+                                : mode === "guided"
+                                  ? { ...extras, layout: null }
+                                  : extras
+                            }
+                            repeating={repeating}
+                            dragging={ui.dragging}
                             preview={ui.preview}
                             guides={guideDraft ?? guides}
                             page={{ w: rect.w, h: rect.h }}
-                            onHandle={(h, e) =>
-                              selection && ui.startHandle(e, h, selection, wrapRef.current!)
-                            }
-                            onRotate={(e) =>
-                              selection && ui.startHandle(e, "rotate", selection, wrapRef.current!)
-                            }
+                            onGrab={grab}
+                            onFit={fitEdge}
                             onGuideDrag={dragGuide}
                             onGuideKey={guideKey}
                           />
@@ -882,6 +1067,31 @@ export function Canvas() {
               onClearGuides={() => writeGuides(NO_GUIDES)}
             />
           ) : null}
+          <ToolOptions />
+          <QuickBar
+            box={boxes.length > 0 ? union(boxes) : null}
+            hidden={
+              ui.dragging ||
+              repeating ||
+              prototype ||
+              selectedFrames.length > 0 ||
+              !(tool === "select" || tool === "scale")
+            }
+            editing={editing}
+            topInset={(showRulers ? 20 : 0) + (tool === "scale" ? 46 : 0)}
+            scrollRef={scrollRef}
+            toArea={(box) => {
+              const area = scrollRef.current!.parentElement!.getBoundingClientRect();
+              const page = iframeRef.current?.getBoundingClientRect() ?? area;
+              return {
+                x: page.left - area.left + box.x * scale,
+                y: page.top - area.top + box.y * scale,
+                w: box.w * scale,
+                h: box.h * scale,
+              };
+            }}
+            onMore={setMenu}
+          />
           <div className="canvas-zoom">
             {doc.meta.kind === "website" && !component ? (
               <>
@@ -983,6 +1193,7 @@ export function Canvas() {
           ) : null}
         </div>
       </div>
+      <CommandMenu />
       <ContextMenu at={menu} onClose={() => setMenu(null)} />
     </div>
   );

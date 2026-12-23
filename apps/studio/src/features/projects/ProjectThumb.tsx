@@ -10,7 +10,7 @@ import { useSeen } from "./use-seen.ts";
 function Frames({ doc }: { doc: RuneDocument }) {
   const urls = useAssetUrls(doc.assets);
   const assetUrl = useCallback((id: string) => urls.get(id), [urls]);
-  const stored = Object.values(doc.assets).some((a) => a.kind !== "vector");
+  const stored = Object.values(doc.assets).some((a) => "storage" in a);
   // App kits are recognised by their screens side by side; everything else by its first page.
   const pages = doc.pageOrder.slice(0, doc.meta.kind === "ui" ? 3 : 1);
   return pages.map((pageId) => (

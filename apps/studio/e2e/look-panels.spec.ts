@@ -8,7 +8,7 @@ test.describe.configure({ timeout: 90_000 });
 test("shapes, icons and the shape editor follow the interface language", async ({ page }) => {
   await createProject(page, "Shapes");
   await page.getByRole("tab", { name: "Assets" }).click();
-  await page.getByRole("button", { name: "Shapes and icons" }).click();
+  await page.getByRole("button", { name: "Shape library" }).click();
   await expect(page.getByRole("button", { name: "Star shape" })).toBeVisible();
   const problems = await look(page, "shapes");
   await page.getByRole("button", { name: "Star shape" }).click();

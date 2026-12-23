@@ -558,6 +558,23 @@ function convert(root: XmlElement, options: ImportSvgOptions): ImportSvgResult {
       const scale = Math.sqrt(Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]));
       const width = Math.max(0, length(style["stroke-width"], 1)) * scale;
       node.strokeWidth = Math.min(1000, Math.round(width * 1e4) / 1e4);
+      const dashes = style["stroke-dasharray"];
+      if (dashes && dashes !== "none") {
+        const given = dashes
+          .slice(0, 200)
+          .trim()
+          .split(/[\s,]+/);
+        // An odd list is repeated once, as SVG does.
+        const list = given.length % 2 && given.length <= 3 ? [...given, ...given] : given;
+        const lengths = list.map((v) =>
+          /^\+?(\d+\.?\d*|\.\d+)(px)?$/.test(v) ? Number.parseFloat(v) * scale : Number.NaN,
+        );
+        const usable = lengths.length <= 6 && lengths.every((v) => v <= 1000);
+        if (!usable) warn("Dashed strokes are drawn solid");
+        else if (lengths.some((v) => v > 0)) {
+          node.strokeDash = lengths.map((v) => Math.round(v * 1e4) / 1e4);
+        }
+      }
     }
     if (groupOpacity < 1) node.opacity = groupOpacity;
     const rule = keyword(style["fill-rule"], ["nonzero", "evenodd"] as const);
@@ -567,9 +584,6 @@ function convert(root: XmlElement, options: ImportSvgOptions): ImportSvgResult {
     if (cap) node.strokeLinecap = cap;
     const join = keyword(style["stroke-linejoin"], ["miter", "round", "bevel"] as const);
     if (join) node.strokeLinejoin = join;
-    if (style["stroke-dasharray"] && style["stroke-dasharray"] !== "none") {
-      warn("Dashed strokes are drawn solid");
-    }
     add(node);
     return [node.id];
   };

@@ -294,7 +294,10 @@ export function nearestOnPath(
           const p = cubicPoint(curve, k / 32);
           const distance = Math.hypot(p.x - point.x, p.y - point.y);
           if (!best || distance < best.distance) {
-            best = { subpath, segment, t: (i + k / 32) / parts, distance };
+            // A straight side is walked evenly, which its cubic form is not.
+            const u = k / 32;
+            const t = !from.out && !to.in && !to.arc ? u * u * (3 - 2 * u) : (i + u) / parts;
+            best = { subpath, segment, t, distance };
           }
         }
       });

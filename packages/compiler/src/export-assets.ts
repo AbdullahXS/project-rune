@@ -1,4 +1,4 @@
-import type { RuneDocument } from "@rune/document";
+import { type RuneDocument, styleAssetIds } from "@rune/document";
 
 export interface ExportAsset {
   bytes: Uint8Array;
@@ -43,7 +43,7 @@ export function referencedAssets(doc: RuneDocument, nodeIds: readonly string[]):
     if (node.type === "instance") {
       for (const o of Object.values(node.props.overrides ?? {})) add(o.assetId);
     }
-    for (const style of Object.values(node.style)) add(style?.backgroundAsset?.assetId);
+    for (const style of Object.values(node.style)) for (const id of styleAssetIds(style)) add(id);
   }
   for (const font of Object.values(doc.dna.font)) if (font.source === "asset") add(font.assetId);
   add(doc.meta.seo?.ogImage);

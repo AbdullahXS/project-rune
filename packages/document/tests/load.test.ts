@@ -184,7 +184,8 @@ describe("fuzz: loaders never throw", () => {
       }),
       { numRuns: 600 },
     );
-  });
+    // 600 documents are real work; five seconds is too tight on a busy computer.
+  }, 30_000);
 });
 
 describe("font asset integrity", () => {

@@ -20,6 +20,7 @@ import { api, type RemoteProjectSummary } from "../../api/client.ts";
 import { navigate } from "../../app/router.ts";
 import { reportError } from "../../engine/errors.ts";
 import { getPlatform, type ProjectSummary } from "../../platform/index.ts";
+import { dropLeftover } from "../../store/leftover.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { mergeProjects, type ProjectRow } from "../../sync/status.ts";
@@ -512,7 +513,10 @@ export function ProjectsHome() {
           <Button
             variant="danger"
             onPress={async () => {
-              if (deleting) await getPlatform().projects.remove(deleting.id);
+              if (deleting) {
+                await getPlatform().projects.remove(deleting.id);
+                dropLeftover(deleting.id);
+              }
               setDeleting(null);
               await refresh();
             }}

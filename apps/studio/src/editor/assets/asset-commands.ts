@@ -39,7 +39,13 @@ export async function replaceAsset(store: EditorStore, asset: Asset): Promise<st
 export function usedAssets(doc: RuneDocument): Set<string> {
   const { assets, ...rest } = doc;
   const text = JSON.stringify(rest);
-  return new Set(Object.keys(assets).filter((id) => text.includes(`"${id}"`)));
+  const used = new Set(Object.keys(assets).filter((id) => text.includes(`"${id}"`)));
+  // An adjusted picture needs the file it was made from.
+  for (const id of [...used]) {
+    const asset = assets[id];
+    if (asset?.kind === "image" && asset.edit) used.add(asset.edit.source);
+  }
+  return used;
 }
 
 export function removeUnused(store: EditorStore): number {

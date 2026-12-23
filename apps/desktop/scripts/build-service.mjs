@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeLicences } from "./licences.mjs";
 
 const PYTHON = {
   url: "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
@@ -103,6 +104,18 @@ run(join(python, "python.exe"), [
   ...[site, join(out, "backend/app"), join(out, "backend/migrations")],
 ]);
 run(join(python, "python.exe"), ["-c", "import app.local, app.main, pgserver, uvicorn"]);
+
+const crates = writeLicences(root, out);
+const bare = readdirSync(site)
+  .filter((name) => name.endsWith(".dist-info"))
+  .filter(
+    (name) =>
+      !readdirSync(join(site, name), { recursive: true }).some((f) =>
+        /(^|[\\/])(licen[cs]e|copying|notice)/i.test(f),
+      ),
+  );
+if (bare.length) throw new Error(`These bring no licence text: ${bare.join(", ")}`);
+console.log(`licences: ${crates} Rust packages, PostgreSQL, Python and its packages`);
 
 let bytes = 0;
 for (const f of readdirSync(out, { recursive: true, withFileTypes: true }))

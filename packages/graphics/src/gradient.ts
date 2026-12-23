@@ -1,5 +1,5 @@
 import { type Gradient, isTokenRef, type VectorAsset, type VectorNode } from "@rune/document";
-import { bounds, type Rect } from "./geometry.ts";
+import { bounds, combinedPath, type Rect } from "./geometry.ts";
 import { formatNumber as f } from "./path.ts";
 import { type ElementNode, element } from "./tree.ts";
 
@@ -26,7 +26,7 @@ export function gradientGeometry(gradient: Gradient, box: Rect): GradientGeometr
 
 /** The node's own box, before its transform. Null when there is no area to span (or a group). */
 export function localBox(node: VectorNode, asset: VectorAsset): Rect | null {
-  if (node.type === "group") return null;
+  if (node.type === "group") return node.combine ? localBox(combinedPath(node), asset) : null;
   const { transform: _, ...untransformed } = node;
   const box = bounds(untransformed as VectorNode, asset);
   return box && box.width > 0 && box.height > 0 ? box : null;

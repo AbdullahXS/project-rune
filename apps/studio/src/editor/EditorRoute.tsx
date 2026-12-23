@@ -3,8 +3,10 @@ import { withRetry } from "@rune/engine/errors";
 import { useCallback, useEffect, useState } from "react";
 import { navigate } from "../app/router.ts";
 import { reportError } from "../engine/errors.ts";
+import { createKeeper } from "../features/history/keeper.ts";
 import { getPlatform } from "../platform/index.ts";
 import { bindPageLifecycle, createEditorStore, type EditorStore } from "../store/editor-store.ts";
+import { dropLeftover, readLeftover } from "../store/leftover.ts";
 import { getSyncEngine } from "../sync/instance.ts";
 import { Button } from "../ui/primitives.tsx";
 import { Editor } from "./Editor.tsx";
@@ -22,6 +24,30 @@ type State =
       failure: Extract<LoadResult, { ok: false }>;
       backup: RuneDocument | undefined;
     };
+
+/**
+ * The document with the changes that were not stored when the page last closed. When it was changed
+ * elsewhere since, that newer one opens and the older changes go to the history.
+ */
+async function withLeftover(doc: RuneDocument): Promise<RuneDocument> {
+  const left = readLeftover(doc.id);
+  if (!left) return doc;
+  const platform = getPlatform();
+  try {
+    const stored = await platform.projects.getSummary(doc.id);
+    const newer = !stored || left.at >= stored.updatedAt;
+    if (newer) await withRetry(() => platform.projects.put(left.doc));
+    else if (JSON.stringify(left.doc) !== JSON.stringify(doc)) {
+      await platform.versions.add(left.doc, { reason: "auto", at: left.at });
+    }
+    dropLeftover(doc.id);
+    return newer ? left.doc : doc;
+  } catch (error) {
+    // It stays aside for the next time.
+    reportError(error, "unsaved changes");
+    return doc;
+  }
+}
 
 function Recovery({
   id,
@@ -103,19 +129,24 @@ export function EditorRoute({ id }: { id: string }) {
         const backup = kept.ok ? kept.doc : undefined;
         return setState({ status: "recovery", raw, failure: loaded, backup });
       }
+      const doc = await withLeftover(loaded.doc);
+      if (cancelled) return;
       // It opened, so this is the version to fall back on. A full disk must not stop the editor.
-      platform.backups.put(loaded.doc).catch((error) => reportError(error, "backup"));
+      platform.backups.put(doc).catch((error) => reportError(error, "backup"));
+      const keeper = createKeeper(platform.versions);
+      keeper.opened(doc).catch((error) => reportError(error, "version"));
       const sync = getSyncEngine();
       store = createEditorStore({
-        doc: loaded.doc,
+        doc,
         // Local storage stays the source of truth; a linked project is pushed after it is saved.
         save: async (doc) => {
           await withRetry(() => platform.projects.put(doc));
           void sync.notifyLocalChange(doc.id);
+          keeper.saved(doc).catch((error) => reportError(error, "version"));
         },
       });
       void sync.notifyLocalChange(id);
-      unbind = bindPageLifecycle(store);
+      unbind = bindPageLifecycle(store, platform.beforeClose?.bind(platform));
       setState({ status: "ready", store });
     })().catch((error) => {
       const { message } = reportError(error, "open project");

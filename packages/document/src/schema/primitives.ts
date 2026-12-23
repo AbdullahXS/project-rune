@@ -58,6 +58,13 @@ export const DurationValueSchema = z.union([
   z.number().int().min(0).max(10000),
   tokenRef("duration"),
 ]);
+/** Control points of a cubic curve: x stays within 0..1, y may overshoot a little. */
+export const CurveSchema = z.tuple([
+  z.number().min(0).max(1),
+  z.number().min(-2).max(3),
+  z.number().min(0).max(1),
+  z.number().min(-2).max(3),
+]);
 export const EasingValueSchema = z.union([
   z.enum(["linear", "ease", "ease-in", "ease-out", "ease-in-out"]),
   tokenRef("easing"),

@@ -59,7 +59,7 @@ afterEach(() => {
 describe("style inspector", () => {
   it("shows the target and writes mobile padding, undo restores, reset unsets", () => {
     expect(q("[data-testid=style-target]")?.textContent).toBe("Mobile");
-    const input = byLabel<HTMLInputElement>("Padding");
+    const input = byLabel<HTMLInputElement>("Padding top");
     expect(input).not.toBeNull();
 
     type(input as HTMLInputElement, "24");
@@ -70,16 +70,20 @@ describe("style inspector", () => {
     act(() => store.getState().undo());
     expect(style()?.mobile?.paddingTop).toBeUndefined();
 
-    type(byLabel<HTMLInputElement>("Padding") as HTMLInputElement, "2rem");
+    type(byLabel<HTMLInputElement>("Padding top") as HTMLInputElement, "2rem");
     expect(style()?.mobile?.paddingTop).toBe("2rem");
-    click(byLabel("Reset padding"));
+    type(byLabel<HTMLInputElement>("Padding top") as HTMLInputElement, "");
+    // An empty field goes back once it is left, not while typing.
+    act(() => {
+      byLabel("Padding top")?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
     expect(style()?.mobile?.paddingTop).toBeUndefined();
     expect(style()?.mobile).toBeUndefined();
   });
 
   it("coalesces typing into one undo step", () => {
     const before = store.getState().history.past.length;
-    const input = byLabel<HTMLInputElement>("Padding") as HTMLInputElement;
+    const input = byLabel<HTMLInputElement>("Padding top") as HTMLInputElement;
     type(input, "2");
     type(input, "24");
     expect(store.getState().history.past.length).toBe(before + 1);
@@ -87,26 +91,41 @@ describe("style inspector", () => {
 
   it("rejects hostile input inline without dispatching", () => {
     const before = store.getState().doc;
-    type(byLabel<HTMLInputElement>("Padding") as HTMLInputElement, "expression(alert(1))");
+    type(byLabel<HTMLInputElement>("Padding top") as HTMLInputElement, "expression(alert(1))");
     expect(store.getState().doc).toBe(before);
-    expect(q("[role=alert]")?.textContent).toMatch(/number/i);
+    expect(q(".ct-error")?.textContent).toMatch(/number/i);
   });
 
-  it("writes hover when the toggle is on and shows inheritance", () => {
+  it("writes to the state chosen in the strip, and goes back to normal", () => {
+    const strip = byLabel("State");
     click(
-      Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Hover") ?? null,
+      Array.from(strip?.querySelectorAll("button") ?? []).find((b) => b.textContent === "Hover") ??
+        null,
     );
     expect(q("[data-testid=style-target]")?.textContent).toBe("Hover");
-    type(byLabel<HTMLInputElement>("Padding") as HTMLInputElement, "8");
+    type(byLabel<HTMLInputElement>("Padding top") as HTMLInputElement, "8");
     expect(style()?.hover?.paddingTop).toBe(8);
+    expect(byLabel("Changed in Hover")?.textContent).toContain("Padding top");
+    click(byLabel("Reset padding top"));
+    expect(style()?.hover?.paddingTop).toBeUndefined();
+    click(byLabel("Back to normal"));
+    expect(q("[data-testid=style-target]")?.textContent).toBe("Mobile");
   });
 
-  it("applies a token from the picker", () => {
-    const sel = byLabel<HTMLSelectElement>("Padding token") as HTMLSelectElement;
-    act(() => {
-      sel.value = "space.md";
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+  it("takes a design system value by name", () => {
+    type(byLabel<HTMLInputElement>("Padding top") as HTMLInputElement, "md");
     expect(style()?.mobile?.paddingTop).toEqual({ token: "space.md" });
+    expect(byLabel<HTMLInputElement>("Padding top")?.value).toBe("md");
+  });
+
+  it("keeps everything when the level changes", () => {
+    type(byLabel<HTMLInputElement>("Padding top") as HTMLInputElement, "24");
+    const before = store.getState().doc;
+    act(() => store.getState().setMode("guided"));
+    expect(byLabel("Padding top")).toBeNull();
+    expect(byLabel("What is it for?")).not.toBeNull();
+    act(() => store.getState().setMode("advanced"));
+    expect(byLabel<HTMLInputElement>("Padding top")?.value).toBe("24");
+    expect(store.getState().doc).toBe(before);
   });
 });

@@ -152,7 +152,21 @@ describe("exportReact", () => {
   });
 
   it("type-checks", () => {
-    typecheck({ rich: rich.files, template: exportReact(template("local-business")).files });
+    // The component's title has a bold part, so its prop takes markup.
+    const formatted = apply(richDocument(), [
+      {
+        type: "node.updateProps",
+        params: {
+          nodeId: "n_cardtitle001",
+          props: { runs: [{ start: 0, end: 2, weight: 700, href: "/" }] },
+        },
+      },
+    ]);
+    typecheck({
+      rich: rich.files,
+      template: exportReact(template("local-business")).files,
+      formatted: exportReact(formatted, { assets }).files,
+    });
   }, 120_000);
 });
 

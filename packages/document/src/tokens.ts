@@ -59,6 +59,7 @@ export function forEachTokenRef(
     const where: TokenRefLocation = { kind: "node", nodeId: node.id };
     visitTokenRefs(node.style, (ref) => fn(ref, where));
     if (node.motion) visitTokenRefs(node.motion, (ref) => fn(ref, where));
+    if ("runs" in node.props) visitTokenRefs(node.props.runs, (ref) => fn(ref, where));
   }
   for (const asset of Object.values(doc.assets)) {
     if (asset.kind !== "vector") continue;

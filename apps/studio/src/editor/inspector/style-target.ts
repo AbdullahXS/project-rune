@@ -1,9 +1,15 @@
-import type { StyleKey, StyleSet, StyleTarget } from "@rune/document";
+import {
+  STYLE_STATES,
+  type StyleKey,
+  type StyleSet,
+  type StyleState,
+  type StyleTarget,
+} from "@rune/document";
 import type { Viewport } from "../../store/editor-store.ts";
 
-/** Viewport + hover toggle decide which style bucket an edit writes to. */
-export function resolveTarget(viewport: Viewport, hover: boolean): StyleTarget {
-  if (hover) return "hover";
+/** The screen size and the state being edited decide which style bucket an edit writes to. */
+export function resolveTarget(viewport: Viewport, state: StyleState | null | false): StyleTarget {
+  if (state) return state;
   return viewport === "desktop" ? "base" : viewport;
 }
 
@@ -12,6 +18,9 @@ export const TARGET_LABEL: Record<StyleTarget, string> = {
   tablet: "Tablet",
   mobile: "Mobile",
   hover: "Hover",
+  focus: "Focus",
+  pressed: "Pressed",
+  disabled: "Disabled",
 };
 
 /** Targets that contribute to `target`, most specific first (desktop-first cascade). */
@@ -23,10 +32,23 @@ export function inheritanceChain(target: StyleTarget, viewport: Viewport): Style
       return ["tablet", "base"];
     case "mobile":
       return ["mobile", "tablet", "base"];
-    case "hover":
-      return ["hover", ...inheritanceChain(resolveTarget(viewport, false), viewport)];
+    default:
+      return [target, ...inheritanceChain(resolveTarget(viewport, null), viewport)];
   }
 }
+
+/** Every value that applies at a screen size, with a state on top when one is given. */
+export function mergedStyle(style: StyleSet, viewport: Viewport, state: StyleState | null = null) {
+  return Object.assign(
+    {},
+    ...inheritanceChain(resolveTarget(viewport, state), viewport)
+      .reverse()
+      .map((t) => style[t] ?? {}),
+  ) as StyleSet["base"];
+}
+
+export const hasStates = (style: StyleSet) =>
+  STYLE_STATES.some((s) => Object.keys(style[s] ?? {}).length > 0);
 
 export type ValueState<V = unknown> =
   | { state: "set"; value: V; source: StyleTarget }
@@ -43,7 +65,11 @@ export function resolveStyleValue(
   for (const t of chain) {
     const props = style[t] as Record<string, unknown> | undefined;
     if (props && Object.hasOwn(props, key) && props[key] !== undefined) {
-      return { state: t === target ? "set" : "inherited", value: props[key], source: t };
+      return {
+        state: t === target ? "set" : "inherited",
+        value: props[key],
+        source: t,
+      } as ValueState;
     }
   }
   return { state: "unset" };

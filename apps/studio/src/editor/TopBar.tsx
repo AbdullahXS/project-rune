@@ -133,7 +133,12 @@ export function TopBar() {
           onPress={() => get().redo()}
         />
       </div>
-      <span className="save-state" data-state={saveState} role="status">
+      <span
+        className="save-state"
+        data-state={saveState}
+        role="status"
+        title={SAVE_TEXT[saveState]}
+      >
         <span className="save-dot" aria-hidden />
         <span className={saveState === "error" ? undefined : "sr-only"}>
           {SAVE_TEXT[saveState]}
@@ -151,7 +156,12 @@ export function TopBar() {
           ) : null}
         </>
       ) : null}
-      <EditorSyncStatus projectId={projectId} projectName={name} flush={() => get().flush()} />
+      <EditorSyncStatus
+        projectId={projectId}
+        projectName={name}
+        unsaved={saveState !== "saved"}
+        flush={() => get().flush()}
+      />
       <div className="topbar-wide">
         <IconButton icon={Download} label="Export .rune" onPress={() => void exportRune()} />
       </div>

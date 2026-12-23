@@ -2,6 +2,7 @@ import type { VectorAsset } from "./schema/assets.ts";
 import type { RuneDocument } from "./schema/document.ts";
 import { canContain, type RuneNode } from "./schema/nodes.ts";
 import type { TokenRef } from "./schema/primitives.ts";
+import { STYLE_TARGETS, styleAssetIds } from "./schema/style.ts";
 import { isTokenRef, resolveToken, visitTokenRefs } from "./tokens.ts";
 
 export interface Issue {
@@ -48,6 +49,7 @@ export function nodeReferenceIssues(doc: RuneDocument, node: RuneNode): Issue[] 
   const path = `nodes.${node.id}`;
   tokenIssues(doc, node.style, `${path}.style`, out);
   if (node.motion) tokenIssues(doc, node.motion, `${path}.motion`, out);
+  if ("runs" in node.props) tokenIssues(doc, node.props.runs, `${path}.props.runs`, out);
 
   if (node.type === "image" && node.props.assetId) {
     const issue = assetIssue(doc, node.props.assetId, "image", `${path}.props.assetId`);
@@ -79,10 +81,9 @@ export function nodeReferenceIssues(doc: RuneDocument, node: RuneNode): Issue[] 
       }
     }
   }
-  for (const target of ["base", "tablet", "mobile", "hover"] as const) {
-    const bg = node.style[target]?.backgroundAsset;
-    if (bg) {
-      const issue = assetIssue(doc, bg.assetId, "image", `${path}.style.${target}.backgroundAsset`);
+  for (const target of STYLE_TARGETS) {
+    for (const id of styleAssetIds(node.style[target])) {
+      const issue = assetIssue(doc, id, "image", `${path}.style.${target}.backgroundAsset`);
       if (issue) out.push(issue);
     }
   }

@@ -58,6 +58,22 @@ try {
     }
     await expect(again.locator(".project-title")).toHaveText("Desktop check");
     await again.screenshot({ path: join(work, "4-reopened.png") });
+
+    // A change made in the moment the window closes is there the next time.
+    const heading = (page) => page.frameLocator('iframe[title="Page preview"]').locator("h1");
+    await again.getByRole("button", { name: "Insert", exact: true }).click();
+    await again.getByRole("menuitem", { name: /^Hero, centered/ }).click();
+    await expect(heading(again)).toBeVisible();
+    await current.closeWindow();
+    current = await open();
+    if (!/#\/p\//.test(current.page.url())) {
+      await current.page
+        .getByRole("button", { name: /Desktop check/ })
+        .first()
+        .click();
+    }
+    await expect(heading(current.page)).toBeVisible();
+    console.log("a change made while closing was kept");
     await current.close();
 
     const rune = (name) => {

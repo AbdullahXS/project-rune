@@ -4,6 +4,7 @@ import {
   canUndo,
   commit,
   createHistory,
+  type HistoryEntry,
   type HistoryState,
   type Operation,
   type RuneDocument,
@@ -14,6 +15,8 @@ import {
 import type { Problem } from "@rune/engine/errors";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { reportError } from "../engine/errors.ts";
+import { currentGesture } from "./gesture.ts";
+import { dropLeftover, putAside } from "./leftover.ts";
 
 export type Viewport = "desktop" | "tablet" | "mobile";
 export type EditorMode = "guided" | "advanced";
@@ -21,12 +24,20 @@ export type SaveState = "saved" | "saving" | "error";
 export type Tool =
   | "select"
   | "hand"
+  | "scale"
+  | "zoom"
+  | "eyedropper"
   | "text"
   | "frame"
   | "rectangle"
   | "ellipse"
   | "shape"
   | "line"
+  | "arrow"
+  | "polygon"
+  | "star"
+  | "pencil"
+  | "section"
   | "image"
   | "button"
   | "divider";
@@ -46,6 +57,8 @@ export interface EditorState {
   /** Component being edited in isolation, or `null` for the page. */
   componentId: string | null;
   tool: Tool;
+  /** The tool stays armed after it was used (double-click on it). */
+  toolLocked: boolean;
   /** Vector asset open in the vector editor, or `null`. */
   vectorAssetId: string | null;
   /** Open extension drawer (see `editor/extensions.ts`), or `null`. */
@@ -82,7 +95,7 @@ export interface EditorState {
   toggleSelect(id: string): void;
   selectMany(ids: readonly string[]): void;
   editComponent(id: string | null): void;
-  setTool(tool: Tool): void;
+  setTool(tool: Tool, locked?: boolean): void;
   /** Which library shape the "shape" tool draws. */
   shapeId: string;
   setShape(id: string): void;
@@ -175,6 +188,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       selected: [],
       componentId: null,
       tool: "select",
+      toolLocked: false,
       vectorAssetId: null,
       panel: null,
       activePageId: options.doc.pageOrder[0] ?? "",
@@ -187,7 +201,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       layoutGrid: false,
       measuring: false,
       shapeId: "arrow",
-      setShape: (shapeId) => set({ shapeId, tool: "shape" }),
+      setShape: (shapeId) => set({ shapeId, tool: "shape", toolLocked: false }),
       hidden: { left: false, right: false },
       drawer: null,
       viewport: "desktop",
@@ -196,19 +210,38 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       saveProblem: null,
 
       dispatch(ops, meta) {
-        const result = commit(get().doc, ops, { actor: "user" });
+        const gesture = meta.coalesceKey === undefined ? null : currentGesture();
+        // Escape took this drag back; what is left of it changes nothing.
+        const result = commit(get().doc, gesture?.cancelled ? [] : ops, { actor: "user" });
         if (!result.ok) return result;
         if (result.patches.length === 0) return result;
-        const history = record(get().history, {
+        const key = gesture ? `${meta.coalesceKey}#${gesture.id}` : meta.coalesceKey;
+        const entry: HistoryEntry = {
           label: meta.label,
           actor: "user",
           patches: result.patches,
           inversePatches: result.inversePatches,
           at: now(),
-          ...(meta.coalesceKey !== undefined && { coalesceKey: meta.coalesceKey }),
-        });
+          ...(key !== undefined && { coalesceKey: key }),
+        };
+        const history = record(
+          get().history,
+          entry,
+          gesture ? Number.POSITIVE_INFINITY : undefined,
+        );
         set({ doc: result.doc, history, ...reconcile(result.doc) });
         schedule();
+        if (gesture) {
+          gesture.undo = () => {
+            const { history: h, doc } = get();
+            const last = h.past.at(-1);
+            const back = last?.coalesceKey === key ? undoHistory(h, doc) : null;
+            if (!back) return;
+            const next = { ...back.history, future: [] };
+            set({ doc: back.doc, history: next, ...reconcile(back.doc) });
+            schedule();
+          };
+        }
         return result;
       },
       undo() {
@@ -236,7 +269,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           vectorAssetId: null,
           ...pick([]),
         }),
-      setTool: (tool) => set({ tool }),
+      setTool: (tool, toolLocked = false) => set({ tool, toolLocked }),
       editVector: (id) =>
         set({ vectorAssetId: id && get().doc.assets[id]?.kind === "vector" ? id : null }),
       openPanel: (panel) => set({ panel }),
@@ -290,16 +323,54 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 export const selectCanUndo = (s: EditorState) => canUndo(s.history);
 export const selectCanRedo = (s: EditorState) => canRedo(s.history);
 
-/** Flush pending autosave when the tab is hidden or closed. Returns an unbind function. */
-export function bindPageLifecycle(store: EditorStore): () => void {
+/** Lets the app's window ask whether it may close. Returns an unbind function. */
+export type BeforeClose = (ready: () => Promise<boolean>) => () => void;
+
+/** The window may not hang on a write that never ends. */
+const LONGEST_WAIT = 5000;
+
+/**
+ * Stores pending changes when the tab is hidden or closed. What cannot be stored in time is put
+ * aside for the next opening, and only when that fails too does the browser ask before closing.
+ */
+export function bindPageLifecycle(store: EditorStore, beforeClose?: BeforeClose): () => void {
+  let aside = false;
+  const keep = (): boolean => {
+    const { saveState, doc } = store.getState();
+    if (saveState === "saved") return true;
+    const kept = putAside(doc);
+    aside ||= kept;
+    return kept;
+  };
   const onHide = () => {
     if (document.visibilityState === "hidden") void store.getState().flush();
   };
-  const onPageHide = () => void store.getState().flush();
+  const onPageHide = () => {
+    keep();
+    void store.getState().flush();
+  };
+  const onLeave = (e: BeforeUnloadEvent) => {
+    if (!keep()) e.preventDefault();
+  };
+  // The page lived on and the change is stored properly.
+  const unsubscribe = store.subscribe((s) => {
+    if (!aside || s.saveState !== "saved") return;
+    aside = false;
+    dropLeftover(s.doc.id);
+  });
+  const release = beforeClose?.(async () => {
+    const waited = new Promise<void>((done) => setTimeout(done, LONGEST_WAIT));
+    await Promise.race([store.getState().flush(), waited]);
+    return keep();
+  });
   document.addEventListener("visibilitychange", onHide);
   window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("beforeunload", onLeave);
   return () => {
+    unsubscribe();
+    release?.();
     document.removeEventListener("visibilitychange", onHide);
     window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("beforeunload", onLeave);
   };
 }

@@ -1,5 +1,5 @@
 import { tokenVar } from "@rune/compiler";
-import type { Asset, ImageAsset } from "@rune/document";
+import type { Asset } from "@rune/document";
 import {
   ImagePlus,
   MoreHorizontal,
@@ -22,11 +22,13 @@ import { Region } from "../../engine/Region.tsx";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { FONT_ACCEPT, IMAGE_ACCEPT } from "../../features/assets/import.ts";
 import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
-import { VectorSvg } from "../canvas/VectorSvg.tsx";
 import { run } from "../commands.ts";
 import { editorExtensions } from "../extensions.ts";
 import { centrePlacement, insertNode } from "../insert.ts";
+import { FindField } from "../panels/FindField.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { dropOnPage, placedSize, useDragOntoPage } from "../vector/drag-place.ts";
+import { ArtPreview } from "../vector/Preview.tsx";
 import { addFiles, removeUnused, replaceAsset, usedAssets } from "./asset-commands.ts";
 
 const GROUPS = [
@@ -91,71 +93,56 @@ export function AssetsPanel() {
       c.value,
     ]),
   ) as React.CSSProperties;
-  const list = Object.values(assets).filter((a) =>
-    a.name.toLowerCase().includes(query.trim().toLowerCase()),
+  const list = Object.values(assets).filter(
+    (a) =>
+      // An adjusted picture is shown once, as the file it was made from.
+      !(a.kind === "image" && a.edit && assets[a.edit.source]) &&
+      a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const unused = Object.keys(assets).length - used.size;
 
   const insert = (asset: Asset) => {
-    const kind = asset.kind === "image" ? "image" : "rectangle";
     if (asset.kind === "image") {
-      const k = Math.min(1, 480 / Math.max(asset.storage.width, asset.storage.height));
-      const size = {
-        w: Math.round((asset as ImageAsset).storage.width * k),
-        h: Math.round((asset as ImageAsset).storage.height * k),
-      };
-      insertNode(store, kind, { ...centrePlacement(store, kind), size }, { assetId: asset.id });
-    } else {
-      insertVector(asset.id);
+      const place = { ...centrePlacement(store, "image"), size: placedSize(asset) };
+      insertNode(store, "image", place, { assetId: asset.id });
+    } else if (asset.kind === "vector") {
+      const place = { ...centrePlacement(store, "rectangle"), size: placedSize(asset) };
+      insertNode(store, "rectangle", place, { vector: asset });
     }
   };
-  const insertVector = (assetId: string) => {
-    const before = store.getState().selection;
-    const id = insertNode(store, "rectangle", centrePlacement(store, "rectangle"));
-    const node = id ? store.getState().doc.nodes[id] : undefined;
-    if (!id || node?.type !== "vector") return store.getState().select(before);
-    // The placed shape shows the chosen artwork; the placeholder shape's asset is dropped.
-    const spare = node.props.assetId;
-    run(
-      store,
-      [
-        { type: "node.updateProps", params: { nodeId: id, props: { assetId } } },
-        { type: "node.rename", params: { nodeId: id, name: assets[assetId]?.name ?? null } },
-        ...(spare ? [{ type: "asset.remove", params: { assetId: spare } }] : []),
-      ],
-      "Insert vector",
-    );
-  };
+  const drag = useDragOntoPage(() => {});
 
   return (
     <div className="stack">
-      <div className="row">
+      <div className="asset-add">
         <Button
           aria-label="Upload images"
           onPress={async () => setErrors(await addFiles(store, await pickMany(IMAGE_ACCEPT)))}
         >
-          <ImagePlus size={14} aria-hidden /> Images
+          <ImagePlus size={18} strokeWidth={1.5} aria-hidden /> Images
         </Button>
         <Button
           aria-label="Upload fonts"
           onPress={async () => setErrors(await addFiles(store, await pickMany(FONT_ACCEPT)))}
         >
-          <Type size={14} aria-hidden /> Fonts
+          <Type size={18} strokeWidth={1.5} aria-hidden /> Fonts
         </Button>
+        {editorExtensions.assets
+          .filter(({ id }) => id === "vector")
+          .map(({ id, Component }) => (
+            <Region key={id} name={id}>
+              <Component />
+            </Region>
+          ))}
       </div>
-      {editorExtensions.assets.map(({ id, Component }) => (
-        <Region key={id} name={id}>
-          <Component />
-        </Region>
-      ))}
-      <input
-        className="input"
-        type="search"
-        aria-label="Search assets"
-        placeholder="Search assets"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <FindField label="Search assets" value={query} onChange={setQuery} />
+      {editorExtensions.assets
+        .filter(({ id }) => id !== "vector")
+        .map(({ id, Component }) => (
+          <Region key={id} name={id}>
+            <Component />
+          </Region>
+        ))}
       {errors.length > 0 ? (
         <div className="field-error" role="alert">
           {errors.map((m) => (
@@ -169,22 +156,29 @@ export function AssetsPanel() {
         if (items.length === 0) return null;
         return (
           <section key={kind} aria-label={label}>
-            <h3 className="asset-heading">{label}</h3>
+            <h3 className="asset-heading">
+              {label}
+              <span>{items.length}</span>
+            </h3>
             <ul className={kind === "font" ? "asset-list" : "asset-grid"}>
               {items.map((asset) => (
                 <li key={asset.id} className="asset-item">
-                  {asset.kind === "font" ? null : (
+                  {asset.kind !== "image" && asset.kind !== "vector" ? null : (
                     <button
                       type="button"
                       className="asset-thumb"
                       aria-label={`Insert ${asset.name}`}
                       title={`Insert ${asset.name}`}
                       style={colors}
-                      onClick={() => insert(asset)}
+                      onClick={() => {
+                        if (!drag.wasDrag()) insert(asset);
+                      }}
+                      onPointerDown={(e) => drag.begin(e, (at) => dropOnPage(store, at, asset))}
+                      onDragStart={(e) => e.preventDefault()}
                     >
                       {asset.kind === "vector" ? (
-                        <VectorSvg asset={asset} />
-                      ) : urls.get(asset.id) ? (
+                        <ArtPreview asset={asset} />
+                      ) : asset.kind === "image" && urls.get(asset.id) ? (
                         <img src={urls.get(asset.id)} alt="" />
                       ) : null}
                     </button>
@@ -220,7 +214,7 @@ export function AssetsPanel() {
                             }
                           }}
                         >
-                          {asset.kind === "font" ? null : (
+                          {asset.kind !== "image" && asset.kind !== "vector" ? null : (
                             <MenuItem id="insert" icon={Plus}>
                               Insert
                             </MenuItem>

@@ -1,5 +1,7 @@
 import {
   applyOverride,
+  type BackgroundLayer,
+  backgroundLayersOf,
   type InstanceOverride,
   isTokenRef,
   parseTokenPath,
@@ -8,6 +10,7 @@ import {
   type StyleProps,
 } from "@rune/document";
 import {
+  drawnAt,
   type ElementNode,
   element,
   parseColor,
@@ -17,7 +20,24 @@ import {
 } from "@rune/graphics";
 import type { ExportAsset } from "./export-assets.ts";
 import { pictureGeometry } from "./picture.ts";
-import { backgroundPlacement, borderPath, clipShapeElement } from "./svg-effects.ts";
+import {
+  backgroundPlacement,
+  borderPath,
+  type Corners,
+  clipShapeElement,
+  cornersOf,
+} from "./svg-effects.ts";
+import {
+  boxShape,
+  covers,
+  dashedSide,
+  insetShadow,
+  type LineStyle,
+  outsideClip,
+  paintLayer,
+  strokeRing,
+} from "./svg-paint.ts";
+import { flowingPieces, measuredPieces, type TextValues, textAttrs } from "./svg-text.ts";
 
 export interface Box {
   x: number;
@@ -33,6 +53,10 @@ export interface TextLine {
   x: number;
   y: number;
   text: string;
+  /** Which formatted range of the text this piece belongs to. */
+  run?: number | undefined;
+  /** Where the piece was drawn, for a highlight behind it. */
+  box?: Box | undefined;
 }
 
 /**
@@ -108,14 +132,17 @@ const INHERITED = [
   "letterSpacing",
   "textAlign",
   "textTransform",
+  "fontStyle",
+  "fontCaps",
+  "fontFeatures",
+  "textStroke",
 ] as const satisfies readonly (keyof StyleProps)[];
 
 /**
  * An artboard page as a standalone SVG. Reproduced: component instances, boxes, solid and gradient
- * fills, borders, radius, opacity, transforms, clipping, drop shadows, CSS filters, images, vectors
- * and text. Not reproduced (each is reported in `warnings` when used): inset shadows, shadows of
- * transparent elements, backdrop blur, clip shapes, blend modes, background images, per-side borders
- * and, without measured `lines`, automatic text wrapping. Fonts must be installed where the file is
+ * fills, borders, radius, opacity, transforms, clipping, shadows, CSS filters, clip shapes, blend
+ * modes, pictures, vectors and text. Not reproduced (each is reported in `warnings` when used):
+ * backdrop blur and, without measured `lines`, automatic text wrapping. Fonts must be installed where the file is
  * opened.
  */
 export function exportPageSvg(
@@ -198,45 +225,6 @@ export function exportPageSvg(
   const inheritable = (s: StyleProps): StyleProps =>
     Object.fromEntries(INHERITED.flatMap((k) => (s[k] === undefined ? [] : [[k, s[k]]])));
 
-  const gradientFill = (gradient: NonNullable<StyleProps["backgroundGradient"]>, box: Box) => {
-    const stops = gradient.stops.map((stop) =>
-      element("stop", {
-        offset: `${n(stop.at)}%`,
-        ...paintAttrs("stop-color", color(stop.color) ?? "#00000000", "stop-opacity"),
-      }),
-    );
-    const cx = box.x + box.width / 2;
-    const cy = box.y + box.height / 2;
-    if (gradient.type === "radial") {
-      return define(
-        "radialGradient",
-        {
-          gradientUnits: "userSpaceOnUse",
-          cx: n(cx),
-          cy: n(cy),
-          r: n(Math.hypot(box.width, box.height) / 2),
-        },
-        stops,
-      );
-    }
-    // CSS angles: 0deg points up, and the line is long enough to reach both corners.
-    const a = ((gradient.angle ?? 180) * Math.PI) / 180;
-    const half = (Math.abs(box.width * Math.sin(a)) + Math.abs(box.height * Math.cos(a))) / 2;
-    const dx = Math.sin(a) * half;
-    const dy = -Math.cos(a) * half;
-    return define(
-      "linearGradient",
-      {
-        gradientUnits: "userSpaceOnUse",
-        x1: n(cx - dx),
-        y1: n(cy - dy),
-        x2: n(cx + dx),
-        y2: n(cy + dy),
-      },
-      stops,
-    );
-  };
-
   // Generous and in page units: a bounding-box region would cut off blurs and overflowing children.
   const filterRef = (primitives: ElementNode[]) =>
     define(
@@ -271,23 +259,41 @@ export function exportPageSvg(
     if (f.saturate !== undefined) steps.push(matrix("saturate", f.saturate));
     if (f.grayscale !== undefined) steps.push(matrix("saturate", 1 - f.grayscale));
     if (f.hueRotate !== undefined) steps.push(matrix("hueRotate", f.hueRotate));
+    if (f.dropShadow) {
+      steps.push(
+        element("feDropShadow", {
+          dx: n(f.dropShadow.x),
+          dy: n(f.dropShadow.y),
+          stdDeviation: n(f.dropShadow.blur / 2),
+          ...paintAttrs("flood-color", color(f.dropShadow.color) ?? "#00000000", "flood-opacity"),
+        }),
+      );
+    }
     return steps.length > 0 ? filterRef(steps) : null;
   };
 
-  const rectAttrs = (box: Box, rx: number) => ({
+  const SQUARE: Corners = [
+    [0, 0],
+    [0, 0],
+    [0, 0],
+    [0, 0],
+  ];
+  const rectAttrs = (box: Box) => ({
     x: n(box.x),
     y: n(box.y),
     width: n(Math.max(0, box.width)),
     height: n(Math.max(0, box.height)),
-    ...(rx > 0 && { rx: n(rx) }),
   });
-  const clipTo = (box: Box, rx: number) =>
-    define("clipPath", {}, [element("rect", rectAttrs(box, rx))]);
+  const clipTo = (box: Box, corners: Corners = SQUARE) =>
+    define("clipPath", {}, [boxShape(box, corners)]);
 
-  const backgroundImage = (s: StyleProps, box: Box, rx: number): ElementNode | null => {
-    const background = s.backgroundAsset;
-    const asset = background && doc.assets[background.assetId];
-    if (!background || asset?.kind !== "image") return null;
+  const backgroundImage = (
+    background: Extract<BackgroundLayer, { type: "image" }>,
+    box: Box,
+    corners: Corners,
+  ): ElementNode | null => {
+    const asset = doc.assets[background.assetId];
+    if (asset?.kind !== "image") return null;
     const data = options.assets?.get(asset.id);
     if (!data) {
       warnings.add("A background image without data was skipped");
@@ -296,11 +302,12 @@ export function exportPageSvg(
     const at = backgroundPlacement(background, asset.storage, box);
     const href = `data:${asset.storage.mime};base64,${base64(data.bytes)}`;
     const image = (place: Box) =>
-      element("image", { ...rectAttrs(place, 0), href, preserveAspectRatio: "none" });
+      element("image", { ...rectAttrs(place), href, preserveAspectRatio: "none" });
     if (!background.repeat) {
-      return element("g", { "clip-path": clipTo(box, rx) }, [image(at)]);
+      return element("g", { "clip-path": clipTo(box, corners) }, [image(at)]);
     }
-    const fill = define(
+    const shape = boxShape(box, corners);
+    shape.attrs.fill = define(
       "pattern",
       {
         patternUnits: "userSpaceOnUse",
@@ -311,32 +318,32 @@ export function exportPageSvg(
       },
       [image({ x: 0, y: 0, width: at.width, height: at.height })],
     );
-    return element("rect", { ...rectAttrs(box, rx), fill });
+    return shape;
   };
 
-  const shadows = (value: StyleProps["boxShadow"], box: Box, rx: number): ElementNode[] => {
+  const shadowLayers = (value: StyleProps["boxShadow"]) => {
     const layers = isTokenRef(value) ? doc.dna.shadow[key(value)] : value;
-    if (!Array.isArray(layers)) return [];
     // The first CSS layer is on top, so it is painted last.
-    return [...layers].reverse().flatMap((layer) => {
-      if (layer.inset) {
-        warnings.add("Inset shadows are not exported");
-        return [];
-      }
-      const spread = layer.spread;
-      const shape: Box = {
-        x: box.x + layer.x - spread,
-        y: box.y + layer.y - spread,
-        width: box.width + spread * 2,
-        height: box.height + spread * 2,
-      };
-      return element("rect", {
-        ...rectAttrs(shape, rx > 0 ? rx + spread : 0),
-        ...paintAttrs("fill", layer.color),
-        ...(layer.blur > 0 && { filter: filterRef([blur(layer.blur / 2)]) }),
-      });
-    });
+    return Array.isArray(layers)
+      ? [...layers].reverse().filter((l) => !("hidden" in l && l.hidden))
+      : [];
   };
+  const blurRef = (deviation: number) => filterRef([blur(deviation)]);
+
+  const shadows = (value: StyleProps["boxShadow"], box: Box, corners: Corners): ElementNode[] =>
+    shadowLayers(value).flatMap((layer) => {
+      if (layer.inset) return [];
+      const shape = boxShape(
+        { ...box, x: box.x + layer.x, y: box.y + layer.y },
+        corners,
+        layer.spread,
+      );
+      Object.assign(shape.attrs, {
+        ...paintAttrs("fill", layer.color),
+        ...(layer.blur > 0 && { filter: blurRef(layer.blur / 2) }),
+      });
+      return shape;
+    });
 
   const transformOf = (t: NonNullable<StyleProps["transform"]>, box: Box): string => {
     const cx = box.x + box.width / 2;
@@ -345,7 +352,13 @@ export function exportPageSvg(
     const ty = pixels(t.translateY, box.height) ?? 0;
     return [
       `translate(${n(cx + tx)} ${n(cy + ty)})`,
-      ...(t.scale === undefined ? [] : [`scale(${n(t.scale)})`]),
+      ...(t.flipX || t.flipY
+        ? [
+            `scale(${n((t.flipX ? -1 : 1) * (t.scale ?? 1))} ${n((t.flipY ? -1 : 1) * (t.scale ?? 1))})`,
+          ]
+        : t.scale === undefined
+          ? []
+          : [`scale(${n(t.scale)})`]),
       ...(t.rotate === undefined ? [] : [`rotate(${n(t.rotate)})`]),
       `translate(${n(-cx)} ${n(-cy)})`,
     ].join(" ");
@@ -379,7 +392,7 @@ export function exportPageSvg(
       idPrefix: `s${drawings++}-`,
       resolveColor: (path) => color({ token: path }) ?? undefined,
     });
-    Object.assign(svg.attrs, rectAttrs(place, 0), { color: own });
+    Object.assign(svg.attrs, rectAttrs(place), { color: own });
     return svg;
   };
 
@@ -438,7 +451,44 @@ export function exportPageSvg(
       }
     }
     const family = text.fontFamily ? doc.dna.font[key(text.fontFamily)] : doc.dna.font.body;
-    return element(
+    const values: TextValues = {
+      color,
+      font: (value) => {
+        const own = isTokenRef(value) ? doc.dna.font[key(value)] : undefined;
+        return own ? `${own.family}, ${own.fallback}` : null;
+      },
+      paint: (name, value) => paintAttrs(name, value),
+    };
+    const rich =
+      (node.type === "text" || node.type === "heading") &&
+      (node.props.runs?.length || (node.type === "text" && node.props.list))
+        ? {
+            text: content,
+            runs: node.props.runs,
+            list: node.type === "text" ? node.props.list : undefined,
+          }
+        : null;
+    const pieces =
+      rich && measured
+        ? measuredPieces(
+            rich,
+            measured,
+            (l) => (baselines ? (l.baseline as number) : l.y + line / 2),
+            size,
+            values,
+            cased,
+          )
+        : {
+            marks: [],
+            spans: rich
+              ? flowingPieces(rich, (i) => lines[i] ?? { x: 0, y: 0 }, size, values, cased)
+              : lines.map((l) => element("tspan", { x: n(l.x), y: n(l.y) }, [cased(l.text)])),
+          };
+    const gradient =
+      box && s.textGradient && s.textGradient !== "none"
+        ? paintLayer({ type: "gradient", gradient: s.textGradient }, box, SQUARE, color, define)
+        : null;
+    const drawn = element(
       "text",
       {
         ...paintAttrs("fill", color(text.color) ?? roleColor("text") ?? "#000000"),
@@ -448,9 +498,14 @@ export function exportPageSvg(
         ...(text.letterSpacing && { "letter-spacing": n(text.letterSpacing * size) }),
         "text-anchor": anchor,
         ...(!baselines && { "dominant-baseline": "middle" }),
+        ...textAttrs({ ...text, textDecoration: s.textDecoration }, size, values),
+        ...(gradient?.attrs.fill && { fill: gradient.attrs.fill }),
+        ...(rich && { "xml:space": "preserve" }),
       },
-      lines.map((l) => element("tspan", { x: n(l.x), y: n(l.y) }, [cased(l.text)])),
+      pieces.spans,
     );
+    if (gradient) delete drawn.attrs["fill-opacity"];
+    return pieces.marks.length > 0 ? element("g", {}, [...pieces.marks, drawn]) : drawn;
   };
 
   const paint = (
@@ -514,58 +569,86 @@ export function exportPageSvg(
         ),
       );
 
-    let rx = 0;
+    let corners = SQUARE;
     if (box) {
       if (s.transform) group.attrs.transform = transformOf(s.transform, box);
-      rx = Math.max(0, Math.min(radius(s.borderRadius), box.width / 2, box.height / 2));
-      let fill = color(s.backgroundColor);
-      const gradient = s.backgroundGradient;
-      const opaque = gradient
-        ? gradient.stops.every((stop) => (parseColor(color(stop.color) ?? "#0000")?.a ?? 0) === 1)
-        : fill !== null && parseColor(fill)?.a === 1;
-      if (s.boxShadow && s.boxShadow !== "none") {
-        if (opaque) group.children.push(...shadows(s.boxShadow, box, rx));
-        else warnings.add("Shadows of transparent elements are not exported");
+      corners = cornersOf(s, box, radius);
+      const layers = backgroundLayersOf(s);
+      const solid = color(s.backgroundColor);
+      const opaque =
+        (solid !== null && parseColor(solid)?.a === 1) || layers.some((l) => covers(l, color));
+      const cast = shadows(s.boxShadow, box, corners);
+      if (cast.length > 0) {
+        // Behind a see-through box the browser leaves the shadow out.
+        group.children.push(
+          ...(opaque
+            ? cast
+            : [element("g", { "clip-path": outsideClip(box, corners, define) }, cast)]),
+        );
       }
-      const picture = node.type !== "divider" ? backgroundImage(s, box, rx) : null;
-      if (picture) {
-        // CSS paints the colour, then the picture, then the gradient on top of it.
-        const under = color(s.backgroundColor);
-        if (under) {
-          group.children.push(
-            element("rect", { ...rectAttrs(box, rx), ...paintAttrs("fill", under) }),
-          );
-        }
-        group.children.push(picture);
-        fill = null;
-      }
-      if (s.clipShape) {
+      if (s.clipShape && s.clipShape.type !== "none") {
         const shape = clipShapeElement(s.clipShape, box);
         group.attrs["clip-path"] = define("clipPath", {}, [element(shape.tag, shape.attrs)]);
       }
-      if (gradient) fill = gradientFill(gradient, box);
-      const borderWidth = s.borderWidth ?? 0;
-      const stroke = borderWidth > 0 && s.borderStyle !== "none" ? color(s.borderColor) : null;
-      if (node.type !== "divider" && fill) {
-        group.children.push(
-          element("rect", {
-            ...rectAttrs(box, rx),
-            ...(gradient ? { fill } : paintAttrs("fill", fill)),
-          }),
-        );
+      const borderWidth = s.borderStyle && s.borderStyle !== "none" ? (s.borderWidth ?? 0) : 0;
+      const line = (s.borderStyle ?? "solid") as LineStyle;
+      const ownInk = () => color(text.color) ?? roleColor("text") ?? "#000000";
+      const stroke =
+        borderWidth <= 0 ? null : s.borderColor === undefined ? ownInk() : color(s.borderColor);
+      if (node.type !== "divider") {
+        const paints: ElementNode[] = [];
+        if (solid) {
+          const shape = boxShape(box, corners);
+          Object.assign(shape.attrs, paintAttrs("fill", solid));
+          paints.push(shape);
+        }
+        for (const layer of [...layers].reverse()) {
+          if (layer.hidden) continue;
+          const drawn =
+            layer.type === "image"
+              ? backgroundImage(layer, box, corners)
+              : paintLayer(layer, box, corners, color, define);
+          if (!drawn) continue;
+          if (layer.blend && layer.blend !== "normal") {
+            drawn.attrs.style = `mix-blend-mode:${layer.blend}`;
+          }
+          paints.push(drawn);
+        }
+        // Paints blend with each other, never with what is behind the element.
+        if (paints.some((p) => p.attrs.style)) {
+          group.children.push(element("g", { style: "isolation:isolate" }, paints));
+        } else group.children.push(...paints);
+        const edge = perSide ? 0 : borderWidth;
+        const padding: Box = {
+          x: box.x + edge,
+          y: box.y + edge,
+          width: Math.max(0, box.width - edge * 2),
+          height: Math.max(0, box.height - edge * 2),
+        };
+        const inner = corners.map(([x, y]) => [
+          Math.max(0, x - edge),
+          Math.max(0, y - edge),
+        ]) as Corners;
+        for (const layer of shadowLayers(s.boxShadow)) {
+          if (layer.inset) {
+            group.children.push(insetShadow(layer, padding, inner, define, blurRef));
+          }
+        }
       }
       if (perSide) {
         // Each side has its own width, colour and style; like CSS, no style means no line.
         const inks = new Map<string, Record<"top" | "right" | "bottom" | "left", number>>();
         for (const [side, name] of SIDES) {
           const style = s[`border${name}Style`] ?? s.borderStyle;
-          const width = s[`border${name}Width`] ?? borderWidth;
+          const width = s[`border${name}Width`] ?? s.borderWidth ?? 0;
           if (!style || style === "none" || width <= 0) continue;
-          const ink =
-            color(s[`border${name}Color`] ?? s.borderColor) ??
-            color(text.color) ??
-            roleColor("text") ??
-            "#000000";
+          const own = s[`border${name}Color`] ?? s.borderColor;
+          const ink = own === undefined ? ownInk() : color(own);
+          if (!ink) continue;
+          if (style !== "solid") {
+            group.children.push(dashedSide(box, side, width, style, paintAttrs("stroke", ink)));
+            continue;
+          }
           const widths = inks.get(ink) ?? { top: 0, right: 0, bottom: 0, left: 0 };
           widths[side] = width;
           inks.set(ink, widths);
@@ -573,7 +656,7 @@ export function exportPageSvg(
         for (const [ink, widths] of inks) {
           group.children.push(
             element("path", {
-              d: borderPath(box, rx, widths),
+              d: borderPath(box, corners, widths),
               "fill-rule": "evenodd",
               ...paintAttrs("fill", ink),
             }),
@@ -581,20 +664,25 @@ export function exportPageSvg(
         }
       } else if (node.type !== "divider" && stroke) {
         // A CSS border lies inside the box; an SVG stroke is centred on its outline.
-        const inner: Box = {
-          x: box.x + borderWidth / 2,
-          y: box.y + borderWidth / 2,
-          width: box.width - borderWidth,
-          height: box.height - borderWidth,
-        };
         group.children.push(
-          element("rect", {
-            ...rectAttrs(inner, Math.max(0, rx - borderWidth / 2)),
-            fill: "none",
-            ...paintAttrs("stroke", stroke),
-            "stroke-width": n(borderWidth),
-          }),
+          strokeRing(box, corners, borderWidth, line, paintAttrs("stroke", stroke)),
         );
+      }
+      if (s.outlineWidth && s.outlineStyle && s.outlineStyle !== "none") {
+        const ink = s.outlineColor === undefined ? ownInk() : color(s.outlineColor);
+        const offset = (s.outlineOffset ?? 0) + s.outlineWidth;
+        if (ink) {
+          group.children.push(
+            strokeRing(
+              box,
+              corners,
+              s.outlineWidth,
+              s.outlineStyle,
+              paintAttrs("stroke", ink),
+              offset,
+            ),
+          );
+        }
       }
     }
 
@@ -637,7 +725,7 @@ export function exportPageSvg(
           };
         }
         const href = `data:${asset.storage.mime};base64,${base64(data.bytes)}`;
-        let image = element("image", { ...rectAttrs(place, 0), href, preserveAspectRatio: "none" });
+        let image = element("image", { ...rectAttrs(place), href, preserveAspectRatio: "none" });
         if (picture) {
           // Cut out the crop before turning: `shown` is the frame of the picture unturned.
           const cx = place.x + place.width / 2;
@@ -649,34 +737,34 @@ export function exportPageSvg(
           const { crop } = picture;
           Object.assign(
             image.attrs,
-            rectAttrs(
-              {
-                x: shown.x - (crop.x / crop.width) * width,
-                y: shown.y - (crop.y / crop.height) * height,
-                width: width / crop.width,
-                height: height / crop.height,
-              },
-              0,
-            ),
+            rectAttrs({
+              x: shown.x - (crop.x / crop.width) * width,
+              y: shown.y - (crop.y / crop.height) * height,
+              width: width / crop.width,
+              height: height / crop.height,
+            }),
           );
+          if (picture.tilt) {
+            image.attrs.transform = `translate(${n(cx)} ${n(cy)}) rotate(${n(picture.tilt)}) scale(${n(picture.grow)}) translate(${n(-cx)} ${n(-cy)})`;
+          }
           const transform = `translate(${n(cx)} ${n(cy)}) rotate(${picture.turn}) scale(${picture.flipX ? -1 : 1} ${picture.flipY ? -1 : 1}) translate(${n(-cx)} ${n(-cy)})`;
           image = element("g", { transform }, [
-            element("g", { "clip-path": clipTo(shown, 0) }, [image]),
+            element("g", { "clip-path": clipTo(shown) }, [image]),
           ]);
         }
         const spills = place.width > box.width + 0.01 || place.height > box.height + 0.01;
-        if (rx > 0 || spills) {
-          group.children.push(element("g", { "clip-path": clipTo(box, rx) }, [image]));
+        if (corners.some(([x]) => x > 0) || spills) {
+          group.children.push(element("g", { "clip-path": clipTo(box, corners) }, [image]));
         } else group.children.push(image);
       } else warnings.add("An image without data was skipped");
     } else if ((node.type === "vector" || node.type === "icon") && box) {
       const asset = node.props.assetId ? doc.assets[node.props.assetId] : undefined;
       if (asset?.kind === "vector") {
-        const svg = vectorToElement(asset, {
+        const svg = vectorToElement(drawnAt(asset, box.width, box.height), {
           idPrefix: `s${drawings++}-`,
           resolveColor: (path) => color({ token: path }) ?? undefined,
         });
-        Object.assign(svg.attrs, rectAttrs(box, 0));
+        Object.assign(svg.attrs, rectAttrs(box));
         group.children.push(svg);
       }
     } else if (
@@ -698,7 +786,7 @@ export function exportPageSvg(
       (child) => paint(child, box ?? parent, text, scope, null, depth + 1) ?? [],
     );
     if (children.length > 0 && box && (s.overflow === "hidden" || s.overflow === "clip")) {
-      group.children.push(element("g", { "clip-path": clipTo(box, rx) }, children));
+      group.children.push(element("g", { "clip-path": clipTo(box, corners) }, children));
     } else group.children.push(...children);
     return group;
   };

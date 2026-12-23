@@ -6,6 +6,7 @@ import { getPlatform } from "../../platform/index.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 import { centrePlacement, insertNode } from "../insert.ts";
 import { useEditorStore } from "../store-context.tsx";
+import { placedSize } from "./drag-place.ts";
 
 const LibraryDialog = lazy(() => import("./LibraryDialog.tsx"));
 
@@ -20,13 +21,10 @@ export function AssetActions() {
   const [report, setReport] = useState<Report | null>(null);
 
   const place = (asset: VectorAsset) => {
-    const [, , w, h] = asset.viewBox;
-    const k = Math.min(1, 320 / Math.max(w, h, 1)) * (Math.max(w, h) <= 48 ? 4 : 1);
-    const at = centrePlacement(store, "rectangle");
     insertNode(
       store,
       "rectangle",
-      { ...at, size: { w: Math.round(w * k) || 1, h: Math.round(h * k) || 1 } },
+      { ...centrePlacement(store, "rectangle"), size: placedSize(asset) },
       { vector: asset },
     );
   };
@@ -51,14 +49,12 @@ export function AssetActions() {
 
   return (
     <>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        <Button onPress={() => void importFile()}>
-          <FileCode size={14} aria-hidden /> Import SVG
-        </Button>
-        <Button onPress={() => setLibrary(true)}>
-          <Shapes size={14} aria-hidden /> Shapes and icons
-        </Button>
-      </div>
+      <Button aria-label="Import SVG" onPress={() => void importFile()}>
+        <FileCode size={18} strokeWidth={1.5} aria-hidden /> SVG
+      </Button>
+      <Button aria-label="Shape library" onPress={() => setLibrary(true)}>
+        <Shapes size={18} strokeWidth={1.5} aria-hidden /> Shape
+      </Button>
       {library ? (
         <Suspense fallback={null}>
           <LibraryDialog

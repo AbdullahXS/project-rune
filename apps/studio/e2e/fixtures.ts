@@ -48,4 +48,5 @@ export const test = base.extend<{ traffic: Traffic }>({
   ],
 });
 
+export type { Page } from "@playwright/test";
 export { expect };

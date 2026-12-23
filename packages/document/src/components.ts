@@ -1,5 +1,6 @@
 import type { InstanceOverride, RuneNode } from "./schema/nodes.ts";
 import type { StyleKey } from "./schema/style.ts";
+import { adjustRuns } from "./text-runs.ts";
 
 /** Styles that place an element in its parent. They belong to the instance, not to the component. */
 export const PLACEMENT_KEYS = [
@@ -29,7 +30,11 @@ export function applyOverride(node: RuneNode, override: InstanceOverride | undef
   const props: Record<string, unknown> = { ...node.props };
   if (override.text !== undefined && node.type in TEXT_KEY) {
     const max = node.type === "button" ? 200 : node.type === "text" ? 10000 : 500;
-    props[TEXT_KEY[node.type as keyof typeof TEXT_KEY]] = override.text.slice(0, max);
+    const text = override.text.slice(0, max);
+    props[TEXT_KEY[node.type as keyof typeof TEXT_KEY]] = text;
+    if ("runs" in node.props && node.props.runs) {
+      props.runs = adjustRuns(node.props.text, node.props.runs, text);
+    }
   }
   if (override.href !== undefined && (node.type === "link" || node.type === "button")) {
     props.href = override.href;

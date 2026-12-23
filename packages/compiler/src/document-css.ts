@@ -1,8 +1,16 @@
-import type { RuneDocument, RuneNode, StyleProps, VisualDNA } from "@rune/document";
+import {
+  type RuneDocument,
+  type RuneNode,
+  STYLE_STATES,
+  type StyleProps,
+  type StyleState,
+  type VisualDNA,
+} from "@rune/document";
 import { fontFaceCss } from "./fonts.ts";
 import { compileMotion } from "./motion.ts";
 import { pictureBox, pictureFit, pictureGeometry, pictureRules, pictureShape } from "./picture.ts";
 import { compileStyleProps, type StyleContext } from "./style-css.ts";
+import { TEXT_PRELUDE } from "./text.ts";
 import { compileTokens } from "./tokens-css.ts";
 
 export interface CompileOptions {
@@ -37,6 +45,7 @@ const PRELUDE = [
   ".rb-start{margin-inline-end:.5em}",
   ".rb-end{margin-inline-start:.5em}",
   "button,a{font:inherit;color:inherit}",
+  ...TEXT_PRELUDE,
   // Static transitions are decoration: switch them all off for users who ask for reduced motion.
   "@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none !important}}",
 ].join("\n");
@@ -56,8 +65,37 @@ function bodyDefaults(dna: VisualDNA): string | null {
   return block("body", decls);
 }
 
+const OFF = ':disabled,[aria-disabled="true"]';
+
+/** Rules for hover, keyboard focus, pressed and disabled, in the order they win. */
+function stateRules(
+  sel: string,
+  set: RuneNode["style"] | undefined,
+  overrides: (props: StyleProps | undefined) => string[],
+): string | null {
+  // With a look of its own, a disabled element no longer answers to the pointer.
+  const live = set?.disabled ? `:not(${OFF})` : "";
+  const selectors: Record<StyleState, string> = {
+    hover: `${sel}:hover${live}`,
+    focus: `${sel}:focus-visible${live}`,
+    pressed: `${sel}:active${live}`,
+    disabled: `${sel}:is(${OFF})`,
+  };
+  const rules = STYLE_STATES.flatMap((state) => {
+    const props = set?.[state];
+    const decls = overrides(props);
+    // A drawn ring replaces the browser's, but must stay visible in high contrast modes.
+    if (state === "focus" && Array.isArray(props?.boxShadow)) {
+      decls.push("outline:2px solid transparent");
+    }
+    return block(selectors[state], decls) ?? [];
+  });
+  return rules.length > 0 ? rules.join("\n") : null;
+}
+
 export interface NodeCssParts {
   base: string | null;
+  /** Every state, hover included. */
   hover: string | null;
   tablet: string | null;
   mobile: string | null;
@@ -89,10 +127,18 @@ export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssPart
     return node.hidden ? decls.filter((d) => !d.startsWith("display:")) : decls;
   };
   if (node.hidden) base.push("display:none");
-  const rules = [block(sel, base), picture && pictureRules(sel, picture), swappedShapes(node, ctx)];
+  // A stroke outside the box is an outline, which must not take the place of the focus ring.
+  const stroked = Object.values(set ?? {}).some((props) => props?.outlineWidth !== undefined);
+  const ring = stroked ? `${sel}:focus-visible{outline:revert;outline-offset:revert;}` : null;
+  const rules = [
+    block(sel, base),
+    picture && pictureRules(sel, picture),
+    swappedShapes(node, ctx),
+    ring,
+  ];
   return {
     base: rules.filter(Boolean).join("\n") || null,
-    hover: block(`${sel}:hover`, overrides(set?.hover)),
+    hover: stateRules(sel, set, overrides),
     tablet: block(sel, overrides(set?.tablet)),
     mobile: block(sel, overrides(set?.mobile)),
   };

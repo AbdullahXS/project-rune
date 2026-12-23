@@ -16,6 +16,8 @@ export * from "./schema/document.ts";
 export * from "./schema/nodes.ts";
 export * from "./schema/primitives.ts";
 export * from "./schema/style.ts";
+export * from "./schema/text.ts";
+export * from "./text-runs.ts";
 export * from "./tokens.ts";
 export * from "./transaction.ts";
 export * from "./validate.ts";

@@ -120,3 +120,24 @@ it("gives a swapped picture in an instance its own shape", () => {
     `.r-n_instance0001 .r-${part.id},.r-n_instance0001.r-${part.id}{--rp-nw:200px;--rp-nh:800px;--rp-r:0.25;}`,
   );
 });
+
+it("levels a picture inside its crop without leaving empty corners", () => {
+  const source = { width: 400, height: 200 };
+  const level = pictureGeometry({ assetId: "a", straighten: 10 }, source);
+  if (!level) throw new Error("setup");
+  expect([level.width, level.height]).toEqual([400, 200]);
+  // Every corner of the crop, turned back, still lies on the picture.
+  const angle = (10 * Math.PI) / 180;
+  for (const [x, y] of [
+    [200, 100],
+    [200, -100],
+  ] as const) {
+    const back = [
+      (x * Math.cos(angle) + y * Math.sin(angle)) / level.grow,
+      (y * Math.cos(angle) - x * Math.sin(angle)) / level.grow,
+    ] as const;
+    expect(Math.abs(back[0])).toBeLessThanOrEqual(200.001);
+    expect(Math.abs(back[1])).toBeLessThanOrEqual(100.001);
+  }
+  expect(css(build({ straighten: 10 }))).toMatch(/transform:rotate\(10deg\) scale\(1\.\d+\)/);
+});

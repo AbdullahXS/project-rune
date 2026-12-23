@@ -1,0 +1,89 @@
+.amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  font-size: 12px;
+}
+.amount-name {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.amount-number .si-input {
+  width: 58px;
+  height: 22px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.amount-number .si-input:hover,
+.amount-number .si-input:focus {
+  background: var(--fill);
+}
+.amount-number .si-input:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.amount-number .si-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+.amount-track {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 18px;
+  /* The thumb stays inside the panel at both ends. */
+  margin: 0 7px;
+  cursor: pointer;
+}
+.amount-track::before,
+.amount-fill {
+  content: "";
+  position: absolute;
+  top: 7px;
+  height: 4px;
+  border-radius: 2px;
+}
+.amount-track::before {
+  inset-inline: -7px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+.amount-fill {
+  background: var(--accent);
+}
+.amount-scale {
+  height: 6px;
+  margin-block: 6px;
+  border-radius: 3px;
+}
+.amount-scale::before {
+  display: none;
+}
+.amount-thumb {
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.3),
+    0 1px 3px rgb(0 0 0 / 0.35);
+}
+.amount-thumb[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.amount-ends {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-faint);
+  font-size: 11px;
+}

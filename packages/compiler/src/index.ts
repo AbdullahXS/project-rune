@@ -9,5 +9,6 @@ export * from "./motion.ts";
 export * from "./picture.ts";
 export * from "./render.ts";
 export * from "./style-css.ts";
+export * from "./text.ts";
 export * from "./tokens-css.ts";
 export * from "./validate-export.ts";
