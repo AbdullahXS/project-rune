@@ -97,13 +97,15 @@ export interface Placed {
 }
 
 /**
- * Above the selection, else below, right or left of it; null when no side has room. All boxes are
+ * Above the selection, or below it when only that spares other content; without room there, right or left of it; null when no side has room. All boxes are
  * in the coordinates of `area`, which starts at 0, 0.
  */
 export function placeBar(
   box: { x: number; y: number; w: number; h: number },
   bar: { w: number; h: number },
   area: { w: number; h: number; top?: number; left?: number },
+  /** Whether the bar would lie on other content there. */
+  busy: (at: Placed) => boolean = () => false,
 ): Placed | null {
   const top = (area.top ?? 0) + GAP;
   const left = (area.left ?? 0) + GAP;
@@ -112,9 +114,11 @@ export function placeBar(
   const clampY = (y: number) => Math.min(Math.max(y, top), area.h - bar.h - GAP);
   const x = clampX(box.x + box.w / 2 - bar.w / 2);
   const above = box.y - TAG - GAP - bar.h;
-  if (above >= top && above + bar.h <= area.h) return { left: x, top: above };
+  const over = above >= top && above + bar.h <= area.h ? { left: x, top: above } : null;
   const below = box.y + box.h + PILL + GAP;
-  if (below >= top && below + bar.h <= area.h - GAP) return { left: x, top: below };
+  const under = below >= top && below + bar.h <= area.h - GAP ? { left: x, top: below } : null;
+  if (over && under && busy(over) && !busy(under)) return under;
+  if (over || under) return over ?? under;
   const y = clampY(box.y + box.h / 2 - bar.h / 2);
   const right = box.x + box.w + GAP * 2;
   if (right + bar.w <= area.w - GAP) return { left: right, top: y };
@@ -130,6 +134,7 @@ export function QuickBar({
   topInset,
   scrollRef,
   toArea,
+  contentAt,
   onMore,
 }: {
   /** Bounding box of the selection in page pixels. */
@@ -142,6 +147,8 @@ export function QuickBar({
   scrollRef: RefObject<HTMLElement | null>;
   /** From page pixels to the pixels of the canvas area. */
   toArea: (box: { x: number; y: number; w: number; h: number }) => typeof box;
+  /** Whether words, a picture or a button of the page lie at a point of the canvas area. */
+  contentAt: (x: number, y: number) => boolean;
   onMore: (at: { x: number; y: number }) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -160,6 +167,10 @@ export function QuickBar({
         at,
         { w: bar.offsetWidth, h: bar.offsetHeight },
         { w: area.clientWidth, h: area.clientHeight, top: topInset },
+        ({ left, top }) =>
+          [0, 0.25, 0.5, 0.75, 1].some((k) =>
+            [0, 1].some((j) => contentAt(left + bar.offsetWidth * k, top + bar.offsetHeight * j)),
+          ),
       );
     bar.style.visibility = to ? "" : "hidden";
     if (to) bar.style.transform = `translate(${Math.round(to.left)}px, ${Math.round(to.top)}px)`;

@@ -135,6 +135,12 @@ describe("the quick bar", () => {
       expect(covers(placeBar(b, bar, area)!, b)).toBe(false);
     }
   });
+  it("goes below when it would lie on other content above, and stays above when both are taken", () => {
+    const above = placeBar(box, bar, area)!;
+    expect(above.top).toBeLessThan(box.y);
+    expect(placeBar(box, bar, area, (at) => at.top < box.y)!.top).toBeGreaterThan(box.y + box.h);
+    expect(placeBar(box, bar, area, () => true)).toEqual(above);
+  });
   it("is away when nothing is free or the selection is out of view", () => {
     expect(placeBar({ x: 0, y: 0, w: 1000, h: 700 }, bar, area)).toBeNull();
     expect(placeBar({ ...box, x: 1200 }, bar, area)).toBeNull();

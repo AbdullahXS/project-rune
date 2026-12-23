@@ -5,14 +5,17 @@ import {
   type RuneDocument,
   type RuneNode,
 } from "@rune/document";
+import { Accessibility, ChevronDown, Hash, Image as ImageIcon, Upload } from "lucide-react";
 import { useState } from "react";
+import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { IMAGE_ACCEPT, importImage } from "../../features/assets/import.ts";
 import { getPlatform } from "../../platform/index.ts";
-import { Button, TextField } from "../../ui/primitives.tsx";
+import { Button } from "../../ui/primitives.tsx";
 import { detach, run as runCommand } from "../commands.ts";
+import { IconAction } from "../controls/index.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
-import { DraftField } from "./DraftField.tsx";
 import { LinkField } from "./LinkField.tsx";
+import { SwitchRow, WordField } from "./words.tsx";
 
 type Of<T extends RuneNode["type"]> = Extract<RuneNode, { type: T }>;
 
@@ -51,28 +54,38 @@ function ImagePicker({
     setError(null);
     onPick(result.asset.id);
   };
+  const urls = useAssetUrls(assets);
+  const url = value ? urls.get(value) : undefined;
   return (
-    <div className="field">
-      <label className="field-label">
-        {label}
-        <select className="input" value={value} onChange={(e) => onPick(e.target.value || null)}>
-          <option value="">{emptyLabel}</option>
-          {Object.values(assets)
-            .filter((a) => a.kind === "image")
-            .map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <Button aria-label={`Upload ${label.toLowerCase()}`} onPress={() => void upload()}>
-        Upload
-      </Button>
+    <div className="pic-field">
+      <span className="pic-thumb" aria-hidden>
+        {url ? <img src={url} alt="" /> : <ImageIcon size={18} strokeWidth={1.5} />}
+      </span>
+      <select
+        className="pic-name"
+        aria-label={label}
+        value={value}
+        onChange={(e) => onPick(e.target.value || null)}
+      >
+        <option value="">{emptyLabel}</option>
+        {Object.values(assets)
+          .filter((a) => a.kind === "image")
+          .map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+      </select>
+      <ChevronDown className="pic-more" size={12} aria-hidden />
+      <IconAction
+        label={`Upload ${label.toLowerCase()}`}
+        icon={Upload}
+        onPress={() => void upload()}
+      />
       {error ? (
-        <span className="field-error" role="alert">
+        <p className="ct-error" role="alert">
           {error}
-        </span>
+        </p>
       ) : null}
     </div>
   );
@@ -100,23 +113,22 @@ export function ImageFields({ node }: { node: Of<"image"> }) {
           )
         }
       />
-      <label className="si-check">
-        <input
-          type="checkbox"
-          checked={decorative}
-          onChange={(e) => a11y({ decorative: e.target.checked }, "Mark image decorative")}
-        />
-        Decorative (screen readers skip it)
-      </label>
       {decorative ? null : (
-        <DraftField
+        <WordField
           key={`${node.id}-alt`}
           label="Alt text"
+          icon={Accessibility}
+          placeholder="Describe the picture"
           multiline
           value={node.a11y?.alt ?? ""}
           apply={(alt) => a11y({ alt }, "Edit alt text")}
         />
       )}
+      <SwitchRow
+        label="Decorative"
+        isOn={decorative}
+        onChange={(on) => a11y({ decorative: on }, "Mark image decorative")}
+      />
     </>
   );
 }
@@ -127,9 +139,10 @@ export function NamingFields({ node }: { node: RuneNode }) {
   return (
     <>
       {node.type === "section" || node.type === "frame" ? (
-        <DraftField
+        <WordField
           key={`${node.id}-anchor`}
           label="Anchor"
+          icon={Hash}
           value={node.anchor ?? ""}
           apply={(v) =>
             run(
@@ -141,9 +154,11 @@ export function NamingFields({ node }: { node: RuneNode }) {
         />
       ) : null}
       {["section", "frame", "vector", "icon", "instance"].includes(node.type) ? (
-        <DraftField
+        <WordField
           key={`${node.id}-label`}
           label="Accessible label"
+          icon={Accessibility}
+          placeholder="Name for screen readers"
           value={node.a11y?.label ?? ""}
           apply={(label) =>
             run(
@@ -231,18 +246,18 @@ export function InstanceFields({ node }: { node: Of<"instance"> }) {
           <fieldset key={part.id} className="instance-part">
             <legend>{name}</legend>
             {shown.type === "text" || shown.type === "heading" || shown.type === "link" ? (
-              <TextField
+              <WordField
                 label={`${name} text`}
-                multiline={shown.type === "text"}
+                multiline={shown.type !== "link"}
                 value={shown.props.text}
-                onChange={(v) => set(part.id, "text", v)}
+                apply={(v) => set(part.id, "text", v)}
               />
             ) : null}
             {shown.type === "button" ? (
-              <TextField
+              <WordField
                 label={`${name} label`}
                 value={shown.props.label}
-                onChange={(v) => set(part.id, "text", v)}
+                apply={(v) => set(part.id, "text", v)}
               />
             ) : null}
             {shown.type === "link" || shown.type === "button" ? (
@@ -261,20 +276,11 @@ export function InstanceFields({ node }: { node: Of<"instance"> }) {
                 onPick={(assetId) => set(part.id, "assetId", assetId ?? undefined)}
               />
             ) : null}
-            <label className="si-check">
-              <input
-                type="checkbox"
-                checked={!shown.hidden}
-                onChange={(e) =>
-                  set(
-                    part.id,
-                    "hidden",
-                    e.target.checked === !part.hidden ? undefined : !e.target.checked,
-                  )
-                }
-              />
-              Show {name}
-            </label>
+            <SwitchRow
+              label={`Show ${name}`}
+              isOn={!shown.hidden}
+              onChange={(on) => set(part.id, "hidden", on === !part.hidden ? undefined : !on)}
+            />
             <div className="row">
               {reset("text", "text")}
               {reset("href", "link")}

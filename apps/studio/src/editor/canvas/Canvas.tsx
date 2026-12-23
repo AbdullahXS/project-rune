@@ -1090,6 +1090,17 @@ export function Canvas() {
                 h: box.h * scale,
               };
             }}
+            contentAt={(x, y) => {
+              const area = scrollRef.current?.parentElement?.getBoundingClientRect();
+              const page = iframeRef.current?.getBoundingClientRect();
+              const inside = iframeRef.current?.contentDocument;
+              if (!area || !page || !inside) return false;
+              const hit = inside.elementFromPoint(
+                (x + area.left - page.left) / scale,
+                (y + area.top - page.top) / scale,
+              );
+              return Boolean(hit?.closest("h1, h2, h3, h4, h5, h6, p, a, button, img, svg, li"));
+            }}
             onMore={setMenu}
           />
           <div className="canvas-zoom">

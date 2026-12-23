@@ -1,6 +1,8 @@
 import type { RuneDocument } from "@rune/document";
-import { useEffect, useId, useState } from "react";
+import { Link2 } from "lucide-react";
+import { useMemo } from "react";
 import { useEditor } from "../store-context.tsx";
+import { WordField } from "./words.tsx";
 
 /** In-project destinations: pages (`/slug`) and the anchors on them. */
 export function linkTargets(doc: RuneDocument, pageId: string): { value: string; label: string }[] {
@@ -39,47 +41,16 @@ export function LinkField({
 }) {
   const doc = useEditor((s) => s.doc);
   const pageId = useEditor((s) => s.activePageId);
-  const [draft, setDraft] = useState(value);
-  const [error, setError] = useState<string | null>(null);
-  const id = useId();
-  useEffect(() => {
-    setDraft(value);
-    setError(null);
-  }, [value]);
+  const targets = useMemo(() => linkTargets(doc, pageId), [doc, pageId]);
   return (
-    <div className="field">
-      <label className="field-label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        className="input"
-        list={`${id}-targets`}
-        value={draft}
-        placeholder={placeholder}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={`${id}-hint`}
-        autoComplete="off"
-        spellCheck={false}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          setError(apply(e.target.value));
-        }}
-      />
-      <datalist id={`${id}-targets`}>
-        {linkTargets(doc, pageId).map((t) => (
-          <option key={t.value} value={t.value}>
-            {t.label}
-          </option>
-        ))}
-      </datalist>
-      <span
-        id={`${id}-hint`}
-        className={error ? "field-error" : "sr-only"}
-        role={error ? "alert" : undefined}
-      >
-        {error ?? "A page, #anchor, https://, mailto: or tel:"}
-      </span>
-    </div>
+    <WordField
+      label={label}
+      icon={Link2}
+      value={value}
+      placeholder={placeholder || "Page or address"}
+      apply={apply}
+      suggestions={targets}
+      hint="A page, #anchor, https://, mailto: or tel:"
+    />
   );
 }

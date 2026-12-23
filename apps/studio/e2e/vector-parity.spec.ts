@@ -1,5 +1,5 @@
 /** Lines, copies, line ends and masks look the same on the canvas and in every export. */
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
@@ -320,6 +320,7 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
 
   const png = Buffer.from(built.png.data, "base64");
   const dir = `${root}/.tmp/vector`;
+  await mkdir(dir, { recursive: true });
   await Promise.all(
     Object.entries({ site, svg, png, canvas: drawn }).map(([name, data]) =>
       writeFile(`${dir}/parity-${name}.png`, data),

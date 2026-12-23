@@ -9,7 +9,7 @@ import { copyElement, forcedCss } from "./live-element.ts";
 const SMALLEST = 0.24;
 const MARGIN = 10;
 /** Words are shown at a size that can be read, however large they are on the page. */
-const READABLE = 15;
+const READABLE = 12;
 const WORDS = new Set(["text", "heading"]);
 /** These are recognised by how they are arranged, so all of it is shown. */
 const WHOLE = new Set(["section", "frame", "root", "image", "vector", "instance"]);
@@ -99,8 +99,8 @@ export function ElementPreview({
         const hugs = type !== undefined && HUGS.has(type);
         style.textContent = `${copy.css}
 :host{pointer-events:none}
-.b{all:initial;${copy.inherited};display:flex;align-items:${proportional ? "flex-start" : "center"};justify-content:${words ? "flex-start" : "center"};${words ? "white-space:nowrap;padding:0 8px;box-sizing:border-box;" : ""}zoom:${scale};width:100%;height:100%;overflow:visible}
-${own}${own}${own}{position:relative;inset:auto;margin:0;flex:none;min-width:0;max-width:none;${hugs || words ? "" : `width:${copy.width}px;`}${type === "image" || type === "vector" ? `height:${copy.height}px;` : ""}}
+.b{all:initial;${copy.inherited};display:flex;align-items:${proportional ? "flex-start" : "center"};justify-content:${words ? "flex-start" : "center"};${words ? `padding:0 ${6 / scale}px;box-sizing:border-box;` : ""}zoom:${scale};width:100%;height:100%;overflow:visible}
+${own}${own}${own}{position:relative;inset:auto;margin:0;flex:none;min-width:0;max-width:none;${words ? "flex:0 1 auto;width:auto;text-align:left;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;" : hugs ? "" : `width:${copy.width}px;`}${type === "image" || type === "vector" ? `height:${copy.height}px;` : ""}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
         const rules = document.createElement("style");
         rules.textContent = latest.current;

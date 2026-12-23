@@ -30,11 +30,11 @@ Use `pnpm install --frozen-lockfile` when you want to be sure the lockfile is no
 Secrets live only in local `.env` files, which are git-ignored. Example files are committed.
 
 ```bash
-cp backend/.env.example backend/.env                # DATABASE_URL, JWT_SECRET, STORAGE_*, optional AI keys
+cp backend/.env.example backend/.env                # DATABASE_URL, JWT_SECRET, STORAGE_*
 cp apps/studio/.env.example apps/studio/.env        # VITE_API_URL only; never put secrets here
 ```
 
-AI features work without API keys: in development they fall back to a fake provider. Real providers are enabled by adding their keys to `backend/.env`.
+Rune has no AI features and needs no AI keys.
 
 ## Database
 

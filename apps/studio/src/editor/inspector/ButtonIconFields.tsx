@@ -1,11 +1,12 @@
 /** A button's icon: pick, side, remove, or show the icon alone (which needs a spoken name). */
 import type { Operation, RuneNode, VectorAsset } from "@rune/document";
+import { Accessibility } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { Region } from "../../engine/Region.tsx";
 import { Button, Segmented } from "../../ui/primitives.tsx";
 import { run } from "../commands.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
-import { DraftField } from "./DraftField.tsx";
+import { SwitchRow, WordField } from "./words.tsx";
 
 const LibraryDialog = lazy(() => import("../vector/LibraryDialog.tsx"));
 
@@ -83,20 +84,13 @@ export function ButtonIconFields({ node }: { node: RuneNode }) {
           ]}
         />
       ) : null}
-      {icon ? (
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={iconOnly}
-            onChange={(e) => setIconOnly(e.target.checked)}
-          />
-          Icon only
-        </label>
-      ) : null}
+      {icon ? <SwitchRow label="Icon only" isOn={iconOnly} onChange={setIconOnly} /> : null}
       {iconOnly ? (
-        <DraftField
+        <WordField
           key={`${node.id}-spoken`}
           label="Accessible name"
+          icon={Accessibility}
+          placeholder="Name for screen readers"
           value={node.a11y?.label ?? ""}
           apply={(text) => {
             if (!text.trim()) return "An icon-only button needs a name.";

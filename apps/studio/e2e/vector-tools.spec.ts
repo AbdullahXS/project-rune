@@ -261,10 +261,7 @@ test("grid repeat follows its original and can be taken apart", async ({ page })
   ]);
   await amount(page, "Size of the last").fill("50");
   await expect.poll(async () => (await art.box())[2]).toBeLessThan(510);
-  await editor
-    .getByRole("button", { name: "Fit in view" })
-    .click()
-    .catch(() => {});
+  await editor.getByRole("button", { name: "Fit artwork" }).click();
   await page.screenshot({ path: `${SHOTS}/tool-grid.png` });
   await editor.locator(".ct-head").getByRole("button", { name: "Path", exact: true }).click();
   await editor.getByRole("button", { name: "Separate copies" }).click();

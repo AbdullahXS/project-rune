@@ -1,17 +1,21 @@
 /** What the element says and where it leads: words, level, link, icon, picture, names. */
 import type { Operation, RuneNode } from "@rune/document";
+import { Heading1, Heading2, Heading3, Heading4, Heading5, Heading6 } from "lucide-react";
 import { Button } from "../../ui/primitives.tsx";
-import { PanelSection } from "../controls/index.tsx";
+import { IconChoice, PanelSection } from "../controls/index.tsx";
 import { editorExtensions } from "../extensions.ts";
 import { contentKey, contentOf } from "../node-meta.tsx";
 import { useEditorStore } from "../store-context.tsx";
 import { ButtonIconFields } from "./ButtonIconFields.tsx";
-import { DraftField } from "./DraftField.tsx";
 import { LinkField } from "./LinkField.tsx";
 import { ImageFields, InstanceFields, NamingFields } from "./NodeSections.tsx";
-import { PickField } from "./value-fields.tsx";
+import { WordField } from "./words.tsx";
 
-const LEVELS = ["1", "2", "3", "4", "5", "6"].map((id) => ({ id, label: `Heading ${id}` }));
+const LEVELS = [Heading1, Heading2, Heading3, Heading4, Heading5, Heading6].map((icon, i) => ({
+  id: `${i + 1}`,
+  label: `Heading ${i + 1}`,
+  icon,
+}));
 
 export const hasContent = (node: RuneNode) => node.type !== "root" && node.type !== "divider";
 
@@ -28,24 +32,21 @@ export function ContentPanel({ node }: { node: RuneNode }) {
   return (
     <PanelSection id="content" title="Content">
       {key ? (
-        <DraftField
+        <WordField
           key={`${node.id}-content`}
           label={node.type === "button" ? "Label" : "Text"}
           value={contentOf(node)}
-          multiline={node.type === "text"}
+          multiline={node.type === "text" || node.type === "heading"}
           apply={(v) => props({ [key]: v }, "Edit text", `text:${node.id}`)}
         />
       ) : null}
       {node.type === "heading" ? (
-        <div className="field">
-          <span className="field-label">Level</span>
-          <PickField
-            label="Heading level"
-            value={String(node.props.level)}
-            options={LEVELS}
-            onChange={(v) => props({ level: Number(v) }, "Heading level")}
-          />
-        </div>
+        <IconChoice
+          label="Heading level"
+          value={String(node.props.level)}
+          options={LEVELS}
+          onChange={(v) => props({ level: Number(v) }, "Heading level")}
+        />
       ) : null}
       {node.type === "link" || node.type === "button" ? (
         <LinkField

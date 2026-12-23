@@ -293,3 +293,145 @@
     height: 40px;
   }
 }
+/* Words, with the icon of what they are for. */
+.wf {
+  flex-wrap: wrap;
+  padding-right: 8px;
+}
+.wf-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 60px;
+  height: var(--row);
+  padding: 0 0 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.wf > .wf-input:first-child {
+  padding-left: 0;
+}
+.wf-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+.wf[data-lines] {
+  align-items: flex-start;
+}
+.wf[data-lines] > svg {
+  margin-top: calc((var(--row) - 14px) / 2);
+}
+.wf[data-lines] > .wf-input {
+  height: auto;
+  min-height: calc(var(--row) * 1.8);
+  max-height: 200px;
+  padding-block: calc((var(--row) - 18px) / 2);
+  line-height: 18px;
+  resize: none;
+  field-sizing: content;
+}
+.wf .ct-error {
+  margin-top: 2px;
+}
+.sw-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--row);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sw {
+  flex: none;
+  appearance: none;
+  position: relative;
+  width: 30px;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--border-strong, var(--border));
+  cursor: pointer;
+}
+.sw::after {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 12px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform 120ms ease-out;
+}
+.sw:checked {
+  background: var(--accent);
+  box-shadow: none;
+}
+.sw:checked::after {
+  background: #fff;
+  transform: translateX(12px);
+}
+.sw:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* A picture is shown, not only named. */
+.pic-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+.pic-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
+.pic-thumb > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pic-name {
+  appearance: none;
+  padding: 0 18px 0 0;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 60px;
+  height: 28px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.pic-name > option {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sw::after {
+    transition: none;
+  }
+}
+.pic-more {
+  flex: none;
+  margin-left: -24px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
