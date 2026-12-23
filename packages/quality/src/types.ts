@@ -22,6 +22,7 @@ export const RULES = [
   "multiple-h1",
   "heading-order",
   "empty-content",
+  "icon-button-name",
   "placeholder-link",
   "broken-link",
   "page-title",

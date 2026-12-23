@@ -297,6 +297,37 @@ export function exportPageSvg(
     ].join(" ");
   };
 
+  /** A button's icon: where the canvas measured it, or centred with the label as one row. */
+  const drawIcon = (
+    node: Extract<RuneNode, { type: "button" }>,
+    box: Box | null,
+    text: StyleProps,
+    measured: Box | undefined,
+  ): ElementNode | null => {
+    const asset = node.props.icon && doc.assets[node.props.icon.assetId];
+    if (asset?.kind !== "vector") return null;
+    let place = measured;
+    if (!place && box) {
+      const size = (text.fontSize ?? 17) * 1.2;
+      const gap = node.props.label ? size / 2.4 : 0;
+      const label = node.props.label.length * (text.fontSize ?? 17) * 0.55;
+      const start = box.x + (box.width - size - gap - label) / 2;
+      place = {
+        x: node.props.icon?.side === "end" ? start + label + gap : start,
+        y: box.y + (box.height - size) / 2,
+        width: size,
+        height: size,
+      };
+    }
+    if (!place) return null;
+    const own = color(text.color) ?? roleColor("text") ?? "#000000";
+    const svg = vectorToElement(asset, {
+      resolveColor: (path) => color({ token: path }) ?? undefined,
+    });
+    Object.assign(svg.attrs, rectAttrs(place, 0), { color: own });
+    return svg;
+  };
+
   const drawText = (
     node: RuneNode,
     content: string,
@@ -334,7 +365,12 @@ export function exportPageSvg(
         node.type === "button" && box.height > 0
           ? box.y + (box.height - parts.length * line) / 2
           : box.y + space(s.paddingTop);
-      lines = parts.map((value, i) => ({ x, y: top + line * (i + 0.5), text: value }));
+      // An unmeasured icon sits beside a centred label, so the label gives up half of its width.
+      const shift =
+        node.type === "button" && node.props.icon && align === "center"
+          ? (size * 1.7 * (node.props.icon.side === "end" ? -1 : 1)) / 2
+          : 0;
+      lines = parts.map((value, i) => ({ x: x + shift, y: top + line * (i + 0.5), text: value }));
       if (parts.some((p) => p.length * size * 0.5 > box.width)) {
         warnings.add("Text is not wrapped without measured lines");
       }
@@ -501,7 +537,10 @@ export function exportPageSvg(
       const content = node.type === "button" ? node.props.label : node.props.text;
       const drawn = drawText(node, content, box, s, text, measured);
       if (drawn) group.children.push(drawn);
-      if (node.type === "button" && node.props.icon) warnings.add("Button icons are not exported");
+      if (node.type === "button" && node.props.icon) {
+        const icon = drawIcon(node, box, text, options.boxes?.[`${measureKey}#icon`]);
+        if (icon) group.children.push(icon);
+      }
     }
 
     const children = node.children.flatMap(

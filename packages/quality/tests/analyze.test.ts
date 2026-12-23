@@ -227,3 +227,54 @@ describe("anchors", () => {
     expectFixesWork(doc);
   });
 });
+
+describe("icon-only buttons", () => {
+  const withButton = (label: string, a11y?: string) =>
+    apply(page([]), [
+      {
+        type: "asset.add",
+        params: {
+          asset: {
+            id: "a_icon00000001",
+            kind: "vector",
+            name: "arrow",
+            viewBox: [0, 0, 24, 24],
+            nodes: {
+              v_line00000001: {
+                id: "v_line00000001",
+                type: "line",
+                x1: 0,
+                y1: 0,
+                x2: 24,
+                y2: 24,
+              },
+            },
+            rootIds: ["v_line00000001"],
+            origin: "drawn",
+          },
+        },
+      },
+      {
+        type: "node.insert",
+        params: {
+          parentId: "n_section00001",
+          node: {
+            id: "n_button000001",
+            type: "button",
+            props: { label, icon: { assetId: "a_icon00000001" } },
+            ...(a11y && { a11y: { label: a11y } }),
+          },
+        },
+      },
+    ]);
+
+  it("asks for a name when there is neither a label nor an accessible label", () => {
+    const findings = analyze(withButton(""));
+    expect(of(findings, "icon-button-name")).toMatchObject([
+      { severity: "error", nodeId: "n_button000001" },
+    ]);
+    expect(of(findings, "empty-content")).toEqual([]);
+    expect(of(analyze(withButton("", "Next")), "icon-button-name")).toEqual([]);
+    expect(of(analyze(withButton("Next")), "icon-button-name")).toEqual([]);
+  });
+});

@@ -461,7 +461,16 @@ function checkNode(
   }
 
   const text = textOf(node);
-  if (text !== null && !text.trim() && !node.a11y?.label?.trim()) {
+  if (node.type === "button" && node.props.icon && !node.props.label.trim()) {
+    if (!node.a11y?.label?.trim()) {
+      report({
+        ...at,
+        rule: "icon-button-name",
+        severity: "error",
+        message: `${label(node)} shows only an icon. Add an accessible label that says what it does`,
+      });
+    }
+  } else if (text !== null && !text.trim() && !node.a11y?.label?.trim()) {
     const interactive = node.type === "button" || node.type === "link";
     report({
       ...at,

@@ -96,3 +96,62 @@ describe("exportPageSvg", () => {
     );
   });
 });
+
+describe("button icons in SVG", () => {
+  const withIcon = apply(doc, [
+    {
+      type: "asset.add",
+      params: {
+        asset: {
+          id: "a_icon00000001",
+          kind: "vector",
+          name: "arrow",
+          viewBox: [0, 0, 24, 24],
+          nodes: {
+            v_line00000001: {
+              id: "v_line00000001",
+              type: "line",
+              x1: 1,
+              y1: 2,
+              x2: 23,
+              y2: 22,
+              stroke: { token: "color.accent" },
+            },
+          },
+          rootIds: ["v_line00000001"],
+          origin: "drawn",
+        },
+      },
+    },
+    {
+      type: "node.insert",
+      params: {
+        parentId: "n_section00001",
+        node: {
+          id: "n_iconbutton01",
+          type: "button",
+          props: { label: "Next", icon: { assetId: "a_icon00000001", side: "end" } },
+        },
+      },
+    },
+  ]);
+  const boxes: Record<string, ReturnType<typeof box>> = {
+    ...options.boxes,
+    n_iconbutton01: box(500, 500, 120, 40),
+  };
+
+  it("draws the icon where it was measured, or beside the label", () => {
+    const measured: Record<string, ReturnType<typeof box>>[] = [
+      {},
+      { "n_iconbutton01#icon": box(590, 510, 20, 20) },
+    ];
+    for (const extra of measured) {
+      const out = exportPageSvg(withIcon, home, { ...options, boxes: { ...boxes, ...extra } });
+      expect(out.ok && out.svg).toContain('x2="23"');
+      expect(out.ok && out.warnings.join()).not.toContain("icon");
+      if (out.ok && "n_iconbutton01#icon" in extra) {
+        expect(out.svg).toMatch(/x="590" y="510" width="20" height="20"/);
+      }
+    }
+  });
+});

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "Deterministic quality checks over Rune documents, with safe autofixes as document operations.",
   "exports": {
     ".": "./src/index.ts"

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "Vector assets: SVG export/import, path and geometry editing, shape and icon library, recolouring.",
   "exports": {
     ".": "./src/index.ts"

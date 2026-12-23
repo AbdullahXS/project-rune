@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "Compiles Rune documents to CSS (and later HTML/React/SVG). Shared by the canvas and export.",
   "exports": {
     ".": "./src/index.ts"
