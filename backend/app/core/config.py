@@ -1,12 +1,14 @@
 """Application settings (pydantic-settings). All secrets come from the environment."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_JWT_SECRET_LENGTH = 32
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -24,6 +26,34 @@ class Settings(BaseSettings):
     rate_limit_default_per_minute: int = Field(default=120, ge=1)
     rate_limit_auth_per_minute: int = Field(default=10, ge=1)
 
+    # Key material for secrets encrypted at rest (TOTP seeds, queued email). Falls back to
+    # JWT_SECRET; set it separately so rotating JWT_SECRET does not invalidate MFA.
+    encryption_key: str | None = Field(default=None, repr=False)
+    public_app_url: str = "http://localhost:5173"
+    var_dir: Path = _BACKEND_DIR / "var"
+    run_worker: bool = False
+
+    # Storage: local disk by default, S3-compatible (including R2) when selected.
+    storage_backend: Literal["local", "s3"] = "local"
+    storage_dir: Path | None = None  # None -> <var_dir>/storage
+    s3_bucket: str | None = None
+    s3_endpoint_url: str | None = None
+    s3_region: str | None = None
+    s3_access_key_id: str | None = Field(default=None, repr=False)
+    s3_secret_access_key: str | None = Field(default=None, repr=False)
+    max_upload_bytes: int = Field(default=25 * 1024 * 1024, ge=1024)
+    signed_url_ttl_seconds: int = Field(default=300, ge=10, le=86400)
+
+    # Email: SMTP when SMTP_HOST is set.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = Field(default=None, repr=False)
+    smtp_from: str | None = None
+    smtp_starttls: bool = True
+
+    invitation_ttl_days: int = Field(default=7, ge=1, le=60)
+
     @model_validator(mode="after")
     def _validate(self) -> "Settings":
         if len(self.jwt_secret) < MIN_JWT_SECRET_LENGTH:
@@ -40,7 +70,24 @@ class Settings(BaseSettings):
         if self.app_env == "prod" and "*" in self.cors_origins:
             msg = "CORS_ORIGINS must not contain '*' in prod (credentials are used)"
             raise ValueError(msg)
+        if self.storage_backend == "s3" and not self.s3_bucket:
+            raise ValueError("S3_BUCKET is required when STORAGE_BACKEND=s3")
+        if self.smtp_host and not self.smtp_from:
+            raise ValueError("SMTP_FROM is required when SMTP_HOST is set")
         return self
+
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.smtp_host)
+
+    @property
+    def can_send_email(self) -> bool:
+        """SMTP, or (outside prod) the local outbox directory."""
+        return self.email_configured or self.app_env != "prod"
+
+    @property
+    def secret_key_material(self) -> str:
+        return self.encryption_key or self.jwt_secret
 
     @property
     def access_ttl_seconds(self) -> int:

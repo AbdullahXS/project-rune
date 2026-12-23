@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -13,7 +14,9 @@ from app.core.errors import AppError
 from app.core.rate_limit import SlidingWindowLimiter
 from app.db.session import session_scope
 from app.models import User
+from app.repositories import tokens as token_repo
 from app.repositories import users as user_repo
+from app.storage import Storage
 
 ACCESS_COOKIE = "rune_access"
 REFRESH_COOKIE = "rune_refresh"
@@ -31,7 +34,15 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
         yield session
 
 
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
+# scope="function": the transaction commits before the response is sent, never after it.
+SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]
+
+
+def get_storage(request: Request) -> Storage:
+    return request.app.state.storage
+
+
+StorageDep = Annotated[Storage, Depends(get_storage)]
 
 
 def client_ip(request: Request) -> str:
@@ -97,12 +108,18 @@ async def current_user(request: Request, session: SessionDep, settings: Settings
         raise AppError(401, "invalid_token", "Invalid or expired access token") from exc
     enforce_csrf(request, used_cookie)
     user = await user_repo.get_by_id(session, uuid.UUID(payload["sub"]))
-    if user is None:
+    if user is None or user.deleted_at is not None:
         raise AppError(401, "invalid_token", "Invalid or expired access token")
+    sid = payload.get("sid")
+    if sid is not None:
+        # Revoking a session (or all of them) takes effect on the next request.
+        if not await token_repo.family_alive(session, user.id, uuid.UUID(sid), datetime.now(UTC)):
+            raise AppError(401, "invalid_token", "Invalid or expired access token")
+        request.state.session_id = uuid.UUID(sid)
     return user
 
 
-CurrentUser = Annotated[User, Depends(current_user)]
+CurrentUser = Annotated[User, Depends(current_user, scope="function")]
 
 
 async def read_json_body(request: Request, settings: SettingsDep) -> bytes:

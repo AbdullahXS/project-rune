@@ -2,7 +2,16 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, desc, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    desc,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,10 +20,22 @@ from app.db.base import Base, created_at_col, uuid_pk
 
 class Project(Base):
     __tablename__ = "projects"
-    __table_args__ = (Index("ix_projects_owner_updated", "owner_id", desc("updated_at")),)
+    __table_args__ = (
+        Index("ix_projects_owner_updated", "owner_id", desc("updated_at")),
+        Index("ix_projects_org_updated", "org_id", desc("updated_at")),
+        CheckConstraint("(org_id IS NULL) = (workspace_id IS NULL)", name="org_workspace"),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # Null org_id = personal project, visible to the owner only. Org projects belong to one
+    # workspace (ADR-0016); the client is derived through the workspace.
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organisations.id", ondelete="CASCADE"), nullable=True
+    )
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=True
+    )
     name: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(20))
     folder: Mapped[str | None] = mapped_column(String(200), nullable=True)

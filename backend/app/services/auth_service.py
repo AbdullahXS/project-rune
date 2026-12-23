@@ -10,7 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import security
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.models import User
+from app.email.jobs import app_link, queue_email
+from app.models import EmailToken, User
+from app.repositories import account as account_repo
+from app.repositories import base as repo
 from app.repositories import tokens as token_repo
 from app.repositories import users as user_repo
 
@@ -47,7 +50,9 @@ async def _issue(
         expires_at=now + timedelta(seconds=settings.refresh_ttl_seconds),
         user_agent=user_agent,
     )
-    access = security.create_access_token(user.id, settings.jwt_secret, settings.access_ttl_seconds)
+    access = security.create_access_token(
+        user.id, settings.jwt_secret, settings.access_ttl_seconds, sid=family_id
+    )
     return IssuedTokens(user, access, raw)
 
 
@@ -68,6 +73,7 @@ async def register(
     except IntegrityError as exc:  # concurrent registration race
         await session.rollback()
         raise AppError(409, "email_taken", "An account with this email already exists") from exc
+    await send_verification(session, settings, user)
     return await _issue(session, settings, user, uuid.uuid4(), user_agent)
 
 
@@ -85,7 +91,56 @@ async def login(
         raise _invalid_credentials()
     if new_hash:
         user.password_hash = new_hash
+    mfa = await account_repo.get_mfa(session, user.id)
+    if mfa is not None and mfa.enabled_at is not None:
+        # The password alone gives nothing but a short-lived challenge.
+        challenge = security.create_mfa_challenge(
+            user.id, settings.jwt_secret, password_fingerprint(user)
+        )
+        raise AppError(
+            401,
+            "mfa_required",
+            "Enter the code from your authenticator app",
+            {"mfa_token": challenge, "expires_in": security.MFA_CHALLENGE_TTL_SECONDS},
+        )
+    return await start_session(session, settings, user, user_agent)
+
+
+def password_fingerprint(user: User) -> str:
+    return security.hash_token(user.password_hash)[:16]
+
+
+async def start_session(
+    session: AsyncSession, settings: Settings, user: User, user_agent: str | None
+) -> IssuedTokens:
     return await _issue(session, settings, user, uuid.uuid4(), user_agent)
+
+
+VERIFY_TTL = timedelta(hours=24)
+
+
+async def send_verification(session: AsyncSession, settings: Settings, user: User) -> bool:
+    """True only if a real email is on its way (or, in development, written to the outbox)."""
+    if user.email_verified_at is not None or not settings.can_send_email:
+        return False
+    token = security.new_url_token()
+    await repo.add(
+        session,
+        EmailToken(
+            user_id=user.id,
+            kind="verify",
+            token_hash=security.hash_token(token),
+            expires_at=datetime.now(UTC) + VERIFY_TTL,
+        ),
+    )
+    return await queue_email(
+        session,
+        settings,
+        user.email,
+        "Confirm your email for Rune",
+        f"Confirm your address (expires in 24 hours):\n\n"
+        f"{app_link(settings, 'verify-email', token)}\n",
+    )
 
 
 async def refresh(

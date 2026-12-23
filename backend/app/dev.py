@@ -101,6 +101,7 @@ def main() -> int:
         return 1
     os.chdir(BACKEND_DIR)
     os.environ.setdefault("APP_ENV", "dev")
+    os.environ.setdefault("RUN_WORKER", "true")
     if not os.environ.get("JWT_SECRET"):
         os.environ["JWT_SECRET"] = _jwt_secret()
 

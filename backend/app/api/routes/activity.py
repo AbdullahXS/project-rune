@@ -1,0 +1,57 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Response
+
+from app.api.deps import CurrentUser, SessionDep, default_rate_limit
+from app.schemas.activity import ActivityOut, ActivityPage, NotificationOut, NotificationPage
+from app.services import activity_service
+
+router = APIRouter(dependencies=[Depends(default_rate_limit)])
+
+
+@router.get("/orgs/{org_id}/activity", tags=["activity"])
+async def list_activity(
+    org_id: uuid.UUID,
+    user: CurrentUser,
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: str | None = None,
+) -> ActivityPage:
+    rows, next_cursor = await activity_service.list_activity(
+        session, user.id, org_id, limit, cursor
+    )
+    return ActivityPage(
+        items=[ActivityOut.model_validate(r) for r in rows], next_cursor=next_cursor
+    )
+
+
+@router.get("/notifications", tags=["notifications"])
+async def list_notifications(
+    user: CurrentUser,
+    session: SessionDep,
+    unread: bool = False,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: str | None = None,
+) -> NotificationPage:
+    rows, next_cursor = await activity_service.list_notifications(
+        session, user.id, unread, limit, cursor
+    )
+    return NotificationPage(
+        items=[NotificationOut.model_validate(r) for r in rows], next_cursor=next_cursor
+    )
+
+
+@router.post("/notifications/{notification_id}/read", tags=["notifications"])
+async def read_notification(
+    notification_id: uuid.UUID, user: CurrentUser, session: SessionDep
+) -> NotificationOut:
+    return NotificationOut.model_validate(
+        await activity_service.mark_read(session, user.id, notification_id)
+    )
+
+
+@router.post("/notifications/read-all", status_code=204, tags=["notifications"])
+async def read_all_notifications(user: CurrentUser, session: SessionDep) -> Response:
+    await activity_service.mark_all_read(session, user.id)
+    return Response(status_code=204)

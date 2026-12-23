@@ -1,0 +1,63 @@
+import asyncio
+import hashlib
+import hmac
+import os
+import time
+import uuid
+from pathlib import Path
+from urllib.parse import urlencode
+
+from app.core.config import Settings
+from app.core.crypto import derive_key
+from app.storage.base import check_key
+
+
+class LocalStorage:
+    kind = "local"
+
+    def __init__(self, settings: Settings) -> None:
+        self.root = (settings.storage_dir or settings.var_dir / "storage").resolve()
+        self._key = derive_key(settings, "signed-url")
+
+    def _path(self, key: str) -> Path:
+        return self.root / check_key(key)
+
+    def _write(self, key: str, data: bytes) -> None:
+        path = self._path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+        temp.write_bytes(data)
+        os.replace(temp, path)
+
+    async def put(self, key: str, data: bytes, mime: str) -> None:
+        await asyncio.to_thread(self._write, key, data)
+
+    async def get(self, key: str) -> bytes:
+        return await asyncio.to_thread(self._path(key).read_bytes)
+
+    async def delete(self, key: str) -> None:
+        await asyncio.to_thread(self._path(key).unlink, True)
+
+    def _sign(self, key: str, mime: str, filename: str, attachment: bool, expires: int) -> str:
+        message = "\n".join([key, mime, filename, str(int(attachment)), str(expires)])
+        return hmac.new(self._key, message.encode(), hashlib.sha256).hexdigest()
+
+    async def signed_url(
+        self, key: str, *, mime: str, filename: str, attachment: bool, ttl: int
+    ) -> str:
+        """A path on the API origin, served by GET /files/{key}."""
+        expires = int(time.time()) + ttl
+        query = {
+            "mime": mime,
+            "name": filename,
+            "dl": int(attachment),
+            "exp": expires,
+            "sig": self._sign(check_key(key), mime, filename, attachment, expires),
+        }
+        return f"/files/{key}?{urlencode(query)}"
+
+    def verify(
+        self, key: str, mime: str, filename: str, attachment: bool, expires: int, sig: str
+    ) -> bool:
+        expected = self._sign(key, mime, filename, attachment, expires)
+        return hmac.compare_digest(expected.encode(), sig.encode()) and expires > time.time()

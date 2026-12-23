@@ -1,0 +1,41 @@
+import re
+import uuid
+from typing import Protocol
+
+_KEY = re.compile(r"^(orgs|users)/[0-9a-f-]{36}/[0-9a-f]{64}(\.thumb\.webp)?$")
+
+
+def blob_key(*, org_id: uuid.UUID | None, user_id: uuid.UUID | None, sha256: str) -> str:
+    """Content-addressed per tenant; nothing is shared across tenants (ADR-0016 item 7)."""
+    prefix = f"orgs/{org_id}" if org_id else f"users/{user_id}"
+    return f"{prefix}/{sha256}"
+
+
+def check_key(key: str) -> str:
+    """Keys are only ever built by us; this stops a traversal bug from reaching the disk."""
+    if not _KEY.match(key):
+        raise ValueError("invalid storage key")
+    return key
+
+
+def content_disposition(filename: str, attachment: bool) -> str:
+    from urllib.parse import quote
+
+    kind = "attachment" if attachment else "inline"
+    return f"{kind}; filename*=UTF-8''{quote(filename or 'file', safe='')}"
+
+
+class Storage(Protocol):
+    kind: str
+
+    async def put(self, key: str, data: bytes, mime: str) -> None: ...
+
+    async def get(self, key: str) -> bytes: ...
+
+    async def delete(self, key: str) -> None: ...
+
+    async def signed_url(
+        self, key: str, *, mime: str, filename: str, attachment: bool, ttl: int
+    ) -> str:
+        """An expiring URL that needs no session."""
+        ...

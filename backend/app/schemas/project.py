@@ -31,6 +31,9 @@ class ProjectSummary(BaseModel):
     revision: int
     created_at: datetime
     updated_at: datetime
+    # Null for personal projects.
+    org_id: uuid.UUID | None = None
+    workspace_id: uuid.UUID | None = None
 
 
 class ProjectOut(ProjectSummary):
@@ -71,3 +74,11 @@ class SnapshotSummary(BaseModel):
 
 class SnapshotOut(SnapshotSummary):
     document: dict[str, Any]
+
+
+class OrgProjectCreate(ProjectCreate):
+    workspace_id: uuid.UUID
+
+
+class ProjectMove(BaseModel):
+    workspace_id: uuid.UUID

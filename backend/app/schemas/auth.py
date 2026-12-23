@@ -29,6 +29,7 @@ class UserOut(BaseModel):
     id: uuid.UUID
     email: str
     display_name: str
+    email_verified: bool = False
 
 
 class AuthOut(BaseModel):

@@ -34,7 +34,7 @@ def _set_cookies(response: Response, settings: Settings, issued: IssuedTokens) -
     )
 
 
-def _respond(
+def respond_with_tokens(
     response: Response, settings: Settings, issued: IssuedTokens, desktop: bool
 ) -> AuthOut:
     out = AuthOut(user=UserOut.model_validate(issued.user), expires_in=settings.access_ttl_seconds)
@@ -64,7 +64,7 @@ async def register(
     )
     # Registration always sets cookies; desktop clients should call /auth/login afterwards
     # with client="desktop" (keeps tokens in the body path in a single place).
-    return _respond(response, settings, issued, desktop=False)
+    return respond_with_tokens(response, settings, issued, desktop=False)
 
 
 @router.post("/login", dependencies=[Depends(auth_rate_limit)])
@@ -74,7 +74,7 @@ async def login(
     issued = await auth_service.login(
         session, settings, body.email, body.password, request.headers.get("user-agent")
     )
-    return _respond(response, settings, issued, desktop=body.client == "desktop")
+    return respond_with_tokens(response, settings, issued, desktop=body.client == "desktop")
 
 
 @router.post("/refresh", dependencies=[Depends(auth_rate_limit)])
@@ -93,7 +93,7 @@ async def refresh(
     if not token:
         raise AppError(401, "invalid_refresh_token", "Refresh token is invalid or expired")
     issued = await auth_service.refresh(session, settings, token, request.headers.get("user-agent"))
-    return _respond(response, settings, issued, desktop)
+    return respond_with_tokens(response, settings, issued, desktop)
 
 
 @router.post("/logout", status_code=204, dependencies=[Depends(auth_rate_limit)])

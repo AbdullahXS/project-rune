@@ -1,5 +1,7 @@
 """App factory. Routers are thin; see services/ for logic and repositories/ for SQL."""
 
+import asyncio
+import contextlib
 import re
 import time
 import uuid
@@ -11,7 +13,30 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, health, projects, snapshots
+from app import worker
+from app.api.files import MULTIPART_OVERHEAD
+from app.api.routes import (
+    account,
+    activity,
+    assets,
+    auth,
+    capabilities,
+    clients,
+    collections,
+    folders,
+    health,
+    invitations,
+    members,
+    mfa,
+    org_projects,
+    organisations,
+    projects,
+    resources,
+    signed_files,
+    snapshots,
+    teams,
+    workspaces,
+)
 from app.core.config import Settings, get_settings
 from app.core.errors import error_body, register_error_handlers
 from app.core.logging import configure_logging, get_logger
@@ -19,8 +44,11 @@ from app.core.openapi import AUTHED_ERRORS, COMMON_ERRORS, unique_id
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import CSRF_HEADER
 from app.db.session import create_engine, create_session_factory
+from app.storage import create_storage
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+# Multipart uploads have their own, larger limit (enforced again while streaming).
+_UPLOAD_PATH_RE = re.compile(r"^/(projects/[^/]+/assets|orgs/[^/]+/resources)$")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -31,7 +59,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         get_logger().info("startup", env=settings.app_env)
+        task = None
+        if settings.run_worker:  # dev convenience; production runs `python -m app.worker`
+            task = asyncio.create_task(worker.run_forever(settings, app.state.session_factory))
         yield
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         await engine.dispose()
 
     app = FastAPI(
@@ -44,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
     app.state.limiter = SlidingWindowLimiter()
+    app.state.storage = create_storage(settings)
 
     register_error_handlers(app)
 
@@ -58,7 +94,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         start = time.perf_counter()
         try:
             declared = request.headers.get("content-length", "")
-            if declared.isdigit() and int(declared) > settings.max_document_bytes + 1_048_576:
+            limit = settings.max_document_bytes + 1_048_576
+            if request.method == "POST" and _UPLOAD_PATH_RE.match(request.url.path):
+                limit = settings.max_upload_bytes + MULTIPART_OVERHEAD
+            if declared.isdigit() and int(declared) > limit:
                 response: Response = JSONResponse(
                     error_body("payload_too_large", "Request body too large"), status_code=413
                 )
@@ -98,6 +137,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router, responses=COMMON_ERRORS)
     app.include_router(projects.router, responses=AUTHED_ERRORS)
     app.include_router(snapshots.router, responses=AUTHED_ERRORS)
+    for module in (
+        account,
+        activity,
+        assets,
+        clients,
+        collections,
+        folders,
+        invitations,
+        members,
+        mfa,
+        org_projects,
+        organisations,
+        resources,
+        teams,
+        workspaces,
+    ):
+        app.include_router(module.router, responses=AUTHED_ERRORS)
+    app.include_router(signed_files.router, responses=COMMON_ERRORS)
+    app.include_router(capabilities.router)
     return app
 
 

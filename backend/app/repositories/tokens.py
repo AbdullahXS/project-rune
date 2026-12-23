@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import RefreshToken
@@ -41,3 +41,53 @@ async def revoke_family(session: AsyncSession, family_id: uuid.UUID, now: dateti
         .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
         .values(revoked_at=now)
     )
+
+
+def _live(now: datetime):
+    return (RefreshToken.revoked_at.is_(None), RefreshToken.expires_at > now)
+
+
+async def family_alive(
+    session: AsyncSession, user_id: uuid.UUID, family_id: uuid.UUID, now: datetime
+) -> bool:
+    stmt = select(RefreshToken.id).where(
+        RefreshToken.family_id == family_id, RefreshToken.user_id == user_id, *_live(now)
+    )
+    return bool(await session.scalar(stmt.limit(1)))
+
+
+async def list_sessions(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> list:
+    """One row per live family: (family_id, user_agent, created_at, last_used_at)."""
+    started = (
+        select(RefreshToken.family_id, func.min(RefreshToken.created_at).label("created_at"))
+        .where(RefreshToken.user_id == user_id)
+        .group_by(RefreshToken.family_id)
+        .subquery()
+    )
+    stmt = (
+        select(
+            RefreshToken.family_id,
+            RefreshToken.user_agent,
+            started.c.created_at,
+            RefreshToken.created_at.label("last_used_at"),
+        )
+        .join(started, started.c.family_id == RefreshToken.family_id)
+        .where(RefreshToken.user_id == user_id, *_live(now))
+        .order_by(RefreshToken.created_at.desc())
+    )
+    return list((await session.execute(stmt)).all())
+
+
+async def revoke_user(
+    session: AsyncSession, user_id: uuid.UUID, now: datetime, keep: uuid.UUID | None = None
+) -> None:
+    stmt = update(RefreshToken).where(
+        RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
+    )
+    if keep is not None:
+        stmt = stmt.where(RefreshToken.family_id != keep)
+    await session.execute(stmt.values(revoked_at=now))
+
+
+async def delete_for_user(session: AsyncSession, user_id: uuid.UUID) -> None:
+    await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))

@@ -17,9 +17,13 @@ async def create(
     folder: str | None,
     document: dict[str, Any],
     schema_version: int,
+    org_id: uuid.UUID | None = None,
+    workspace_id: uuid.UUID | None = None,
 ) -> Project:
     project = Project(
         owner_id=owner_id,
+        org_id=org_id,
+        workspace_id=workspace_id,
         name=name,
         kind=kind,
         folder=folder,
@@ -33,38 +37,37 @@ async def create(
     return project
 
 
-async def get_owned(
-    session: AsyncSession, project_id: uuid.UUID, owner_id: uuid.UUID
-) -> Project | None:
+async def get_live(session: AsyncSession, project_id: uuid.UUID) -> Project | None:
+    """No authorisation here: only app.services.access may call this."""
     return await session.scalar(
-        select(Project).where(
-            Project.id == project_id,
-            Project.owner_id == owner_id,
-            Project.deleted_at.is_(None),
-        )
+        select(Project).where(Project.id == project_id, Project.deleted_at.is_(None))
     )
 
 
-async def list_owned(
+_SUMMARY = (
+    Project.id,
+    Project.owner_id,
+    Project.org_id,
+    Project.workspace_id,
+    Project.name,
+    Project.kind,
+    Project.folder,
+    Project.schema_version,
+    Project.revision,
+    Project.created_at,
+    Project.updated_at,
+)
+
+
+async def _list(
     session: AsyncSession,
-    owner_id: uuid.UUID,
+    where: tuple[Any, ...],
     limit: int,
     after: tuple[datetime, uuid.UUID] | None,
 ) -> list[Project]:
-    """Keyset pagination on (updated_at desc, id desc). Documents are deferred-free here:
-    we select columns explicitly so the JSONB body is never loaded."""
-    cols = [
-        Project.id,
-        Project.owner_id,
-        Project.name,
-        Project.kind,
-        Project.folder,
-        Project.schema_version,
-        Project.revision,
-        Project.created_at,
-        Project.updated_at,
-    ]
-    stmt = select(*cols).where(Project.owner_id == owner_id, Project.deleted_at.is_(None))
+    """Keyset pagination on (updated_at desc, id desc). Columns are selected explicitly so the
+    JSONB body is never loaded."""
+    stmt = select(*_SUMMARY).where(*where, Project.deleted_at.is_(None))
     if after:
         ts, pid = after
         stmt = stmt.where(
@@ -72,6 +75,29 @@ async def list_owned(
         )
     stmt = stmt.order_by(Project.updated_at.desc(), Project.id.desc()).limit(limit)
     return list((await session.execute(stmt)).all())  # type: ignore[arg-type]
+
+
+async def list_personal(
+    session: AsyncSession,
+    owner_id: uuid.UUID,
+    limit: int,
+    after: tuple[datetime, uuid.UUID] | None,
+) -> list[Project]:
+    return await _list(
+        session, (Project.owner_id == owner_id, Project.org_id.is_(None)), limit, after
+    )
+
+
+async def list_in_workspaces(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    workspace_ids: list[uuid.UUID],
+    limit: int,
+    after: tuple[datetime, uuid.UUID] | None,
+) -> list[Project]:
+    return await _list(
+        session, (Project.org_id == org_id, Project.workspace_id.in_(workspace_ids)), limit, after
+    )
 
 
 async def update_meta(session: AsyncSession, project: Project, values: dict[str, Any]) -> Project:

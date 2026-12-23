@@ -1,0 +1,77 @@
+"""Multipart uploads with a hard cap, and safe file responses."""
+
+from fastapi import Request, Response
+from starlette.datastructures import FormData, UploadFile
+from starlette.formparsers import MultiPartException
+
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.services.media import INLINE_MIMES
+from app.storage.base import content_disposition
+
+MULTIPART_OVERHEAD = 64 * 1024
+
+
+def multipart_schema(extra: tuple[str, ...] = ()) -> dict:
+    """The body is read by hand (to cap it while streaming), so describe it for OpenAPI."""
+    properties = {"file": {"type": "string", "format": "binary"}}
+    properties.update({name: {"type": "string"} for name in extra})
+    schema = {"type": "object", "required": ["file"], "properties": properties}
+    return {
+        "requestBody": {"required": True, "content": {"multipart/form-data": {"schema": schema}}}
+    }
+
+
+def _too_large() -> AppError:
+    return AppError(413, "payload_too_large", "The file is too large")
+
+
+async def read_upload(request: Request, settings: Settings) -> tuple[bytes, str, dict[str, str]]:
+    """Returns (file bytes, client filename, other fields). The filename is a label only."""
+    if not request.headers.get("content-type", "").startswith("multipart/form-data"):
+        raise AppError(415, "unsupported_media_type", "Send multipart/form-data")
+    limit = settings.max_upload_bytes + MULTIPART_OVERHEAD
+    total = 0
+    receive = request.receive
+
+    async def capped():
+        nonlocal total
+        message = await receive()
+        total += len(message.get("body", b""))
+        if total > limit:
+            raise _too_large()
+        return message
+
+    try:
+        form: FormData = await Request(request.scope, capped).form(max_files=1, max_fields=20)
+    except (MultiPartException, KeyError, ValueError) as exc:
+        raise AppError(422, "invalid_upload", "Malformed multipart body") from exc
+    except Exception as exc:
+        # Starlette wraps errors raised while streaming into its own HTTPException.
+        if total > limit:
+            raise _too_large() from exc
+        raise
+    async with form:
+        upload = form.get("file")
+        if not isinstance(upload, UploadFile):
+            raise AppError(422, "invalid_upload", "A `file` part is required")
+        data = await upload.read(settings.max_upload_bytes + 1)
+        if len(data) > settings.max_upload_bytes:
+            raise _too_large()
+        fields = {k: v for k, v in form.items() if isinstance(v, str)}
+        return data, upload.filename or "", fields
+
+
+def file_response(data: bytes, mime: str, filename: str, *, attachment: bool = False) -> Response:
+    """SVG and PDF are never inline from the API origin; nothing here may run as a page."""
+    attachment = attachment or mime not in INLINE_MIMES
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={
+            "Content-Disposition": content_disposition(filename, attachment),
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Cache-Control": "private, max-age=3600",
+        },
+    )

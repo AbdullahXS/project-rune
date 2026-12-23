@@ -38,7 +38,11 @@ def verify_password(password_hash: str | None, password: str) -> tuple[bool, str
 
 
 def create_access_token(
-    user_id: uuid.UUID, secret: str, ttl_seconds: int, now: datetime | None = None
+    user_id: uuid.UUID,
+    secret: str,
+    ttl_seconds: int,
+    now: datetime | None = None,
+    sid: uuid.UUID | None = None,
 ) -> str:
     now = now or datetime.now(UTC)
     payload = {
@@ -48,6 +52,8 @@ def create_access_token(
         "jti": uuid.uuid4().hex,
         "typ": "access",
     }
+    if sid is not None:
+        payload["sid"] = str(sid)  # session (refresh-token family): revocation is immediate
     return jwt.encode(payload, secret, algorithm=ALGORITHM)
 
 
@@ -68,6 +74,43 @@ def decode_access_token(token: str, secret: str) -> dict[str, Any]:
     except (ValueError, TypeError) as exc:
         raise TokenError("bad subject") from exc
     return payload
+
+
+MFA_CHALLENGE_TTL_SECONDS = 300
+
+
+def create_mfa_challenge(user_id: uuid.UUID, secret: str, password_fingerprint: str) -> str:
+    """Short-lived proof that the password step passed; useless as an access token."""
+    now = int(datetime.now(UTC).timestamp())
+    payload = {
+        "sub": str(user_id),
+        "iat": now,
+        "exp": now + MFA_CHALLENGE_TTL_SECONDS,
+        "typ": "mfa",
+        "pv": password_fingerprint,
+    }
+    return jwt.encode(payload, secret, algorithm=ALGORITHM)
+
+
+def decode_mfa_challenge(token: str, secret: str) -> dict[str, Any]:
+    try:
+        payload = jwt.decode(
+            token, secret, algorithms=[ALGORITHM], options={"require": ["sub", "exp", "typ", "pv"]}
+        )
+    except jwt.PyJWTError as exc:
+        raise TokenError(str(exc)) from exc
+    if payload.get("typ") != "mfa":
+        raise TokenError("wrong token type")
+    return payload
+
+
+def new_url_token() -> str:
+    """256 random bits, URL-safe. Only its hash is ever stored."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def new_refresh_token() -> str:
