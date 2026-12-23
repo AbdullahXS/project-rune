@@ -69,9 +69,19 @@ describe("resolveShortcut", () => {
     expect(resolveShortcut(key({ key: "z", ctrlKey: true }))).toBe("undo");
     expect(resolveShortcut(key({ key: "z", ctrlKey: true, shiftKey: true }))).toBe("redo");
   });
+  it("maps tool letters, arrows, grouping and order", () => {
+    expect(resolveShortcut(key({ key: "d" }))).toBe("tool-divider");
+    expect(resolveShortcut(key({ key: "r" }))).toBe("tool-rectangle");
+    expect(resolveShortcut(key({ key: "ArrowUp" }))).toBe("nudge:0:-1");
+    expect(resolveShortcut(key({ key: "ArrowRight", shiftKey: true }))).toBe("nudge:10:0");
+    expect(resolveShortcut(key({ key: "g", ctrlKey: true }))).toBe("group");
+    expect(resolveShortcut(key({ key: "G", ctrlKey: true, shiftKey: true }))).toBe("ungroup");
+    expect(resolveShortcut(key({ key: "]" }))).toBe("z-front");
+    expect(resolveShortcut(key({ key: "[", ctrlKey: true }))).toBe("z-backward");
+  });
   it("does not claim unrelated chords", () => {
-    expect(resolveShortcut(key({ key: "ArrowUp" }))).toBeNull();
-    expect(resolveShortcut(key({ key: "d" }))).toBeNull();
+    expect(resolveShortcut(key({ key: "q" }))).toBeNull();
+    expect(resolveShortcut(key({ key: "s", ctrlKey: true }))).toBeNull();
     expect(resolveShortcut(key({ key: "d", ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(resolveShortcut(key({ key: "Delete", ctrlKey: true }))).toBeNull();
     expect(resolveShortcut(key({ key: "h", ctrlKey: true }))).toBeNull();

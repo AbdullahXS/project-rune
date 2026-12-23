@@ -1,0 +1,53 @@
+import type { Asset, RuneDocument } from "@rune/document";
+import { FONT_ACCEPT, IMAGE_ACCEPT, importFile } from "../../features/assets/import.ts";
+import { getPlatform } from "../../platform/index.ts";
+import type { EditorStore } from "../../store/editor-store.ts";
+
+/** Imports files into the project's asset list. Returns messages for the ones that failed. */
+export async function addFiles(store: EditorStore, files: readonly File[]): Promise<string[]> {
+  const errors: string[] = [];
+  for (const file of files) {
+    const result = await importFile(file);
+    if (!result.ok) {
+      errors.push(result.message);
+      continue;
+    }
+    const r = store
+      .getState()
+      .dispatch([{ type: "asset.add", params: { asset: result.asset } }], { label: "Add asset" });
+    if (!r.ok) errors.push(r.error.message);
+  }
+  return errors;
+}
+
+/** Picks a file of the same kind and swaps the asset's content; everything using it updates. */
+export async function replaceAsset(store: EditorStore, asset: Asset): Promise<string | null> {
+  const file = await getPlatform().files.open(asset.kind === "font" ? FONT_ACCEPT : IMAGE_ACCEPT);
+  if (!file) return null;
+  const result = await importFile(file);
+  if (!result.ok) return result.message;
+  if (result.asset.kind !== asset.kind) return `${file.name} is not a ${asset.kind} file.`;
+  const r = store
+    .getState()
+    .dispatch([{ type: "asset.replace", params: { asset: { ...result.asset, id: asset.id } } }], {
+      label: "Replace asset",
+    });
+  return r.ok ? null : r.error.message;
+}
+
+/** Asset ids something in the document refers to. */
+export function usedAssets(doc: RuneDocument): Set<string> {
+  const { assets, ...rest } = doc;
+  const text = JSON.stringify(rest);
+  return new Set(Object.keys(assets).filter((id) => text.includes(`"${id}"`)));
+}
+
+export function removeUnused(store: EditorStore): number {
+  const { doc, dispatch } = store.getState();
+  const used = usedAssets(doc);
+  const ops = Object.keys(doc.assets)
+    .filter((id) => !used.has(id))
+    .map((assetId) => ({ type: "asset.remove", params: { assetId } }));
+  if (ops.length > 0) dispatch(ops, { label: "Remove unused assets" });
+  return ops.length;
+}

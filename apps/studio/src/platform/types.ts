@@ -39,7 +39,36 @@ export interface BrandKit {
   updatedAt: string;
 }
 
+/** Raw bytes of an imported image or font, addressed by the SHA-256 of their content. */
+export interface StoredBlob {
+  sha256: string;
+  mime: string;
+  bytes: Uint8Array;
+}
+
+export interface BlobInfo {
+  sha256: string;
+  mime: string;
+  size: number;
+}
+
+export interface BlobStore {
+  /** Idempotent: the same bytes are stored once. */
+  put(bytes: Uint8Array, mime: string): Promise<BlobInfo>;
+  get(sha256: string): Promise<StoredBlob | undefined>;
+  has(sha256: string): Promise<boolean>;
+  /**
+   * Deletes blobs that no stored project or brand kit mentions and that are not in `keep`.
+   * Does nothing (returns 0) while any editor is open in this browser, because its undo
+   * history may still need a blob the saved document no longer references.
+   */
+  collectGarbage(keep?: Iterable<string>): Promise<number>;
+  /** Marks an editor as open until the returned function is called. */
+  holdForEditor(): () => void;
+}
+
 export interface PlatformAdapter {
+  blobs: BlobStore;
   projects: {
     list(): Promise<ProjectSummary[]>;
     /** Raw stored value (unvalidated) so a damaged project can still be offered for recovery. */

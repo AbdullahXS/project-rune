@@ -11,7 +11,7 @@ import { mergeProjects, type ProjectRow } from "../../sync/status.ts";
 import { Button, Dialog, IconButton, TextField } from "../../ui/primitives.tsx";
 import { ThemeToggle } from "../../ui/ThemeToggle.tsx";
 import { AccountMenu } from "../auth/AccountMenu.tsx";
-import { unpackRune } from "../rune-file.ts";
+import { importProject } from "../project-files.ts";
 import { ConflictDialog } from "../sync/ConflictDialog.tsx";
 import { SyncBadge } from "../sync/SyncBadge.tsx";
 import { KIND_LABEL, timeAgo } from "./format.ts";
@@ -142,12 +142,9 @@ export function ProjectsHome() {
     const platform = getPlatform();
     const file = await platform.files.open([".rune"]);
     if (!file) return;
-    const result = unpackRune(new Uint8Array(await file.arrayBuffer()));
+    const result = await importProject(new Uint8Array(await file.arrayBuffer()));
     if (!result.ok) return setNotice(`Could not import "${file.name}". ${result.message}`);
-    // A fresh id: importing never overwrites an existing project.
-    const doc: RuneDocument = { ...result.doc, id: createId("d") };
-    await platform.projects.put(doc);
-    navigate({ name: "editor", id: doc.id });
+    navigate({ name: "editor", id: result.id });
   };
 
   return (

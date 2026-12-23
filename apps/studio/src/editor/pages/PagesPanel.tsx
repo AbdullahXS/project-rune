@@ -1,0 +1,244 @@
+import type { Operation, Page } from "@rune/document";
+import {
+  ArrowDown,
+  ArrowUp,
+  CopyPlus,
+  FileText,
+  Frame,
+  MoreHorizontal,
+  Plus,
+  Settings,
+  Trash2,
+} from "lucide-react";
+import { useState } from "react";
+import {
+  Form,
+  MenuTrigger,
+  Popover,
+  Button as RacButton,
+  Menu as RacMenu,
+} from "react-aria-components";
+import { ARTBOARD_PRESETS, MAX_ARTBOARD, validSize } from "../../features/projects/artboards.ts";
+import { Button, Dialog, Menu, MenuItem, TextField } from "../../ui/primitives.tsx";
+import { useEditor, useEditorStore } from "../store-context.tsx";
+import { addPage, deletePage, duplicatePage, movePage, resizeArtboard } from "./page-commands.ts";
+
+function PageSettings({ page, onClose }: { page: Page; onClose: () => void }) {
+  const store = useEditorStore();
+  const [name, setName] = useState(page.name);
+  const [slug, setSlug] = useState(page.slug);
+  const [title, setTitle] = useState(page.seo?.title ?? "");
+  const [description, setDescription] = useState(page.seo?.description ?? "");
+  const [width, setWidth] = useState(String(page.artboard?.width ?? ""));
+  const [height, setHeight] = useState(String(page.artboard?.height ?? ""));
+  const [error, setError] = useState<string | null>(null);
+
+  const save = () => {
+    const size = { width: Number(width), height: Number(height) };
+    if (page.artboard && !(validSize(size.width) && validSize(size.height))) {
+      return setError(`Width and height must be whole numbers from 1 to ${MAX_ARTBOARD}.`);
+    }
+    const seo = {
+      ...page.seo,
+      title: title.trim() || undefined,
+      description: description.trim() || undefined,
+    };
+    if (!seo.title) delete seo.title;
+    if (!seo.description) delete seo.description;
+    const ops: Operation[] = [
+      {
+        type: "page.update",
+        params: {
+          pageId: page.id,
+          name: name.trim() || page.name,
+          slug: slug.trim(),
+          seo: Object.keys(seo).length > 0 ? seo : null,
+        },
+      },
+      ...(page.artboard &&
+      (size.width !== page.artboard.width || size.height !== page.artboard.height)
+        ? resizeArtboard(store, page.id, size)
+        : []),
+    ];
+    const result = store.getState().dispatch(ops, { label: "Page settings" });
+    if (!result.ok) return setError(result.error.message);
+    onClose();
+  };
+
+  return (
+    <Dialog title="Page settings" isOpen onOpenChange={(o) => !o && onClose()}>
+      <Form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <TextField label="Page name" value={name} onChange={setName} autoFocus maxLength={120} />
+        <TextField
+          label="Slug"
+          value={slug}
+          onChange={setSlug}
+          hint="Lowercase words with dashes. Empty means the home page."
+        />
+        <TextField label="Search title" value={title} onChange={setTitle} maxLength={120} />
+        <TextField
+          label="Search description"
+          value={description}
+          onChange={setDescription}
+          multiline
+          maxLength={320}
+        />
+        {page.artboard ? (
+          <div className="row">
+            <TextField label="Width (px)" value={width} onChange={setWidth} inputMode="numeric" />
+            <TextField
+              label="Height (px)"
+              value={height}
+              onChange={setHeight}
+              inputMode="numeric"
+            />
+          </div>
+        ) : null}
+        {error ? (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="dialog-actions">
+          <Button onPress={onClose}>Cancel</Button>
+          <Button variant="primary" type="submit">
+            Save
+          </Button>
+        </div>
+      </Form>
+    </Dialog>
+  );
+}
+
+export function PagesPanel() {
+  const store = useEditorStore();
+  const pageOrder = useEditor((s) => s.doc.pageOrder);
+  const pages = useEditor((s) => s.doc.pages);
+  const activeId = useEditor((s) => s.activePageId);
+  const [settings, setSettings] = useState<string | null>(null);
+  const [dragged, setDragged] = useState<string | null>(null);
+  const editing = settings ? pages[settings] : undefined;
+
+  return (
+    <section className="panel-section" aria-label="Pages">
+      <h2 className="panel-title">
+        Pages
+        <Menu
+          trigger={
+            <RacButton className="btn btn-icon btn-small" aria-label="Add page">
+              <Plus size={14} aria-hidden />
+            </RacButton>
+          }
+        >
+          <MenuItem id="web" icon={FileText} onAction={() => addPage(store)}>
+            Responsive page
+          </MenuItem>
+          {ARTBOARD_PRESETS.map((p) => (
+            <MenuItem
+              key={p.id}
+              id={p.id}
+              icon={Frame}
+              hint={`${p.width}×${p.height}`}
+              onAction={() => addPage(store, { width: p.width, height: p.height })}
+            >
+              {p.label}
+            </MenuItem>
+          ))}
+        </Menu>
+      </h2>
+      <ul className="page-list">
+        {pageOrder.map((id, index) => {
+          const page = pages[id];
+          if (!page) return null;
+          return (
+            <li
+              key={id}
+              className="page-row"
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData("application/x-rune-page", id);
+                setDragged(id);
+              }}
+              onDragEnd={() => setDragged(null)}
+              onDragOver={(e) => dragged && e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragged) movePage(store, dragged, index);
+              }}
+            >
+              <button
+                type="button"
+                className="list-item"
+                aria-current={id === activeId ? "page" : undefined}
+                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                onClick={() => store.getState().setActivePage(id)}
+                onDoubleClick={() => setSettings(id)}
+                onKeyDown={(e) => {
+                  if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  movePage(store, id, index + (e.key === "ArrowUp" ? -1 : 1));
+                }}
+              >
+                {page.artboard ? (
+                  <Frame size={14} strokeWidth={1.75} className="tree-icon" aria-hidden />
+                ) : (
+                  <FileText size={14} strokeWidth={1.75} className="tree-icon" aria-hidden />
+                )}
+                <span className="tree-label">{page.name}</span>
+                <span className="muted page-slug">/{page.slug}</span>
+              </button>
+              <MenuTrigger>
+                <RacButton className="tree-more" aria-label={`Page actions for ${page.name}`}>
+                  <MoreHorizontal size={14} aria-hidden />
+                </RacButton>
+                <Popover placement="bottom end" offset={4}>
+                  <RacMenu
+                    className="menu"
+                    disabledKeys={[
+                      ...(index === 0 ? ["up"] : []),
+                      ...(index === pageOrder.length - 1 ? ["down"] : []),
+                      ...(pageOrder.length === 1 ? ["delete"] : []),
+                    ]}
+                    onAction={(key) => {
+                      if (key === "settings") setSettings(id);
+                      else if (key === "duplicate") duplicatePage(store, id);
+                      else if (key === "up") movePage(store, id, index - 1);
+                      else if (key === "down") movePage(store, id, index + 1);
+                      else if (key === "delete") deletePage(store, id);
+                    }}
+                  >
+                    <MenuItem id="settings" icon={Settings}>
+                      Rename and settings
+                    </MenuItem>
+                    <MenuItem id="duplicate" icon={CopyPlus}>
+                      Duplicate page
+                    </MenuItem>
+                    <MenuItem id="up" icon={ArrowUp} hint="Alt+↑">
+                      Move up
+                    </MenuItem>
+                    <MenuItem id="down" icon={ArrowDown} hint="Alt+↓">
+                      Move down
+                    </MenuItem>
+                    <MenuItem id="delete" icon={Trash2}>
+                      Delete page
+                    </MenuItem>
+                  </RacMenu>
+                </Popover>
+              </MenuTrigger>
+            </li>
+          );
+        })}
+      </ul>
+      {editing ? (
+        <PageSettings key={editing.id} page={editing} onClose={() => setSettings(null)} />
+      ) : null}
+    </section>
+  );
+}

@@ -677,16 +677,76 @@ textarea.input {
   overflow: hidden;
   min-width: 0;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.canvas-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-bg);
+  font-size: 12px;
+}
+.canvas-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.canvas-area {
+  flex: 1;
+  min-width: 0;
   position: relative;
+}
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 4px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-panel);
+  overflow-y: auto;
+}
+.tool {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+}
+.tool[data-hovered] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.tool[data-selected] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.tooltip-key {
+  color: var(--text-faint);
+  margin-left: 8px;
 }
 .canvas-scroll {
   position: absolute;
   inset: 0;
   overflow: auto;
 }
+.canvas-wrap[data-rulers] .canvas-scroll {
+  inset: 20px 0 0 20px;
+}
+.canvas-wrap[data-pan] .canvas-scroll {
+  cursor: grab;
+}
 .canvas-stage {
-  padding: 24px;
+  padding: 24px 24px 56px;
   min-height: 100%;
+  width: max-content;
+  min-width: 100%;
   box-sizing: border-box;
 }
 .canvas-fit {
@@ -696,14 +756,46 @@ textarea.input {
   position: absolute;
   right: 12px;
   bottom: 8px;
-  padding: 2px 8px;
-  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
   background: var(--bg-panel);
   border: 1px solid var(--border);
   color: var(--text-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
+}
+.canvas-zoom .btn {
+  height: 26px;
+  min-width: 26px;
+}
+.canvas-zoom .btn-icon {
+  width: 26px;
+}
+.canvas-size {
+  padding: 0 8px;
+}
+.canvas-notice {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  max-width: 60%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--danger);
+  background: var(--bg-panel);
+  color: var(--danger);
+  font-size: 12px;
+}
+.canvas-notice ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .canvas-frame-box {
   position: relative;
@@ -712,22 +804,32 @@ textarea.input {
     var(--shadow);
   background: #fff;
 }
+.canvas-frame-box {
+  transform-origin: 0 0;
+}
+.canvas-wrap[data-tool] .overlay-layer {
+  cursor: crosshair;
+}
 .canvas-frame {
   display: block;
   border: 0;
   width: 100%;
   background: transparent;
 }
+.overlay-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 .sel-box {
   position: absolute;
   pointer-events: none;
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-  background: var(--accent-bg);
+  outline: calc(2px * var(--inv, 1)) solid var(--accent);
+  outline-offset: calc(-1px * var(--inv, 1));
 }
 .sel-tag {
   position: absolute;
-  top: -20px;
+  bottom: 100%;
   left: -2px;
   background: var(--accent);
   color: var(--on-accent);
@@ -735,6 +837,171 @@ textarea.input {
   padding: 1px 6px;
   border-radius: 3px 3px 0 0;
   white-space: nowrap;
+  transform: scale(var(--inv, 1));
+  transform-origin: 0 100%;
+}
+.handle,
+.rotate-handle {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  background: #fff;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+  transform: scale(var(--inv, 1));
+}
+.rotate-handle {
+  left: 50%;
+  top: calc(-22px * var(--inv, 1));
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #16181d;
+  cursor: grab;
+}
+.marquee,
+.draft-box {
+  position: absolute;
+  border: calc(1px * var(--inv, 1)) solid var(--accent);
+  background: var(--accent-bg);
+}
+.insert-bar {
+  position: absolute;
+  background: var(--accent);
+  box-shadow: 0 0 0 calc(1px * var(--inv, 1)) var(--accent);
+}
+.snap-line {
+  position: absolute;
+  background: #ff3d9a;
+}
+.snap-x {
+  top: 0;
+  width: calc(1px * var(--inv, 1));
+}
+.snap-y {
+  left: 0;
+  height: calc(1px * var(--inv, 1));
+}
+.guide {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.guide::after {
+  content: "";
+  position: absolute;
+  background: #18a6c9;
+}
+.guide-x {
+  top: 0;
+  bottom: 0;
+  width: calc(7px * var(--inv, 1));
+  margin-left: calc(-3.5px * var(--inv, 1));
+  cursor: ew-resize;
+}
+.guide-x::after {
+  top: 0;
+  bottom: 0;
+  left: calc(3px * var(--inv, 1));
+  width: calc(1px * var(--inv, 1));
+}
+.guide-y {
+  left: 0;
+  right: 0;
+  height: calc(7px * var(--inv, 1));
+  margin-top: calc(-3.5px * var(--inv, 1));
+  cursor: ns-resize;
+}
+.guide-y::after {
+  left: 0;
+  right: 0;
+  top: calc(3px * var(--inv, 1));
+  height: calc(1px * var(--inv, 1));
+}
+.ruler {
+  position: absolute;
+  background: var(--bg-panel);
+  color: var(--text-faint);
+  font-size: 9px;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+.ruler-horizontal {
+  top: 0;
+  left: 20px;
+  right: 0;
+  height: 20px;
+  border-bottom: 1px solid var(--border);
+  cursor: ns-resize;
+}
+.ruler-vertical {
+  top: 20px;
+  left: 0;
+  bottom: 0;
+  width: 20px;
+  border-right: 1px solid var(--border);
+  cursor: ew-resize;
+}
+.ruler-mark {
+  position: absolute;
+  line-height: 1;
+}
+.ruler-horizontal .ruler-mark {
+  top: 3px;
+  height: 17px;
+  border-left: 1px solid var(--border-strong);
+  padding-left: 3px;
+}
+.ruler-vertical .ruler-mark {
+  left: 3px;
+  width: 17px;
+  border-top: 1px solid var(--border-strong);
+  padding-top: 3px;
+  writing-mode: vertical-rl;
+}
+.ruler-corner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 20px;
+  height: 20px;
+  background: var(--bg-panel);
+}
+.ruler-button {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.menu-anchor {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.menu-scroll {
+  max-height: inherit;
+  overflow: auto;
+}
+.menu-empty {
+  padding: 4px 8px;
 }
 .kv {
   display: grid;
@@ -978,4 +1245,113 @@ select.input {
 }
 .template-meta {
   color: var(--text-faint);
+}
+
+/* Left panel: pages, tabs, assets */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.btn-small {
+  width: 22px;
+  height: 22px;
+}
+.page-list,
+.asset-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.page-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.page-row .list-item {
+  flex: 1;
+  min-width: 0;
+}
+.page-slug {
+  font-size: 11px;
+}
+.tab-list {
+  display: flex;
+  gap: 2px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.tab {
+  padding: 4px 8px 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tab[data-selected] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.tab-panel {
+  border-bottom: 0;
+}
+.asset-heading {
+  margin: 0 0 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+}
+.asset-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.asset-item {
+  min-width: 0;
+}
+.asset-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background:
+    repeating-conic-gradient(var(--bg-hover) 0 25%, var(--bg-raised) 0 50%) 0 0 / 12px 12px;
+  overflow: hidden;
+}
+.asset-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  min-height: 0;
+}
+.asset-thumb svg {
+  min-height: 0;
+}
+.asset-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.asset-meta .tree-label {
+  flex: 1;
+}
+.page-row .tree-more,
+.asset-meta .tree-more {
+  opacity: 0.6;
+}
+.page-row:hover .tree-more,
+.asset-meta:hover .tree-more {
+  opacity: 1;
 }

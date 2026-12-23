@@ -28,7 +28,7 @@ describe("brand kit storage", () => {
   });
 
   it("upgrading a v1 database keeps existing projects and adds the kits store", async () => {
-    expect(DB_VERSION).toBe(2);
+    expect(DB_VERSION).toBeGreaterThanOrEqual(2);
     const name = `upgrade-${Math.random()}`;
     const doc = createDocument({ name: "Old project", ids: sequentialIds() });
     // Exactly what the previous release created.

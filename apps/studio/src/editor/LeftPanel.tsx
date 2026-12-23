@@ -1,80 +1,77 @@
-import { FileText, Palette } from "lucide-react";
-import { useState } from "react";
+import { Palette } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
+import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { Button } from "../ui/primitives.tsx";
-import { DnaDrawer } from "./dna/DnaDrawer.tsx";
 import { LayerTree } from "./layers/LayerTree.tsx";
-import { useEditor, useEditorStore } from "./store-context.tsx";
+import { PagesPanel } from "./pages/PagesPanel.tsx";
+import { useEditor } from "./store-context.tsx";
+
+const DnaDrawer = lazy(() => import("./dna/DnaDrawer.tsx").then((m) => ({ default: m.DnaDrawer })));
+const AssetsPanel = lazy(() =>
+  import("./assets/AssetsPanel.tsx").then((m) => ({ default: m.AssetsPanel })),
+);
+const ComponentsPanel = lazy(() =>
+  import("./components/ComponentsPanel.tsx").then((m) => ({ default: m.ComponentsPanel })),
+);
 
 export function LeftPanel() {
-  const store = useEditorStore();
-  const doc = useEditor((s) => s.doc);
-  const pageId = useEditor((s) => s.activePageId);
   const mode = useEditor((s) => s.mode);
+  const artboard = useEditor((s) => Boolean(s.doc.pages[s.activePageId]?.artboard));
   const [showLayers, setShowLayers] = useState(false);
   const [dnaOpen, setDnaOpen] = useState(false);
-  const layersVisible = mode === "advanced" || showLayers;
+  const layersVisible = mode === "advanced" || artboard || showLayers;
   return (
     <aside className="panel panel-left" aria-label="Pages and layers">
       <section className="panel-section">
         <Button onPress={() => setDnaOpen((v) => !v)} aria-expanded={dnaOpen}>
           <Palette size={14} aria-hidden /> Design system
         </Button>
-        {dnaOpen ? <DnaDrawer onClose={() => setDnaOpen(false)} /> : null}
+        {dnaOpen ? (
+          <Suspense fallback={<p className="hint">Loading…</p>}>
+            <DnaDrawer onClose={() => setDnaOpen(false)} />
+          </Suspense>
+        ) : null}
       </section>
-      <section className="panel-section">
-        <h2 className="panel-title">Pages</h2>
-        <ul
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 1,
-            listStyle: "none",
-            margin: 0,
-            padding: 0,
-          }}
-        >
-          {doc.pageOrder.map((id) => {
-            const page = doc.pages[id];
-            if (!page) return null;
-            return (
-              <li key={id}>
-                <button
-                  type="button"
-                  className="list-item"
-                  aria-current={id === pageId ? "page" : undefined}
-                  onClick={() => store.getState().setActivePage(id)}
-                >
-                  <FileText size={14} strokeWidth={1.75} className="tree-icon" aria-hidden />
-                  <span className="tree-label">{page.name}</span>
-                  <span className="muted" style={{ fontSize: 11 }}>
-                    /{page.slug}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      <section className="panel-section" style={{ borderBottom: 0 }}>
-        <h2 className="panel-title">
-          Layers
-          {mode === "guided" ? (
+      <PagesPanel />
+      <Tabs className="panel-tabs">
+        <TabList aria-label="Library" className="tab-list">
+          <Tab id="layers" className="tab">
+            Layers
+          </Tab>
+          <Tab id="assets" className="tab">
+            Assets
+          </Tab>
+          <Tab id="components" className="tab">
+            Components
+          </Tab>
+        </TabList>
+        <TabPanel id="layers" className="panel-section tab-panel">
+          {mode === "guided" && !artboard ? (
             <Button
               variant="ghost"
               onPress={() => setShowLayers((v) => !v)}
-              className=""
               aria-expanded={showLayers}
             >
-              {showLayers ? "Hide" : "Show"}
+              {showLayers ? "Hide layers" : "Show layers"}
             </Button>
           ) : null}
-        </h2>
-        {layersVisible ? (
-          <LayerTree />
-        ) : (
-          <p className="hint">Click anything on the page to edit it.</p>
-        )}
-      </section>
+          {layersVisible ? (
+            <LayerTree />
+          ) : (
+            <p className="hint">Click anything on the page to edit it.</p>
+          )}
+        </TabPanel>
+        <TabPanel id="assets" className="panel-section tab-panel">
+          <Suspense fallback={<p className="hint">Loading…</p>}>
+            <AssetsPanel />
+          </Suspense>
+        </TabPanel>
+        <TabPanel id="components" className="panel-section tab-panel">
+          <Suspense fallback={<p className="hint">Loading…</p>}>
+            <ComponentsPanel />
+          </Suspense>
+        </TabPanel>
+      </Tabs>
     </aside>
   );
 }

@@ -1,0 +1,221 @@
+import { type Asset, createId, type NodeSpec, type Operation } from "@rune/document";
+import { importImage } from "../features/assets/import.ts";
+import type { EditorStore, Tool } from "../store/editor-store.ts";
+import { getBridge } from "./bridge.ts";
+import { run, styleOp } from "./commands.ts";
+import type { Point, Rect } from "./geometry/rect.ts";
+import { viewArtboard, viewRootId } from "./selection.ts";
+import { shapeAsset } from "./shapes.ts";
+
+export type InsertKind = Exclude<Tool, "select" | "image"> | "image";
+
+export const DEFAULT_SIZE: Record<InsertKind, { w: number; h: number }> = {
+  text: { w: 240, h: 32 },
+  frame: { w: 240, h: 160 },
+  rectangle: { w: 160, h: 120 },
+  ellipse: { w: 120, h: 120 },
+  line: { w: 200, h: 20 },
+  image: { w: 320, h: 220 },
+  button: { w: 140, h: 44 },
+  divider: { w: 240, h: 1 },
+};
+
+export interface Placement {
+  /** Container under the pointer (a section or frame), or null for the view itself. */
+  containerId: string | null;
+  /** Child position for flow layouts. */
+  index?: number;
+  /** Page coordinates; for freeform pages this becomes left/top. */
+  at: Point;
+  /** Set when the user dragged out a size. */
+  size?: { w: number; h: number };
+}
+
+function specFor(
+  store: EditorStore,
+  kind: InsertKind,
+  assetId: string | null,
+): { spec: NodeSpec; asset?: Asset } {
+  const dna = store.getState().doc.dna;
+  const colorByRole = (role: string) =>
+    Object.entries(dna.color).find(([, c]) => c.role === role)?.[0];
+  const accent = colorByRole("accent") ?? Object.keys(dna.color)[0] ?? "accent";
+  const style = (base: Record<string, unknown>) => ({ base });
+  switch (kind) {
+    case "text":
+      return {
+        spec: {
+          type: "text",
+          props: { text: "Text" },
+          style: style(dna.text.body ? { textStyle: { token: "text.body" } } : {}),
+        },
+      };
+    case "frame":
+      return { spec: { type: "frame", style: style({ minHeight: 80 }) } };
+    case "button":
+      return {
+        spec: {
+          type: "button",
+          props: { label: "Button" },
+          style: style({
+            backgroundColor: { token: `color.${accent}` },
+            ...(colorByRole("on-accent") && {
+              color: { token: `color.${colorByRole("on-accent")}` },
+            }),
+            paddingTop: 10,
+            paddingBottom: 10,
+            paddingLeft: 18,
+            paddingRight: 18,
+            borderWidth: 0,
+            borderRadius: 8,
+          }),
+        },
+      };
+    case "divider":
+      return { spec: { type: "divider" } };
+    case "image":
+      return {
+        spec: { type: "image", props: { assetId }, style: style({ objectFit: "cover" }) },
+      };
+    default: {
+      const asset = shapeAsset(kind, accent);
+      return {
+        spec: { type: "vector", name: asset.name, props: { assetId: asset.id } },
+        asset,
+      };
+    }
+  }
+}
+
+/** Picks the section or frame new content should go into when the pointer is not over one. */
+function fallbackContainer(store: EditorStore): string | null {
+  const state = store.getState();
+  const { doc, selection } = state;
+  let at = selection ? doc.nodes[selection] : undefined;
+  while (at) {
+    if (at.type === "section" || at.type === "frame") return at.id;
+    at = at.parentId ? doc.nodes[at.parentId] : undefined;
+  }
+  const root = doc.nodes[viewRootId(state)];
+  if (root?.type === "frame" || root?.type === "section") return root.id;
+  return root?.children.find((id) => doc.nodes[id]?.type === "section") ?? null;
+}
+
+export function insertNode(
+  store: EditorStore,
+  kind: InsertKind,
+  place: Placement,
+  options: { assetId?: string | null; assetOps?: Operation[] } = {},
+): string | null {
+  const state = store.getState();
+  const freeform = Boolean(viewArtboard(state));
+  const bridge = getBridge(store);
+  const { spec, asset } = specFor(store, kind, options.assetId ?? null);
+  const ops: Operation[] = [...(options.assetOps ?? [])];
+  if (asset) ops.push({ type: "asset.add", params: { asset } });
+
+  const id = createId("n");
+  const containerId = place.containerId ?? fallbackContainer(store);
+  const size = place.size ?? DEFAULT_SIZE[kind];
+  const sized = Boolean(place.size);
+  const shape = Boolean(asset);
+  const base: Record<string, unknown> = { ...spec.style?.base };
+  if (freeform) {
+    const origin = (containerId && bridge?.rect(containerId)) || { x: 0, y: 0 };
+    base.position = "absolute";
+    base.left = Math.round(place.at.x - origin.x);
+    base.top = Math.round(place.at.y - origin.y);
+    if (kind !== "divider") base.width = Math.round(size.w);
+    // Text and buttons take their height from their content unless it was dragged out.
+    if (shape || kind === "frame" || kind === "image" || (sized && kind !== "divider")) {
+      base.height = Math.round(size.h);
+      delete base.minHeight;
+    }
+  } else if (shape || kind === "image") {
+    base.width = Math.round(size.w);
+    base.height = Math.round(size.h);
+  } else if (sized && kind === "frame") {
+    base.minHeight = Math.round(size.h);
+  }
+  const node: NodeSpec = { ...spec, id, style: { base: base as never } };
+
+  if (containerId) {
+    const container = state.doc.nodes[containerId]!;
+    const position = container.style.base.position;
+    // Absolute children are placed against their container, so it must establish a box.
+    if (freeform && (position === undefined || position === "static")) {
+      ops.push(styleOp(store, containerId, { position: "relative" }));
+    }
+    ops.push({
+      type: "node.insert",
+      params: {
+        parentId: containerId,
+        ...(place.index !== undefined && { index: place.index }),
+        node,
+      },
+    });
+  } else {
+    // An empty page: content needs a section to live in.
+    const artboard = viewArtboard(state);
+    ops.push({
+      type: "node.insert",
+      params: {
+        parentId: viewRootId(state),
+        node: {
+          type: "section",
+          ...(artboard && {
+            style: {
+              base: { position: "relative", width: artboard.width, height: artboard.height },
+            },
+          }),
+          children: [node],
+        },
+      },
+    });
+  }
+  if (!run(store, ops, `Insert ${kind}`)) return null;
+  store.getState().select(id);
+  store.getState().setTool("select");
+  return id;
+}
+
+/** Imports image files and places them as nodes. Returns messages for files that failed. */
+export async function insertImageFiles(
+  store: EditorStore,
+  files: readonly File[],
+  place: Placement,
+): Promise<string[]> {
+  const errors: string[] = [];
+  let offset = 0;
+  for (const file of files) {
+    const result = await importImage(file);
+    if (!result.ok) {
+      errors.push(result.message);
+      continue;
+    }
+    const { asset } = result;
+    const k = Math.min(1, 480 / Math.max(asset.storage.width, asset.storage.height));
+    const size = place.size ?? {
+      w: Math.round(asset.storage.width * k),
+      h: Math.round(asset.storage.height * k),
+    };
+    const id = insertNode(
+      store,
+      "image",
+      { ...place, size, at: { x: place.at.x + offset, y: place.at.y + offset } },
+      { assetId: asset.id, assetOps: [{ type: "asset.add", params: { asset } }] },
+    );
+    if (!id) errors.push(`${file.name}: could not be placed here.`);
+    offset += 24;
+  }
+  return errors;
+}
+
+/** Where keyboard insertion and paste land: the middle of what is visible. */
+export function centrePlacement(store: EditorStore, kind: InsertKind, rect?: Rect): Placement {
+  const centre = rect
+    ? { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+    : (getBridge(store)?.viewCentre() ?? { x: 0, y: 0 });
+  const size = DEFAULT_SIZE[kind];
+  return { containerId: null, at: { x: centre.x - size.w / 2, y: centre.y - size.h / 2 } };
+}

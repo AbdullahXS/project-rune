@@ -1,15 +1,25 @@
 import type { RuneDocument } from "@rune/document";
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 import type { BrandKit, CloudLink, PlatformAdapter, ProjectSummary } from "./types.ts";
+import { createBlobStore } from "./web-blobs.ts";
 
 interface RuneDB extends DBSchema {
   documents: { key: string; value: unknown };
   summaries: { key: string; value: ProjectSummary };
   kits: { key: string; value: BrandKit };
+  blobs: { key: string; value: BlobRecord };
 }
 
-/** IndexedDB schema version. 1: documents + summaries. 2: adds the `kits` store. */
-export const DB_VERSION = 2;
+export interface BlobRecord {
+  sha256: string;
+  mime: string;
+  data: ArrayBuffer;
+  /** Epoch ms of the last `put`. */
+  addedAt: number;
+}
+
+/** IndexedDB schema version. 1: documents + summaries. 2: `kits`. 3: `blobs`. */
+export const DB_VERSION = 3;
 
 async function saveFile(blob: Blob, suggestedName: string): Promise<void> {
   const picker = (
@@ -65,12 +75,21 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
         if (oldVersion < 2) {
           database.createObjectStore("kits", { keyPath: "id" });
         }
+        if (oldVersion < 3) {
+          database.createObjectStore("blobs", { keyPath: "sha256" });
+        }
+      },
+      // A newer tab wants to upgrade: let go so it is not blocked forever.
+      blocking() {
+        void dbPromise?.then((d) => d.close());
+        dbPromise = undefined;
       },
     });
     return dbPromise;
   };
 
   return {
+    blobs: createBlobStore(db, dbName),
     projects: {
       async list() {
         const all = await (await db()).getAll("summaries");

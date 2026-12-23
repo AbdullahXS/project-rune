@@ -1,17 +1,6 @@
-import type { RuneDocument } from "@rune/document";
-import {
-  ChevronRight,
-  Copy,
-  Eye,
-  EyeOff,
-  GripVertical,
-  Lock,
-  MoreHorizontal,
-  Pencil,
-  Trash2,
-  Unlock,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import type { RuneNode } from "@rune/document";
+import { ChevronRight, EyeOff, GripVertical, Lock, MoreHorizontal, Pencil } from "lucide-react";
+import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 import {
   DropIndicator,
   type Key,
@@ -25,15 +14,10 @@ import {
   useDragAndDrop,
 } from "react-aria-components";
 import { MenuItem } from "../../ui/primitives.tsx";
-import {
-  deleteNode,
-  duplicateNode,
-  moveNode,
-  renameNode,
-  toggleHidden,
-  toggleLocked,
-} from "../commands.ts";
+import { moveNode, renameNode } from "../commands.ts";
+import { nodeActions } from "../node-actions.ts";
 import { NODE_ICON, nodeLabel } from "../node-meta.tsx";
+import { viewRootId } from "../selection.ts";
 import { handleEditorKey, isTypingTarget, resolveShortcut } from "../shortcuts.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { computeMove } from "../structure.ts";
@@ -42,10 +26,6 @@ import { computeMove } from "../structure.ts";
 const session = { expanded: new Set<Key>(), seen: new Set<string>() };
 
 const LAYER_TYPE = "application/x-rune-layer";
-
-interface RowActions {
-  rename(id: string): void;
-}
 
 function RenameField({
   initial,
@@ -93,31 +73,61 @@ function RenameField({
   );
 }
 
+function RowMenu({ id, onRename }: { id: string; onRename: () => void }) {
+  const store = useEditorStore();
+  // Built when the menu opens, so it reflects the current selection.
+  const actions = nodeActions(store);
+  return (
+    <RacMenu
+      className="menu menu-scroll"
+      onAction={(key) => {
+        if (key === "rename") onRename();
+        else actions.find((a) => a.id === key)?.run();
+      }}
+      aria-label={`Layer ${id}`}
+    >
+      <MenuItem id="rename" icon={Pencil} hint="F2">
+        Rename
+      </MenuItem>
+      {actions.map((a) => (
+        <MenuItem key={a.id} id={a.id} icon={a.icon} {...(a.hint ? { hint: a.hint } : {})}>
+          {a.label}
+        </MenuItem>
+      ))}
+    </RacMenu>
+  );
+}
+
+interface LayerContextValue {
+  renamingId: string | null;
+  rename(id: string): void;
+  onRenameDone(id: string, value: string | null): void;
+}
+const LayerContext = createContext<LayerContextValue | null>(null);
+
 function LayerRow({
-  doc,
-  id,
+  node,
   level,
   hasChildItems,
-  mode,
-  renaming,
-  actions,
-  onRenameDone,
 }: {
-  doc: RuneDocument;
-  id: string;
+  node: RuneNode;
   level: number;
   hasChildItems: boolean;
-  mode: "guided" | "advanced";
-  renaming: boolean;
-  actions: RowActions;
-  onRenameDone: (id: string, value: string | null) => void;
 }) {
   const store = useEditorStore();
+  const mode = useEditor((s) => s.mode);
+  const component = useEditor((s) =>
+    node.type === "instance" ? s.doc.components?.[node.props.componentId]?.name : undefined,
+  );
+  const { renamingId, rename, onRenameDone } = useContext(LayerContext)!;
   const [menuOpen, setMenuOpen] = useState(false);
-  const node = doc.nodes[id];
-  if (!node) return null;
   const Icon = NODE_ICON[node.type];
-  const label = nodeLabel(node, mode);
+  const label = node.name ?? component ?? nodeLabel(node, mode);
+  const openMenu = (open: boolean) => {
+    const { selected, select } = store.getState();
+    if (open && !selected.includes(node.id)) select(node.id);
+    setMenuOpen(open);
+  };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: context menu is also reachable from the actions button
     <div
@@ -126,8 +136,7 @@ function LayerRow({
       data-hidden-node={node.hidden ? "" : undefined}
       onContextMenu={(e) => {
         e.preventDefault();
-        store.getState().select(id);
-        setMenuOpen(true);
+        openMenu(true);
       }}
     >
       <RacButton slot="drag" className="tree-drag" aria-label={`Drag ${label}`}>
@@ -141,8 +150,8 @@ function LayerRow({
         <span style={{ width: 16, flex: "none" }} />
       )}
       <Icon size={14} strokeWidth={1.75} className="tree-icon" aria-hidden />
-      {renaming ? (
-        <RenameField initial={node.name ?? label} onDone={(v) => onRenameDone(id, v)} />
+      {renamingId === node.id ? (
+        <RenameField initial={node.name ?? label} onDone={(v) => onRenameDone(node.id, v)} />
       ) : (
         <span className="tree-label">{label}</span>
       )}
@@ -152,84 +161,45 @@ function LayerRow({
       {node.locked ? (
         <Lock size={12} className="tree-state" role="img" aria-label="Locked" />
       ) : null}
-      <MenuTrigger isOpen={menuOpen} onOpenChange={setMenuOpen}>
+      <MenuTrigger isOpen={menuOpen} onOpenChange={openMenu}>
         <RacButton className="tree-more" aria-label={`Actions for ${label}`}>
           <MoreHorizontal size={14} aria-hidden />
         </RacButton>
         <Popover placement="bottom end" offset={4}>
-          <RacMenu
-            className="menu"
-            onAction={(key) => {
-              if (key === "rename") actions.rename(id);
-              else if (key === "duplicate") duplicateNode(store, id);
-              else if (key === "hidden") toggleHidden(store, id);
-              else if (key === "locked") toggleLocked(store, id);
-              else if (key === "delete") deleteNode(store, id);
-            }}
-          >
-            <MenuItem id="rename" icon={Pencil} hint="F2">
-              Rename
-            </MenuItem>
-            <MenuItem id="duplicate" icon={Copy} hint="Ctrl+D">
-              Duplicate
-            </MenuItem>
-            <MenuItem id="hidden" icon={node.hidden ? Eye : EyeOff} hint="Ctrl+Shift+H">
-              {node.hidden ? "Show" : "Hide"}
-            </MenuItem>
-            <MenuItem id="locked" icon={node.locked ? Unlock : Lock} hint="Ctrl+Shift+L">
-              {node.locked ? "Unlock" : "Lock"}
-            </MenuItem>
-            <MenuItem id="delete" icon={Trash2} hint="Del">
-              Delete
-            </MenuItem>
-          </RacMenu>
+          <RowMenu id={node.id} onRename={() => rename(node.id)} />
         </Popover>
       </MenuTrigger>
     </div>
   );
 }
 
-function LayerItems(props: {
-  doc: RuneDocument;
-  id: string;
-  mode: "guided" | "advanced";
-  renamingId: string | null;
-  actions: RowActions;
-  onRenameDone: (id: string, value: string | null) => void;
-}) {
-  const { doc, id, mode, renamingId, actions, onRenameDone } = props;
-  const node = doc.nodes[id];
+/** Each item follows only its own node, so an edit does not re-render the whole tree. */
+const LayerItem = memo(function LayerItem({ id }: { id: string }) {
+  const node = useEditor((s) => s.doc.nodes[id]);
+  const mode = useEditor((s) => s.mode);
   if (!node) return null;
   return (
     <TreeItem id={id} textValue={nodeLabel(node, mode)} className="tree-item">
       <TreeItemContent>
         {({ level, hasChildItems }) => (
-          <LayerRow
-            doc={doc}
-            id={id}
-            level={level}
-            hasChildItems={hasChildItems}
-            mode={mode}
-            renaming={renamingId === id}
-            actions={actions}
-            onRenameDone={onRenameDone}
-          />
+          <LayerRow node={node} level={level} hasChildItems={hasChildItems} />
         )}
       </TreeItemContent>
       {node.children.map((c) => (
-        <LayerItems key={c} {...props} id={c} />
+        <LayerItem key={c} id={c} />
       ))}
     </TreeItem>
   );
-}
+});
 
 export function LayerTree() {
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
-  const pageId = useEditor((s) => s.activePageId);
+  const root = useEditor(viewRootId);
+  const inComponent = useEditor((s) => s.componentId !== null);
   const selection = useEditor((s) => s.selection);
+  const selected = useEditor((s) => s.selected);
   const mode = useEditor((s) => s.mode);
-  const root = doc.pages[pageId]?.rootId ?? "";
   const rootNode = doc.nodes[root];
   const [expanded, setExpandedState] = useState<Set<Key>>(() => new Set(session.expanded));
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -320,7 +290,6 @@ export function LayerTree() {
     renderDropIndicator: (target) => <DropIndicator target={target} className="drop-indicator" />,
   });
 
-  const actions: RowActions = { rename: setRenamingId };
   const onRenameDone = (id: string, value: string | null) => {
     setRenamingId(null);
     if (value !== null) {
@@ -331,8 +300,11 @@ export function LayerTree() {
       }
     }
   };
+  const context: LayerContextValue = { renamingId, rename: setRenamingId, onRenameDone };
+  // A component is listed with its own root; a page lists what is on it.
+  const top = inComponent ? [root] : (rootNode?.children ?? []);
 
-  if (!rootNode || rootNode.children.length === 0) {
+  if (!rootNode || top.length === 0) {
     return <p className="hint">This page is empty. Use Insert to add a section.</p>;
   }
   return (
@@ -344,32 +316,30 @@ export function LayerTree() {
         if (handleEditorKey(store, e.nativeEvent)) e.stopPropagation();
       }}
     >
-      <Tree
-        aria-label="Layers"
-        className="tree"
-        selectionMode="single"
-        disallowEmptySelection={false}
-        selectedKeys={selection ? [selection] : []}
-        onSelectionChange={(keys) => {
-          const k = [...keys][0];
-          store.getState().select(k === undefined ? null : String(k));
-        }}
-        expandedKeys={expanded}
-        onExpandedChange={(k) => setExpanded(new Set(k))}
-        dragAndDropHooks={dragAndDropHooks}
-      >
-        {rootNode.children.map((c) => (
-          <LayerItems
-            key={c}
-            doc={doc}
-            id={c}
-            mode={mode}
-            renamingId={renamingId}
-            actions={actions}
-            onRenameDone={onRenameDone}
-          />
-        ))}
-      </Tree>
+      <LayerContext.Provider value={context}>
+        <Tree
+          aria-label="Layers"
+          className="tree"
+          selectionMode="multiple"
+          selectionBehavior="replace"
+          disallowEmptySelection={false}
+          selectedKeys={selected}
+          onSelectionChange={(keys) => {
+            if (keys === "all") return;
+            const next = [...keys].map(String);
+            // Keep the order of selection: the newest pick is the primary one.
+            const kept = store.getState().selected.filter((id) => next.includes(id));
+            store.getState().selectMany([...kept, ...next.filter((id) => !kept.includes(id))]);
+          }}
+          expandedKeys={expanded}
+          onExpandedChange={(k) => setExpanded(new Set(k))}
+          dragAndDropHooks={dragAndDropHooks}
+        >
+          {top.map((c) => (
+            <LayerItem key={c} id={c} />
+          ))}
+        </Tree>
+      </LayerContext.Provider>
       {hint ? (
         <p className="drop-hint" role="status">
           Not allowed: {hint}

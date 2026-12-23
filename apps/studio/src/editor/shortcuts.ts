@@ -1,13 +1,19 @@
-import type { EditorStore } from "../store/editor-store.ts";
+import type { EditorStore, Tool } from "../store/editor-store.ts";
 import {
   deleteNode,
   duplicateNode,
+  group,
   moveAmongSiblings,
+  nudge,
+  reorderZ,
   selectFirstChild,
   selectParent,
   toggleHidden,
   toggleLocked,
+  ungroup,
+  type ZOrder,
 } from "./commands.ts";
+import { viewRootId } from "./selection.ts";
 
 const EDITABLE = "[contenteditable]:not([contenteditable='false'])";
 
@@ -42,7 +48,42 @@ export type ShortcutAction =
   | "toggleHidden"
   | "toggleLocked"
   | "moveUp"
-  | "moveDown";
+  | "moveDown"
+  | "group"
+  | "ungroup"
+  | "selectAll"
+  | `z-${ZOrder}`
+  | `tool-${Tool}`
+  | `nudge:${number}:${number}`;
+
+const TOOL_KEYS: Record<string, Tool> = {
+  v: "select",
+  t: "text",
+  f: "frame",
+  r: "rectangle",
+  o: "ellipse",
+  l: "line",
+  i: "image",
+  b: "button",
+  d: "divider",
+};
+
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
+/** Widgets that use letters and arrows themselves. */
+function ownsKeys(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return Boolean(
+    el?.closest?.(
+      "[role='menu'], [role='listbox'], [role='tree'], [role='treegrid'], [role='dialog'], [role='radiogroup'], [role='toolbar'], .guide",
+    ),
+  );
+}
 
 type KeyLike = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">;
 
@@ -56,6 +97,10 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     if (key === "d" && !e.shiftKey) return "duplicate";
     if (key === "h" && e.shiftKey) return "toggleHidden";
     if (key === "l" && e.shiftKey) return "toggleLocked";
+    if (key === "g") return e.shiftKey ? "ungroup" : "group";
+    if (key === "a" && !e.shiftKey) return "selectAll";
+    if (key === "]") return "z-forward";
+    if (key === "[") return "z-backward";
     return null;
   }
   if (mod) return null;
@@ -65,7 +110,16 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     if (e.key === "ArrowDown") return "moveDown";
     return null;
   }
+  const arrow = ARROWS[e.key];
+  if (arrow) {
+    const step = e.shiftKey ? 10 : 1;
+    return `nudge:${arrow[0] * step}:${arrow[1] * step}`;
+  }
   if (e.shiftKey) return null;
+  if (e.key === "]") return "z-front";
+  if (e.key === "[") return "z-back";
+  const tool = TOOL_KEYS[key];
+  if (tool) return `tool-${tool}`;
   if (e.key === "Escape") return "selectParent";
   if (e.key === "Enter") return "selectFirstChild";
   if (e.key === "Delete" || e.key === "Backspace") return "delete";
@@ -80,6 +134,20 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
   if (action === "selectFirstChild" && usesEnter(e.target)) return false;
   const s = store.getState();
   const id = s.selection;
+  if ((action.startsWith("tool-") || action.startsWith("nudge:")) && ownsKeys(e.target)) {
+    return false;
+  }
+  if (action.startsWith("tool-")) {
+    s.setTool(action.slice(5) as Tool);
+    e.preventDefault();
+    return true;
+  }
+  if (action.startsWith("nudge:")) {
+    const [, dx, dy] = action.split(":").map(Number);
+    if (!nudge(store, dx!, dy!)) return false;
+    e.preventDefault();
+    return true;
+  }
   switch (action) {
     case "undo":
       s.undo();
@@ -88,8 +156,23 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
       s.redo();
       break;
     case "selectParent":
-      selectParent(store);
+      if (s.tool !== "select") s.setTool("select");
+      else selectParent(store);
       break;
+    case "selectAll": {
+      const root = s.doc.nodes[viewRootId(s)];
+      const node = id ? s.doc.nodes[id] : undefined;
+      // Siblings of the selection, or everything on an artboard.
+      const parent = node?.parentId ? s.doc.nodes[node.parentId] : undefined;
+      const ids =
+        parent && parent !== root
+          ? parent.children
+          : (root?.children ?? []).flatMap((c) =>
+              s.doc.pages[s.activePageId]?.artboard ? (s.doc.nodes[c]?.children ?? []) : [c],
+            );
+      s.selectMany(ids);
+      break;
+    }
     case "selectFirstChild":
       if (!selectFirstChild(store)) return false;
       break;
@@ -99,6 +182,9 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
       else if (action === "duplicate") duplicateNode(store, id);
       else if (action === "toggleHidden") toggleHidden(store, id);
       else if (action === "toggleLocked") toggleLocked(store, id);
+      else if (action === "group") group(store);
+      else if (action === "ungroup") ungroup(store);
+      else if (action.startsWith("z-")) reorderZ(store, action.slice(2) as ZOrder);
       else moveAmongSiblings(store, id, action === "moveUp" ? -1 : 1);
     }
   }

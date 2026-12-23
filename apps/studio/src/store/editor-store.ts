@@ -16,13 +16,21 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 export type Viewport = "desktop" | "tablet" | "mobile";
 export type EditorMode = "guided" | "advanced";
 export type SaveState = "saved" | "saving" | "error";
+export type Tool =
+  "select" | "text" | "frame" | "rectangle" | "ellipse" | "line" | "image" | "button" | "divider";
 
 export const VIEWPORT_WIDTH: Record<Viewport, number> = { desktop: 1440, tablet: 834, mobile: 390 };
 
 export interface EditorState {
   doc: RuneDocument;
   history: HistoryState;
+  /** Primary selected node (the last one picked); `null` when nothing is selected. */
   selection: string | null;
+  /** Every selected node; contains `selection`. */
+  selected: string[];
+  /** Component being edited in isolation, or `null` for the page. */
+  componentId: string | null;
+  tool: Tool;
   activePageId: string;
   viewport: Viewport;
   mode: EditorMode;
@@ -31,6 +39,10 @@ export interface EditorState {
   undo(): void;
   redo(): void;
   select(id: string | null): void;
+  toggleSelect(id: string): void;
+  selectMany(ids: readonly string[]): void;
+  editComponent(id: string | null): void;
+  setTool(tool: Tool): void;
   setViewport(v: Viewport): void;
   setMode(m: EditorMode): void;
   setActivePage(id: string): void;
@@ -83,10 +95,16 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       if (timer !== undefined) clearTimeout(timer);
       timer = setTimeout(() => void writeNow(), delay);
     };
+    const pick = (ids: readonly string[]) => ({
+      selected: [...ids],
+      selection: ids.at(-1) ?? null,
+    });
     const reconcile = (doc: RuneDocument) => {
-      const { selection, activePageId } = get();
+      const { selected, componentId, activePageId } = get();
+      const kept = selected.filter((id) => doc.nodes[id]);
       return {
-        selection: selection && doc.nodes[selection] ? selection : null,
+        ...(kept.length === selected.length ? {} : pick(kept)),
+        componentId: componentId && doc.components?.[componentId] ? componentId : null,
         activePageId: doc.pages[activePageId] ? activePageId : (doc.pageOrder[0] ?? activePageId),
       };
     };
@@ -95,6 +113,9 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       doc: options.doc,
       history: createHistory(),
       selection: null,
+      selected: [],
+      componentId: null,
+      tool: "select",
       activePageId: options.doc.pageOrder[0] ?? "",
       viewport: "desktop",
       mode: options.mode ?? "guided",
@@ -128,11 +149,20 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         set({ doc: r.doc, history: r.history, ...reconcile(r.doc) });
         schedule();
       },
-      select: (id) => set({ selection: id && get().doc.nodes[id] ? id : null }),
+      select: (id) => set(pick(id && get().doc.nodes[id] ? [id] : [])),
+      toggleSelect: (id) => {
+        const { selected, doc } = get();
+        if (!doc.nodes[id]) return;
+        set(pick(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]));
+      },
+      selectMany: (ids) => set(pick(ids.filter((id) => get().doc.nodes[id]))),
+      editComponent: (id) =>
+        set({ componentId: id && get().doc.components?.[id] ? id : null, ...pick([]) }),
+      setTool: (tool) => set({ tool }),
       setViewport: (viewport) => set({ viewport }),
       setMode: (mode) => set({ mode }),
       setActivePage: (id) => {
-        if (get().doc.pages[id]) set({ activePageId: id, selection: null });
+        if (get().doc.pages[id]) set({ activePageId: id, componentId: null, ...pick([]) });
       },
       flush: writeNow,
     };

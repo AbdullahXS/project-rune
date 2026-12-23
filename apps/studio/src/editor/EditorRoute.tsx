@@ -54,8 +54,12 @@ export function EditorRoute({ id }: { id: string }) {
     let cancelled = false;
     let store: EditorStore | undefined;
     let unbind: (() => void) | undefined;
+    let release: (() => void) | undefined;
     (async () => {
       const platform = getPlatform();
+      // While an editor is open, unused files are not collected (undo may bring them back).
+      release = platform.blobs.holdForEditor();
+      if (cancelled) release();
       const raw = await platform.projects.get(id);
       if (cancelled) return;
       if (raw === undefined) return setState({ status: "missing" });
@@ -80,6 +84,7 @@ export function EditorRoute({ id }: { id: string }) {
     return () => {
       cancelled = true;
       unbind?.();
+      release?.();
       if (store) {
         void store.getState().flush();
         store.dispose();

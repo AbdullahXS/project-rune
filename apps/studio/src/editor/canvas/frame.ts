@@ -7,8 +7,8 @@ const FRAME_CSP = [
   "default-src 'none'",
   "script-src 'none'",
   "style-src 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src https://fonts.gstatic.com data:",
-  "img-src https: data: blob:",
+  "font-src https://fonts.gstatic.com data: blob:",
+  "img-src data: blob:",
   "form-action 'none'",
   "base-uri 'none'",
 ].join("; ");
