@@ -31,24 +31,9 @@ import AddFiles from "./AddFiles.tsx";
 import NewDelivery from "./NewDelivery.tsx";
 import { Sharing } from "./Sharing.tsx";
 
-const STATUS = { draft: "Draft", ready: "Ready to send", sent: "Sent" } as const;
+export const STATUS = { draft: "Draft", ready: "Ready to send", sent: "Sent" } as const;
 
-interface ManifestFile {
-  path: string;
-  format: string;
-  width: number | null;
-  height: number | null;
-  bytes: number;
-  project: string | null;
-  approval_status: string;
-  approved_round: number | null;
-}
-interface Manifest {
-  delivered_at: string;
-  from: string;
-  client: string | null;
-  files: ManifestFile[];
-}
+import { type Manifest, readManifest } from "./manifest.ts";
 
 const approval = (status: string | null) =>
   status === "approved"
@@ -217,6 +202,7 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
   return (
     <Load query={delivery}>
       {(d) => {
+        const manifest = readManifest(d.manifest);
         const manage = canEdit(workspaces.data, d.workspace_id);
         const sent = d.status === "sent";
         const projects = [...new Set(d.items.flatMap((i) => (i.project_id ? [i.project_id] : [])))];
@@ -329,9 +315,9 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
                     <ProjectRef key={id} org={org} projectId={id} />
                   ))}
                 </Section>
-                {d.manifest ? (
+                {manifest ? (
                   <Section title="Manifest">
-                    <ManifestView manifest={d.manifest as unknown as Manifest} />
+                    <ManifestView manifest={manifest} />
                   </Section>
                 ) : null}
                 <Section title="Record">

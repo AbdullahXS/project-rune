@@ -13,7 +13,7 @@ import { ResourceGrid, useResourceSearch } from "./ResourceGrid.tsx";
 import { createUploadQueue, type Upload, type UploadQueue } from "./uploads.ts";
 
 const VIEW = "rune.library.view";
-const KINDS = [
+export const KINDS = [
   { value: "", label: "All types" },
   { value: "image", label: "Images" },
   { value: "vector", label: "Vectors" },

@@ -73,7 +73,7 @@ function NewRequest({ org, onClose }: { org: Org; onClose: () => void }) {
             priority: priority as Priority,
             wanted_by: wanted || null,
             description,
-            brief: isEmptyBrief(content) ? null : (content as never),
+            brief: isEmptyBrief(content) ? null : content,
           });
           if (!r.ok) return errorMessage(r.error);
           id = r.data.id;

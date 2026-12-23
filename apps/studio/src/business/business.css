@@ -118,6 +118,7 @@
 
 /* Toolbar and page */
 .bz-main {
+  position: relative;
   overflow: auto;
   min-height: 0;
   min-width: 0;
@@ -333,23 +334,24 @@ a.btn:hover {
   background: var(--danger-bg);
 }
 .bz-gate {
-  display: grid;
-  place-items: center;
   height: 100%;
   overflow: auto;
-  padding: 24px;
+  padding: var(--gutter);
   box-sizing: border-box;
 }
 .bz-gate > div {
-  width: min(440px, 100%);
+  max-width: 440px;
 }
 .bz-gate h1 {
   margin: 0 0 8px;
-  font-size: 24px;
-  letter-spacing: -0.02em;
+  font-size: 22px;
+  letter-spacing: -0.015em;
 }
 .bz-gate p {
   color: var(--text-muted);
+}
+.bz-gate a {
+  text-decoration: underline;
 }
 
 /* Tables and lists */
@@ -925,6 +927,8 @@ a.btn:hover {
 
 /* Production, reviews and deliveries */
 .bz-board {
+  /* Keeps the visually hidden labels inside the scrolling area. */
+  position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(216px, 1fr);
@@ -1141,4 +1145,56 @@ a.btn:hover {
 }
 .bz-inline select.input {
   width: auto;
+}
+
+/* Integrations */
+.bz-textbutton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.bz-textbutton:hover {
+  text-decoration: underline;
+}
+.bz-switchbox {
+  appearance: none;
+  position: relative;
+  width: 32px;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--bg-active);
+}
+.bz-switchbox::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  transition: translate 140ms ease;
+}
+.bz-switchbox:checked {
+  background: var(--accent-fill);
+}
+.bz-switchbox:checked::after {
+  translate: 12px 0;
+}
+.bz-scrolls {
+  max-height: 50vh;
+  overflow: auto;
+}
+.bz-extension {
+  width: 100%;
+  margin-top: 16px;
+  border: 0;
+  border-top: 1px solid var(--border);
 }

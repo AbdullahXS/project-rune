@@ -11,6 +11,7 @@ import {
   type LucideIcon,
   MessageSquareText,
   PackageCheck,
+  Puzzle,
   Settings,
   UsersRound,
 } from "lucide-react";
@@ -92,6 +93,13 @@ export const SECTIONS: BusinessSection[] = [
     icon: UsersRound,
     visible: members,
     Component: lazy(() => import("./team/Team.tsx")),
+  },
+  {
+    id: "integrations",
+    label: "Integrations",
+    icon: Puzzle,
+    visible: members,
+    Component: lazy(() => import("./integrations/Integrations.tsx")),
   },
   {
     id: "settings",

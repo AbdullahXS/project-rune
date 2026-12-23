@@ -19,7 +19,7 @@ const endpoints = createEndpoints(api);
 export const tokenFrom = (path: string) =>
   new URLSearchParams(path.slice(path.indexOf("?") + 1)).get("token") ?? "";
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function Card({ title, children }: { title: string; children?: React.ReactNode }) {
   useEffect(() => {
     document.title = `${title} · Rune`;
     return () => {
@@ -80,7 +80,6 @@ function Invite({ token }: { token: string }) {
       {refusal ? <p role="alert">{refusal}</p> : null}
       {session.status !== "signedIn" ? (
         <>
-          <p>Sign in or create an account with that address, then accept.</p>
           <div className="token-row">
             <Button variant="primary" onPress={() => show("register")}>
               Create an account
@@ -124,7 +123,7 @@ function Reset({ token }: { token: string }) {
   if (done)
     return (
       <Card title="Password changed">
-        <p>Every session was signed out. Sign in with the new password.</p>
+        <p>All sessions were signed out.</p>
         <Button variant="primary" onPress={() => show("signIn")}>
           Sign in
         </Button>
@@ -146,12 +145,11 @@ function Reset({ token }: { token: string }) {
       >
         {problem ? <p role="alert">{problem}</p> : null}
         <TextField
-          label="New password"
+          label="New password (10 or more)"
           type="password"
           autoComplete="new-password"
           value={password}
           onChange={setPassword}
-          hint="At least 10 characters."
           autoFocus
         />
         <Button variant="primary" type="submit" isDisabled={password.length < 10}>
@@ -165,12 +163,7 @@ function Reset({ token }: { token: string }) {
 function Verify({ token }: { token: string }) {
   const [state, setState] = useState<"ready" | "busy" | "done">("ready");
   const [problem, setProblem] = useState<string | null>(null);
-  if (state === "done")
-    return (
-      <Card title="Address confirmed">
-        <p>Thank you.</p>
-      </Card>
-    );
+  if (state === "done") return <Card title="Address confirmed" />;
   return (
     <Card title="Confirm your email address">
       {problem ? <p role="alert">{problem}</p> : null}
@@ -207,10 +200,7 @@ function Forgot() {
   if (sendsMail === false)
     return (
       <Card title="Reset your password">
-        <p>
-          This server doesn't send email, so it can't send a reset link. Ask whoever runs it for
-          help.
-        </p>
+        <p>This server doesn't send email. Ask whoever runs it.</p>
       </Card>
     );
   return (

@@ -70,7 +70,7 @@ describe("routes and sections", () => {
   it("lets a later area register before Settings, once", () => {
     const before = SECTIONS.length;
     const section = {
-      id: "integrations",
+      id: "partners",
       label: "Integrations",
       icon: SECTIONS[0]?.icon as (typeof SECTIONS)[number]["icon"],
       visible: () => true,

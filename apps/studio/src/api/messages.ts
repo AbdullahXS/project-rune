@@ -12,6 +12,7 @@ const BY_CODE: Record<string, string> = {
   not_ready: "Mark the delivery ready before sending it.",
   not_sent: "This delivery hasn't been sent yet.",
   project_exists: "This job already has a project.",
+  consent_required: "Review and accept the permissions first.",
   request_closed: "This request has already been dealt with.",
   review_closed: "This review is closed.",
   review_mismatch: "That review is of another project.",
@@ -71,7 +72,18 @@ const BY_CODE: Record<string, string> = {
   wrong_password: "The password is incorrect.",
 };
 
+/** 402: the organisation's plan is full. Says which limit and how full it is. */
+function planLimit(details: unknown): string {
+  const d = (details ?? {}) as { plan?: unknown; limit?: unknown; used?: unknown; max?: unknown };
+  const what = typeof d.limit === "string" ? d.limit.replaceAll("_", " ") : "resources";
+  const count = typeof d.used === "number" && typeof d.max === "number";
+  return `Plan limit reached${count ? `: ${d.used} of ${d.max} ${what}` : ` for ${what}`}${
+    typeof d.plan === "string" ? ` on the ${d.plan} plan` : ""
+  }.`;
+}
+
 export function errorMessage(error: ApiError): string {
+  if (error.code === "plan_limit") return planLimit(error.details);
   const known = BY_CODE[error.code];
   if (known) return known;
   switch (error.kind) {

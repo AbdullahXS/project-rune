@@ -15,7 +15,10 @@ export type Brief = S["BriefOut"];
 export type Deliverable = S["Deliverable"];
 export type BriefTemplate = S["TemplateOut"];
 export type CreativeRequest = S["RequestOut"];
-export type RequestCreate = Body<S["RequestCreate"], "title" | "workspace_id">;
+/** A brief may leave fields out; the server fills them. */
+export type RequestCreate = Body<Omit<S["RequestCreate"], "brief">, "title" | "workspace_id"> & {
+  brief?: BriefContent | null;
+};
 export type Attachment = S["AttachmentOut"];
 export type Job = S["JobOut"];
 export type JobStatus = Job["status"];
@@ -25,7 +28,10 @@ export type JobUpdate = Body<S["JobUpdate"], "version">;
 export type Task = S["TaskOut"];
 export type JobComment = S["JobCommentOut"];
 export type Procedure = S["ProcedureOut"];
-export type ProcedureInput = Body<S["ProcedureIn"], "name" | "workspace_id" | "title_template">;
+export type ProcedureInput = Body<
+  Omit<S["ProcedureIn"], "brief">,
+  "name" | "workspace_id" | "title_template"
+> & { brief?: BriefContent | null };
 export type MemberLoad = S["MemberLoad"];
 export type Review = S["ReviewOut"];
 export type ReviewDetail = S["ReviewDetail"];

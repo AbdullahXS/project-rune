@@ -226,6 +226,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/oidc/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Callback */
+    get: operations["single sign-on_callback"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/oidc/{org_id}/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Start */
+    get: operations["single sign-on_start"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/password/change": {
     parameters: {
       query?: never;
@@ -341,6 +375,26 @@ export interface paths {
     post?: never;
     /** Revoke Session */
     delete: operations["account_revoke_session"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/billing/webhook": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Billing Webhook
+     * @description Called by the payment provider; the signature is the authentication.
+     */
+    post: operations["plan_billing_webhook"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -618,6 +672,40 @@ export interface paths {
     post?: never;
     /** Revoke Key */
     delete: operations["api keys_revoke_key"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/billing/checkout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Checkout */
+    post: operations["plan_checkout"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/billing/portal": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Portal */
+    post: operations["plan_portal"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1133,6 +1221,125 @@ export interface paths {
     patch: operations["folders_update"];
     trace?: never;
   };
+  "/orgs/{org_id}/integrations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Integrations */
+    get: operations["integrations_list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/integrations/chat/{kind}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Configure Chat */
+    put: operations["integrations_configure_chat"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/integrations/oidc": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Configure Oidc */
+    put: operations["integrations_configure_oidc"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/integrations/s3_export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Configure S3 */
+    put: operations["integrations_configure_s3"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/integrations/s3_export/deliveries/{delivery_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Export Delivery */
+    post: operations["integrations_export_delivery"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/integrations/{kind}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove Integration */
+    delete: operations["integrations_remove"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/integrations/{kind}/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Test Integration */
+    post: operations["integrations_test"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/orgs/{org_id}/invitations": {
     parameters: {
       query?: never;
@@ -1381,6 +1588,40 @@ export interface paths {
     head?: never;
     /** Update Member */
     patch: operations["members_update"];
+    trace?: never;
+  };
+  "/orgs/{org_id}/onboarding": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Onboarding */
+    get: operations["plan_onboarding"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/plan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Plan */
+    get: operations["plan"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/orgs/{org_id}/procedures": {
@@ -1928,6 +2169,26 @@ export interface paths {
     post?: never;
     /** Revoke Link */
     delete: operations["share links_revoke_link"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/sso/link": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Link
+     * @description The signed-in member links their account; send the browser to `url`.
+     */
+    post: operations["single sign-on_link"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -3052,6 +3313,21 @@ export interface components {
       refresh_token?: string | null;
       user: components["schemas"]["UserOut"];
     };
+    /** BillingState */
+    BillingState: {
+      /** Can Manage */
+      can_manage: boolean;
+      /** Configured */
+      configured: boolean;
+      /** Current Period End */
+      current_period_end: string | null;
+      /** Grace Until */
+      grace_until: string | null;
+      /** Purchasable */
+      purchasable: string[];
+      /** Status */
+      status: string | null;
+    };
     /** BriefContent */
     BriefContent: {
       /**
@@ -3121,6 +3397,26 @@ export interface components {
       current_password: string;
       /** New Password */
       new_password: string;
+    };
+    /** ChatIn */
+    ChatIn: {
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled: boolean;
+      /** Events */
+      events: string[];
+      /** Url */
+      url?: string | null;
+    };
+    /** CheckoutIn */
+    CheckoutIn: {
+      /**
+       * Plan
+       * @enum {string}
+       */
+      plan: "team" | "business";
     };
     /** ClientCreate */
     ClientCreate: {
@@ -3625,6 +3921,13 @@ export interface components {
       /** Name */
       name: string;
     };
+    /** Features */
+    Features: {
+      /** Api */
+      api: boolean;
+      /** Share Branding */
+      share_branding: boolean;
+    };
     /** FolderCreate */
     FolderCreate: {
       /** Name */
@@ -3710,6 +4013,28 @@ export interface components {
       accepted_permissions?: string[];
       /** Extension Id */
       extension_id: string;
+    };
+    /** IntegrationOut */
+    IntegrationOut: {
+      /** Config */
+      config: {
+        [key: string]: unknown;
+      };
+      /** Configured */
+      configured: boolean;
+      /** Enabled */
+      enabled: boolean;
+      /** Events */
+      events: string[];
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "slack" | "teams" | "discord" | "s3_export" | "oidc";
+      /** Last Error */
+      last_error: string;
+      /** Last Success At */
+      last_success_at: string | null;
     };
     /** InvitationAccepted */
     InvitationAccepted: {
@@ -4324,6 +4649,33 @@ export interface components {
       /** Next Cursor */
       next_cursor?: string | null;
     };
+    /** OidcIn */
+    OidcIn: {
+      /** Client Id */
+      client_id: string;
+      /** Client Secret */
+      client_secret?: string | null;
+      /** Default Role */
+      default_role?: ("viewer" | "creator") | null;
+      /** Domains */
+      domains: string[];
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled: boolean;
+      /** Issuer */
+      issuer: string;
+    };
+    /** OnboardingOut */
+    OnboardingOut: {
+      /** Complete */
+      complete: boolean;
+      /** Organisation */
+      organisation: components["schemas"]["Step"][];
+      /** You */
+      you: components["schemas"]["Step"][];
+    };
     /** OrgCreate */
     OrgCreate: {
       /**
@@ -4411,6 +4763,17 @@ export interface components {
     PasswordIn: {
       /** Password */
       password: string;
+    };
+    /** PlanOut */
+    PlanOut: {
+      billing: components["schemas"]["BillingState"];
+      features: components["schemas"]["Features"];
+      /** Plan */
+      plan: string;
+      /** Usage */
+      usage: {
+        [key: string]: components["schemas"]["Usage"];
+      };
     };
     /** Preference */
     Preference: {
@@ -4685,6 +5048,11 @@ export interface components {
     RecoveryCodes: {
       /** Recovery Codes */
       recovery_codes: string[];
+    };
+    /** RedirectOut */
+    RedirectOut: {
+      /** Url */
+      url: string;
     };
     /** RefreshIn */
     RefreshIn: {
@@ -5216,6 +5584,32 @@ export interface components {
        */
       link_expires_in_days: number;
     };
+    /** S3In */
+    S3In: {
+      /** Access Key Id */
+      access_key_id: string;
+      /** Bucket */
+      bucket: string;
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled: boolean;
+      /** Endpoint */
+      endpoint: string;
+      /**
+       * Prefix
+       * @default
+       */
+      prefix: string;
+      /**
+       * Region
+       * @default auto
+       */
+      region: string;
+      /** Secret Access Key */
+      secret_access_key?: string | null;
+    };
     /** ScopeOut */
     ScopeOut: {
       /** Description */
@@ -5470,6 +5864,8 @@ export interface components {
       /** Recipient Name */
       recipient_name: string;
       review?: components["schemas"]["SharedReview"] | null;
+      /** Show Platform Badge */
+      show_platform_badge: boolean;
     };
     /** SharedReview */
     SharedReview: {
@@ -5569,6 +5965,13 @@ export interface components {
       reason: string;
       /** Revision */
       revision: number;
+    };
+    /** Step */
+    Step: {
+      /** Done */
+      done: boolean;
+      /** Id */
+      id: string;
     };
     /** StorageUsageOut */
     StorageUsageOut: {
@@ -5696,6 +6099,13 @@ export interface components {
       /** Name */
       name: string;
     };
+    /** TestOut */
+    TestOut: {
+      /** Error */
+      error: string;
+      /** Ok */
+      ok: boolean;
+    };
     /** TokenIn */
     TokenIn: {
       /** Token */
@@ -5717,6 +6127,18 @@ export interface components {
         | "cancelled";
       /** Version */
       version?: number | null;
+    };
+    /** UrlOut */
+    UrlOut: {
+      /** Url */
+      url: string;
+    };
+    /** Usage */
+    Usage: {
+      /** Max */
+      max: number | null;
+      /** Used */
+      used: number;
     };
     /** UsageOut */
     UsageOut: {
@@ -7116,6 +7538,103 @@ export interface operations {
       };
     };
   };
+  "single sign-on_callback": {
+    parameters: {
+      query?: {
+        state?: string;
+        code?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        rune_oidc?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      307: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  "single sign-on_start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      307: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   account_change_password: {
     parameters: {
       query?: never;
@@ -7448,6 +7967,53 @@ export interface operations {
       path: {
         session_id: string;
       };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  plan_billing_webhook: {
+    parameters: {
+      query?: never;
+      header?: {
+        "Stripe-Signature"?: string;
+      };
+      path?: never;
       cookie?: never;
     };
     requestBody?: never;
@@ -8413,6 +8979,108 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  plan_checkout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CheckoutIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RedirectOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  plan_portal: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RedirectOut"];
+        };
       };
       /** @description Not authenticated */
       401: {
@@ -10794,6 +11462,363 @@ export interface operations {
       };
     };
   };
+  integrations_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntegrationOut"][];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  integrations_configure_chat: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        kind: "slack" | "teams" | "discord";
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChatIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntegrationOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  integrations_configure_oidc: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OidcIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntegrationOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  integrations_configure_s3: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["S3In"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntegrationOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  integrations_export_delivery: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        delivery_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  integrations_remove: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        kind: "slack" | "teams" | "discord" | "s3_export" | "oidc";
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  integrations_test: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        kind: "slack" | "teams" | "discord" | "s3_export" | "oidc";
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TestOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   invitations_list: {
     parameters: {
       query?: never;
@@ -11965,6 +12990,104 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MemberOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  plan_onboarding: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnboardingOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  plan: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanOut"];
         };
       };
       /** @description Not authenticated */
@@ -14299,6 +15422,55 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  "single sign-on_link": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UrlOut"];
+        };
       };
       /** @description Not authenticated */
       401: {

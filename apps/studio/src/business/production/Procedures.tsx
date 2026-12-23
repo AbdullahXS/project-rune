@@ -67,7 +67,7 @@ function Editor({ org, item, onClose }: { org: Org; item: Procedure | null; onCl
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           active: f.active,
           assignee_ids: assignees,
-          brief: isEmptyBrief(content) ? null : (content as never),
+          brief: isEmptyBrief(content) ? null : content,
           tasks: f.tasks
             .split("\n")
             .map((t) => t.trim())

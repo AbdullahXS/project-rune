@@ -139,7 +139,7 @@ test("an agency works with a client, and the client sees only their own work", a
   await test.step("accept the invitation in another browser", async () => {
     await guest.goto(link);
     await expect(guest.getByRole("heading", { name: "Join Northwind Studio" })).toBeVisible();
-    await audit(guest, "invitation", ".bz-gate");
+    await audit(guest, "invitation", ".token-screen");
     await guest.getByRole("button", { name: "Create an account" }).click();
     await register(guest, GUEST, "Sam Rivera");
     await guest.getByRole("button", { name: "Accept invitation" }).click();
@@ -229,7 +229,7 @@ test("an agency works with a client, and the client sees only their own work", a
     await audit(page, "client-detail");
     for (const tab of ["profile", "security", "notifications", "data"]) {
       await page.goto(`/#/b/account/${tab}`);
-      await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
       await audit(page, `account-${tab}`);
     }
     const outside = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -243,7 +243,7 @@ test("an agency works with a client, and the client sees only their own work", a
     await outside.close();
     await page.goto("/#/forgot-password");
     await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
-    await audit(page, "forgot-password", ".bz-gate");
+    await audit(page, "forgot-password", ".token-screen");
   });
 
   expect(problems.join("\n")).toBe("");

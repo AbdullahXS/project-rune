@@ -4,6 +4,7 @@ import { lazy, Suspense, useState } from "react";
 import type { Member, Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { Job, JobComment, Priority } from "../../api/production.ts";
+import type { components } from "../../api/schema.d.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { Button, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { activityText } from "../home/activity.tsx";
@@ -41,6 +42,13 @@ import {
 } from "../work.ts";
 import { BriefPanel } from "./brief.tsx";
 import { MoveStatus } from "./Jobs.tsx";
+
+type ProjectKind = NonNullable<components["schemas"]["JobProjectIn"]["kind"]>;
+export const PROJECT_KINDS: { value: ProjectKind; label: string }[] = [
+  { value: "website", label: "Website" },
+  { value: "ui", label: "Interface" },
+  { value: "graphic", label: "Graphic" },
+];
 
 const StartReview = lazy(() => import("../reviews/StartReview.tsx"));
 const NewDelivery = lazy(() => import("../deliveries/NewDelivery.tsx"));
@@ -408,7 +416,7 @@ function Discussion({ org, job }: { org: Org; job: Job }) {
 function ProjectPanel({ org, job, editable }: { org: Org; job: Job; editable: boolean }) {
   const projects = useOrgProjects(org.id);
   const action = useAction(keys.org(org.id));
-  const [kind, setKind] = useState("website");
+  const [kind, setKind] = useState<ProjectKind>("website");
   const [link, setLink] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
@@ -462,19 +470,15 @@ function ProjectPanel({ org, job, editable }: { org: Org; job: Job; editable: bo
           hideLabel
           label="Kind of project"
           value={kind}
-          onChange={setKind}
-          options={[
-            { value: "website", label: "Website" },
-            { value: "ui", label: "Interface" },
-            { value: "graphic", label: "Graphic" },
-          ]}
+          onChange={(v) => setKind(v as ProjectKind)}
+          options={PROJECT_KINDS}
         />
         <Button
           isDisabled={action.busy}
           onPress={() =>
             void action.run(() =>
               production.jobs.project(org.id, job.id, {
-                kind: kind as "website" | "ui" | "graphic",
+                kind,
                 name: job.title,
               }),
             )

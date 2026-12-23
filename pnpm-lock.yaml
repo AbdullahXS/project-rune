@@ -241,6 +241,9 @@ importers:
       '@rune/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@rune/extension-sdk':
+        specifier: workspace:*
+        version: link:../../packages/extension-sdk
       '@rune/graphics':
         specifier: workspace:*
         version: link:../../packages/graphics

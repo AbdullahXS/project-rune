@@ -18,6 +18,7 @@
     "@rune/compiler": "workspace:*",
     "@rune/document": "workspace:*",
     "@rune/engine": "workspace:*",
+    "@rune/extension-sdk": "workspace:*",
     "@rune/graphics": "workspace:*",
     "@rune/patterns": "workspace:*",
     "@rune/presets": "workspace:*",

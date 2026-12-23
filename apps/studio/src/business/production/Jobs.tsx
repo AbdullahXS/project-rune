@@ -129,7 +129,7 @@ export function useJobs(orgId: string, query: JobQuery) {
 }
 
 type JobSort = NonNullable<JobQuery["sort"]>;
-const SORTS: { value: JobSort; label: string }[] = [
+export const SORTS: { value: JobSort; label: string }[] = [
   { value: "due", label: "Due first" },
   { value: "created", label: "Recently added" },
 ];

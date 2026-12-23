@@ -348,6 +348,133 @@ export function createEndpoints(api: Api) {
     storageUsage: (id: string) =>
       call(() => client.GET("/orgs/{org_id}/storage-usage", { params: org(id) })),
 
+    integrations: {
+      keys: (id: string) => call(() => client.GET("/orgs/{org_id}/api-keys", { params: org(id) })),
+      scopes: (id: string) =>
+        call(() => client.GET("/orgs/{org_id}/api-keys/scopes", { params: org(id) })),
+      createKey: (
+        org_id: string,
+        body: {
+          name: string;
+          scopes: string[];
+          workspace_ids: string[] | null;
+          expires_in_days: number | null;
+        },
+      ) =>
+        call(() => client.POST("/orgs/{org_id}/api-keys", { params: { path: { org_id } }, body })),
+      revokeKey: (org_id: string, key_id: string) =>
+        call(() =>
+          client.DELETE("/orgs/{org_id}/api-keys/{key_id}", {
+            params: { path: { org_id, key_id } },
+          }),
+        ),
+      webhooks: (id: string) =>
+        call(() => client.GET("/orgs/{org_id}/webhooks", { params: org(id) })),
+      events: (id: string) =>
+        call(() => client.GET("/orgs/{org_id}/webhooks/events", { params: org(id) })),
+      createWebhook: (
+        org_id: string,
+        body: { url: string; events: string[]; description: string },
+      ) =>
+        call(() => client.POST("/orgs/{org_id}/webhooks", { params: { path: { org_id } }, body })),
+      updateWebhook: (
+        org_id: string,
+        webhook_id: string,
+        body: { url?: string; events?: string[]; description?: string; active?: boolean },
+      ) =>
+        call(() =>
+          client.PATCH("/orgs/{org_id}/webhooks/{webhook_id}", {
+            params: { path: { org_id, webhook_id } },
+            body,
+          }),
+        ),
+      removeWebhook: (org_id: string, webhook_id: string) =>
+        call(() =>
+          client.DELETE("/orgs/{org_id}/webhooks/{webhook_id}", {
+            params: { path: { org_id, webhook_id } },
+          }),
+        ),
+      rotateSecret: (org_id: string, webhook_id: string) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/webhooks/{webhook_id}/rotate-secret", {
+            params: { path: { org_id, webhook_id } },
+          }),
+        ),
+      testWebhook: (org_id: string, webhook_id: string) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/webhooks/{webhook_id}/test", {
+            params: { path: { org_id, webhook_id } },
+          }),
+        ),
+      deliveries: (org_id: string, webhook_id: string, cursor?: string) =>
+        call(() =>
+          client.GET("/orgs/{org_id}/webhooks/{webhook_id}/deliveries", {
+            params: { path: { org_id, webhook_id }, query: { ...(cursor && { cursor }) } },
+          }),
+        ),
+      redeliver: (org_id: string, webhook_id: string, delivery_id: string) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/redeliver", {
+            params: { path: { org_id, webhook_id, delivery_id } },
+          }),
+        ),
+      catalogue: (id: string) =>
+        call(() => client.GET("/orgs/{org_id}/extensions/catalogue", { params: org(id) })),
+      installed: (id: string) =>
+        call(() => client.GET("/orgs/{org_id}/extensions", { params: org(id) })),
+      install: (org_id: string, extension_id: string, accepted_permissions: string[]) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/extensions", {
+            params: { path: { org_id } },
+            body: { extension_id, accepted_permissions },
+          }),
+        ),
+      update: (org_id: string, extension_id: string, accepted_permissions: string[]) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/extensions/{extension_id}/update", {
+            params: { path: { org_id, extension_id } },
+            body: { accepted_permissions },
+          }),
+        ),
+      setEnabled: (org_id: string, extension_id: string, enabled: boolean) => {
+        const params = { path: { org_id, extension_id } };
+        return call(() =>
+          enabled
+            ? client.POST("/orgs/{org_id}/extensions/{extension_id}/enable", { params })
+            : client.POST("/orgs/{org_id}/extensions/{extension_id}/disable", { params }),
+        );
+      },
+      configure: (
+        org_id: string,
+        extension_id: string,
+        config: Record<string, string | number | boolean | null>,
+      ) =>
+        call(() =>
+          client.PUT("/orgs/{org_id}/extensions/{extension_id}/config", {
+            params: { path: { org_id, extension_id } },
+            body: config,
+          }),
+        ),
+      uninstall: (org_id: string, extension_id: string) =>
+        call(() =>
+          client.DELETE("/orgs/{org_id}/extensions/{extension_id}", {
+            params: { path: { org_id, extension_id } },
+          }),
+        ),
+      package: (org_id: string, extension_id: string) =>
+        call(() =>
+          client.GET("/orgs/{org_id}/extensions/{extension_id}/package", {
+            params: { path: { org_id, extension_id } },
+          }),
+        ),
+      grant: (org_id: string, extension_id: string) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/extensions/{extension_id}/token", {
+            params: { path: { org_id, extension_id } },
+          }),
+        ),
+    },
+
     activity: (id: string, limit = 30, cursor?: string) =>
       call(() =>
         client.GET("/orgs/{org_id}/activity", {

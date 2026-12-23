@@ -52,10 +52,6 @@ function SessionGate({ children }: { children: ReactNode }) {
   if (session.status === "signedOut")
     return (
       <Gate title="Sign in to work with others">
-        <p>
-          Organisations, client workspaces and the shared library live on the server, so they need
-          an account. Studio keeps working without one.
-        </p>
         <div className="bz-row">
           <Button variant="primary" onPress={() => show("signIn")}>
             Sign in
@@ -68,11 +64,7 @@ function SessionGate({ children }: { children: ReactNode }) {
   const offline = navigator.onLine === false;
   return (
     <Gate title={offline ? "You're offline" : "The server isn't answering"}>
-      <p>
-        {offline
-          ? "This area needs a connection. Your projects on this device still work in Studio."
-          : "Your organisation couldn't be loaded. Projects on this device still work in Studio."}
-      </p>
+      <p>Projects on this device still work in Studio.</p>
       <Button onPress={() => void check()}>Try again</Button>
     </Gate>
   );

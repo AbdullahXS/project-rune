@@ -1,16 +1,14 @@
 .token-screen {
   height: 100%;
   overflow: auto;
-  display: grid;
-  place-items: center;
-  padding: 24px;
+  padding: var(--gutter);
   box-sizing: border-box;
 }
 .token-screen > div {
-  width: min(420px, 100%);
+  max-width: 420px;
 }
 .token-screen h1 {
-  font-size: 24px;
+  font-size: 22px;
   letter-spacing: -0.02em;
   margin: 0 0 12px;
   overflow-wrap: anywhere;
@@ -22,7 +20,7 @@
   margin: 24px 0 0;
 }
 .token-screen a {
-  color: var(--accent);
+  color: var(--text);
 }
 .token-screen [role="alert"] {
   color: var(--danger);
