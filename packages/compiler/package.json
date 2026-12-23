@@ -16,6 +16,7 @@
     "@rune/graphics": "workspace:*"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@rune/patterns": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "19.3.4",

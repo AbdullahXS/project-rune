@@ -321,6 +321,9 @@ importers:
         specifier: workspace:*
         version: link:../graphics
     devDependencies:
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
       '@rune/patterns':
         specifier: workspace:*
         version: link:../patterns
