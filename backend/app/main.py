@@ -25,6 +25,7 @@ from app.api.routes import (
     capabilities,
     clients,
     collections,
+    commercial,
     deliveries,
     extensions,
     folders,
@@ -33,6 +34,7 @@ from app.api.routes import (
     invitations,
     jobs,
     members,
+    metrics,
     mfa,
     org_projects,
     organisations,
@@ -56,6 +58,7 @@ from app.api.v1 import routes as v1_routes
 from app.core.config import Settings, get_settings
 from app.core.errors import error_body, register_error_handlers
 from app.core.logging import configure_logging, get_logger
+from app.core.metrics import Metrics
 from app.core.openapi import AUTHED_ERRORS, COMMON_ERRORS, unique_id
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import CSRF_HEADER
@@ -100,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
     app.state.limiter = SlidingWindowLimiter()
+    app.state.metrics = Metrics()
     app.state.storage = create_storage(settings)
 
     register_error_handlers(app)
@@ -140,6 +144,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if shared:
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["Cache-Control"] = "no-store"
+        route = getattr(request.scope.get("route"), "path", "unmatched")
+        app.state.metrics.observe(
+            request.method, route, response.status_code, time.perf_counter() - start
+        )
         get_logger().info(
             "request",
             method=request.method,
@@ -184,6 +192,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         brief_templates,
         clients,
         collections,
+        commercial,
         deliveries,
         extensions,
         folders,
@@ -211,6 +220,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(share.router, responses=COMMON_ERRORS)
     app.include_router(signed_files.router, responses=COMMON_ERRORS)
     app.include_router(capabilities.router)
+    app.include_router(metrics.router)
     return app
 
 

@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     blob_gc_grace_hours: int = Field(default=72, ge=24)
     # Commercial: what an organisation without a subscription gets.
     default_plan: Literal["unlimited", "free", "team", "business"] = "unlimited"
+    # Payments: active only when the keys and at least one price are set.
+    stripe_secret_key: str | None = Field(default=None, repr=False)
+    stripe_webhook_secret: str | None = Field(default=None, repr=False)
+    stripe_price_team: str | None = None
+    stripe_price_business: str | None = None
+    # GET /metrics answers only when this is set.
+    metrics_token: str | None = Field(default=None, repr=False, min_length=16)
     # Comma-separated extension identifiers switched off for everyone (kill switch).
     disabled_extensions: str = ""
     invitation_ttl_days: int = Field(default=7, ge=1, le=60)
@@ -92,6 +99,11 @@ class Settings(BaseSettings):
         return (
             self.rate_limit_backend or ("postgres" if self.app_env == "prod" else "memory")
         ) == ("postgres")
+
+    @property
+    def billing_configured(self) -> bool:
+        keys = self.stripe_secret_key and self.stripe_webhook_secret
+        return bool(keys and (self.stripe_price_team or self.stripe_price_business))
 
     @property
     def email_configured(self) -> bool:

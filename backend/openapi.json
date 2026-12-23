@@ -569,6 +569,70 @@
         "title": "AuthOut",
         "type": "object"
       },
+      "BillingState": {
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "current_period_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period End"
+          },
+          "grace_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Until"
+          },
+          "purchasable": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Purchasable",
+            "type": "array"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "configured",
+          "can_manage",
+          "purchasable",
+          "status",
+          "current_period_end",
+          "grace_until"
+        ],
+        "title": "BillingState",
+        "type": "object"
+      },
       "BriefContent": {
         "additionalProperties": false,
         "properties": {
@@ -792,6 +856,23 @@
           "events"
         ],
         "title": "ChatIn",
+        "type": "object"
+      },
+      "CheckoutIn": {
+        "properties": {
+          "plan": {
+            "enum": [
+              "team",
+              "business"
+            ],
+            "title": "Plan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "title": "CheckoutIn",
         "type": "object"
       },
       "ClientCreate": {
@@ -2175,6 +2256,24 @@
           "email"
         ],
         "title": "ExternalReviewer",
+        "type": "object"
+      },
+      "Features": {
+        "properties": {
+          "api": {
+            "title": "Api",
+            "type": "boolean"
+          },
+          "share_branding": {
+            "title": "Share Branding",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "api",
+          "share_branding"
+        ],
+        "title": "Features",
         "type": "object"
       },
       "FolderCreate": {
@@ -4171,6 +4270,35 @@
         "title": "OidcIn",
         "type": "object"
       },
+      "OnboardingOut": {
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "organisation": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "title": "Organisation",
+            "type": "array"
+          },
+          "you": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "title": "You",
+            "type": "array"
+          }
+        },
+        "required": [
+          "organisation",
+          "you",
+          "complete"
+        ],
+        "title": "OnboardingOut",
+        "type": "object"
+      },
       "OrgCreate": {
         "properties": {
           "kind": {
@@ -4367,6 +4495,35 @@
           "password"
         ],
         "title": "PasswordIn",
+        "type": "object"
+      },
+      "PlanOut": {
+        "properties": {
+          "billing": {
+            "$ref": "#/components/schemas/BillingState"
+          },
+          "features": {
+            "$ref": "#/components/schemas/Features"
+          },
+          "plan": {
+            "title": "Plan",
+            "type": "string"
+          },
+          "usage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "title": "Usage",
+            "type": "object"
+          }
+        },
+        "required": [
+          "plan",
+          "usage",
+          "features",
+          "billing"
+        ],
+        "title": "PlanOut",
         "type": "object"
       },
       "Preference": {
@@ -5093,6 +5250,19 @@
           "recovery_codes"
         ],
         "title": "RecoveryCodes",
+        "type": "object"
+      },
+      "RedirectOut": {
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "RedirectOut",
         "type": "object"
       },
       "RefreshIn": {
@@ -7316,6 +7486,10 @@
                 "type": "null"
               }
             ]
+          },
+          "show_platform_badge": {
+            "title": "Show Platform Badge",
+            "type": "boolean"
           }
         },
         "required": [
@@ -7323,7 +7497,8 @@
           "organisation_name",
           "permissions",
           "expires_at",
-          "recipient_name"
+          "recipient_name",
+          "show_platform_badge"
         ],
         "title": "SharedOut",
         "type": "object"
@@ -7514,6 +7689,24 @@
           "created_at"
         ],
         "title": "SnapshotSummary",
+        "type": "object"
+      },
+      "Step": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "done"
+        ],
+        "title": "Step",
         "type": "object"
       },
       "StorageUsageOut": {
@@ -7941,6 +8134,31 @@
           "url"
         ],
         "title": "UrlOut",
+        "type": "object"
+      },
+      "Usage": {
+        "properties": {
+          "max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used",
+          "max"
+        ],
+        "title": "Usage",
         "type": "object"
       },
       "UsageOut": {
@@ -11190,6 +11408,63 @@
         ]
       }
     },
+    "/billing/webhook": {
+      "post": {
+        "description": "Called by the payment provider; the signature is the authentication.",
+        "operationId": "plan_billing_webhook",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Stripe-Signature",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Stripe-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Billing Webhook",
+        "tags": [
+          "plan"
+        ]
+      }
+    },
     "/capabilities": {
       "get": {
         "operationId": "capabilities_get",
@@ -12448,6 +12723,142 @@
         "summary": "Revoke Key",
         "tags": [
           "api keys"
+        ]
+      }
+    },
+    "/orgs/{org_id}/billing/checkout": {
+      "post": {
+        "operationId": "plan_checkout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedirectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Checkout",
+        "tags": [
+          "plan"
+        ]
+      }
+    },
+    "/orgs/{org_id}/billing/portal": {
+      "post": {
+        "operationId": "plan_portal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedirectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Portal",
+        "tags": [
+          "plan"
         ]
       }
     },
@@ -18269,6 +18680,132 @@
         "summary": "Update Member",
         "tags": [
           "members"
+        ]
+      }
+    },
+    "/orgs/{org_id}/onboarding": {
+      "get": {
+        "operationId": "plan_onboarding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Onboarding",
+        "tags": [
+          "plan"
+        ]
+      }
+    },
+    "/orgs/{org_id}/plan": {
+      "get": {
+        "operationId": "plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Plan",
+        "tags": [
+          "plan"
         ]
       }
     },

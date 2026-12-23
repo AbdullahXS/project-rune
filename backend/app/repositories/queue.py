@@ -81,3 +81,13 @@ async def queued_since(session: AsyncSession, kind: str, since: datetime) -> boo
         select(QueuedJob.id).where(QueuedJob.kind == kind, QueuedJob.created_at >= since).limit(1)
     )
     return found is not None
+
+
+async def depth(session: AsyncSession) -> tuple[int, int]:
+    """(jobs waiting or running, jobs given up on)."""
+    stmt = select(
+        func.count().filter(QueuedJob.done_at.is_(None), QueuedJob.failed_at.is_(None)),
+        func.count().filter(QueuedJob.failed_at.is_not(None)),
+    )
+    waiting, failed = (await session.execute(stmt)).one()
+    return waiting, failed

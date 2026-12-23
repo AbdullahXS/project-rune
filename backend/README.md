@@ -97,6 +97,34 @@ Run notes: locally the `pgserver` dev dependency provides the embedded Postgres;
 - `X-Forwarded-For` is deliberately not trusted (rate limiting keys on the socket peer IP) until a
   trusted-proxy setting exists.
 
+## Platform: API, webhooks, extensions, integrations
+
+Developer documentation is in [`docs/developers/`](../docs/developers/getting-started.md).
+
+- API keys and `/v1` (`openapi-v1.json`; `openapi-v1.baseline.json` is frozen and a test fails
+  on breaking changes). `python -m app.openapi_export` also regenerates the API reference.
+- Webhooks, chat notifications, S3 export and OIDC leave through `app/core/outbound.py` only
+  (HTTPS, public addresses, pinned, no redirects). They are sent by the worker.
+- Extensions come from `app/extensions/catalogue.json`; rebuild the examples with
+  `pnpm --filter @rune/extension-sdk examples`, and after changing the manifest model run
+  `python -m app.extensions.export_schema`.
+- OIDC needs `PUBLIC_API_URL`; register `<PUBLIC_API_URL>/auth/oidc/callback` with the provider.
+  Only an owner can configure it. Email domains are not proven by DNS: instead an account is
+  never linked by email, SSO cannot open an account that belongs to another organisation or uses
+  two-step sign-in, and a password reset unlinks it.
+
+## Plans, billing and operations
+
+- Plans are in `app/billing/plans.py`. `DEFAULT_PLAN` (self-hosted: `unlimited`) applies without a
+  subscription. Over a limit only adding is refused (`402 plan_limit`).
+- Billing is off until `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and a price are set. Point
+  Stripe at `POST /billing/webhook` with `checkout.session.completed`,
+  `customer.subscription.created|updated|deleted` and `invoice.payment_failed`.
+- `GET /metrics` (Prometheus) answers only with `METRICS_TOKEN`. Counters are per process.
+- Rate limits are shared through Postgres in prod (`RATE_LIMIT_BACKEND`); if that fails each
+  process counts for itself.
+- Security events are log lines with `"event": "security"` and a `type`; they carry ids only.
+
 ## Contract
 `app/contracts/document.schema.json` and `app/contracts/minimal-document.example.json` are copies
 of the files in `packages/document/schemas/`. Tests fail if they differ; after regenerating, copy

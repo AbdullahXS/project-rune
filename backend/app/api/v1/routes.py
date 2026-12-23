@@ -1,5 +1,6 @@
 """/v1 endpoints: scope check, then the ordinary service as the person behind the key."""
 
+import hashlib
 import json
 import uuid
 from collections.abc import Awaitable, Callable
@@ -235,7 +236,7 @@ async def create_resource(
         )
         return _resource(row, blob)
 
-    mark = json.dumps([name, str(workspace_id)]) + data.hex()
+    mark = json.dumps([name, str(workspace_id), hashlib.sha256(data).hexdigest()])
     return await _once(request, session, caller, key, mark, 201, produce)
 
 

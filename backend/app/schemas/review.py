@@ -203,6 +203,7 @@ class SharedOut(BaseModel):
     permissions: list[Permission]
     expires_at: datetime
     recipient_name: str
+    show_platform_badge: bool
     review: SharedReview | None = None
     delivery: SharedDelivery | None = None
 

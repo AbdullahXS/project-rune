@@ -18,15 +18,17 @@ ACTIVE = ("active", "trialing")
 
 
 def effective_plan(subscription: Subscription | None, default: str, now: datetime) -> Plan:
-    if subscription is None:
+    if subscription is None or subscription.status == "pending":
         return PLANS[default]
     paid = PLANS.get(subscription.plan, PLANS["free"])
     if subscription.status in ACTIVE:
         return paid
-    until = subscription.grace_until or subscription.current_period_end
-    if until and until > now:
-        return paid  # failed payment or cancellation: paid until the grace or period ends
-    return PLANS["free"]
+    # A failed payment keeps the plan for the grace period; a cancellation to the period's end.
+    until = {
+        "past_due": subscription.grace_until,
+        "canceled": subscription.current_period_end,
+    }.get(subscription.status)
+    return paid if until and until > now else PLANS["free"]
 
 
 async def plan_for(session: AsyncSession, org_id: uuid.UUID) -> Plan:

@@ -14,7 +14,13 @@ from app.models import DeliveryEvent, ReviewComment, Reviewer
 from app.repositories import base as repo
 from app.repositories import delivery as delivery_repo
 from app.repositories import review as review_repo
-from app.services import access, asset_service, delivery_service, review_service
+from app.services import (
+    access,
+    asset_service,
+    delivery_service,
+    entitlements,
+    review_service,
+)
 from app.services.access import ShareContext
 from app.services.activity_service import notify, record_activity
 from app.storage import Storage
@@ -29,6 +35,10 @@ async def describe(session: AsyncSession, token: str, passcode: str | None) -> d
         "permissions": link.permissions,
         "expires_at": link.expires_at,
         "recipient_name": link.recipient_name,
+        # Plans without their own branding show "made with" on what they send out.
+        "show_platform_badge": not (
+            await entitlements.plan_for(session, share.org.id)
+        ).share_branding,
     }
     if link.kind == "review":
         review = share.review
