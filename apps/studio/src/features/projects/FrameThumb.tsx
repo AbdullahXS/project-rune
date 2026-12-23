@@ -1,5 +1,6 @@
 import type { RuneDocument } from "@rune/document";
 import { useEffect, useMemo, useState } from "react";
+import { reportError } from "../../engine/errors.ts";
 import { frameHtml, frameSize } from "./doc-html.ts";
 import { useSeen } from "./use-seen.ts";
 
@@ -40,7 +41,7 @@ export function FrameThumb({
     try {
       return frameHtml(doc, pageId, assetUrl);
     } catch (error) {
-      console.error("Preview failed", error);
+      reportError(error, "preview");
       return "";
     }
   }, [seen, doc, pageId, assetUrl]);

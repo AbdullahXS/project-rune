@@ -1,26 +1,28 @@
 # Project Rune
 
-Rune turns an idea into a complete, editable, visually consistent digital experience: a website, an interface, and the graphics and motion that go with it, all driven by one brand identity and owned by the user as a portable file. The core loop is describe, generate a structured project, edit it directly, refine with AI, check quality, and export clean code and assets. Every step works on one typed document, and AI changes that document through validated operations rather than producing flattened images or opaque code.
+Rune is a creative workspace for businesses: websites, app screens and graphics in one editor, together with the clients, jobs, reviews and deliveries around them. It runs in the browser and as a Windows app, works offline, keeps projects as portable `.rune` files and needs no AI service.
 
 ## Status
 
-Project Rune is in **Phase 1 (foundation)**. It is **not usable yet**: there is no released build, no hosted service, and no stable API. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for what is done, in progress, and pending.
+In development. There is no released build and no hosted service yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) and the [requirements checklist](docs/planning/requirements-checklist.md) say what is done and what is not.
 
 ## Repository layout
 
 ```
 apps/
-  studio/      Editor (React + Vite, runs in the browser)
-  desktop/     Tauri 2 desktop shell (Phase 8, not yet created)
-  marketing/   Marketing site (Phase 9, not yet created)
+  studio/         The app: editor and business screens (React, Vite)
+  desktop/        Windows shell (Tauri 2)
 packages/
-  document/    @rune/document: schema, operations, history, validation
-  compiler/    @rune/compiler: document to CSS/HTML/React/SVG
-backend/       FastAPI app and worker (Python, managed with uv)
-docs/
-  planning/    Product and technical plan
-  architecture/ Architecture decision records (ADRs)
-  guides/      Setup and contributor guides
+  document/       Schema, operations, history, validation
+  compiler/       Document to CSS, HTML, React and SVG
+  patterns/       Sections, screens, graphics and templates
+  presets/        Palettes, type pairings, scales
+  graphics/       Vector drawing, SVG import and export
+  quality/        Accessibility and design checks
+  engine/         Local engine: errors, assets, scores, styles
+  extension-sdk/  For extensions
+backend/          API and worker (Python, FastAPI, Postgres)
+docs/             Planning, decisions, guides, developer documentation
 ```
 
 ## Quick start

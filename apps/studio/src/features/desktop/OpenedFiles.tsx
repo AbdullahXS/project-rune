@@ -2,6 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { navigate } from "../../app/router.ts";
+import { reportError } from "../../engine/errors.ts";
 import { takeOpenedFile } from "../../platform/desktop.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 import { importProject } from "../project-files.ts";
@@ -22,7 +23,7 @@ export function OpenedFiles() {
     };
     const run = () => {
       running = running.then(drain).catch((cause) => {
-        console.error("Opening a file failed", cause);
+        reportError(cause, "opening a file");
         setError("The file could not be opened. It may have been moved or is too large.");
       });
     };

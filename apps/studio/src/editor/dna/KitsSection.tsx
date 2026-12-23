@@ -2,6 +2,7 @@ import type { VisualDNA } from "@rune/document";
 import { applyDnaOperations } from "@rune/presets";
 import { Download, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { reportError } from "../../engine/errors.ts";
 import { type BrandKit, getPlatform, type PlatformAdapter } from "../../platform/index.ts";
 import { Button, Dialog, IconButton } from "../../ui/primitives.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
@@ -29,7 +30,7 @@ export function useKits(platform: PlatformAdapter) {
       setKits(await platform.kits.list());
       setError(null);
     } catch (e) {
-      console.error("Loading brand kits failed", e);
+      reportError(e, "brand kits");
       setError("Brand kits could not be loaded from this browser's storage.");
       setKits([]);
     }
@@ -123,7 +124,7 @@ export function KitsSection({ platform }: { platform?: PlatformAdapter }) {
   const [removing, setRemoving] = useState<BrandKit | null>(null);
 
   const fail = (e: unknown, what: string) => {
-    console.error(what, e);
+    reportError(e, what);
     setError(`${what}. Check that browser storage is available and not full.`);
   };
 

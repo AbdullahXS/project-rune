@@ -9,6 +9,7 @@ import {
   PenTool,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
@@ -125,7 +126,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       setRun({ state: "done", outcome });
     } catch (error) {
       if (abort.signal.aborted) return setRun({ state: "idle" });
-      console.error("Export failed", error);
+      reportError(error, "export");
       setRun({
         state: "failed",
         message: error instanceof Error ? error.message : "Export failed.",

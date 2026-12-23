@@ -5,11 +5,12 @@
  *   pnpm --filter @rune/desktop check:extensions     (Windows, needs the Rust toolchain)
  *
  * It builds the real shell with a throwaway identifier and a small test page as its frontend,
- * then drives it over WebView2's debugging port. It replaces target/debug's executable.
+ * then drives it over WebView2's debugging port. The result is moved out of target/, because it looks
+ * like Rune but shows only a blank page.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,8 +55,9 @@ writeFileSync(
     },
   }),
 );
+const exe = join(work, "extension-check.exe");
 const skip = process.argv.includes("--no-build"); // rerun against the last build
-if (!skip)
+if (!skip) {
   execFileSync(
     process.execPath,
     [
@@ -68,6 +70,8 @@ if (!skip)
     ],
     { cwd: desktop, stdio: "inherit" },
   );
+  renameSync(join(desktop, "src-tauri/target/debug/rune-desktop.exe"), exe);
+}
 
 /** Runs inside the extension's frame, and again inside a blank frame of its own making. */
 const HOSTILE = `<!doctype html><body><script>
@@ -107,7 +111,7 @@ addEventListener("message", async (event) => {
 parent.postMessage({ channel: "rune-extension", type: "hello", versions: [1] }, "*");
 </script>`;
 
-const app = spawn(join(desktop, "src-tauri/target/debug/rune-desktop.exe"), [], {
+const app = spawn(exe, [], {
   env: {
     ...process.env,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,

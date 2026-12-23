@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { reportError } from "../engine/errors.ts";
 import type { TokenStrategy } from "./tokens.ts";
 
 type Call = (command: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -19,7 +20,7 @@ export function createDesktopTokens(
     writes = writes.then(() =>
       call(command, args).catch((error) => {
         // The session still works until the app closes; only staying signed in is lost.
-        console.error("The credential store could not be updated", error);
+        reportError(error, "sign-in storage");
       }),
     );
     return writes;

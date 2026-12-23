@@ -1,5 +1,6 @@
 import type { RuneDocument } from "@rune/document";
 import { invoke } from "@tauri-apps/api/core";
+import { reportError } from "../engine/errors.ts";
 import { sha256Hex } from "./hash.ts";
 import type { BrandKit, PlatformAdapter, ProjectSummary } from "./types.ts";
 import { referencedHashes } from "./web-blobs.ts";
@@ -60,7 +61,7 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
     try {
       return JSON.parse(decoder.decode(bytes)) as T;
     } catch {
-      console.error(`Damaged record ${collection}/${key}`);
+      reportError(new Error("Damaged record"), collection);
       return undefined;
     }
   };

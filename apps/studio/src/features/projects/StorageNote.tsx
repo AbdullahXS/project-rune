@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
 import type { StorageInfo } from "../../platform/types.ts";
 import { Button } from "../../ui/primitives.tsx";
@@ -13,7 +14,7 @@ export function StorageNote({ revision }: { revision: number }) {
     void getPlatform()
       .storage.info()
       .then((next) => live && setInfo(next))
-      .catch((error) => console.error("Storage information unavailable", error));
+      .catch((error) => reportError(error, "storage"));
     return () => {
       live = false;
     };

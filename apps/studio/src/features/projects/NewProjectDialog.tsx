@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Form, Radio, RadioGroup } from "react-aria-components";
 import { navigate } from "../../app/router.ts";
 import { validKitDna } from "../../editor/dna/kit-file.ts";
+import { reportError } from "../../engine/errors.ts";
 import { type BrandKit, getPlatform } from "../../platform/index.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
 import { FrameThumb } from "./FrameThumb.tsx";
@@ -57,7 +58,7 @@ function GalleryThumb({ kind, id }: { kind: ProjectKind; id: string }) {
     let live = true;
     galleryDoc(kind, id).then(
       (d) => live && setDoc(d),
-      (error) => console.error("Template preview failed", error),
+      (error) => reportError(error, "template preview"),
     );
     return () => {
       live = false;
@@ -100,7 +101,7 @@ export function NewProjectDialog({
     let live = true;
     Promise.resolve(getPlatform().kits?.list())
       .then((list) => live && setKits((list ?? []).filter((k) => validKitDna(k).ok)))
-      .catch((e) => console.error("Could not list brand kits", e));
+      .catch((e) => reportError(e, "brand kits"));
     return () => {
       live = false;
     };
@@ -155,7 +156,7 @@ export function NewProjectDialog({
     let live = true;
     buildProject(inputRef.current("Preview")).then(
       (doc) => live && setPreview(doc),
-      (e) => console.error("Preview failed", e),
+      (e) => reportError(e, "preview"),
     );
     return () => {
       live = false;
@@ -173,7 +174,7 @@ export function NewProjectDialog({
       await getPlatform().projects.put(doc);
       navigate({ name: "editor", id: doc.id });
     } catch (e) {
-      console.error("Could not create project", e);
+      reportError(e, "new project");
       setError("The project could not be saved in this browser.");
       setBusy(false);
     }

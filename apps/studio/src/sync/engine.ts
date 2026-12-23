@@ -2,6 +2,7 @@ import { commit, createId, loadDocument, type RuneDocument } from "@rune/documen
 import type { Api, RemoteProject, RemoteProjectSummary } from "../api/client.ts";
 import { type ApiError, conflictRevision } from "../api/errors.ts";
 import { errorMessage } from "../api/messages.ts";
+import { reportError } from "../engine/errors.ts";
 import type { CloudLink, PlatformAdapter } from "../platform/types.ts";
 import { type AssetLedger, createAssetLedger, createAssetSync } from "./assets.ts";
 
@@ -256,7 +257,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
     clearTimer(id);
     const run = pushOnce(id)
       .catch((error: unknown) => {
-        console.error("Sync push failed", error);
+        reportError(error, "sync");
         setStatus(id, { phase: "error", message: "Sync hit an unexpected problem." });
       })
       .finally(() => {

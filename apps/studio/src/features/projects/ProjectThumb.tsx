@@ -1,6 +1,7 @@
 /** A project's own frames as its thumbnail, read from local storage once it scrolls into view. */
 import { loadDocument, type RuneDocument } from "@rune/document";
 import { useCallback, useEffect, useState } from "react";
+import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { useAssetUrls } from "../assets/asset-urls.ts";
 import { FrameThumb } from "./FrameThumb.tsx";
@@ -30,7 +31,7 @@ export function ProjectThumb({ id, updatedAt }: { id: string; updatedAt: string 
         const loaded = loadDocument(stored);
         if (live && loaded.ok) setDoc(loaded.doc);
       })
-      .catch((error) => console.error("Thumbnail unavailable", error));
+      .catch((error) => reportError(error, "thumbnail"));
     return () => {
       live = false;
     };

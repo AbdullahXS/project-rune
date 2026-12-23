@@ -1,6 +1,6 @@
 # Development guide
 
-This guide covers setting up a local development environment for Project Rune. The project is in Phase 1; some steps below refer to files and scripts that are being created now. Where something does not exist yet, this guide says so.
+This guide covers setting up a local development environment for Project Rune.
 
 ## Prerequisites
 
@@ -12,7 +12,7 @@ This guide covers setting up a local development environment for Project Rune. T
 | uv | latest | Python project and dependency manager for `backend/`. |
 | PostgreSQL | 17 | Native install (EDB installer or `winget`) **or** a Neon dev branch. |
 | Git | current | Required. |
-| Rust + MSVC Build Tools | stable | **Not needed yet.** Only for the Tauri desktop app (Phase 8). |
+| Rust + MSVC Build Tools | stable | Only for the Windows app. |
 | Docker | — | Optional. Not required for development. |
 
 ## Install
@@ -99,7 +99,11 @@ Do not edit the generated files by hand.
 pnpm build                 # packages and the studio production build
 ```
 
-The desktop build (`pnpm --filter desktop tauri build`) is planned for Phase 8.
+### Windows app
+
+`pnpm --filter @rune/desktop desktop:build` writes the app to `apps/desktop/src-tauri/target/release/rune-desktop.exe` and the installer to `target/release/bundle/nsis`.
+`check:app` starts that app and fails if it is blank, shows errors or loses a project; `check:app --look` only opens it.
+A debug executable (`cargo build`, `desktop:dev`) shows an empty window unless the Studio dev server is running: it loads the page from there.
 
 ## Troubleshooting (Windows)
 
