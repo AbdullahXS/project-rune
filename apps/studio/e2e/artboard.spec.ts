@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { canvas, redo, undo } from "./helpers.ts";
 
-test("artboard: draw, move with snapping, nudge, group, duplicate and undo", async ({
+test("artboard: draw, move with snapping, nudge, cancel, duplicate and undo", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
