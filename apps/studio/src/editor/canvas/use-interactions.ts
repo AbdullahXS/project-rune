@@ -231,6 +231,12 @@ export function useInteractions(options: Options) {
           e.stopPropagation();
           return;
         }
+        if (e.key === "Alt") {
+          // Held to measure; keep the browser's menu from taking focus.
+          e.preventDefault();
+          store.getState().setMeasuring(true);
+          return;
+        }
         if (isTypingTarget(e.target)) return;
         if (latest.current.zoomKey(e)) return e.preventDefault();
         const el = e.target as Element | null;
@@ -241,7 +247,9 @@ export function useInteractions(options: Options) {
         }
       };
       const onKeyUp = (event: Event) => {
-        if ((event as KeyboardEvent).key !== " ") return;
+        const key = (event as KeyboardEvent).key;
+        if (key === "Alt") return store.getState().setMeasuring(false);
+        if (key !== " ") return;
         space.current = false;
         setPanning(false);
       };
@@ -291,11 +299,15 @@ export function useInteractions(options: Options) {
       latest.current.zoomWheel(e.deltaY, { x: e.clientX, y: e.clientY });
     };
     const scroll = latest.current.scrollRef.current;
+    // A release outside the window (Alt+Tab) never arrives here.
+    const release = () => store.getState().setMeasuring(false);
+    window.addEventListener("blur", release);
     const unbind = keyHandlers([document]);
     window.addEventListener("blur", onBlur);
     scroll?.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       unbind();
+      window.removeEventListener("blur", release);
       window.removeEventListener("blur", onBlur);
       scroll?.removeEventListener("wheel", onWheel);
     };

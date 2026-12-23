@@ -39,6 +39,8 @@ const GROUPS: [string, [string, string][]][] = [
       ["Ctrl+1", "100%"],
       ["Shift+1", "All frames"],
       ["Shift+2", "Selected frame"],
+      ["Shift+G", "Layout grid"],
+      ["Alt", "Measure distances"],
       ["N  Shift+N", "Next, previous frame"],
       ["Ctrl+\\", "Side panels"],
       ["?", "Shortcuts"],

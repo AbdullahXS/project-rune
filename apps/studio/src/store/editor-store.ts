@@ -64,6 +64,10 @@ export interface EditorState {
   /** The page the preview window started on, or null when it is closed. */
   presenting: string | null;
   shortcutsOpen: boolean;
+  /** Columns drawn over the current frame. A view setting, not part of the project. */
+  layoutGrid: boolean;
+  /** Alt is held: show distances from the selection. */
+  measuring: boolean;
   /** Device preset the frame tool places on a click. */
   device: string;
   viewport: Viewport;
@@ -92,6 +96,8 @@ export interface EditorState {
   closeDrawer(): void;
   setPrototype(on: boolean): void;
   showShortcuts(open: boolean): void;
+  toggleLayoutGrid(): void;
+  setMeasuring(on: boolean): void;
   present(pageId: string | null): void;
   setViewport(v: Viewport): void;
   setMode(m: EditorMode): void;
@@ -178,6 +184,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       prototype: false,
       presenting: null,
       shortcutsOpen: false,
+      layoutGrid: false,
+      measuring: false,
       shapeId: "arrow",
       setShape: (shapeId) => set({ shapeId, tool: "shape" }),
       hidden: { left: false, right: false },
@@ -259,6 +267,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       setPrototype: (prototype) => set({ prototype }),
       present: (presenting) => set({ presenting }),
       showShortcuts: (shortcutsOpen) => set({ shortcutsOpen }),
+      toggleLayoutGrid: () => set((s) => ({ layoutGrid: !s.layoutGrid })),
+      setMeasuring: (measuring) => set({ measuring }),
       setViewport: (viewport) => set({ viewport }),
       setMode: (mode) => set({ mode }),
       setActivePage: (id) => {

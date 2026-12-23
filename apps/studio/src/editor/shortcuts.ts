@@ -57,6 +57,7 @@ export type ShortcutAction =
   | "ungroup"
   | "selectAll"
   | "help"
+  | "layoutGrid"
   | "copyStyle"
   | "pasteStyle"
   | `z-${ZOrder}`
@@ -128,6 +129,7 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     return `nudge:${arrow[0] * step}:${arrow[1] * step}`;
   }
   if (e.key === "?") return "help";
+  if (e.shiftKey && key === "g") return "layoutGrid";
   if (e.shiftKey) return null;
   if (e.key === "]") return "z-front";
   if (e.key === "[") return "z-back";
@@ -207,6 +209,9 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
       break;
     case "pasteStyle":
       pasteStyle(store);
+      break;
+    case "layoutGrid":
+      s.toggleLayoutGrid();
       break;
     case "help":
       s.showShortcuts(true);

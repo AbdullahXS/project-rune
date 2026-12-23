@@ -1954,3 +1954,36 @@ input.frame-title-input {
 input[data-scrub]:not(:focus) {
   cursor: ew-resize;
 }
+.layout-grid {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.layout-grid span {
+  background: rgb(255 59 48 / 0.1);
+}
+.measure {
+  position: absolute;
+  pointer-events: none;
+}
+.measure-x {
+  border-top: calc(1px * var(--inv)) solid #ff3b30;
+}
+.measure-y {
+  border-left: calc(1px * var(--inv)) solid #ff3b30;
+}
+.measure span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(var(--inv));
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #ff3b30;
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+}

@@ -66,3 +66,18 @@ test("layers can be found, hidden and locked from the list", async ({ page }) =>
   await row.getByRole("button", { name: /^Lock / }).click();
   await expect(row.getByRole("button", { name: /^Unlock / })).toBeVisible();
 });
+
+test("Alt measures distances and Shift+G shows the layout grid", async ({ page }) => {
+  await createProject(page, "Measure");
+  await insertSection(page, PATTERNS.hero);
+  await canvas(page).locator("h1").first().click();
+  await page.keyboard.press("Shift+G");
+  await expect(page.getByTestId("layout-grid").locator("span")).toHaveCount(12);
+  await page.keyboard.press("Shift+G");
+  await expect(page.getByTestId("layout-grid")).toHaveCount(0);
+  await canvas(page).locator("p").first().hover();
+  await page.keyboard.down("Alt");
+  await expect(page.getByTestId("measure").first()).toContainText(/\d+/);
+  await page.keyboard.up("Alt");
+  await expect(page.getByTestId("measure")).toHaveCount(0);
+});
