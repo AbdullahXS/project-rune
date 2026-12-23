@@ -28,6 +28,31 @@ at-least-once, handlers must be idempotent). Production runs `uv run python -m a
 (`--once` drains what is due and exits). `app.dev` sets `RUN_WORKER=true`, which runs the same loop
 inside the API process.
 
+## Production operations
+All under `/orgs/{org_id}`. Jobs, tasks, discussion, deliveries and presets are internal
+(guests get 403); guests with comment access can raise requests and take part in reviews.
+
+- Requests -> jobs: `POST requests/{id}/accept` creates the job in one transaction and is
+  idempotent. The brief follows the request to its job.
+- Jobs move through one state machine (`services/job_states.py`); illegal moves and stale
+  `version` values answer 409. Reviews and deliveries move jobs automatically.
+- Reviews pin an immutable snapshot and its files. The outcome is computed only in
+  `review_service._evaluate`, under a row lock.
+- Deliveries say "approved" only when the claimed review is approved and the project still has
+  exactly that content. Sending anything else needs a manager and a recorded reason. Sent
+  deliveries cannot change. The worker builds the ZIP. The server cannot verify that an
+  uploaded file was rendered from the approved document; the status is about the project.
+- Scheduled procedures and due-soon reminders run from the worker, so without `app.worker`
+  (or `RUN_WORKER=true`) nothing scheduled happens. After downtime only the latest missed
+  occurrence is created.
+
+### Share links (`/share/{token}`)
+Public. Tokens are random 256-bit values stored only as hashes and shown once. A passcode, when
+set, goes in the `X-Share-Passcode` header (five failures lock the link for 15 minutes).
+Unknown, expired and revoked links answer the same 404. Names and emails typed by visitors are
+self-declared and reported as `verified: false`. Responses are `no-store` / `no-referrer`, and
+tokens are redacted from this app's logs. Configure any reverse proxy to do the same.
+
 ## OpenAPI contract
 `openapi.json` is checked in and drift-tested. After changing routes or schemas, regenerate it:
 ```bash

@@ -20,18 +20,28 @@ from app.api.routes import (
     activity,
     assets,
     auth,
+    brief_templates,
     capabilities,
     clients,
     collections,
+    deliveries,
     folders,
     health,
     invitations,
+    jobs,
     members,
     mfa,
     org_projects,
     organisations,
+    presets,
+    procedures,
     projects,
+    requests,
     resources,
+    reviews,
+    search,
+    share,
+    share_links,
     signed_files,
     snapshots,
     teams,
@@ -48,7 +58,12 @@ from app.storage import create_storage
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 # Multipart uploads have their own, larger limit (enforced again while streaming).
-_UPLOAD_PATH_RE = re.compile(r"^/(projects/[^/]+/assets|orgs/[^/]+/resources)$")
+_UPLOAD_PATH_RE = re.compile(
+    r"^/(projects/[^/]+/assets|orgs/[^/]+/(resources|requests/[^/]+/attachments"
+    r"|deliveries/[^/]+/items))$"
+)
+# A share token is a credential: it must never reach the logs.
+_SHARE_TOKEN_RE = re.compile(r"^/share/[^/]+")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -92,6 +107,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(request_id=request_id)
         start = time.perf_counter()
+        shared = request.url.path.startswith("/share/")
+        safe_path = _SHARE_TOKEN_RE.sub("/share/[token]", request.url.path)
         try:
             declared = request.headers.get("content-length", "")
             limit = settings.max_document_bytes + 1_048_576
@@ -106,7 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as exc:
             get_logger().error(
                 "unhandled_exception",
-                path=request.url.path,
+                path=safe_path,
                 error_type=type(exc).__name__,
                 exc_info=exc,
             )
@@ -114,10 +131,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 error_body("internal_error", "Internal server error"), status_code=500
             )
         response.headers["X-Request-ID"] = request_id
+        if shared:
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Cache-Control"] = "no-store"
         get_logger().info(
             "request",
             method=request.method,
-            path=request.url.path,
+            path=safe_path,
             status=response.status_code,
             duration_ms=round((time.perf_counter() - start) * 1000, 1),
         )
@@ -129,7 +149,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", CSRF_HEADER, "X-Request-ID"],
+        allow_headers=[
+            "Content-Type",
+            "Authorization",
+            CSRF_HEADER,
+            "X-Request-ID",
+            "X-Share-Passcode",
+        ],
         expose_headers=["X-Request-ID", "Retry-After"],
     )
 
@@ -141,19 +167,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         account,
         activity,
         assets,
+        brief_templates,
         clients,
         collections,
+        deliveries,
         folders,
         invitations,
+        jobs,
         members,
         mfa,
         org_projects,
         organisations,
+        presets,
+        procedures,
+        requests,
         resources,
+        reviews,
+        search,
+        share_links,
         teams,
         workspaces,
     ):
         app.include_router(module.router, responses=AUTHED_ERRORS)
+    app.include_router(share.router, responses=COMMON_ERRORS)
     app.include_router(signed_files.router, responses=COMMON_ERRORS)
     app.include_router(capabilities.router)
     return app

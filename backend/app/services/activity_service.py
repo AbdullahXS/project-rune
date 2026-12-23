@@ -7,12 +7,29 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Activity, Notification
+from app.core.errors import AppError
+from app.email.jobs import queue_email
+from app.models import Activity, Notification, NotificationPreference
 from app.repositories import activity as activity_repo
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.services import access
 from app.services.pagination import decode_cursor, page
+
+# Kinds a person can switch off; the value says whether they also go out by email.
+NOTIFICATION_KINDS = {
+    "job.assigned": True,
+    "task.assigned": True,
+    "mention": True,
+    "review.requested": True,
+    "review.decided": True,
+    "due_soon": True,
+    "delivery.sent": True,
+    "delivery.downloaded": True,
+    "request.updated": False,
+}
+# What guests may see in the activity feed; production events stay internal.
+GUEST_OBJECT_TYPES = ("request", "review", "project", "resource", "workspace")
 
 
 async def record_activity(
@@ -58,7 +75,16 @@ async def notify(
     recipients = set(user_ids)
     if org_id is not None and recipients:
         recipients &= await org_repo.active_member_ids(session, org_id)
+    if not recipients:
+        return
+    chosen = await activity_repo.preferences_of(session, list(recipients))
+    by_email = []
     for user_id in recipients:
+        preference = chosen.get(user_id, {}).get(kind, {})
+        if NOTIFICATION_KINDS.get(kind) and preference.get("email", True):
+            by_email.append(user_id)
+        if not preference.get("in_app", True):
+            continue
         session.add(
             Notification(
                 user_id=user_id,
@@ -71,6 +97,40 @@ async def notify(
             )
         )
     await session.flush()
+    # The request and worker sessions carry the settings; email goes through the queue.
+    settings = session.info.get("settings")
+    if settings is not None and by_email:
+        for address in (await activity_repo.emails_of(session, by_email)).values():
+            text = f"{body or title}\n\n{settings.public_app_url}\n"
+            await queue_email(session, settings, address, title[:200], text)
+
+
+async def get_preferences(session: AsyncSession, user_id: uuid.UUID) -> dict[str, dict[str, bool]]:
+    stored = (await activity_repo.preferences_of(session, [user_id])).get(user_id, {})
+    return {
+        kind: {
+            "in_app": stored.get(kind, {}).get("in_app", True),
+            "email": emails and stored.get(kind, {}).get("email", True),
+        }
+        for kind, emails in NOTIFICATION_KINDS.items()
+    }
+
+
+async def set_preferences(
+    session: AsyncSession, user_id: uuid.UUID, changes: dict[str, dict[str, bool]]
+) -> dict[str, dict[str, bool]]:
+    unknown = set(changes) - set(NOTIFICATION_KINDS)
+    if unknown:
+        raise AppError(422, "unknown_kind", "Unknown notification kind", sorted(unknown))
+    row = await session.get(NotificationPreference, user_id)
+    if row is None:
+        row = await repo.add(session, NotificationPreference(user_id=user_id, preferences={}))
+    merged = {**row.preferences}
+    for kind, values in changes.items():
+        merged[kind] = {**merged.get(kind, {}), **values}
+    row.preferences = merged
+    await session.flush()
+    return await get_preferences(session, user_id)
 
 
 async def list_activity(
@@ -80,7 +140,13 @@ async def list_activity(
     ctx = await access.authorize_org(session, user_id, org_id)
     levels = await access.workspace_levels(session, ctx)
     rows = await activity_repo.list_activity(
-        session, org_id, list(levels), not ctx.is_guest, limit + 1, after
+        session,
+        org_id,
+        list(levels),
+        not ctx.is_guest,
+        limit + 1,
+        after,
+        GUEST_OBJECT_TYPES if ctx.is_guest else None,
     )
     return page(rows, limit)
 

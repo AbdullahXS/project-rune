@@ -31,6 +31,7 @@ SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     async for session in session_scope(request.app.state.session_factory):
+        session.info["settings"] = request.app.state.settings
         yield session
 
 
@@ -70,7 +71,10 @@ def _rate_limit(kind: str):
             return
         ip = client_ip(request)
         limiter: SlidingWindowLimiter = request.app.state.limiter
-        if kind == "auth":
+        if kind == "share":
+            # Public and token-addressed: keyed by address only.
+            key, limit = f"share:{ip}", settings.rate_limit_default_per_minute
+        elif kind == "auth":
             key, limit = f"auth:{request.url.path}:{ip}", settings.rate_limit_auth_per_minute
         else:
             token, _ = _extract_access(request)
@@ -96,6 +100,7 @@ def _rate_limit(kind: str):
 
 default_rate_limit = _rate_limit("default")
 auth_rate_limit = _rate_limit("auth")
+share_rate_limit = _rate_limit("share")
 
 
 async def current_user(request: Request, session: SessionDep, settings: SettingsDep) -> User:

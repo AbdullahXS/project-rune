@@ -2,14 +2,18 @@ import asyncio
 import hashlib
 import hmac
 import os
+import shutil
 import time
 import uuid
+from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import urlencode
 
 from app.core.config import Settings
 from app.core.crypto import derive_key
 from app.storage.base import check_key
+
+CHUNK = 256 * 1024
 
 
 class LocalStorage:
@@ -38,6 +42,26 @@ class LocalStorage:
 
     async def put(self, key: str, data: bytes, mime: str) -> None:
         await asyncio.to_thread(self._write, key, data)
+
+    def _copy(self, key: str, source: Path) -> None:
+        path = self._path(key)
+        if path.is_file():
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+        shutil.copyfile(source, temp)
+        os.replace(temp, path)
+
+    async def put_file(self, key: str, source: Path, mime: str) -> None:
+        await asyncio.to_thread(self._copy, key, source)
+
+    async def stream(self, key: str) -> AsyncIterator[bytes]:
+        handle = await asyncio.to_thread(self._path(key).open, "rb")
+        try:
+            while chunk := await asyncio.to_thread(handle.read, CHUNK):
+                yield chunk
+        finally:
+            handle.close()
 
     async def get(self, key: str) -> bytes:
         return await asyncio.to_thread(self._path(key).read_bytes)

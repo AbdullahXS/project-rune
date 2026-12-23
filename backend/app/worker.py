@@ -3,22 +3,29 @@
 import asyncio
 import contextlib
 import sys
+import time
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.email.jobs
-import app.services.account_jobs  # noqa: F401
+import app.services.account_jobs
+import app.services.delivery_archive  # noqa: F401  (registers handlers)
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.db.session import create_engine, create_session_factory
-from app.services import queue
+from app.services import periodic, queue
 
 POLL_SECONDS = 2.0
+TICK_SECONDS = 30.0
 
 
 async def run_forever(settings: Settings, factory: async_sessionmaker[AsyncSession]) -> None:
+    next_tick = 0.0
     while True:
         try:
+            if time.monotonic() >= next_tick:
+                next_tick = time.monotonic() + TICK_SECONDS
+                await periodic.tick(settings, factory)
             if await queue.run_one(settings, factory):
                 continue
         except asyncio.CancelledError:
@@ -35,6 +42,7 @@ async def _main(once: bool) -> None:
     factory = create_session_factory(engine)
     try:
         if once:
+            await periodic.tick(settings, factory)
             await queue.drain(settings, factory)
         else:
             await run_forever(settings, factory)

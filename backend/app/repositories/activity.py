@@ -4,7 +4,14 @@ from datetime import datetime
 from sqlalchemy import and_, exists, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Activity, Membership, Notification, Organisation
+from app.models import (
+    Activity,
+    Membership,
+    Notification,
+    NotificationPreference,
+    Organisation,
+    User,
+)
 
 Cursor = tuple[datetime, uuid.UUID]
 
@@ -16,11 +23,14 @@ async def list_activity(
     include_org_wide: bool,
     limit: int,
     after: Cursor | None,
+    object_types: tuple[str, ...] | None = None,
 ) -> list[Activity]:
     scope = Activity.workspace_id.in_(workspace_ids)
     if include_org_wide:
         scope = or_(scope, Activity.workspace_id.is_(None))
     stmt = select(Activity).where(Activity.org_id == org_id, scope)
+    if object_types is not None:
+        stmt = stmt.where(Activity.object_type.in_(object_types))
     if after:
         stmt = stmt.where(tuple_(Activity.created_at, Activity.id) < tuple_(*after))
     stmt = stmt.order_by(Activity.created_at.desc(), Activity.id.desc()).limit(limit)
@@ -67,3 +77,13 @@ async def mark_all_read(session: AsyncSession, user_id: uuid.UUID, now: datetime
         .where(Notification.user_id == user_id, Notification.read_at.is_(None))
         .values(read_at=now)
     )
+
+
+async def preferences_of(session: AsyncSession, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
+    stmt = select(NotificationPreference).where(NotificationPreference.user_id.in_(user_ids))
+    return {p.user_id: p.preferences for p in (await session.scalars(stmt)).all()}
+
+
+async def emails_of(session: AsyncSession, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+    stmt = select(User.id, User.email).where(User.id.in_(user_ids), User.deleted_at.is_(None))
+    return {row.id: row.email for row in (await session.execute(stmt)).all()}

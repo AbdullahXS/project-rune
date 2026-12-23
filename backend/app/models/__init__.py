@@ -1,5 +1,6 @@
 from app.models.account import EmailToken, RecoveryCode, UserMfa
 from app.models.activity import Activity, Notification, QueuedJob
+from app.models.delivery import Delivery, DeliveryEvent, DeliveryItem
 from app.models.organisation import (
     Client,
     Invitation,
@@ -9,6 +10,20 @@ from app.models.organisation import (
     TeamMember,
     Workspace,
     WorkspaceGrant,
+)
+from app.models.production import (
+    Brief,
+    BriefTemplate,
+    Job,
+    JobComment,
+    JobPerson,
+    NotificationPreference,
+    Preset,
+    Procedure,
+    ProcedureRun,
+    Request,
+    RequestAttachment,
+    Task,
 )
 from app.models.project import Project
 from app.models.refresh_token import RefreshToken
@@ -21,30 +36,59 @@ from app.models.resource import (
     ResourceFolder,
     ResourceUsage,
 )
+from app.models.review import (
+    Review,
+    ReviewAsset,
+    ReviewComment,
+    ReviewDecision,
+    Reviewer,
+    ShareLink,
+)
 from app.models.snapshot import ProjectSnapshot, SnapshotReason
 from app.models.user import User
 
 __all__ = [
     "Activity",
     "Blob",
+    "Brief",
+    "BriefTemplate",
     "Client",
     "Collection",
     "CollectionItem",
+    "Delivery",
+    "DeliveryEvent",
+    "DeliveryItem",
     "EmailToken",
     "Invitation",
+    "Job",
+    "JobComment",
+    "JobPerson",
     "Membership",
     "Notification",
+    "NotificationPreference",
     "Organisation",
+    "Preset",
+    "Procedure",
+    "ProcedureRun",
     "Project",
     "ProjectAsset",
     "ProjectSnapshot",
     "QueuedJob",
     "RecoveryCode",
     "RefreshToken",
+    "Request",
+    "RequestAttachment",
     "Resource",
     "ResourceFolder",
     "ResourceUsage",
+    "Review",
+    "ReviewAsset",
+    "ReviewComment",
+    "ReviewDecision",
+    "Reviewer",
+    "ShareLink",
     "SnapshotReason",
+    "Task",
     "Team",
     "TeamMember",
     "User",

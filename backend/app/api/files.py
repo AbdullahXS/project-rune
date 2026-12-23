@@ -1,6 +1,9 @@
 """Multipart uploads with a hard cap, and safe file responses."""
 
+from collections.abc import AsyncIterator
+
 from fastapi import Request, Response
+from fastapi.responses import StreamingResponse
 from starlette.datastructures import FormData, UploadFile
 from starlette.formparsers import MultiPartException
 
@@ -75,5 +78,18 @@ def file_response(data: bytes, mime: str, filename: str, *, attachment: bool = F
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; sandbox",
             "Cache-Control": "private, max-age=3600",
+        },
+    )
+
+
+def stream_attachment(chunks: AsyncIterator[bytes], mime: str, filename: str) -> Response:
+    return StreamingResponse(
+        chunks,
+        media_type=mime,
+        headers={
+            "Content-Disposition": content_disposition(filename, True),
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Cache-Control": "private, no-store",
         },
     )

@@ -8,11 +8,14 @@ from app.models import (
     Blob,
     EmailToken,
     Invitation,
+    JobPerson,
     Membership,
     Notification,
+    NotificationPreference,
     Organisation,
     Project,
     RecoveryCode,
+    Task,
     TeamMember,
     UserMfa,
     WorkspaceGrant,
@@ -107,7 +110,16 @@ async def notifications_of(session: AsyncSession, user_id: uuid.UUID) -> list[No
 
 
 async def erase_personal_data(session: AsyncSession, user_id: uuid.UUID, email: str) -> None:
-    for model in (WorkspaceGrant, TeamMember, Membership, Notification, EmailToken):
+    await session.execute(update(Task).where(Task.assignee_id == user_id).values(assignee_id=None))
+    for model in (
+        WorkspaceGrant,
+        TeamMember,
+        Membership,
+        Notification,
+        EmailToken,
+        JobPerson,
+        NotificationPreference,
+    ):
         await session.execute(delete(model).where(model.user_id == user_id))
     await delete_mfa(session, user_id)
     await session.execute(delete(Invitation).where(Invitation.email == email))

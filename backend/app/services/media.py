@@ -7,6 +7,7 @@ import hashlib
 import io
 import re
 import warnings
+import zipfile
 from dataclasses import dataclass
 
 from defusedxml import ElementTree
@@ -243,11 +244,31 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def process(data: bytes) -> ProcessedFile:
+def sniff_deliverable(data: bytes, filename: str) -> str | None:
+    """Extra formats allowed only as delivery items; always served as attachments."""
+    if data.startswith(b"PK\x03\x04"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                names = archive.namelist()
+        except (zipfile.BadZipFile, ValueError, OSError) as exc:
+            raise _reject("invalid_archive", "The archive is damaged") from exc
+        if filename.lower().endswith(".rune") and "document.json" in names:
+            return "application/vnd.rune+zip"
+        return "application/zip"
+    start = data[:1024].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    if start.startswith((b"<!doctype html", b"<html")):
+        return "text/html"
+    return None
+
+
+def process(data: bytes, *, filename: str = "", deliverable: bool = False) -> ProcessedFile:
     """Blocking and CPU-bound: call through asyncio.to_thread."""
     if not data:
         raise _reject("empty_file", "The file is empty")
     mime = sniff(data)
+    if deliverable:
+        # HTML may contain an inline <svg>, so it is recognised first.
+        mime = sniff_deliverable(data, filename) or mime
     if mime is None:
         raise _reject("unsupported_type", "This file type is not allowed", 415)
     if mime in _RASTER_FORMATS:

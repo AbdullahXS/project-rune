@@ -14,8 +14,10 @@ from app.services import access, media
 from app.storage import Storage, blob_key
 
 
-async def process_upload(data: bytes) -> media.ProcessedFile:
-    return await asyncio.to_thread(media.process, data)
+async def process_upload(
+    data: bytes, *, filename: str = "", deliverable: bool = False
+) -> media.ProcessedFile:
+    return await asyncio.to_thread(media.process, data, filename=filename, deliverable=deliverable)
 
 
 async def store_blob(

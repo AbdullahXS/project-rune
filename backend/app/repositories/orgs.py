@@ -1,13 +1,15 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     Invitation,
+    JobPerson,
     Membership,
     Organisation,
+    Task,
     Team,
     TeamMember,
     User,
@@ -112,7 +114,12 @@ async def count_active_owners(session: AsyncSession, org_id: uuid.UUID) -> int:
 
 
 async def remove_person(session: AsyncSession, org_id: uuid.UUID, user_id: uuid.UUID) -> None:
-    for model in (WorkspaceGrant, TeamMember, Membership):
+    await session.execute(
+        update(Task)
+        .where(Task.org_id == org_id, Task.assignee_id == user_id)
+        .values(assignee_id=None)
+    )
+    for model in (JobPerson, WorkspaceGrant, TeamMember, Membership):
         await session.execute(delete(model).where(model.org_id == org_id, model.user_id == user_id))
 
 

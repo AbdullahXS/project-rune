@@ -1,6 +1,8 @@
 """S3-compatible storage (AWS, R2, MinIO). boto3 is blocking, so calls run in a thread."""
 
 import asyncio
+from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 from app.core.config import Settings
@@ -34,6 +36,23 @@ class S3Storage:
             Body=data,
             ContentType=mime,
         )
+
+    async def put_file(self, key: str, source: Path, mime: str) -> None:
+        await asyncio.to_thread(
+            self.client.upload_file,
+            str(source),
+            self.bucket,
+            check_key(key),
+            ExtraArgs={"ContentType": mime},
+        )
+
+    async def stream(self, key: str) -> AsyncIterator[bytes]:
+        response = await asyncio.to_thread(
+            self.client.get_object, Bucket=self.bucket, Key=check_key(key)
+        )
+        body = response["Body"]
+        while chunk := await asyncio.to_thread(body.read, 256 * 1024):
+            yield chunk
 
     async def get(self, key: str) -> bytes:
         def read() -> bytes:

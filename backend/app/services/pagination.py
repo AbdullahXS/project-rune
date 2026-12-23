@@ -2,6 +2,7 @@
 
 import base64
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -28,3 +29,20 @@ def page(rows: list[Any], limit: int, field: str = "created_at") -> tuple[list[A
         return rows, None
     rows = rows[:limit]
     return rows, encode_cursor(getattr(rows[-1], field), rows[-1].id)
+
+
+def encode_value_cursor(value: Any, row_id: uuid.UUID) -> str:
+    text = value.isoformat() if hasattr(value, "isoformat") else repr(value)
+    return base64.urlsafe_b64encode(f"{text}|{row_id}".encode()).decode()
+
+
+def decode_value_cursor(
+    cursor: str | None, parse: Callable[[str], Any]
+) -> tuple[Any, uuid.UUID] | None:
+    if not cursor:
+        return None
+    try:
+        value, row_id = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
+        return parse(value), uuid.UUID(row_id)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise AppError(400, "bad_cursor", "Invalid pagination cursor") from exc

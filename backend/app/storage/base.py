@@ -1,5 +1,7 @@
 import re
 import uuid
+from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Protocol
 
 _KEY = re.compile(r"^(orgs|users)/[0-9a-f-]{36}/[0-9a-f]{64}(\.thumb\.webp)?$")
@@ -30,7 +32,15 @@ class Storage(Protocol):
 
     async def put(self, key: str, data: bytes, mime: str) -> None: ...
 
+    async def put_file(self, key: str, source: Path, mime: str) -> None:
+        """Store a file from disk without reading it into memory."""
+        ...
+
     async def get(self, key: str) -> bytes: ...
+
+    def stream(self, key: str) -> AsyncIterator[bytes]:
+        """Chunks of a stored object, for large downloads."""
+        ...
 
     async def delete(self, key: str) -> None: ...
 

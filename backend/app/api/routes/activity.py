@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from app.api.deps import CurrentUser, SessionDep, default_rate_limit
 from app.schemas.activity import ActivityOut, ActivityPage, NotificationOut, NotificationPage
+from app.schemas.production import Preference, PreferencePatch
 from app.services import activity_service
 
 router = APIRouter(dependencies=[Depends(default_rate_limit)])
@@ -55,3 +56,18 @@ async def read_notification(
 async def read_all_notifications(user: CurrentUser, session: SessionDep) -> Response:
     await activity_service.mark_all_read(session, user.id)
     return Response(status_code=204)
+
+
+@router.get("/notifications/preferences", tags=["notifications"])
+async def get_preferences(user: CurrentUser, session: SessionDep) -> dict[str, Preference]:
+    rows = await activity_service.get_preferences(session, user.id)
+    return {kind: Preference.model_validate(v) for kind, v in rows.items()}
+
+
+@router.put("/notifications/preferences", tags=["notifications"])
+async def put_preferences(
+    body: dict[str, PreferencePatch], user: CurrentUser, session: SessionDep
+) -> dict[str, Preference]:
+    changes = {k: v.model_dump(exclude_none=True) for k, v in body.items()}
+    rows = await activity_service.set_preferences(session, user.id, changes)
+    return {kind: Preference.model_validate(v) for kind, v in rows.items()}

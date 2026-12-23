@@ -9,14 +9,17 @@ Workspace levels: view < comment < edit.
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import security
 from app.core.errors import AppError
-from app.models import Membership, Organisation, Project, Workspace
+from app.models import Delivery, Membership, Organisation, Project, Review, ShareLink, Workspace
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import projects as project_repo
+from app.repositories import review as review_repo
 from app.repositories import workspaces as workspace_repo
 
 ROLE_RANK = {"guest": 0, "viewer": 1, "creator": 2, "manager": 3, "admin": 4, "owner": 5}
@@ -154,6 +157,34 @@ async def authorize_library(
         require_role(ctx, "creator")
 
 
+def require_staff(ctx: OrgContext) -> None:
+    """Production data (jobs, tasks, discussion, deliveries) is internal: never for guests."""
+    require_role(ctx, "viewer")
+
+
+async def authorize_row[T](
+    session: AsyncSession,
+    ctx: OrgContext,
+    model: type[T],
+    row_id: uuid.UUID,
+    level: str = "view",
+    *,
+    what: str = "Not found",
+    for_update: bool = False,
+) -> T:
+    """An organisation row that lives in a workspace: fetched by (org, id), then checked."""
+    row = await repo.get_in_org(session, model, ctx.org_id, row_id, for_update=for_update)
+    if row is None:
+        raise not_found(what)
+    try:
+        await authorize_workspace(session, ctx, row.workspace_id, level)  # type: ignore[attr-defined]
+    except AppError as exc:
+        if exc.status_code == 404:
+            raise not_found(what) from exc
+        raise
+    return row
+
+
 async def authorize_project(
     session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID, level: str = "view"
 ) -> tuple[Project, OrgContext | None]:
@@ -173,3 +204,82 @@ async def authorize_project(
             raise not_found("Project not found") from exc
         raise
     return project, ctx
+
+
+# Share links: how people without an account are authorised.
+
+PASSCODE_ATTEMPTS = 5
+PASSCODE_LOCKOUT = timedelta(minutes=15)
+
+
+@dataclass(frozen=True)
+class ShareContext:
+    link: ShareLink
+    org: Organisation
+    target: Review | Delivery
+
+    @property
+    def review(self) -> Review:
+        if not isinstance(self.target, Review):
+            raise not_found("Link not found")
+        return self.target
+
+    @property
+    def delivery(self) -> Delivery:
+        if not isinstance(self.target, Delivery):
+            raise not_found("Link not found")
+        return self.target
+
+
+async def _check_passcode(session: AsyncSession, link: ShareLink, passcode: str | None) -> None:
+    now = datetime.now(UTC)
+    if link.locked_until and link.locked_until > now:
+        wait = int((link.locked_until - now).total_seconds()) + 1
+        raise AppError(
+            429,
+            "passcode_locked",
+            "Too many wrong passcodes; try again later",
+            {"retry_after": wait},
+            headers={"Retry-After": str(wait)},
+        )
+    if not passcode:
+        raise AppError(401, "passcode_required", "This link needs a passcode")
+    ok, _ = security.verify_password(link.passcode_hash, passcode)
+    if ok:
+        link.failed_attempts, link.locked_until = 0, None
+        return
+    link.failed_attempts += 1
+    if link.failed_attempts >= PASSCODE_ATTEMPTS:
+        link.failed_attempts, link.locked_until = 0, now + PASSCODE_LOCKOUT
+    await session.commit()  # the failure counts even though the request is refused
+    raise AppError(401, "wrong_passcode", "That passcode is not correct")
+
+
+async def authorize_share(
+    session: AsyncSession, token: str, passcode: str | None, permission: str = "view"
+) -> ShareContext:
+    """Unknown, expired and revoked all answer the same 404. Drops to the tenant's RLS role."""
+    missing = not_found("Link not found")
+    digest = security.hash_token(token)
+    link = await review_repo.link_by_hash(session, digest)
+    if link is not None and link.passcode_hash:
+        link = await review_repo.link_by_hash(session, digest, for_update=True)
+    now = datetime.now(UTC)
+    if link is None or link.revoked_at is not None or link.expires_at <= now:
+        raise missing
+    org = await org_repo.get_org(session, link.org_id)
+    target = await review_repo.link_target(session, link) if org else None
+    if org is None or target is None:
+        raise missing
+    if isinstance(target, Review):
+        project = await review_repo.project(session, target.project_id)
+        if project is None or project.deleted_at is not None:
+            raise missing  # deleting the project withdraws what was shared from it
+    if link.passcode_hash:
+        await _check_passcode(session, link, passcode)
+    if permission not in link.permissions:
+        raise forbidden("This link does not allow that")
+    link.last_used_at = now
+    await session.flush()
+    await set_tenant(session, link.org_id)
+    return ShareContext(link, org, target)
