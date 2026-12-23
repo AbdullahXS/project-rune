@@ -171,6 +171,8 @@ describe("bridge", () => {
     }
     expect(scopeFor("POST", "/v1/reviews")).toBeUndefined();
     expect(scopeFor("GET", "/v1/me")).toBeNull();
+    expect(scopeFor("GET", "/v1/workspaces")).toBe("workspaces:read");
+    expect(scopeFor("POST", "/v1/workspaces")).toBeUndefined();
     expect(scopeFor("PUT", "/v1/projects/abc/document")).toBe("projects:write");
   });
 });

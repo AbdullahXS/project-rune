@@ -49,6 +49,9 @@ border:1px solid #8886}</style>
 		const id = encodeURIComponent;
 		return {
 			me: () => get("/v1/me"),
+			workspaces: { 
+			/** Needs `workspaces:read`. */
+list: () => get("/v1/workspaces") },
 			projects: {
 				list: (query) => get("/v1/projects", query),
 				get: (project) => get(`/v1/projects/${id(project)}`),
@@ -83,6 +86,7 @@ border:1px solid #8886}</style>
 	}
 	// src/permissions.ts
 	var AREAS = [
+		"workspaces",
 		"projects",
 		"resources",
 		"clients",
@@ -92,11 +96,12 @@ border:1px solid #8886}</style>
 		"deliveries"
 	];
 	var READ_ONLY = [
+		"workspaces",
 		"clients",
 		"reviews",
 		"deliveries"
 	];
-	var OPEN = ["/v1/me", "/v1/workspaces"];
+	var OPEN = ["/v1/me"];
 	/**
 	* The permission a call needs: a scope name, `null` when any caller may make it, or
 	* `undefined` when it is not an API call at all. The server enforces the same rules.

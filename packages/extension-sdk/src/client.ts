@@ -15,6 +15,13 @@ export interface Caller {
   workspace_ids: string[] | null;
 }
 
+export interface Workspace {
+  id: string;
+  name: string;
+  client_id: string | null;
+  archived: boolean;
+}
+
 export interface Project {
   id: string;
   workspace_id: string;
@@ -93,6 +100,10 @@ export function createClient(send: Transport) {
   const id = encodeURIComponent;
   return {
     me: () => get<Caller>("/v1/me"),
+    workspaces: {
+      /** Needs `workspaces:read`. */
+      list: () => get<{ items: Workspace[] }>("/v1/workspaces"),
+    },
     projects: {
       list: (query?: PageQuery & { workspace_id?: string }) =>
         get<Page<Project>>("/v1/projects", query),

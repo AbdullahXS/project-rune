@@ -1,8 +1,17 @@
 import type { Method } from "./protocol.ts";
 
-const AREAS = ["projects", "resources", "clients", "requests", "jobs", "reviews", "deliveries"];
-const READ_ONLY = ["clients", "reviews", "deliveries"];
-const OPEN = ["/v1/me", "/v1/workspaces"];
+const AREAS = [
+  "workspaces",
+  "projects",
+  "resources",
+  "clients",
+  "requests",
+  "jobs",
+  "reviews",
+  "deliveries",
+];
+const READ_ONLY = ["workspaces", "clients", "reviews", "deliveries"];
+const OPEN = ["/v1/me"];
 
 /**
  * The permission a call needs: a scope name, `null` when any caller may make it, or

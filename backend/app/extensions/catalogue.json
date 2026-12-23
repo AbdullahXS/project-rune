@@ -25,7 +25,7 @@
         ]
       },
       "package": "rune.brand-colours-1.0.0.html",
-      "sha256": "84902d2064f2f66af8b597d5180b48171857901fdf318f2fa94d572e7f345408"
+      "sha256": "e85760536a17da3756775073189784846f282c13bbe4f1bdf0e4c08e82cf2ba2"
     },
     {
       "manifest": {
@@ -52,7 +52,7 @@
         ]
       },
       "package": "rune.jobs-due-1.0.0.html",
-      "sha256": "20b59850862ebc3c51ce9200c86831c096d1c41e2029a9339e43bea243d37791"
+      "sha256": "3530b787824fdca059452b10cfab989db43133b7f4d05aaee748f937e063ac16"
     }
   ]
 }
