@@ -4,7 +4,7 @@
 
 Please do not open a public issue for a security problem.
 
-Report it privately through **GitHub Security Advisories** on this repository: go to the **Security** tab, then **Report a vulnerability**. The repository is private for now, so only invited collaborators can see or use this channel. Include:
+Report it privately through **GitHub Security Advisories** on this repository: go to the **Security** tab, then **Report a vulnerability**. Include:
 
 - a description of the issue and its impact,
 - steps to reproduce, or a proof of concept,
@@ -14,7 +14,7 @@ You can expect an acknowledgement within a few business days. We will agree on a
 
 ## Supported versions
 
-No version of Project Rune has been released yet. Security fixes are applied to the `main` branch only.
+Rune is in alpha. Security fixes go into the `main` branch and the next alpha version; older versions are not updated.
 
 ## Scope and trust model
 
