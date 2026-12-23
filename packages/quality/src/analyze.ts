@@ -319,10 +319,101 @@ function checkDrift(doc: RuneDocument, visit: Visit, report: Report) {
   }
 }
 
+const withoutScroll = ({ scroll: _scroll, ...rest }: NonNullable<RuneNode["motion"]>) => rest;
+
+/** Anchors that exist in a page's markup: page nodes only, as the renderer emits them. */
+const anchorsOf = (visits: readonly Visit[]) =>
+  visits.flatMap((v) => (!v.shared && v.node.anchor ? [v.node.anchor] : []));
+
+const slugOf = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+/** The one page node that the anchor obviously names, if exactly one does. */
+function namedNode(visits: readonly Visit[], anchor: string): RuneNode | null {
+  const wanted = slugOf(anchor);
+  if (!wanted) return null;
+  const hits = visits.filter(
+    (v) =>
+      !v.shared &&
+      !v.node.anchor &&
+      (slugOf(v.node.name ?? "") === wanted ||
+        (v.node.type === "heading" && slugOf(v.node.props.text) === wanted)),
+  );
+  return hits.length === 1 ? (hits[0]?.node ?? null) : null;
+}
+
+function checkLink(
+  doc: RuneDocument,
+  visit: Visit,
+  href: string,
+  pages: ReadonlyMap<string, Visit[]>,
+  report: Report,
+) {
+  const { node, pageId, shared } = visit;
+  const at = { nodeId: node.id, pageId };
+  if (href === "#") {
+    report({
+      ...at,
+      rule: "placeholder-link",
+      severity: "warning",
+      message: `${label(node)} does not lead anywhere yet`,
+    });
+    return;
+  }
+  const isPage = href.startsWith("/");
+  if (!isPage && !href.startsWith("#")) return;
+  const hash = href.indexOf("#");
+  const anchor = hash < 0 ? "" : href.slice(hash + 1);
+  let targetId = pageId;
+  if (isPage) {
+    const slug = (/^\/([^?#]*)/.exec(href)?.[1] ?? "").replace(/\/$/, "").replace(/\.html$/, "");
+    const target = Object.values(doc.pages).find((p) => p.slug === slug);
+    if (!target) {
+      report({
+        ...at,
+        rule: "broken-link",
+        severity: "error",
+        message: `${label(node)} links to "${href}" but there is no such page`,
+      });
+      return;
+    }
+    targetId = target.id;
+  }
+  if (!anchor) return;
+  const visits = pages.get(targetId) ?? [];
+  const anchors = anchorsOf(visits);
+  if (anchors.includes(anchor)) return;
+
+  // Repairs, only when there is exactly one candidate. A component's link is left alone.
+  const relink = (value: string): Operation[] => [
+    { type: "node.updateProps", params: { nodeId: node.id, props: { href: value } } },
+  ];
+  const prefix = href.slice(0, hash);
+  const sameSpelling = anchors.filter((a) => slugOf(a) === slugOf(anchor));
+  const elsewhere = [...pages].filter(([, v]) => anchorsOf(v).includes(anchor));
+  const named = namedNode(visits, anchor);
+  let fix: Operation[] | undefined;
+  if (sameSpelling.length === 1) {
+    if (!shared) fix = relink(`${prefix}#${sameSpelling[0]}`);
+  } else if (!isPage && elsewhere.length === 1) {
+    const slug = doc.pages[elsewhere[0]?.[0] ?? ""]?.slug ?? "";
+    if (!shared) fix = relink(`/${slug}#${anchor}`);
+  } else if (named && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(anchor)) {
+    fix = [{ type: "node.setAnchor", params: { nodeId: named.id, anchor } }];
+  }
+  report({
+    ...at,
+    rule: "broken-link",
+    severity: "warning",
+    message: `${label(node)} points to "#${anchor}", which nothing on the target page provides`,
+    ...(fix && { fix }),
+  });
+}
+
 function checkNode(
   doc: RuneDocument,
   visit: Visit,
   layouts: readonly LayoutInput[],
+  pages: ReadonlyMap<string, Visit[]>,
   report: Report,
 ) {
   const { node, pageId, shared } = visit;
@@ -379,32 +470,25 @@ function checkNode(
   }
 
   if (node.type === "link" || (node.type === "button" && node.props.href !== undefined)) {
-    const href = node.props.href as string;
-    if (href === "#") {
-      report({
-        ...at,
-        rule: "placeholder-link",
-        severity: "warning",
-        message: `${label(node)} does not lead anywhere yet`,
-      });
-    } else if (href.startsWith("#")) {
-      report({
-        ...at,
-        rule: "broken-link",
-        severity: "warning",
-        message: `${label(node)} points to "${href}", which no element provides`,
-      });
-    } else if (href.startsWith("/")) {
-      const slug = (/^\/([^?#]*)/.exec(href)?.[1] ?? "").replace(/\/$/, "").replace(/\.html$/, "");
-      if (!Object.values(doc.pages).some((p) => p.slug === slug)) {
-        report({
-          ...at,
-          rule: "broken-link",
-          severity: "error",
-          message: `${label(node)} links to "${href}" but there is no such page`,
-        });
-      }
-    }
+    checkLink(doc, visit, node.props.href as string, pages, report);
+  }
+
+  // An entrance and a scroll "reveal" are both a one-time appearance; only the entrance plays.
+  if (node.motion?.entrance && node.motion.scroll?.preset === "reveal") {
+    report({
+      ...at,
+      rule: "motion-conflict",
+      severity: "info",
+      message: `${label(node)} has an entrance and a scroll reveal; only the entrance plays`,
+      ...(!shared && {
+        fix: [
+          {
+            type: "node.updateMotion",
+            params: { nodeId: node.id, motion: withoutScroll(node.motion) },
+          },
+        ],
+      }),
+    });
   }
 
   if (text?.trim()) {
@@ -570,11 +654,13 @@ export function analyze(doc: RuneDocument, options: AnalyzeOptions = {}): Findin
   checkPageMeta(doc, pageIds, report);
   const usedVectors = new Set<string>();
   const seen = new Set<string>();
+  // Links may point at pages outside the requested set, so every page is walked.
+  const pages = new Map(doc.pageOrder.map((id) => [id, walk(doc, id)]));
   for (const pageId of pageIds) {
-    const visits = walk(doc, pageId);
+    const visits = pages.get(pageId) ?? [];
     checkHeadings(doc, pageId, visits, report);
     for (const visit of visits) {
-      checkNode(doc, visit, layouts, report);
+      checkNode(doc, visit, layouts, pages, report);
       checkContrast(doc, visit, report);
       if (!seen.has(visit.node.id)) checkDrift(doc, visit, report);
       seen.add(visit.node.id);

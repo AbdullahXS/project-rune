@@ -167,3 +167,63 @@ describe("analyze", () => {
     }
   });
 });
+
+describe("anchors", () => {
+  const link = (id: string, href: string): NodeSpec => ({
+    id,
+    type: "link",
+    props: { text: "go", href },
+  });
+
+  it("resolves against node.anchor and repairs only unambiguous cases", () => {
+    let doc = page([
+      { id: "n_heading00001", type: "heading", props: { text: "Our pricing", level: 1 } },
+      { id: "n_text00000001", type: "text", props: { text: "faq" } },
+      link("n_good00000001", "#answers"),
+      link("n_case00000001", "#Answers"),
+      link("n_name00000001", "#our-pricing"),
+      link("n_other0000001", "#team"),
+      link("n_none00000001", "#nowhere"),
+    ]);
+    doc = apply(doc, [
+      { type: "node.setAnchor", params: { nodeId: "n_text00000001", anchor: "answers" } },
+      {
+        type: "page.add",
+        params: {
+          pageId: "p_about0000001",
+          rootId: "n_aboutroot001",
+          name: "About",
+          slug: "about",
+        },
+      },
+      {
+        type: "node.insert",
+        params: {
+          parentId: "n_aboutroot001",
+          node: { id: "n_team00000001", type: "section", children: [] },
+        },
+      },
+      { type: "node.setAnchor", params: { nodeId: "n_team00000001", anchor: "team" } },
+    ]);
+    const broken = of(analyze(doc), "broken-link");
+    expect(broken.map((f) => [f.nodeId, f.fix?.[0]?.params])).toEqual([
+      ["n_case00000001", { nodeId: "n_case00000001", props: { href: "#answers" } }],
+      ["n_name00000001", { nodeId: "n_heading00001", anchor: "our-pricing" }],
+      ["n_other0000001", { nodeId: "n_other0000001", props: { href: "/about#team" } }],
+      ["n_none00000001", undefined],
+    ]);
+    expectFixesWork(doc);
+  });
+
+  it("notes an entrance that hides a scroll reveal", () => {
+    const doc = page([
+      {
+        type: "text",
+        props: { text: "x" },
+        motion: { entrance: { preset: "fade" }, scroll: { preset: "reveal", intensity: 1 } },
+      },
+    ]);
+    expect(of(analyze(doc), "motion-conflict")).toHaveLength(1);
+    expectFixesWork(doc);
+  });
+});

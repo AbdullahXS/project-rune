@@ -35,6 +35,7 @@ export const RULES = [
   "broken-reference",
   "raw-color",
   "raw-spacing",
+  "motion-conflict",
 ] as const;
 export type RuleId = (typeof RULES)[number];
 
