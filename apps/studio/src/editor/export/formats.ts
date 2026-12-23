@@ -5,14 +5,17 @@ import {
   exportReact,
   exportSite,
   exportTokens,
+  googleFontsHref,
   slugify,
   validateExport,
 } from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
+import { escapeText } from "@rune/graphics";
 import { zipSync } from "fflate";
 import { documentBlobs, packRune, runeFileName } from "../../features/rune-file.ts";
 import { getPlatform } from "../../platform/index.ts";
-import { layoutPage, loadResources, measureBoxes, measureLines } from "./layout.ts";
+import { loadWebFonts, selfHostFonts } from "./font-cache.ts";
+import { documentText, layoutPage, loadResources, measureBoxes, measureLines } from "./layout.ts";
 import { type RasterFormat, renderPageImage } from "./raster.ts";
 
 export type ExportFormat = "website" | "react" | "svg" | RasterFormat | "tokens" | "rune";
@@ -251,12 +254,19 @@ async function renderFiles(
           });
           if (!result.ok) throw new Error(`${page.name}: ${result.reason}`);
           warnings.push(...result.warnings.map((w) => `${page.name}: ${w}`));
+          // The fonts travel inside the file, so it looks the same where they are not installed.
+          const svg = resources.fontCss
+            ? result.svg.replace(
+                /^<svg [^>]*>/,
+                (open) => `${open}<style>${escapeText(resources.fontCss)}</style>`,
+              )
+            : result.svg;
           const path = filePath(
             settings.pattern.replace("@{scale}x", ""),
             { ...values, width: String(layout.width), height: String(layout.height) },
             "svg",
           );
-          files.set(uniquePath(path, new Set(files.keys())), result.svg);
+          files.set(uniquePath(path, new Set(files.keys())), svg);
         } finally {
           layout.dispose();
         }
@@ -341,7 +351,17 @@ export async function buildExport(
     const build = settings.format === "website" ? exportSite : exportReact;
     const result = build(doc, { assets });
     warnings.push(...result.warnings);
-    if (settings.format === "website") problems = validateExport(result.files).problems;
+    if (settings.format === "website") {
+      const href = googleFontsHref(doc.dna);
+      const fonts = href ? await loadWebFonts(href, documentText(doc), context.signal) : null;
+      if (fonts) selfHostFonts(result.files, fonts);
+      else if (href) {
+        warnings.push(
+          "Fonts were not embedded because they could not be downloaded. The pages will load them from Google Fonts.",
+        );
+      }
+      problems = validateExport(result.files).problems;
+    }
     context.signal?.throwIfAborted();
     const suffix = settings.format === "website" ? "website" : "react";
     return done(`${project}-${suffix}.zip`, zip(result.files), [...result.files.keys()]);

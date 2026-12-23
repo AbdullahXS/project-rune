@@ -12,6 +12,7 @@ import {
 } from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
+import { loadWebFonts } from "./font-cache.ts";
 
 export interface Box {
   x: number;
@@ -44,28 +45,20 @@ export function toDataUrl(bytes: Uint8Array, mime: string): string {
   return `data:${mime};base64,${btoa(binary)}`;
 }
 
+/** Every character the document can show, to pick the font subsets worth embedding. */
+export const documentText = (doc: RuneDocument): string =>
+  JSON.stringify([doc.nodes, doc.components ?? {}, doc.meta.name]);
+
 async function inlineWebFonts(
   href: string,
+  text: string,
   signal: AbortSignal | undefined,
 ): Promise<{ css: string; ok: boolean }> {
-  try {
-    const sheet = await fetch(href, { signal: signal ?? null });
-    if (!sheet.ok) return { css: "", ok: false };
-    let css = await sheet.text();
-    const urls = [...new Set(css.match(/https:\/\/fonts\.gstatic\.com\/[^)'"\s]+/g) ?? [])];
-    const inlined = await Promise.all(
-      urls.map(async (url) => {
-        const file = await fetch(url, { signal: signal ?? null });
-        if (!file.ok) throw new Error(`Font request failed: ${file.status}`);
-        return [url, toDataUrl(new Uint8Array(await file.arrayBuffer()), "font/woff2")] as const;
-      }),
-    );
-    for (const [url, data] of inlined) css = css.replaceAll(url, data);
-    return { css, ok: true };
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return { css: "", ok: false };
-  }
+  const fonts = await loadWebFonts(href, text, signal);
+  if (!fonts) return { css: "", ok: false };
+  let css = fonts.css;
+  for (const [url, bytes] of fonts.files) css = css.replaceAll(url, toDataUrl(bytes, "font/woff2"));
+  return { css, ok: true };
 }
 
 /** Reads every image and font the pages use. Missing files become warnings, not failures. */
@@ -85,9 +78,13 @@ export async function loadResources(
     else warnings.push(`"${asset.name}" is not stored on this device and was left out.`);
   }
   const href = googleFontsHref(doc.dna);
-  const fonts = href ? await inlineWebFonts(href, signal) : { css: "", ok: true };
+  const fonts = href
+    ? await inlineWebFonts(href, documentText(doc), signal)
+    : { css: "", ok: true };
   if (!fonts.ok) {
-    warnings.push("Web fonts could not be downloaded, so a system font was used instead.");
+    warnings.push(
+      "Web fonts have not been loaded on this device yet and there is no connection, so a system font was used instead.",
+    );
   }
   return { assetUrls, fontCss: fonts.css, warnings };
 }
