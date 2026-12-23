@@ -1,10 +1,12 @@
 /** Pointer, keyboard, clipboard and drop wiring for the canvas (frame document and overlay). */
+
 import { applyOverride } from "@rune/document";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { FONT_ACCEPT, IMAGE_ACCEPT } from "../../features/assets/import.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { copySelection, cutSelection, parseClipboard, paste, readClipboard } from "../clipboard.ts";
 import { run } from "../commands.ts";
+import { editorExtensions } from "../extensions.ts";
 import type { Point } from "../geometry/rect.ts";
 import type { Handle } from "../geometry/resize.ts";
 import { centrePlacement, insertImageFiles, type Placement } from "../insert.ts";
@@ -400,6 +402,10 @@ export function useInteractions(options: Options) {
       const node = id ? doc.nodes[id] : undefined;
       if (!id || !node) return;
       e.preventDefault();
+      if ((node.type === "vector" || node.type === "icon") && editorExtensions.vectorEditor) {
+        if (node.props.assetId) store.getState().editVector(node.props.assetId);
+        return;
+      }
       if (node.type === "instance") {
         const inner = (e.target as Element).closest<HTMLElement>(
           "[data-rune-part], [data-rune-inner]",

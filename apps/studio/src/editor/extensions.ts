@@ -14,8 +14,24 @@ export interface EditorExtensions {
     applies(node: RuneNode): boolean;
     Component: ComponentType<{ node: RuneNode }>;
   }[];
-  /** Replaces the canvas while a vector asset is being edited. */
+  /**
+   * Page-level drawers (quality, …). Each gets a top bar button labelled `title`; Escape and the
+   * close button dismiss it. Open one from code with `store.getState().openPanel(id)`.
+   */
+  panels: { id: string; title: string; Component: ComponentType<{ onClose: () => void }> }[];
+  /** Controls above the asset list (Import SVG, shapes and icons…), with their own dialogs. */
+  assets: { id: string; Component: ComponentType }[];
+  /**
+   * Replaces the canvas while a vector asset is being edited. Registering it turns on the entry
+   * points: double-click a vector or icon, "Edit shape" in the inspector, the asset and context
+   * menus. From code: `store.getState().editVector(assetId)`.
+   */
   vectorEditor?: ComponentType<{ assetId: string; onDone: () => void }> | undefined;
 }
 
-export const editorExtensions: EditorExtensions = { topBar: [], inspector: [] };
+export const editorExtensions: EditorExtensions = {
+  topBar: [],
+  inspector: [],
+  panels: [],
+  assets: [],
+};

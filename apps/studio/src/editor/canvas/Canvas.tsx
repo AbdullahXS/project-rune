@@ -374,137 +374,145 @@ export function Canvas() {
   const rotatable = Boolean(single && single.parentId !== null && !isRootSection);
   const showRulers = !component && (Boolean(artboard) || mode === "advanced");
 
+  // The portal stays outside the wrapper: React bubbles portal events to React ancestors,
+  // which would run the wrapper's file drop a second time.
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: file drop target; upload buttons are the keyboard route
-    <div
-      className="canvas-wrap"
-      data-testid="canvas"
-      ref={wrapRef}
-      data-rulers={showRulers ? "" : undefined}
-      data-pan={ui.panning ? "" : undefined}
-      data-tool={tool === "select" ? undefined : tool}
-      onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        void ui.dropFiles([...e.dataTransfer.files], null);
-      }}
-    >
-      {component ? (
-        <div className="canvas-banner">
-          <Button onPress={() => store.getState().editComponent(null)}>
-            <ArrowLeft size={14} aria-hidden /> Done
-          </Button>
-          <span>
-            Editing component <strong>{component.name}</strong>. Changes apply to every instance.
-          </span>
-        </div>
-      ) : null}
-      <div className="canvas-body">
-        <Toolbar />
-        <div className="canvas-area">
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop clears the selection */}
-          <div
-            className="canvas-scroll"
-            ref={scrollRef}
-            onPointerDown={(e) => {
-              if (e.button === 1 || ui.space.current) {
-                e.preventDefault();
-                return ui.pan(e.currentTarget, e.nativeEvent);
-              }
-              const target = e.target as HTMLElement;
-              if (target === e.currentTarget || target.classList.contains("canvas-stage")) {
-                store.getState().select(null);
-              }
-            }}
-          >
-            <div className="canvas-stage">
-              <div
-                className="canvas-fit"
-                style={{ width: pageWidth * scale, height: height * scale }}
-              >
+    <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: file drop target; upload buttons are the keyboard route */}
+      <div
+        className="canvas-wrap"
+        data-testid="canvas"
+        ref={wrapRef}
+        data-rulers={showRulers ? "" : undefined}
+        data-pan={ui.panning ? "" : undefined}
+        data-tool={tool === "select" ? undefined : tool}
+        onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          void ui.dropFiles([...e.dataTransfer.files], null);
+        }}
+      >
+        {component ? (
+          <div className="canvas-banner">
+            <Button onPress={() => store.getState().editComponent(null)}>
+              <ArrowLeft size={14} aria-hidden /> Done
+            </Button>
+            <span>
+              Editing component <strong>{component.name}</strong>. Changes apply to every instance.
+            </span>
+          </div>
+        ) : null}
+        <div className="canvas-body">
+          <Toolbar />
+          <div className="canvas-area">
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop clears the selection */}
+            <div
+              className="canvas-scroll"
+              ref={scrollRef}
+              onPointerDown={(e) => {
+                if (e.button === 1 || ui.space.current) {
+                  e.preventDefault();
+                  return ui.pan(e.currentTarget, e.nativeEvent);
+                }
+                const target = e.target as HTMLElement;
+                if (target === e.currentTarget || target.classList.contains("canvas-stage")) {
+                  store.getState().select(null);
+                }
+              }}
+            >
+              <div className="canvas-stage">
                 <div
-                  ref={boxRef}
-                  className="canvas-frame-box"
-                  data-artboard={artboard ? "" : undefined}
-                  style={{
-                    width: pageWidth,
-                    height,
-                    transform: scale === 1 ? undefined : `scale(${scale})`,
-                  }}
+                  className="canvas-fit"
+                  style={{ width: pageWidth * scale, height: height * scale }}
                 >
-                  <iframe
-                    ref={attachFrame}
-                    title="Page preview"
-                    className="canvas-frame"
-                    style={{ height }}
-                  />
-                  <Overlay
-                    scale={scale}
-                    hover={hover}
-                    boxes={boxes}
-                    handles={handles}
-                    rotatable={rotatable}
-                    preview={ui.preview}
-                    guides={guideDraft ?? guides}
-                    page={{ w: pageWidth, h: height }}
-                    onHandle={(h, e) =>
-                      selection && ui.startHandle(e, h, selection, wrapRef.current!)
-                    }
-                    onRotate={(e) =>
-                      selection && ui.startHandle(e, "rotate", selection, wrapRef.current!)
-                    }
-                    onGuideDrag={dragGuide}
-                    onGuideKey={guideKey}
-                  />
+                  <div
+                    ref={boxRef}
+                    className="canvas-frame-box"
+                    data-artboard={artboard ? "" : undefined}
+                    style={{
+                      width: pageWidth,
+                      height,
+                      transform: scale === 1 ? undefined : `scale(${scale})`,
+                    }}
+                  >
+                    <iframe
+                      ref={attachFrame}
+                      title="Page preview"
+                      className="canvas-frame"
+                      style={{ height }}
+                    />
+                    <Overlay
+                      scale={scale}
+                      hover={hover}
+                      boxes={boxes}
+                      handles={handles}
+                      rotatable={rotatable}
+                      preview={ui.preview}
+                      guides={guideDraft ?? guides}
+                      page={{ w: pageWidth, h: height }}
+                      onHandle={(h, e) =>
+                        selection && ui.startHandle(e, h, selection, wrapRef.current!)
+                      }
+                      onRotate={(e) =>
+                        selection && ui.startHandle(e, "rotate", selection, wrapRef.current!)
+                      }
+                      onGuideDrag={dragGuide}
+                      onGuideKey={guideKey}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-          {showRulers ? (
-            <Rulers
-              scroll={scrollRef.current}
-              page={boxRef.current}
-              scale={scale}
-              onDragGuide={(axis, e) => dragGuide(axis, null, e)}
-              onAddGuide={(axis) =>
-                writeGuides({
-                  ...guides,
-                  [axis]: [...guides[axis], Math.round((axis === "x" ? pageWidth : height) / 2)],
-                })
-              }
-              onClearGuides={() => writeGuides(NO_GUIDES)}
-            />
-          ) : null}
-          <div className="canvas-zoom">
-            <IconButton icon={Minus} label="Zoom out" onPress={() => zoomAt(zoomStep(scale, -1))} />
-            <Button variant="ghost" aria-label="Zoom to 100%" onPress={() => zoomAt(1)}>
-              <span aria-live="polite">{Math.round(scale * 100)}%</span>
-            </Button>
-            <IconButton icon={Plus} label="Zoom in" onPress={() => zoomAt(zoomStep(scale, 1))} />
-            <IconButton
-              icon={Maximize}
-              label="Zoom to fit"
-              shortcut="Ctrl+0"
-              onPress={() => zoomAt("fit")}
-            />
-            <span className="canvas-size">
-              {pageWidth}
-              {artboard ? ` × ${artboard.height}` : ""}px
-            </span>
-          </div>
-          {errors.length > 0 ? (
-            <div className="canvas-notice" role="alert">
-              <ul>
-                {errors.map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-              <Button onPress={() => setErrors([])}>Dismiss</Button>
+            {showRulers ? (
+              <Rulers
+                scroll={scrollRef.current}
+                page={boxRef.current}
+                scale={scale}
+                onDragGuide={(axis, e) => dragGuide(axis, null, e)}
+                onAddGuide={(axis) =>
+                  writeGuides({
+                    ...guides,
+                    [axis]: [...guides[axis], Math.round((axis === "x" ? pageWidth : height) / 2)],
+                  })
+                }
+                onClearGuides={() => writeGuides(NO_GUIDES)}
+              />
+            ) : null}
+            <div className="canvas-zoom">
+              <IconButton
+                icon={Minus}
+                label="Zoom out"
+                onPress={() => zoomAt(zoomStep(scale, -1))}
+              />
+              <Button variant="ghost" aria-label="Zoom to 100%" onPress={() => zoomAt(1)}>
+                <span aria-live="polite">{Math.round(scale * 100)}%</span>
+              </Button>
+              <IconButton icon={Plus} label="Zoom in" onPress={() => zoomAt(zoomStep(scale, 1))} />
+              <IconButton
+                icon={Maximize}
+                label="Zoom to fit"
+                shortcut="Ctrl+0"
+                onPress={() => zoomAt("fit")}
+              />
+              <span className="canvas-size">
+                {pageWidth}
+                {artboard ? ` × ${artboard.height}` : ""}px
+              </span>
             </div>
-          ) : null}
+            {errors.length > 0 ? (
+              <div className="canvas-notice" role="alert">
+                <ul>
+                  {errors.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+                <Button onPress={() => setErrors([])}>Dismiss</Button>
+              </div>
+            ) : null}
+          </div>
         </div>
+        <ContextMenu at={menu} onClose={() => setMenu(null)} />
       </div>
-      <ContextMenu at={menu} onClose={() => setMenu(null)} />
       {frameDoc && env
         ? createPortal(
             <CanvasEnvContext.Provider value={env}>
@@ -513,6 +521,6 @@ export function Canvas() {
             frameDoc.body,
           )
         : null}
-    </div>
+    </>
   );
 }

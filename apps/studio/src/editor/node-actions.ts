@@ -21,6 +21,7 @@ import {
   Lock,
   type LucideIcon,
   Pencil,
+  PenTool,
   Scissors,
   Trash2,
   Ungroup,
@@ -44,6 +45,7 @@ import {
   toggleLocked,
   ungroup,
 } from "./commands.ts";
+import { editorExtensions } from "./extensions.ts";
 import { isFree } from "./selection.ts";
 
 export interface NodeAction {
@@ -69,6 +71,16 @@ export function nodeActions(store: EditorStore): NodeAction[] {
   }
   if (readClipboard()) add("paste", "Paste", ClipboardPaste, () => void paste(store), "Ctrl+V");
   if (!node || ids.length === 0) return out;
+
+  if (
+    ids.length === 1 &&
+    editorExtensions.vectorEditor &&
+    (node.type === "vector" || node.type === "icon") &&
+    node.props.assetId
+  ) {
+    const { assetId } = node.props;
+    add("edit-shape", "Edit shape", PenTool, () => store.getState().editVector(assetId));
+  }
 
   add("duplicate", "Duplicate", CopyPlus, () => duplicateNodes(store, ids), "Ctrl+D");
   add("delete", "Delete", Trash2, () => deleteNodes(store, ids), "Del");

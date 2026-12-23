@@ -160,6 +160,11 @@ export function TopBar() {
           {problem}
         </span>
       ) : null}
+      {editorExtensions.panels.map((p) => (
+        <Button key={p.id} onPress={() => store.getState().openPanel(p.id)}>
+          {p.title}
+        </Button>
+      ))}
       {editorExtensions.topBar.map(({ id, Component }) => (
         <Component key={id} />
       ))}

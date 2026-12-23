@@ -1,6 +1,15 @@
 import { tokenVar } from "@rune/compiler";
 import type { Asset, ImageAsset } from "@rune/document";
-import { ImagePlus, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, Type } from "lucide-react";
+import {
+  ImagePlus,
+  MoreHorizontal,
+  Pencil,
+  PenTool,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Type,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   Form,
@@ -14,6 +23,7 @@ import { FONT_ACCEPT, IMAGE_ACCEPT } from "../../features/assets/import.ts";
 import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { VectorSvg } from "../canvas/VectorSvg.tsx";
 import { run } from "../commands.ts";
+import { editorExtensions } from "../extensions.ts";
 import { centrePlacement, insertNode } from "../insert.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { addFiles, removeUnused, replaceAsset, usedAssets } from "./asset-commands.ts";
@@ -128,6 +138,9 @@ export function AssetsPanel() {
           <Type size={14} aria-hidden /> Upload fonts
         </Button>
       </div>
+      {editorExtensions.assets.map(({ id, Component }) => (
+        <Component key={id} />
+      ))}
       <input
         className="input"
         type="search"
@@ -190,6 +203,7 @@ export function AssetsPanel() {
                           disabledKeys={used.has(asset.id) ? ["delete"] : []}
                           onAction={async (key) => {
                             if (key === "insert") insert(asset);
+                            else if (key === "edit") store.getState().editVector(asset.id);
                             else if (key === "rename") setRenaming(asset);
                             else if (key === "replace") {
                               const message = await replaceAsset(store, asset);
@@ -208,6 +222,11 @@ export function AssetsPanel() {
                               Insert
                             </MenuItem>
                           )}
+                          {asset.kind === "vector" && editorExtensions.vectorEditor ? (
+                            <MenuItem id="edit" icon={PenTool}>
+                              Edit shape
+                            </MenuItem>
+                          ) : null}
                           <MenuItem id="rename" icon={Pencil}>
                             Rename
                           </MenuItem>

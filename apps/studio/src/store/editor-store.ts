@@ -31,6 +31,10 @@ export interface EditorState {
   /** Component being edited in isolation, or `null` for the page. */
   componentId: string | null;
   tool: Tool;
+  /** Vector asset open in the vector editor, or `null`. */
+  vectorAssetId: string | null;
+  /** Open extension drawer (see `editor/extensions.ts`), or `null`. */
+  panel: string | null;
   activePageId: string;
   viewport: Viewport;
   mode: EditorMode;
@@ -43,6 +47,8 @@ export interface EditorState {
   selectMany(ids: readonly string[]): void;
   editComponent(id: string | null): void;
   setTool(tool: Tool): void;
+  editVector(assetId: string | null): void;
+  openPanel(id: string | null): void;
   setViewport(v: Viewport): void;
   setMode(m: EditorMode): void;
   setActivePage(id: string): void;
@@ -100,11 +106,12 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       selection: ids.at(-1) ?? null,
     });
     const reconcile = (doc: RuneDocument) => {
-      const { selected, componentId, activePageId } = get();
+      const { selected, componentId, activePageId, vectorAssetId } = get();
       const kept = selected.filter((id) => doc.nodes[id]);
       return {
         ...(kept.length === selected.length ? {} : pick(kept)),
         componentId: componentId && doc.components?.[componentId] ? componentId : null,
+        vectorAssetId: vectorAssetId && doc.assets[vectorAssetId] ? vectorAssetId : null,
         activePageId: doc.pages[activePageId] ? activePageId : (doc.pageOrder[0] ?? activePageId),
       };
     };
@@ -116,6 +123,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       selected: [],
       componentId: null,
       tool: "select",
+      vectorAssetId: null,
+      panel: null,
       activePageId: options.doc.pageOrder[0] ?? "",
       viewport: "desktop",
       mode: options.mode ?? "guided",
@@ -157,12 +166,20 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       },
       selectMany: (ids) => set(pick(ids.filter((id) => get().doc.nodes[id]))),
       editComponent: (id) =>
-        set({ componentId: id && get().doc.components?.[id] ? id : null, ...pick([]) }),
+        set({
+          componentId: id && get().doc.components?.[id] ? id : null,
+          vectorAssetId: null,
+          ...pick([]),
+        }),
       setTool: (tool) => set({ tool }),
+      editVector: (id) =>
+        set({ vectorAssetId: id && get().doc.assets[id]?.kind === "vector" ? id : null }),
+      openPanel: (panel) => set({ panel }),
       setViewport: (viewport) => set({ viewport }),
       setMode: (mode) => set({ mode }),
       setActivePage: (id) => {
-        if (get().doc.pages[id]) set({ activePageId: id, componentId: null, ...pick([]) });
+        if (get().doc.pages[id])
+          set({ activePageId: id, componentId: null, vectorAssetId: null, ...pick([]) });
       },
       flush: writeNow,
     };

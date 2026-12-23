@@ -18,6 +18,7 @@ export function Inspector() {
   const selected = useEditor((s) => s.selected);
   const node = selection ? doc.nodes[selection] : undefined;
 
+  const editVector = (assetId: string | null) => store.getState().editVector(assetId);
   const run = (ops: Operation[], label: string, coalesceKey?: string): string | null => {
     const r = store.getState().dispatch(ops, { label, ...(coalesceKey && { coalesceKey }) });
     return r.ok ? null : r.error.message;
@@ -173,6 +174,11 @@ export function Inspector() {
         ) : null}
         {node.type === "image" ? <ImageFields node={node} /> : null}
         {node.type === "instance" ? <InstanceFields node={node} /> : null}
+        {(node.type === "vector" || node.type === "icon") &&
+        node.props.assetId &&
+        editorExtensions.vectorEditor ? (
+          <Button onPress={() => editVector(node.props.assetId)}>Edit shape</Button>
+        ) : null}
         <NamingFields node={node} />
         {isLocked ? <p className="hint">This element is locked.</p> : null}
       </section>
