@@ -167,11 +167,13 @@ export function Toolbar() {
               {t.label}
             </MenuItem>
           ))}
-          {SHAPES.filter((s) => !["rectangle", "ellipse", "circle", "line"].includes(s.id)).map((s) => (
-            <MenuItem key={s.id} id={s.id} onAction={() => store.getState().setShape(s.id)}>
-              {s.name}
-            </MenuItem>
-          ))}
+          {SHAPES.filter((s) => !["rectangle", "ellipse", "circle", "line"].includes(s.id)).map(
+            (s) => (
+              <MenuItem key={s.id} id={s.id} onAction={() => store.getState().setShape(s.id)}>
+                {s.name}
+              </MenuItem>
+            ),
+          )}
         </Menu>
         <Action label="Pen" shortcut="P" icon={PenTool} onPress={() => startDrawing(store)} />
         <Action label="Shapes and icons" icon={Shapes} onPress={() => setLibrary(true)} />

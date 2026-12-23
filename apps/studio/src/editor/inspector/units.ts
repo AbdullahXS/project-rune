@@ -20,8 +20,49 @@ const NUMBER_RE = /^-?(?:\d+\.?\d*|\.\d+)$/;
 
 const trimNumber = (n: number) => Number(n.toFixed(3));
 
+const SUM_RE = /^([\d.\s+\-*/()]+?)\s*(px|%|rem|em|vw|vh|svh|dvh)?$/;
+
+/**
+ * Sums typed into a number field: "240+8*2" becomes "256", "(100-4)/3%" keeps its unit.
+ * Anything that is not a complete sum is returned as typed.
+ */
+export function calculate(input: string): string {
+  const m = SUM_RE.exec(input.trim());
+  // Without an operator after the first character there is nothing to work out.
+  if (!m || !/[\d)\s][+\-*/]/.test(m[1]!)) return input;
+  const tokens = m[1]!.match(/\d*\.?\d+|\S/g) ?? [];
+  let at = 0;
+  const value = (): number => {
+    const t = tokens[at++];
+    if (t === "-") return -value();
+    if (t === "(") {
+      const inner = sum();
+      return tokens[at++] === ")" ? inner : Number.NaN;
+    }
+    return t === undefined ? Number.NaN : Number(t);
+  };
+  const product = (): number => {
+    let n = value();
+    while (tokens[at] === "*" || tokens[at] === "/") {
+      n = tokens[at++] === "*" ? n * value() : n / value();
+    }
+    return n;
+  };
+  const sum = (): number => {
+    let n = product();
+    while (tokens[at] === "+" || tokens[at] === "-") {
+      n = tokens[at++] === "+" ? n + product() : n - product();
+    }
+    return n;
+  };
+  const result = sum();
+  return at === tokens.length && Number.isFinite(result)
+    ? `${trimNumber(result)}${m[2] ?? ""}`
+    : input;
+}
+
 export function parseLength(input: string, rules: LengthRules): ParseResult<LengthValue> {
-  const text = input.trim().toLowerCase();
+  const text = calculate(input.trim().toLowerCase());
   if (text === "") return { ok: false, error: "Enter a value, for example 24, 2rem or 50%." };
   let value: LengthValue;
   if (text === "auto") {
@@ -77,7 +118,7 @@ export interface NumberRules {
 }
 
 export function parseNumber(input: string, rules: NumberRules): ParseResult<number> {
-  const text = input.trim();
+  const text = calculate(input.trim());
   if (text === "") return { ok: false, error: "Enter a number." };
   if (!NUMBER_RE.test(text)) return { ok: false, error: "Enter a plain number." };
   const n = Number(text);

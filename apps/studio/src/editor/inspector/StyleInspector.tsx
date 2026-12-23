@@ -33,6 +33,7 @@ import {
 } from "./fields.tsx";
 import { type Gradient, GradientEditor } from "./GradientEditor.tsx";
 import "./inspector.css";
+import { SimpleSections } from "./SimpleSections.tsx";
 import { type SectionId, sectionsFor } from "./sections.ts";
 import { type StyleChange, StyleContext, type StyleCtx, useStyleCtx } from "./style-context.tsx";
 import { resolveStyleValue, resolveTarget, TARGET_LABEL } from "./style-target.ts";
@@ -517,14 +518,20 @@ export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes
             Hover
           </button>
         </fieldset>
-        {has("typography") ? <TypographySection /> : null}
-        {has("layout") ? <LayoutSection /> : null}
-        {has("size") ? <SizeSection node={node} /> : null}
-        {has("spacing") ? <SpacingSection /> : null}
-        {has("fill") ? <FillSection /> : null}
-        {has("border") ? <BorderSection /> : null}
-        {has("effects") ? <EffectsSection /> : null}
-        {has("position") ? <PositionSection /> : null}
+        {mode === "guided" ? (
+          <SimpleSections has={has} />
+        ) : (
+          <>
+            {has("typography") ? <TypographySection /> : null}
+            {has("layout") ? <LayoutSection /> : null}
+            {has("size") ? <SizeSection node={node} /> : null}
+            {has("spacing") ? <SpacingSection /> : null}
+            {has("fill") ? <FillSection /> : null}
+            {has("border") ? <BorderSection /> : null}
+            {has("effects") ? <EffectsSection /> : null}
+            {has("position") ? <PositionSection /> : null}
+          </>
+        )}
       </div>
     </StyleContext.Provider>
   );

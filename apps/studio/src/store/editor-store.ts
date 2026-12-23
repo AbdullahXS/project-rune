@@ -63,6 +63,7 @@ export interface EditorState {
   prototype: boolean;
   /** The page the preview window started on, or null when it is closed. */
   presenting: string | null;
+  shortcutsOpen: boolean;
   /** Device preset the frame tool places on a click. */
   device: string;
   viewport: Viewport;
@@ -90,6 +91,7 @@ export interface EditorState {
   togglePanel(side: "left" | "right" | "both"): void;
   closeDrawer(): void;
   setPrototype(on: boolean): void;
+  showShortcuts(open: boolean): void;
   present(pageId: string | null): void;
   setViewport(v: Viewport): void;
   setMode(m: EditorMode): void;
@@ -175,6 +177,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       device: "phone",
       prototype: false,
       presenting: null,
+      shortcutsOpen: false,
       shapeId: "arrow",
       setShape: (shapeId) => set({ shapeId, tool: "shape" }),
       hidden: { left: false, right: false },
@@ -255,6 +258,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       closeDrawer: () => set({ drawer: null }),
       setPrototype: (prototype) => set({ prototype }),
       present: (presenting) => set({ presenting }),
+      showShortcuts: (shortcutsOpen) => set({ shortcutsOpen }),
       setViewport: (viewport) => set({ viewport }),
       setMode: (mode) => set({ mode }),
       setActivePage: (id) => {

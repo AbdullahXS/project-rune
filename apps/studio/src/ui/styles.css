@@ -1846,3 +1846,40 @@ input.frame-title-input {
   background: #fff;
   box-shadow: var(--shadow);
 }
+/* ── easy level ──────────────────────────────────────────────────────────── */
+.simple-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.simple-row .segmented {
+  display: flex;
+}
+.simple-row .seg {
+  flex: 1;
+  justify-content: center;
+}
+/* ── shortcuts ───────────────────────────────────────────────────────────── */
+.shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 24px;
+}
+.shortcut-grid dl {
+  margin: 8px 0 0;
+}
+.shortcut-grid dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.shortcut-grid dd {
+  margin: 0;
+  color: var(--text-muted);
+  white-space: pre;
+}
+.shortcut-grid kbd {
+  font: inherit;
+}

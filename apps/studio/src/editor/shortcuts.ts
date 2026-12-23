@@ -55,6 +55,7 @@ export type ShortcutAction =
   | "group"
   | "ungroup"
   | "selectAll"
+  | "help"
   | `z-${ZOrder}`
   | `tool-${Tool}`
   | `nudge:${number}:${number}`;
@@ -119,6 +120,7 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     const step = e.shiftKey ? 10 : 1;
     return `nudge:${arrow[0] * step}:${arrow[1] * step}`;
   }
+  if (e.key === "?") return "help";
   if (e.shiftKey) return null;
   if (e.key === "]") return "z-front";
   if (e.key === "[") return "z-back";
@@ -193,6 +195,9 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
     return true;
   }
   switch (action) {
+    case "help":
+      s.showShortcuts(true);
+      break;
     case "undo":
       s.undo();
       break;

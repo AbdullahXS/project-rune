@@ -1,6 +1,6 @@
 import { LengthSchema, RadiusValueSchema, SpaceValueSchema } from "@rune/document";
 import { describe, expect, it } from "vitest";
-import { parseLength, parseNumber, stepLength, stepNumber } from "./units.ts";
+import { calculate, parseLength, parseNumber, stepLength, stepNumber } from "./units.ts";
 
 const size = { schema: LengthSchema, allowAuto: true };
 const space = { schema: SpaceValueSchema };
@@ -74,5 +74,16 @@ describe("parseNumber / stepNumber", () => {
     expect(stepNumber("16", 1, true, 1, r)).toEqual(ok(26));
     expect(stepNumber("6", -1, false, 1, r)).toEqual(ok(6));
     expect(stepNumber("1.2", 1, false, 0.1, { min: 0.5, max: 4 })).toEqual(ok(1.3));
+  });
+});
+
+describe("calculate", () => {
+  it("works out sums and leaves everything else as typed", () => {
+    expect(calculate("240+8*2")).toBe("256");
+    expect(calculate("(100 - 4) / 3%")).toBe("32%");
+    expect(calculate("-4*2px")).toBe("-8px");
+    for (const text of ["24", "-24px", "24+", "1/0", "abc", "(1+2", "auto"]) {
+      expect(calculate(text)).toBe(text);
+    }
   });
 });

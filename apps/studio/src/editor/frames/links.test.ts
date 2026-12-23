@@ -15,7 +15,10 @@ describe("prototype links", () => {
         },
         {
           type: "node.insert",
-          params: { parentId: base.pages[home]!.rootId, node: { id: "n_section1", type: "section" } },
+          params: {
+            parentId: base.pages[home]!.rootId,
+            node: { id: "n_section1", type: "section" },
+          },
         },
         {
           type: "node.insert",

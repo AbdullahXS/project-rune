@@ -8,12 +8,14 @@ import { editorExtensions } from "./extensions.ts";
 import { Inspector } from "./Inspector.tsx";
 import { LeftPanel } from "./LeftPanel.tsx";
 import { Present } from "./Present.tsx";
+import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
 import { handleEditorKey } from "./shortcuts.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
 import { TopBar } from "./TopBar.tsx";
 
 export function Editor() {
   const store = useEditorStore();
+  const shortcuts = useEditor((s) => s.shortcutsOpen);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // The vector editor has its own keys; only history stays global there.
@@ -70,6 +72,9 @@ export function Editor() {
         <Region name="Inspector">
           <Inspector />
         </Region>
+        {shortcuts ? (
+          <ShortcutsDialog onClose={() => store.getState().showShortcuts(false)} />
+        ) : null}
         {presenting ? (
           <Region name="Preview">
             <Present start={presenting} onClose={() => store.getState().present(null)} />
