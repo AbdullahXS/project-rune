@@ -107,7 +107,7 @@ export default function Settings({ org }: SectionProps) {
   };
 
   return (
-    <Page title="Settings" context={`${org.name} · you are ${ROLE_LABEL[org.role].toLowerCase()}`}>
+    <Page title="Settings">
       <Section title="Profile">
         <Profile org={org} />
       </Section>

@@ -62,9 +62,7 @@ export function Notifications() {
               {query.error && !query.data ? (
                 <p className="hint">{query.error.message}</p>
               ) : items.length === 0 ? (
-                <p className="hint">
-                  Nothing yet. You'll see it here when someone gives you access.
-                </p>
+                <p className="hint">No notifications</p>
               ) : (
                 <ul className="bz-notes">
                   {items.map((n) => (

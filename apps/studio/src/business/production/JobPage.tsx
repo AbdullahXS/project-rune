@@ -138,6 +138,7 @@ function Checklist({ org, job, editable }: { org: Org; job: Job; editable: boole
     queryFn: () => unwrap(production.tasks.list(org.id, job.id)),
   });
   const action = useAction(key, keys.of(org.id, "job", job.id), keys.of(org.id, "jobs"));
+  const client = useQueryClient();
   const [title, setTitle] = useState("");
   const [assignee, setAssignee] = useState("");
   const [due, setDue] = useState("");
@@ -148,7 +149,7 @@ function Checklist({ org, job, editable }: { org: Org; job: Job; editable: boole
       <Load query={tasks}>
         {(list) =>
           list.length === 0 ? (
-            <p className="hint">No tasks yet.</p>
+            <p className="hint">No tasks</p>
           ) : (
             <ul className="bz-grants">
               {list.map((t) => (
@@ -158,11 +159,19 @@ function Checklist({ org, job, editable }: { org: Org; job: Job; editable: boole
                       type="checkbox"
                       checked={Boolean(t.done_at)}
                       disabled={!editable}
-                      onChange={(e) =>
-                        void action.run(() =>
-                          production.tasks.update(org.id, job.id, t.id, { done: e.target.checked }),
-                        )
-                      }
+                      onChange={(e) => {
+                        const done = e.target.checked;
+                        const shown = done ? new Date().toISOString() : null;
+                        client.setQueryData(key, (all: typeof list | undefined) =>
+                          all?.map((x) => (x.id === t.id ? { ...x, done_at: shown } : x)),
+                        );
+                        // A refusal refetches and puts the box back.
+                        void action
+                          .run(() => production.tasks.update(org.id, job.id, t.id, { done }))
+                          .then((ok) => {
+                            if (!ok) void tasks.refetch();
+                          });
+                      }}
                     />
                     <span data-done={Boolean(t.done_at) || undefined}>
                       {t.title}
@@ -280,7 +289,7 @@ function Discussion({ org, job }: { org: Org; job: Job }) {
       <Load query={comments}>
         {(list) =>
           list.length === 0 ? (
-            <p className="hint">Nothing said yet. Type @ to mention someone.</p>
+            <p className="hint">No messages</p>
           ) : (
             <ul className="bz-list">
               {list.map((c) => (
@@ -357,7 +366,7 @@ function Discussion({ org, job }: { org: Org; job: Job }) {
         <textarea
           className="input textarea"
           aria-label="Write to the team"
-          placeholder="Write to the team. @ mentions a person."
+          placeholder="Message, @ to mention"
           value={body}
           maxLength={5000}
           onChange={(e) => setBody(e.target.value)}
@@ -430,7 +439,7 @@ function ProjectPanel({ org, job, editable }: { org: Org; job: Job; editable: bo
         </div>
       </>
     );
-  if (!editable) return <p className="hint">No project yet.</p>;
+  if (!editable) return <p className="hint">No project</p>;
   return (
     <>
       {action.error ? <Notice tone="error">{action.error}</Notice> : null}
@@ -536,123 +545,129 @@ export default function JobPage({ org, jobId }: { org: Org; jobId: string }) {
             }
           >
             {error ? <Notice tone="error">{error}</Notice> : null}
-            <dl className="bz-facts">
-              <dt>Priority</dt>
-              <dd>{PRIORITY_LABEL[j.priority]}</dd>
-              <dt>Due</dt>
-              <dd>{shortDay(j.due_date)}</dd>
-              <dt>Assigned to</dt>
-              <dd>
-                {j.assignee_ids?.map((id) => memberName(members.data, id)).join(", ") || "Nobody"}
-              </dd>
-              <dt>Stakeholders</dt>
-              <dd>
-                {j.stakeholder_ids?.map((id) => memberName(members.data, id)).join(", ") || "None"}
-              </dd>
-              {workspace?.client_id && atLeast(org.role, "viewer") ? (
-                <>
-                  <dt>Client</dt>
+            <div className="bz-cols">
+              <div>
+                <Section title="Brief">
+                  <Load query={brief}>
+                    {(b) => (
+                      <BriefPanel
+                        value={b.content}
+                        editable={editable}
+                        onSave={async (content) => {
+                          const saved = await production.jobs.putBrief(org.id, j.id, content);
+                          if (!saved.ok) return errorMessage(saved.error);
+                          await brief.refetch();
+                          return null;
+                        }}
+                      />
+                    )}
+                  </Load>
+                </Section>
+                <Section title="Checklist">
+                  <Checklist org={org} job={j} editable={editable} />
+                </Section>
+                <Section title="Discussion (team only)">
+                  <Discussion org={org} job={j} />
+                </Section>
+                <Section title="Activity">
+                  {history.length === 0 ? (
+                    <p className="hint">No activity</p>
+                  ) : (
+                    <ul className="bz-feed">
+                      {history.map((a) => (
+                        <li key={a.id}>
+                          <span>{activityText(a, members.data)}</span>
+                          <time dateTime={a.created_at}>{formatDate(a.created_at)}</time>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Section>
+              </div>
+              <aside className="bz-pane" aria-label="Job details">
+                <dl className="bz-facts">
+                  <dt>Priority</dt>
+                  <dd>{PRIORITY_LABEL[j.priority]}</dd>
+                  <dt>Due</dt>
+                  <dd>{shortDay(j.due_date)}</dd>
+                  <dt>Assigned to</dt>
                   <dd>
-                    <a href={href(org.id, "clients", workspace.client_id)}>Client record</a>
+                    {j.assignee_ids?.map((id) => memberName(members.data, id)).join(", ") ||
+                      "Nobody"}
                   </dd>
-                </>
-              ) : null}
-              <dt>Description</dt>
-              <dd className="bz-pre">{j.description || "—"}</dd>
-            </dl>
-            <Section title="Project">
-              <ProjectPanel org={org} job={j} editable={editable} />
-            </Section>
-            <Section
-              title="Reviews"
-              actions={
-                editable && j.project_id ? (
-                  <Button onPress={() => setStarting(true)}>Start review</Button>
-                ) : null
-              }
-            >
-              <Load query={reviews}>
-                {(page) =>
-                  page.items.length === 0 ? (
-                    <p className="hint">
-                      {j.project_id
-                        ? "Not reviewed yet."
-                        : "Create or link a project, then ask for a review."}
-                    </p>
+                  <dt>Stakeholders</dt>
+                  <dd>
+                    {j.stakeholder_ids?.map((id) => memberName(members.data, id)).join(", ") ||
+                      "None"}
+                  </dd>
+                  {workspace?.client_id && atLeast(org.role, "viewer") ? (
+                    <>
+                      <dt>Client</dt>
+                      <dd>
+                        <a href={href(org.id, "clients", workspace.client_id)}>Client record</a>
+                      </dd>
+                    </>
+                  ) : null}
+                  <dt>Description</dt>
+                  <dd className="bz-pre">{j.description || "—"}</dd>
+                </dl>
+                <Section title="Project">
+                  <ProjectPanel org={org} job={j} editable={editable} />
+                </Section>
+                <Section
+                  title="Reviews"
+                  actions={
+                    editable && j.project_id ? (
+                      <Button onPress={() => setStarting(true)}>Start review</Button>
+                    ) : null
+                  }
+                >
+                  <Load query={reviews}>
+                    {(page) =>
+                      page.items.length === 0 ? (
+                        <p className="hint">{j.project_id ? "Not reviewed" : "Needs a project"}</p>
+                      ) : (
+                        <ul className="bz-grants">
+                          {page.items.map((r) => (
+                            <li key={r.id}>
+                              <span>
+                                <a href={href(org.id, "reviews", r.id)}>{r.title}</a>
+                                <small>
+                                  Round {r.round} · {REVIEW_STATUS[r.status]}
+                                </small>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )
+                    }
+                  </Load>
+                </Section>
+                <Section
+                  title="Deliveries"
+                  actions={
+                    editable ? (
+                      <Button onPress={() => setDelivering(true)}>New delivery</Button>
+                    ) : null
+                  }
+                >
+                  {mine.length === 0 ? (
+                    <p className="hint">No deliveries</p>
                   ) : (
                     <ul className="bz-grants">
-                      {page.items.map((r) => (
-                        <li key={r.id}>
+                      {mine.map((d) => (
+                        <li key={d.id}>
                           <span>
-                            <a href={href(org.id, "reviews", r.id)}>{r.title}</a>
-                            <small>
-                              Round {r.round} · {REVIEW_STATUS[r.status]}
-                            </small>
+                            <a href={href(org.id, "deliveries", d.id)}>{d.title}</a>
+                            <small>{d.status === "sent" ? "Sent" : "Not sent"}</small>
                           </span>
                         </li>
                       ))}
                     </ul>
-                  )
-                }
-              </Load>
-            </Section>
-            <Section
-              title="Deliveries"
-              actions={
-                editable ? <Button onPress={() => setDelivering(true)}>New delivery</Button> : null
-              }
-            >
-              {mine.length === 0 ? (
-                <p className="hint">Nothing delivered for this job yet.</p>
-              ) : (
-                <ul className="bz-grants">
-                  {mine.map((d) => (
-                    <li key={d.id}>
-                      <span>
-                        <a href={href(org.id, "deliveries", d.id)}>{d.title}</a>
-                        <small>{d.status === "sent" ? "Sent" : "Not sent"}</small>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-            <Section title="Brief">
-              <Load query={brief}>
-                {(b) => (
-                  <BriefPanel
-                    value={b.content}
-                    editable={editable}
-                    onSave={async (content) => {
-                      const saved = await production.jobs.putBrief(org.id, j.id, content);
-                      if (!saved.ok) return errorMessage(saved.error);
-                      await brief.refetch();
-                      return null;
-                    }}
-                  />
-                )}
-              </Load>
-            </Section>
-            <Section title="Checklist">
-              <Checklist org={org} job={j} editable={editable} />
-            </Section>
-            <Section title="Discussion (team only)">
-              <Discussion org={org} job={j} />
-            </Section>
-            <Section title="Activity">
-              {history.length === 0 ? (
-                <p className="hint">No recent activity.</p>
-              ) : (
-                <ul className="bz-feed">
-                  {history.map((a) => (
-                    <li key={a.id}>
-                      <span>{activityText(a, members.data)}</span>
-                      <time dateTime={a.created_at}>{formatDate(a.created_at)}</time>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
+                  )}
+                </Section>
+              </aside>
+            </div>
             {editing ? (
               <EditJob
                 org={org}

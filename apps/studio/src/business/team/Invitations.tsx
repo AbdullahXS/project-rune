@@ -169,12 +169,7 @@ export function Invitations({ org }: { org: Org }) {
       <Load query={query}>
         {(all) => {
           const open = all.filter((i) => i.status === "pending" || i.status === "expired");
-          if (open.length === 0)
-            return (
-              <Empty title="No invitations waiting">
-                Use "Invite people" to add a colleague, or a client as a guest.
-              </Empty>
-            );
+          if (open.length === 0) return <Empty title="No invitations waiting" />;
           return (
             <table className="bz-table">
               <thead>

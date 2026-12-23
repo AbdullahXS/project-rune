@@ -19,13 +19,6 @@ const TABS = [
   { id: "workload", label: "Workload" },
   { id: "procedures", label: "Recurring" },
 ];
-const SUBTITLE: Record<string, string> = {
-  queue: "Every job, ordered so the next thing to do is on top.",
-  board: "Jobs by where they stand. Move them with the menu on each card.",
-  requests: "What people have asked for, waiting to be accepted or answered.",
-  workload: "Who has how much, and when it is due.",
-  procedures: "Work that comes round again, created for you on schedule.",
-};
 
 export default function Production({ org, id }: SectionProps) {
   if (id?.startsWith("request-")) return <RequestPage org={org} requestId={id.slice(8)} />;
@@ -39,10 +32,7 @@ export default function Production({ org, id }: SectionProps) {
         : "queue";
   if (!tab) return <JobPage org={org} jobId={id as string} />;
   return (
-    <Page
-      title={staff ? "Production" : "Requests"}
-      context={staff ? SUBTITLE[tab] : "Ask the team for work and follow what happens to it."}
-    >
+    <Page title={staff ? "Production" : "Requests"}>
       {staff ? (
         <nav className="bz-tabs" aria-label="Production views">
           {TABS.map((t) => (

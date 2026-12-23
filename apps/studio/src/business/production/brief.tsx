@@ -37,11 +37,10 @@ export function BriefFields({
   const number = (v: string) => (v ? Math.max(1, Math.round(Number(v))) || null : null);
   return (
     <>
-      {FIELDS.map(([key, label, hint]) => (
+      {FIELDS.map(([key, label]) => (
         <TextField
           key={key}
           label={label}
-          hint={hint}
           multiline
           value={value[key] ?? ""}
           onChange={(v) => onChange({ ...value, [key]: v })}
@@ -106,8 +105,7 @@ export function BriefFields({
         </Button>
       </fieldset>
       <TextField
-        label="References"
-        hint="One link or note per line"
+        label="References (one per line)"
         multiline
         value={(value.references ?? []).join("\n")}
         onChange={(v) => onChange({ ...value, references: v.split("\n") })}
@@ -117,7 +115,7 @@ export function BriefFields({
 }
 
 export function BriefView({ value }: { value: BriefContent }) {
-  if (isEmptyBrief(value)) return <p className="hint">No brief written yet.</p>;
+  if (isEmptyBrief(value)) return <p className="hint">No brief</p>;
   return (
     <dl className="bz-facts">
       {FIELDS.map(([key, label]) =>

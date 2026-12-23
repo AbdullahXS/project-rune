@@ -1,4 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
+import { businessServers } from "./e2e/business.playwright.config.ts";
+
+/**
+ * business*.spec.ts needs the real backend (`uv sync` in backend/). On a machine without it,
+ * RUNE_E2E_NO_BACKEND=1 leaves those specs out.
+ */
+const backend = !process.env.RUNE_E2E_NO_BACKEND;
+if (!backend) delete process.env.RUNE_BUSINESS_E2E;
 
 const PORT = 5180;
 /** A production build, for what only exists in one (the service worker). */
@@ -27,13 +35,33 @@ export default defineConfig({
     acceptDownloads: true,
     viewport: { width: 1600, height: 900 },
   },
+  ...(backend && { globalTeardown: "./e2e/business.teardown.ts" }),
   projects: [
     {
       name: "chromium",
+      testIgnore: "business*.spec.ts",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 900 } },
     },
+    ...(backend
+      ? [
+          {
+            name: "business",
+            testMatch: "business*.spec.ts",
+            // One database behind them, and each spec builds on its own accounts.
+            workers: 1,
+            timeout: 240_000,
+            expect: { timeout: 15_000 },
+            use: {
+              ...devices["Desktop Chrome"],
+              baseURL: "http://127.0.0.1:5195",
+              viewport: { width: 1440, height: 900 },
+            },
+          },
+        ]
+      : []),
   ],
   webServer: [
+    ...(backend ? businessServers : []),
     {
       command: `pnpm exec vite --host 127.0.0.1 --port ${PORT} --strictPort --bypass-lock`,
       url: `http://127.0.0.1:${PORT}`,

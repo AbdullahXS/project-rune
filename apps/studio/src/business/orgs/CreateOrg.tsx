@@ -25,10 +25,7 @@ export default function CreateOrg({ first }: { first: boolean }) {
   };
 
   return (
-    <Page
-      title={first ? "Set up your organisation" : "New organisation"}
-      context="An organisation holds clients, workspaces, shared files and the people who work on them. You become its owner."
-    >
+    <Page title={first ? "Set up your organisation" : "New organisation"}>
       <Form
         className="bz-form bz-narrow"
         validationBehavior="aria"

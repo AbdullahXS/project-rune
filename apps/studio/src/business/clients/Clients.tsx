@@ -30,7 +30,6 @@ function ClientList({ org }: { org: Org }) {
   return (
     <Page
       title="Clients"
-      context="The people you work for, with their workspaces and projects."
       actions={
         manager ? (
           <Button variant="primary" onPress={() => setCreating(true)}>
@@ -48,11 +47,7 @@ function ClientList({ org }: { org: Org }) {
                 action={
                   manager ? <Button onPress={() => setCreating(true)}>New client</Button> : null
                 }
-              >
-                {manager
-                  ? "Add a client, give them a workspace, then invite their contact as a guest."
-                  : "A manager adds clients."}
-              </Empty>
+              />
             );
           const needle = query.trim().toLocaleLowerCase();
           const shown = all.filter(

@@ -143,11 +143,7 @@ export function Teams({ org }: { org: Org }) {
       <Load query={teams}>
         {(list) =>
           list.length === 0 ? (
-            <Empty title="No teams">
-              {manager
-                ? "Group people by discipline or department so you can see who belongs where."
-                : "A manager can group people into teams."}
-            </Empty>
+            <Empty title="No teams" />
           ) : (
             <ul className="bz-list">
               {list.map((t) => (

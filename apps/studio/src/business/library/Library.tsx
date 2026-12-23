@@ -129,7 +129,7 @@ function useUploadQueue(orgId: string) {
   return { queue, items };
 }
 
-export default function Library({ org }: SectionProps) {
+export default function Library({ org, id }: SectionProps) {
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("");
@@ -170,6 +170,10 @@ export default function Library({ org }: SectionProps) {
   };
   const filtered = Object.keys(filters).length > 0;
   const results = useResourceSearch(org.id, filters);
+  // A search result links straight to one file.
+  useEffect(() => {
+    if (id) void endpoints.resources.get(org.id, id).then((r) => r.ok && setOpen(r.data));
+  }, [org.id, id]);
   const { queue, items } = useUploadQueue(org.id);
 
   const allWorkspaces = workspaces.data ?? [];
@@ -202,7 +206,7 @@ export default function Library({ org }: SectionProps) {
   return (
     <Page
       title="Resources"
-      context={canUpload ? `Uploads go to ${targetName}.` : "Files shared with you."}
+      context={canUpload ? `To ${targetName}` : null}
       actions={
         canUpload ? (
           <Button variant="primary" onPress={() => picker.current?.click()}>
@@ -384,15 +388,7 @@ export default function Library({ org }: SectionProps) {
             selected={open?.id ?? null}
             onOpen={setOpen}
             empty={
-              filtered ? (
-                <Empty title="Nothing matches">Try fewer filters.</Empty>
-              ) : (
-                <Empty title="The library is empty">
-                  {canUpload
-                    ? "Drop images, SVG, fonts or PDFs here, or use Upload."
-                    : "Files shared with you appear here."}
-                </Empty>
-              )
+              filtered ? <Empty title="Nothing matches" /> : <Empty title="The library is empty" />
             }
           />
           {canUpload && dragging ? (

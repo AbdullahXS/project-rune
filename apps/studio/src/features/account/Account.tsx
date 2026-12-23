@@ -4,7 +4,7 @@ import { Form } from "react-aria-components";
 import { api } from "../../api/client.ts";
 import type { Session } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
-import { endpoints, unwrap, useAction, useCapabilities } from "../../business/query.ts";
+import { endpoints, keys, unwrap, useAction, useCapabilities } from "../../business/query.ts";
 import { go, href } from "../../business/route.ts";
 import { ConfirmDialog, formatDate, Load, Notice, Page, Section } from "../../business/ui.tsx";
 import { getPlatform } from "../../platform/index.ts";
@@ -12,13 +12,40 @@ import { useSession } from "../../sync/hooks.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
 import { timeAgo } from "../projects/format.ts";
 import { deviceName } from "./device.ts";
+import { NotificationSettings } from "./NotificationSettings.tsx";
 import { TwoFactor } from "./TwoFactor.tsx";
 
 const TABS = [
   { id: "profile", label: "Profile" },
   { id: "security", label: "Security" },
+  { id: "notifications", label: "Notifications" },
   { id: "data", label: "Your data" },
 ];
+
+function DisplayName({ current }: { current: string }) {
+  const [name, setName] = useState(current);
+  const save = useAction(keys.orgs);
+  return (
+    <form
+      className="bz-inline"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save.run(async () => {
+          const r = await endpoints.account.updateProfile(name.trim());
+          // Names show everywhere from the session, so publish the new one.
+          if (r.ok) api.session.setState({ status: "signedIn", user: r.data }, true);
+          return r;
+        });
+      }}
+    >
+      <TextField label="Name" value={name} onChange={setName} maxLength={120} />
+      <Button type="submit" isDisabled={save.busy || !name.trim() || name.trim() === current}>
+        Save name
+      </Button>
+      {save.error ? <Notice tone="error">{save.error}</Notice> : null}
+    </form>
+  );
+}
 
 function Profile() {
   const user = useSession().user;
@@ -28,9 +55,8 @@ function Profile() {
   if (!user) return null;
   return (
     <Section title="Profile">
+      <DisplayName key={user.display_name} current={user.display_name} />
       <dl className="bz-facts">
-        <dt>Name</dt>
-        <dd>{user.display_name || "Not set"}</dd>
         <dt>Email</dt>
         <dd>{user.email}</dd>
         <dt>Address confirmed</dt>
@@ -273,6 +299,7 @@ export default function Account({ tab }: { tab: string }) {
         ))}
       </nav>
       {current === "profile" ? <Profile /> : null}
+      {current === "notifications" ? <NotificationSettings /> : null}
       {current === "security" ? (
         <>
           <Section title="Password">

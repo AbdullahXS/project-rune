@@ -124,7 +124,6 @@ export default function Team({ org }: SectionProps) {
   return (
     <Page
       title="Team"
-      context="Who can get in, and what they can do."
       actions={
         manager ? (
           <Button variant="primary" onPress={() => setInviting(true)}>

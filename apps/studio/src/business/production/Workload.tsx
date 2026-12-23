@@ -13,9 +13,7 @@ export default function Workload({ org }: { org: Org }) {
     <Load query={query}>
       {(people) =>
         people.length === 0 ? (
-          <Empty title="Nobody has open work">
-            Assign jobs or tasks to people and the load shows here.
-          </Empty>
+          <Empty title="Nobody has open work" />
         ) : (
           <table className="bz-table">
             <thead>

@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { createApi } from "../api/client.ts";
-import type { Resource, Workspace } from "../api/endpoints.ts";
+import type { Member, Resource, Workspace } from "../api/endpoints.ts";
 import { createEndpoints } from "../api/endpoints.ts";
 import { deviceName } from "../features/account/device.ts";
 import { qrPath } from "../features/account/QrCode.tsx";
 import { sha256Hex } from "../platform/hash.ts";
 import { createWebPlatform } from "../platform/web.ts";
+import { createShareApi } from "../share/api.ts";
+import { takeToken } from "../share/token.ts";
+import {
+  DEFAULT_PATTERN,
+  fileName,
+  folderPath,
+  patternError,
+  previewPath,
+} from "./deliveries/naming.ts";
 import { describeActivity } from "./home/activity.tsx";
 import { isAssetKind, resourceToAsset } from "./library/as-asset.ts";
 import { downloadName } from "./library/Detail.tsx";
@@ -18,7 +27,9 @@ import {
   canManageMember,
   editableWorkspaces,
 } from "./permissions.ts";
+import { mentionsIn } from "./production/JobPage.tsx";
 import { parsePath } from "./route.ts";
+import { MOVES, parsePeople } from "./work.ts";
 
 const workspace = (id: string, level: Workspace["level"], archived = false): Workspace => ({
   id,
@@ -47,6 +58,8 @@ describe("routes and sections", () => {
   it("shows a guest only what they may use", () => {
     expect(sectionsFor("guest").map((s) => s.id)).toEqual([
       "home",
+      "production",
+      "reviews",
       "projects",
       "resources",
       "settings",
@@ -57,16 +70,16 @@ describe("routes and sections", () => {
   it("lets a later area register before Settings, once", () => {
     const before = SECTIONS.length;
     const section = {
-      id: "production",
-      label: "Production",
+      id: "integrations",
+      label: "Integrations",
       icon: SECTIONS[0]?.icon as (typeof SECTIONS)[number]["icon"],
       visible: () => true,
       Component: () => null,
     };
     registerSection(section);
-    registerSection({ ...section, label: "Production desk" });
+    registerSection({ ...section, label: "Connected apps" });
     expect(SECTIONS.length).toBe(before + 1);
-    expect(SECTIONS.at(-2)?.label).toBe("Production desk");
+    expect(SECTIONS.at(-2)?.label).toBe("Connected apps");
     SECTIONS.splice(SECTIONS.length - 2, 1);
   });
 });
@@ -258,5 +271,80 @@ describe("small things", () => {
     const { size, path } = qrPath("otpauth://totp/Rune:a@b.co?secret=JBSWY3DPEHPK3PXP");
     expect(size).toBeGreaterThan(20);
     expect(path.startsWith("M")).toBe(true);
+  });
+});
+
+describe("production rules", () => {
+  it("offers only the moves the server allows", () => {
+    expect(MOVES.backlog).toEqual(["in_production", "cancelled"]);
+    expect(MOVES.delivered).toEqual(["in_production"]);
+  });
+
+  it("reads recipient lines and reports the bad ones", () => {
+    expect(parsePeople("Sam Rivera <sam@x.co>\nlee@y.io, nonsense")).toEqual({
+      people: [
+        { name: "Sam Rivera", email: "sam@x.co" },
+        { name: "lee", email: "lee@y.io" },
+      ],
+      bad: ["nonsense"],
+    });
+  });
+
+  it("previews file names the way the server builds them", () => {
+    const values = { client: "Harbor", project: "Spring", name: "Story", n: "1" };
+    // No size: the size placeholder disappears with its separator.
+    expect(previewPath("{format}", DEFAULT_PATTERN, { ...values, format: "png" }, "png")).toBe(
+      "png/Harbor_Spring_Story_v1.png",
+    );
+    expect(
+      fileName(
+        "{name}_{width}x{height}.{ext}",
+        { name: "a/b:c", width: "10", height: "20" },
+        "svg",
+      ),
+    ).toBe("a-b-c_10x20.svg");
+    expect(folderPath("../{client}/con", { client: "A" })).toBe("A/_con");
+    expect(patternError("{nope}")).not.toBeNull();
+    expect(patternError("{name}.{ext}")).toBeNull();
+  });
+
+  it("finds mentions by the inserted names", () => {
+    const member = (user_id: string, display_name: string) =>
+      ({ user_id, display_name, email: `${user_id}@x.co` }) as Member;
+    expect(mentionsIn("@Ada please look", [member("a", "Ada"), member("b", "Bo")])).toEqual(["a"]);
+  });
+
+  it("takes the share token out of the address bar and keeps it for the tab", () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+    let address = "";
+    const history = {
+      replaceState: (_: unknown, __: string, url?: string | URL | null) => {
+        address = String(url);
+      },
+    };
+    const at = (hash: string) => ({ hash, pathname: "/", search: "" });
+    expect(takeToken(at("#/share?token=secret"), history, storage)).toBe("secret");
+    expect(address).toBe("/#/share");
+    expect(takeToken(at("#/share"), history, storage)).toBe("secret");
+  });
+
+  it("sends the portal's requests without cookies or referrer, with the passcode once set", async () => {
+    const seen: RequestInit[] = [];
+    const share = createShareApi("/api", "tok/en", (async (url: string, init: RequestInit) => {
+      seen.push(init);
+      expect(url).toBe("/api/share/tok%2Fen");
+      return new Response(JSON.stringify({ error: { code: "passcode_required" } }), {
+        status: 401,
+      });
+    }) as unknown as typeof fetch);
+    expect(await share.describe()).toEqual({ ok: false, status: 401, code: "passcode_required" });
+    share.setPasscode("1234");
+    await share.describe();
+    expect(seen[0]).toMatchObject({ credentials: "omit", referrerPolicy: "no-referrer" });
+    expect(seen[1]?.headers).toEqual({ "X-Share-Passcode": "1234" });
   });
 });

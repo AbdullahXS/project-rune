@@ -99,13 +99,7 @@ function Form({ org, job, onClose }: { org: Org; job?: Job; onClose: () => void 
         />
       ) : null}
       <TextField label="File names" value={pattern} onChange={setPattern} maxLength={200} />
-      <TextField
-        label="Folders"
-        hint="Use / between levels. Leave empty for no folders."
-        value={folder}
-        onChange={setFolder}
-        maxLength={200}
-      />
+      <TextField label="Folders" value={folder} onChange={setFolder} maxLength={200} />
       {bad ? (
         <p className="field-error">{bad}</p>
       ) : (

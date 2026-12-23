@@ -345,6 +345,9 @@ export function createEndpoints(api: Api) {
         ),
     },
 
+    storageUsage: (id: string) =>
+      call(() => client.GET("/orgs/{org_id}/storage-usage", { params: org(id) })),
+
     activity: (id: string, limit = 30, cursor?: string) =>
       call(() =>
         client.GET("/orgs/{org_id}/activity", {
@@ -366,6 +369,8 @@ export function createEndpoints(api: Api) {
 
     account: {
       me: () => call(() => client.GET("/auth/me")),
+      updateProfile: (display_name: string) =>
+        call(() => client.PATCH("/auth/me", { body: { display_name } })),
       sessions: () => call(() => client.GET("/auth/sessions")),
       revokeSession: (session_id: string) =>
         call(() =>

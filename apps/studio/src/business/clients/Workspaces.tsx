@@ -46,12 +46,7 @@ function WorkspaceDialog({
       }}
     >
       <TextField label="Name" value={name} onChange={setName} autoFocus maxLength={200} />
-      <Check
-        label="Restricted"
-        checked={restricted}
-        onChange={setRestricted}
-        hint="Creators and viewers need to be given access. Managers and above always have it."
-      />
+      <Check label="Restricted" checked={restricted} onChange={setRestricted} />
     </FormDialog>
   );
 }
@@ -93,7 +88,7 @@ function AccessDialog({
       <Load query={grants}>
         {(list) =>
           list.length === 0 ? (
-            <p className="hint">Nobody has been given access individually.</p>
+            <p className="hint">No one added</p>
           ) : (
             <ul className="bz-grants">
               {list.map((g) => {
@@ -209,14 +204,7 @@ export function Workspaces({
       <Load query={query}>
         {(all) => {
           const list = all.filter((w) => w.client_id === clientId);
-          if (list.length === 0)
-            return (
-              <Empty title="No workspaces">
-                {manager
-                  ? "A workspace holds projects and files, and decides who can see them."
-                  : "None have been shared with you here."}
-              </Empty>
-            );
+          if (list.length === 0) return <Empty title="No workspaces" />;
           return (
             <table className="bz-table">
               <thead>

@@ -14,6 +14,26 @@ const python = `uv run --no-sync --project "${backend}" python "${here}business-
 // The specs skip themselves under the default config, which has no backend.
 process.env.RUNE_BUSINESS_E2E = "1";
 
+/** The backend and the app pointed at it, also used by the main config. */
+export const businessServers = [
+  {
+    command: `${python} 8031`,
+    url: "http://127.0.0.1:8031/capabilities",
+    cwd: studio,
+    reuseExistingServer: false,
+    timeout: 180_000,
+    stdout: "pipe" as const,
+  },
+  {
+    command:
+      "pnpm exec vite --config e2e/business.vite.config.ts --host 127.0.0.1 --port 5195 --strictPort --bypass-lock",
+    url: "http://127.0.0.1:5195",
+    cwd: studio,
+    reuseExistingServer: false,
+    timeout: 60_000,
+  },
+];
+
 export default defineConfig({
   testDir: ".",
   testMatch: "business*.spec.ts",
@@ -31,22 +51,5 @@ export default defineConfig({
     acceptDownloads: true,
     trace: "retain-on-failure",
   },
-  webServer: [
-    {
-      command: `${python} 8031`,
-      url: "http://127.0.0.1:8031/capabilities",
-      cwd: studio,
-      reuseExistingServer: false,
-      timeout: 180_000,
-      stdout: "pipe",
-    },
-    {
-      command:
-        "pnpm exec vite --config e2e/business.vite.config.ts --host 127.0.0.1 --port 5195 --strictPort --bypass-lock",
-      url: "http://127.0.0.1:5195",
-      cwd: studio,
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-  ],
+  webServer: businessServers,
 });

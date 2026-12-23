@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { DeliveryDetail } from "../../api/production.ts";
-import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
+import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
 import type { SectionProps } from "../nav.ts";
 import { IssuedLinks, saveBlob } from "../parts.tsx";
 import { atLeast, editableWorkspaces } from "../permissions.ts";
@@ -19,6 +19,7 @@ import {
   formatDate,
   Load,
   Loading,
+  More,
   Notice,
   Page,
   Section,
@@ -168,8 +169,7 @@ function SendDialog({
         <p>Every file is approved. A sent delivery can't be changed.</p>
       )}
       <TextField
-        label="Recipients"
-        hint="One per line: Name <email>. Leave empty to make links later."
+        label="Recipients (Name <email>, one per line)"
         multiline
         value={who}
         onChange={setWho}
@@ -238,9 +238,11 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
               <>
                 {manage && !sent ? (
                   <>
-                    <Button variant="ghost" onPress={() => setRemoving(true)}>
-                      Delete
-                    </Button>
+                    <More label="More">
+                      <MenuItem id="delete" onAction={() => setRemoving(true)}>
+                        Delete
+                      </MenuItem>
+                    </More>
                     <Button
                       isDisabled={action.busy || d.items.length === 0}
                       variant={d.status === "draft" ? "primary" : "default"}
@@ -272,96 +274,104 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
               </>
             }
           >
-            {action.error ? <Notice tone="error">{action.error}</Notice> : null}
-            {d.override_reason ? (
-              <Notice tone="error">Sent without full approval: {d.override_reason}</Notice>
-            ) : null}
-            {d.message ? <p className="bz-pre">{d.message}</p> : null}
-            <Section title={`Files (${d.items.length})`}>
-              {d.items.length === 0 ? (
-                <p className="hint">No files yet.</p>
-              ) : (
-                <ul className="bz-grants">
-                  {d.items.map((i) => (
-                    <li key={i.id}>
-                      <span>
-                        {d.status === "draft" ? i.name : i.path || i.name}
-                        <small>
-                          {i.format.toUpperCase()}
-                          {i.width && i.height ? ` · ${i.width} × ${i.height}` : ""} ·{" "}
-                          {formatBytes(i.bytes)} · {approval(i.approval_status)}
-                        </small>
-                      </span>
-                      <Button
-                        variant="ghost"
-                        aria-label={`Download ${i.name}`}
-                        onPress={async () => {
-                          const got = await production.deliveries.item(org.id, d.id, i.id);
-                          if (got.ok) await saveBlob(got.data, `${i.name}.${i.format}`);
-                        }}
-                      >
-                        Download
-                      </Button>
-                      {manage && !sent ? (
-                        <Button
-                          variant="ghost"
-                          aria-label={`Remove ${i.name}`}
-                          onPress={() =>
-                            void action.run(() =>
-                              production.deliveries.removeItem(org.id, d.id, i.id),
-                            )
-                          }
-                        >
-                          Remove
-                        </Button>
-                      ) : null}
-                    </li>
+            <div className="bz-cols">
+              <div>
+                {action.error ? <Notice tone="error">{action.error}</Notice> : null}
+                {d.override_reason ? (
+                  <Notice tone="error">Sent without full approval: {d.override_reason}</Notice>
+                ) : null}
+                {d.message ? <p className="bz-pre">{d.message}</p> : null}
+                <Section title={`Files (${d.items.length})`}>
+                  {d.items.length === 0 ? (
+                    <p className="hint">No files</p>
+                  ) : (
+                    <ul className="bz-grants">
+                      {d.items.map((i) => (
+                        <li key={i.id}>
+                          <span>
+                            {d.status === "draft" ? i.name : i.path || i.name}
+                            <small>
+                              {i.format.toUpperCase()}
+                              {i.width && i.height ? ` · ${i.width} × ${i.height}` : ""} ·{" "}
+                              {formatBytes(i.bytes)} · {approval(i.approval_status)}
+                            </small>
+                          </span>
+                          <Button
+                            variant="ghost"
+                            aria-label={`Download ${i.name}`}
+                            onPress={async () => {
+                              const got = await production.deliveries.item(org.id, d.id, i.id);
+                              if (got.ok) await saveBlob(got.data, `${i.name}.${i.format}`);
+                            }}
+                          >
+                            Download
+                          </Button>
+                          {manage && !sent ? (
+                            <Button
+                              variant="ghost"
+                              aria-label={`Remove ${i.name}`}
+                              onPress={() =>
+                                void action.run(() =>
+                                  production.deliveries.removeItem(org.id, d.id, i.id),
+                                )
+                              }
+                            >
+                              Remove
+                            </Button>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {projects.map((id) => (
+                    <ProjectRef key={id} org={org} projectId={id} />
                   ))}
-                </ul>
-              )}
-              {projects.map((id) => (
-                <ProjectRef key={id} org={org} projectId={id} />
-              ))}
-            </Section>
-            {manage && !sent ? (
-              <Section title="Add files">
-                <AddFiles org={org} delivery={d} />
-              </Section>
-            ) : null}
-            {d.manifest ? (
-              <Section title="Manifest">
-                <ManifestView manifest={d.manifest as unknown as Manifest} />
-              </Section>
-            ) : null}
-            {sent && manage ? (
-              <Section title="Client links">
-                <Sharing org={org} target={{ kind: "delivery", id: d.id }} />
-              </Section>
-            ) : null}
-            <Section title="Record">
-              {d.events.length === 0 ? (
-                <p className="hint">Downloads and receipts appear here.</p>
-              ) : (
-                <ul className="bz-feed">
-                  {d.events.map((e, n) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: an append-only log
-                    <li key={n}>
-                      <span>
-                        {EVENT[e.kind] ?? e.kind}
-                        {" by "}
-                        {e.user_id
-                          ? memberName(members.data, e.user_id)
-                          : `${e.actor_name || e.actor_email || "a visitor"} (unverified)`}
-                        {e.item_id
-                          ? `: ${d.items.find((i) => i.id === e.item_id)?.name ?? "a file"}`
-                          : ""}
-                      </span>
-                      <time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString()}</time>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
+                </Section>
+                {d.manifest ? (
+                  <Section title="Manifest">
+                    <ManifestView manifest={d.manifest as unknown as Manifest} />
+                  </Section>
+                ) : null}
+                <Section title="Record">
+                  {d.events.length === 0 ? (
+                    <p className="hint">Nothing yet</p>
+                  ) : (
+                    <ul className="bz-feed">
+                      {d.events.map((e, n) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: an append-only log
+                        <li key={n}>
+                          <span>
+                            {EVENT[e.kind] ?? e.kind}
+                            {" by "}
+                            {e.user_id
+                              ? memberName(members.data, e.user_id)
+                              : `${e.actor_name || e.actor_email || "a visitor"} (unverified)`}
+                            {e.item_id
+                              ? `: ${d.items.find((i) => i.id === e.item_id)?.name ?? "a file"}`
+                              : ""}
+                          </span>
+                          <time dateTime={e.created_at}>
+                            {new Date(e.created_at).toLocaleString()}
+                          </time>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Section>
+              </div>
+              <aside className="bz-pane" aria-label="Files and links">
+                {manage && !sent ? (
+                  <Section title="Add files">
+                    <AddFiles org={org} delivery={d} />
+                  </Section>
+                ) : null}
+                {sent && manage ? (
+                  <Section title="Client links">
+                    <Sharing org={org} target={{ kind: "delivery", id: d.id }} />
+                  </Section>
+                ) : null}
+              </aside>
+            </div>
             {sending ? (
               <SendDialog
                 org={org}
@@ -427,7 +437,6 @@ function DeliveryList({ org }: { org: Org }) {
   return (
     <Page
       title="Deliveries"
-      context="Final files, their manifest, and the record of who received them."
       actions={
         may ? (
           <Button variant="primary" onPress={() => setCreating(true)}>
@@ -455,9 +464,7 @@ function DeliveryList({ org }: { org: Org }) {
           <Loading />
         )
       ) : items.length === 0 ? (
-        <Empty title="No deliveries yet">
-          When work is approved, assemble the final files here and send one link.
-        </Empty>
+        <Empty title="No deliveries yet" />
       ) : (
         <table className="bz-table">
           <thead>

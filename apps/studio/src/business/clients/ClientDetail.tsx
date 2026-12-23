@@ -87,9 +87,7 @@ export default function ClientDetail({ org, clientId }: { org: Org; clientId: st
                   <Empty
                     title="No projects for this client"
                     action={<Button onPress={() => go(org.id, "projects")}>Go to Projects</Button>}
-                  >
-                    Create one in one of this client's workspaces.
-                  </Empty>
+                  />
                 );
               }}
             </Load>

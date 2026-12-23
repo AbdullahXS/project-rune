@@ -82,8 +82,7 @@ function NewLink({
         ))}
       </fieldset>
       <TextField
-        label="Passcode (optional)"
-        hint="At least 4 characters. Send it separately from the link."
+        label="Passcode (optional, 4 or more)"
         value={passcode}
         onChange={setPasscode}
         maxLength={128}
@@ -127,7 +126,7 @@ export function Sharing({
       <Load query={links}>
         {(list) =>
           list.length === 0 ? (
-            <p className="hint">No links yet. A link lets a client in without an account.</p>
+            <p className="hint">No links</p>
           ) : (
             <ul className="bz-grants">
               {list.map((l) => {

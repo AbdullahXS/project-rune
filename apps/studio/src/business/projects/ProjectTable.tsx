@@ -6,20 +6,20 @@ import { ConflictDialog } from "../../features/sync/ConflictDialog.tsx";
 import { SyncBadge } from "../../features/sync/SyncBadge.tsx";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { badgeFor } from "../../sync/status.ts";
-import { Button, Dialog, Menu, MenuItem } from "../../ui/primitives.tsx";
-import { atLeast } from "../permissions.ts";
-import { keys, useAction, useClients, useWorkspaces } from "../query.ts";
-import { ConfirmDialog, Notice } from "../ui.tsx";
+import { Button, Dialog, MenuItem } from "../../ui/primitives.tsx";
+import { keys, useAction, useWorkspaces } from "../query.ts";
+import { ConfirmDialog, More, Notice } from "../ui.tsx";
+import { ProjectLinks } from "./Links.tsx";
 import { prepareProject } from "./open.ts";
 import { useLocalProjects } from "./useProjects.ts";
 
 export function ProjectTable({ org, projects }: { org: Org; projects: RemoteProjectSummary[] }) {
   const workspaces = useWorkspaces(org.id);
-  const clients = useClients(org.id, atLeast(org.role, "viewer"));
   const local = useLocalProjects();
   const refresh = useAction(keys.of(org.id, "projects"), keys.of(org.id, "activity"));
   const [opening, setOpening] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [linked, setLinked] = useState<string | null>(null);
   const [viewing, setViewing] = useState<RemoteProjectSummary | null>(null);
   const [missing, setMissing] = useState<{ count: number; open: () => void } | null>(null);
   const [deleting, setDeleting] = useState<RemoteProjectSummary | null>(null);
@@ -27,8 +27,7 @@ export function ProjectTable({ org, projects }: { org: Org; projects: RemoteProj
 
   const workspace = (p: RemoteProjectSummary) =>
     workspaces.data?.find((w) => w.id === p.workspace_id);
-  const clientName = (p: RemoteProjectSummary) =>
-    clients.data?.find((c) => c.id === workspace(p)?.client_id)?.name;
+  const clientName = (p: RemoteProjectSummary) => workspace(p)?.client?.name;
 
   const open = async (p: RemoteProjectSummary, edit: boolean) => {
     setNotice(null);
@@ -98,19 +97,16 @@ export function ProjectTable({ org, projects }: { org: Org; projects: RemoteProj
                   >
                     {opening === p.id ? "Opening…" : edit ? "Open" : "View"}
                   </Button>
-                  {edit ? (
-                    <Menu
-                      trigger={
-                        <Button variant="ghost" aria-label={`More for ${p.name}`}>
-                          ⋯
-                        </Button>
-                      }
-                    >
+                  <More label={`More for ${p.name}`}>
+                    <MenuItem id="links" onAction={() => setLinked(p.id)}>
+                      Connected work
+                    </MenuItem>
+                    {edit ? (
                       <MenuItem id="delete" onAction={() => setDeleting(p)}>
-                        Delete from the organisation
+                        Delete
                       </MenuItem>
-                    </Menu>
-                  ) : null}
+                    ) : null}
+                  </More>
                 </td>
               </tr>
             );
@@ -118,6 +114,9 @@ export function ProjectTable({ org, projects }: { org: Org; projects: RemoteProj
         </tbody>
       </table>
 
+      {linked ? (
+        <ProjectLinks org={org} projectId={linked} onClose={() => setLinked(null)} />
+      ) : null}
       {viewing ? (
         <Dialog title="View only" isOpen onOpenChange={(o) => !o && setViewing(null)}>
           <p>

@@ -9,7 +9,7 @@ import { DesignViewer, type Spot } from "../../share/viewer/DesignViewer.tsx";
 import { type NewComment, Threads, threads } from "../../share/viewer/Threads.tsx";
 import { useSnapshot } from "../../share/viewer/use-snapshot.ts";
 import { useSession } from "../../sync/hooks.ts";
-import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
+import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { Sharing } from "../deliveries/Sharing.tsx";
 import type { SectionProps } from "../nav.ts";
 import { IssuedLinks } from "../parts.tsx";
@@ -23,7 +23,18 @@ import {
   useWorkspaces,
 } from "../query.ts";
 import { go, href } from "../route.ts";
-import { Empty, Failed, formatDate, Load, Loading, Notice, Page, Section, Select } from "../ui.tsx";
+import {
+  Empty,
+  Failed,
+  formatDate,
+  Load,
+  Loading,
+  More,
+  Notice,
+  Page,
+  Section,
+  Select,
+} from "../ui.tsx";
 import { canEdit, isStaff, memberName, REVIEW_STATUS, shortDay } from "../work.ts";
 import StartReview from "./StartReview.tsx";
 
@@ -54,7 +65,6 @@ function ReviewList({ org }: { org: Org }) {
   return (
     <Page
       title="Reviews"
-      context="Frozen versions of designs, what people said about them and what they decided."
       actions={
         isStaff(org) && editable.length ? (
           <Button variant="primary" onPress={() => setPicking(true)}>
@@ -82,9 +92,7 @@ function ReviewList({ org }: { org: Org }) {
           <Loading />
         )
       ) : items.length === 0 ? (
-        <Empty title={status === "open" ? "Nothing waiting for review" : "No reviews here"}>
-          Start one from a job, a project in the Studio, or the button above.
-        </Empty>
+        <Empty title={status === "open" ? "Nothing waiting for review" : "No reviews here"} />
       ) : (
         <table className="bz-table">
           <thead>
@@ -310,9 +318,11 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
   });
   const action = useAction(keys.org(org.id));
   const [note, setNote] = useState("");
-  const [links, setLinks] = useState<{ who: string; token: string; emailed: boolean }[] | null>(
-    null,
-  );
+  // Links of a new round are shown before moving to it: they can't be shown again.
+  const [issued, setIssued] = useState<{
+    next: string;
+    links: { who: string; token: string; emailed: boolean }[];
+  } | null>(null);
 
   return (
     <Load query={review}>
@@ -361,12 +371,16 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
                   />
                 ) : null}
                 {manage && r.status === "open" ? (
-                  <Button
-                    variant="ghost"
-                    onPress={() => void action.run(() => production.reviews.cancel(org.id, r.id))}
-                  >
-                    Cancel review
-                  </Button>
+                  <More label="More">
+                    <MenuItem
+                      id="cancel"
+                      onAction={() =>
+                        void action.run(() => production.reviews.cancel(org.id, r.id))
+                      }
+                    >
+                      Cancel review
+                    </MenuItem>
+                  </More>
                 ) : null}
                 {manage && !next && r.status !== "cancelled" ? (
                   <Button
@@ -376,16 +390,15 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
                       );
                       if (!made) return;
                       await client.invalidateQueries({ queryKey: keys.org(org.id) });
-                      if (made.data.links.length) {
-                        setLinks(
-                          made.data.links.map((l) => ({
-                            who: l.recipient_email,
-                            token: l.token,
-                            emailed: l.email_queued,
-                          })),
-                        );
-                      }
-                      go(org.id, "reviews", made.data.id);
+                      if (made.data.links.length === 0) return go(org.id, "reviews", made.data.id);
+                      setIssued({
+                        next: made.data.id,
+                        links: made.data.links.map((l) => ({
+                          who: l.recipient_email,
+                          token: l.token,
+                          emailed: l.email_queued,
+                        })),
+                      });
                     }}
                   >
                     New round
@@ -455,12 +468,12 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
                 ))}
               </ul>
               <p className="hint">
-                {r.policy === "all" ? "Every reviewer must approve." : "One approval is enough."}
+                {r.policy === "all" ? "All must approve" : "One approval is enough"}
               </p>
             </Section>
             <Section title="Approval history">
               {r.history.length === 0 ? (
-                <p className="hint">No decisions yet.</p>
+                <p className="hint">No decisions</p>
               ) : (
                 <ul className="bz-feed">
                   {r.history.map((d) => (
@@ -483,7 +496,12 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
                 <Sharing org={org} target={{ kind: "review", id: r.id }} />
               </Section>
             ) : null}
-            {links ? <IssuedLinks links={links} onClose={() => setLinks(null)} /> : null}
+            {issued ? (
+              <IssuedLinks
+                links={issued.links}
+                onClose={() => go(org.id, "reviews", issued.next)}
+              />
+            ) : null}
           </Page>
         );
       }}

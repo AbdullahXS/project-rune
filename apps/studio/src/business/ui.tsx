@@ -1,8 +1,27 @@
 /** The few building blocks the business screens share. */
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { MoreHorizontal, PanelLeft } from "lucide-react";
+import { createContext, type ReactNode, useContext, useEffect, useId, useState } from "react";
 import { Form } from "react-aria-components";
-import { Button, Dialog, TextField } from "../ui/primitives.tsx";
+import { Button, Dialog, IconButton, Menu, TextField } from "../ui/primitives.tsx";
 import { ApiFailure } from "./query.ts";
+
+/** Opens the source list where it is a drawer. Set by the shell. */
+export const DrawerContext = createContext<(() => void) | null>(null);
+
+/** Rarely used actions, behind a "…" button. */
+export function More({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Menu
+      trigger={
+        <Button variant="ghost" className="btn-icon" aria-label={label}>
+          <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden />
+        </Button>
+      }
+    >
+      {children}
+    </Menu>
+  );
+}
 
 export function Page({
   title,
@@ -11,7 +30,7 @@ export function Page({
   children,
 }: {
   title: string;
-  /** One quiet line under the title. */
+  /** Where this is and how it stands, beside the title. */
   context?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -22,9 +41,15 @@ export function Page({
       document.title = "Rune";
     };
   }, [title]);
+  const openDrawer = useContext(DrawerContext);
   return (
     <div className="bz-page">
       <header className="bz-head">
+        {openDrawer ? (
+          <span className="bz-drawer-button">
+            <IconButton icon={PanelLeft} label="Sidebar" onPress={openDrawer} />
+          </span>
+        ) : null}
         <div className="bz-head-text">
           <h1>{title}</h1>
           {context ? <p>{context}</p> : null}
@@ -63,13 +88,13 @@ export function Empty({
   action,
 }: {
   title: string;
-  children: ReactNode;
+  children?: ReactNode;
   action?: ReactNode;
 }) {
   return (
     <div className="bz-empty">
       <h3>{title}</h3>
-      <p>{children}</p>
+      {children ? <p>{children}</p> : null}
       {action}
     </div>
   );

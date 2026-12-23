@@ -281,11 +281,7 @@ export default function Requests({ org }: { org: Org }) {
         <Empty
           title={status === "submitted" ? "Nothing waiting" : "No requests here"}
           action={mayRaise ? <Button onPress={() => setCreating(true)}>New request</Button> : null}
-        >
-          {mayRaise
-            ? "A request describes what is needed; accepting it creates the job."
-            : "Requests you are allowed to see appear here."}
-        </Empty>
+        />
       ) : (
         <table className="bz-table">
           <thead>

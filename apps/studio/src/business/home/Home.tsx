@@ -17,6 +17,7 @@ import {
 import { href } from "../route.ts";
 import { Empty, Load, Page, Section } from "../ui.tsx";
 import { ActivityList } from "./activity.tsx";
+import { Work } from "./Work.tsx";
 
 interface Step {
   id: string;
@@ -115,50 +116,50 @@ function useAttention({ org }: SectionProps): Step[] {
 export default function Home({ org, id }: SectionProps) {
   const steps = useAttention({ org, id });
   const projects = useOrgProjects(org.id);
-  const name = useSession().user?.display_name;
 
   return (
-    <Page title={org.name} context={name ? `Signed in as ${name}.` : null}>
-      {steps.length > 0 ? (
-        <Section title="Needs attention">
-          <ul className="bz-steps">
-            {steps.map((s) => (
-              <li key={s.id}>
-                <span>
-                  <span className="bz-primary">{s.title}</span>
-                  <small>{s.detail}</small>
-                </span>
-                <a className="btn" href={s.link}>
-                  {s.action}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-      <Section title="Recent projects">
-        <Load query={projects}>
-          {(list) =>
-            list.length ? (
-              <ProjectTable org={org} projects={list.slice(0, 6)} />
-            ) : (
-              <Empty
-                title="Nothing to open yet"
-                action={
-                  <a className="btn" href={href(org.id, "projects")}>
-                    Go to Projects
+    <Page title={org.name}>
+      <div className="bz-tiles">
+        {steps.length > 0 ? (
+          <Section title="Needs attention">
+            <ul className="bz-steps">
+              {steps.map((s) => (
+                <li key={s.id}>
+                  <span>
+                    <span className="bz-primary">{s.title}</span>
+                    <small>{s.detail}</small>
+                  </span>
+                  <a className="btn" href={s.link}>
+                    {s.action}
                   </a>
-                }
-              >
-                Shared projects show up here, newest first.
-              </Empty>
-            )
-          }
-        </Load>
-      </Section>
-      <Section title="Recent activity">
-        <ActivityList org={org} />
-      </Section>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+        <Work org={org} />
+        <Section title="Recent projects">
+          <Load query={projects}>
+            {(list) =>
+              list.length ? (
+                <ProjectTable org={org} projects={list.slice(0, 6)} />
+              ) : (
+                <Empty
+                  title="Nothing to open yet"
+                  action={
+                    <a className="btn" href={href(org.id, "projects")}>
+                      Go to Projects
+                    </a>
+                  }
+                />
+              )
+            }
+          </Load>
+        </Section>
+        <Section title="Recent activity">
+          <ActivityList org={org} />
+        </Section>
+      </div>
     </Page>
   );
 }

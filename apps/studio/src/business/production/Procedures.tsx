@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { BriefContent, Priority, Procedure } from "../../api/production.ts";
-import { Button, TextField } from "../../ui/primitives.tsx";
+import { Button, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { Field } from "../parts.tsx";
 import { atLeast, editableWorkspaces } from "../permissions.ts";
 import { keys, production, unwrap, useAction, useMembers, useWorkspaces } from "../query.ts";
@@ -15,6 +15,7 @@ import {
   FormDialog,
   formatDate,
   Load,
+  More,
   Notice,
   Select,
 } from "../ui.tsx";
@@ -88,8 +89,7 @@ function Editor({ org, item, onClose }: { org: Org; item: Procedure | null; onCl
         options={options.map((w) => ({ value: w.id, label: w.name }))}
       />
       <TextField
-        label="Job title"
-        hint="{date}, {week} and {month} are filled in when the job is made."
+        label="Job title ({date}, {week}, {month})"
         value={f.title_template}
         onChange={set("title_template")}
         maxLength={200}
@@ -119,8 +119,7 @@ function Editor({ org, item, onClose }: { org: Org; item: Procedure | null; onCl
       />
       {f.recurrence ? <Field label="Starting" value={f.start} onChange={set("start")} /> : null}
       <TextField
-        label="Checklist"
-        hint="One task per line"
+        label="Checklist (one per line)"
         multiline
         value={f.tasks}
         onChange={set("tasks")}
@@ -178,9 +177,7 @@ export default function Procedures({ org }: { org: Org }) {
       <Load query={query}>
         {(list) =>
           list.length === 0 ? (
-            <Empty title="No recurring procedures">
-              Set up work that repeats, such as a monthly report, and the jobs create themselves.
-            </Empty>
+            <Empty title="No recurring procedures" />
           ) : (
             <table className="bz-table">
               <thead>
@@ -223,20 +220,14 @@ export default function Procedures({ org }: { org: Org }) {
                           >
                             Run now
                           </Button>
-                          <Button
-                            variant="ghost"
-                            aria-label={`Edit ${p.name}`}
-                            onPress={() => setEditing(p)}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            aria-label={`Delete ${p.name}`}
-                            onPress={() => setRemoving(p)}
-                          >
-                            Delete
-                          </Button>
+                          <More label={`More for ${p.name}`}>
+                            <MenuItem id="edit" onAction={() => setEditing(p)}>
+                              Edit
+                            </MenuItem>
+                            <MenuItem id="delete" onAction={() => setRemoving(p)}>
+                              Delete
+                            </MenuItem>
+                          </More>
                         </>
                       ) : null}
                     </td>

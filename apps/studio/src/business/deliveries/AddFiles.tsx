@@ -115,8 +115,7 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
       {projectId && approved.data ? (
         review ? (
           <p className="hint">
-            Checked against “{review.title}”, approved in round {review.round}. Files count as
-            approved only if the project hasn't changed since.
+            Approved in round {review.round}: {review.title}
           </p>
         ) : (
           <Notice>
@@ -189,11 +188,11 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
               }
               onPress={() => void add()}
             >
-              Make and add files
+              Add
             </Button>
           </div>
           <details className="bz-details">
-            <summary>Save these settings as a preset</summary>
+            <summary>Save preset</summary>
             <div className="bz-inline">
               <TextField label="Preset name" value={presetName} onChange={setPresetName} />
               <Button
@@ -209,7 +208,7 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
                   if (done) setPresetName("");
                 }}
               >
-                Save preset
+                Save
               </Button>
             </div>
             {presetAction.error ? <Notice tone="error">{presetAction.error}</Notice> : null}

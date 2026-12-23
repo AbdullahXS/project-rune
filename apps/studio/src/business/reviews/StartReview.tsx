@@ -70,12 +70,9 @@ function Form({ org, projectId, jobId, defaultTitle, onClose, onStarted }: Props
         return "";
       }}
     >
-      <p className="hint">
-        Reviewers see the project as it is in the cloud now. Later edits go into a new round.
-      </p>
       <TextField label="Title" value={title} onChange={setTitle} maxLength={200} />
       <fieldset className="bz-fieldset">
-        <legend>Reviewers in {org.name}</legend>
+        <legend>Reviewers</legend>
         <div className="bz-checks">
           {(members.data ?? [])
             .filter((m) => m.status === "active")
@@ -93,8 +90,7 @@ function Form({ org, projectId, jobId, defaultTitle, onClose, onStarted }: Props
         </div>
       </fieldset>
       <TextField
-        label="Clients without an account"
-        hint="One per line: Name <email>. Each gets a private link."
+        label="Clients (Name <email>, one per line)"
         multiline
         value={outside}
         onChange={setOutside}

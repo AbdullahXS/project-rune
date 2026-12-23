@@ -182,12 +182,7 @@ export function Detail({
             multiline
             maxLength={5000}
           />
-          <TextField
-            label="Tags"
-            value={form.tags}
-            onChange={set("tags")}
-            hint="Separate with commas."
-          />
+          <TextField label="Tags" value={form.tags} onChange={set("tags")} />
           <TextField
             label="Licence"
             value={form.license}

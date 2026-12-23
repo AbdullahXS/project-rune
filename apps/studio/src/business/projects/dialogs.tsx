@@ -8,21 +8,15 @@ import { KIND_LABEL } from "../../features/projects/format.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { TextField } from "../../ui/primitives.tsx";
-import { atLeast, editableWorkspaces } from "../permissions.ts";
-import { keys, useAction, useClients, useWorkspaces } from "../query.ts";
+import { editableWorkspaces } from "../permissions.ts";
+import { keys, useAction, useWorkspaces } from "../query.ts";
 import { FormDialog, Select } from "../ui.tsx";
 
 /** Options for a workspace select, grouped by client. */
 export function useWorkspaceOptions(org: Org, filter: (w: Workspace[]) => Workspace[]) {
   const workspaces = useWorkspaces(org.id);
-  const clients = useClients(org.id, atLeast(org.role, "viewer"));
   return filter(workspaces.data ?? []).map((w) => {
-    const client = clients.data?.find((c) => c.id === w.client_id)?.name;
-    return {
-      value: w.id,
-      label: w.name,
-      ...(clients.data && { group: client ?? "Internal" }),
-    };
+    return { value: w.id, label: w.name, group: w.client?.name ?? "Internal" };
   });
 }
 

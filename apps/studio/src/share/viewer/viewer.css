@@ -33,7 +33,7 @@
   font: inherit;
 }
 .dv-tools button {
-  border-color: var(--border-strong);
+  background: var(--fill);
   color: var(--text);
 }
 .dv-bar button[aria-current="page"],
@@ -82,11 +82,9 @@
   translate: -50% -50%;
   border: 2px solid #fff;
   border-radius: 50%;
-  background: #2f4fd0;
+  background: var(--accent-fill);
   color: #fff;
-  font:
-    600 12px / 1 system-ui,
-    sans-serif;
+  font: 600 12px / 1 var(--font-ui);
   box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
 }
 .dv-pin[data-resolved] {
@@ -149,9 +147,9 @@
 .th-send {
   min-height: var(--control);
   padding: 0 14px;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font: inherit;
   font-weight: 500;
@@ -175,9 +173,6 @@
 }
 .th-tag {
   margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--bg-hover);
   color: var(--text-muted);
   font-size: 11px;
 }
@@ -194,9 +189,9 @@
   width: 100%;
   box-sizing: border-box;
   padding: 8px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--bg-raised);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--fill);
   color: var(--text);
   font: inherit;
   resize: vertical;

@@ -12,8 +12,10 @@ import { Button, Menu, MenuItem, Segmented } from "../../ui/primitives.tsx";
 import type { SectionProps } from "../nav.ts";
 import { atLeast, editableWorkspaces } from "../permissions.ts";
 import { unwrap, useAction, useOrgProjects, useWorkspaces } from "../query.ts";
+import { go } from "../route.ts";
 import { ConfirmDialog, Empty, Load, Notice, Page, Select } from "../ui.tsx";
 import { type Movable, MoveDialog, NewOrgProject, useWorkspaceOptions } from "./dialogs.tsx";
+import { ProjectLinks } from "./Links.tsx";
 import { prepareProject } from "./open.ts";
 import { ProjectTable } from "./ProjectTable.tsx";
 import { useLocalProjects } from "./useProjects.ts";
@@ -68,9 +70,7 @@ function Personal({ org, canMove }: { org: Org; canMove: boolean }) {
         <Notice tone="error">Your cloud projects couldn't be loaded. {remote.error.message}</Notice>
       ) : null}
       {rows.length === 0 ? (
-        <Empty title="No personal projects">
-          Projects you make in Studio appear here, and only you can see them.
-        </Empty>
+        <Empty title="No personal projects" />
       ) : (
         <table className="bz-table">
           <thead>
@@ -178,7 +178,7 @@ function AddExisting({ org, onClose }: { org: Org; onClose: () => void }) {
   return <MoveDialog org={org} projects={list} onClose={onClose} />;
 }
 
-export default function Projects({ org }: SectionProps) {
+export default function Projects({ org, id }: SectionProps) {
   const [tab, setTab] = useState<"org" | "personal">("org");
   const [query, setQuery] = useState("");
   const [workspaceId, setWorkspaceId] = useState("");
@@ -245,15 +245,7 @@ export default function Projects({ org }: SectionProps) {
           {(all) => {
             if (all.length === 0) {
               const none = workspaces.data?.length === 0;
-              return (
-                <Empty title="No shared projects yet">
-                  {canCreate
-                    ? "Create one in a workspace, or add one you already have on this device."
-                    : none && atLeast(org.role, "manager")
-                      ? "Projects live in workspaces. Create a workspace under Clients first."
-                      : "Projects appear here when a workspace with projects is shared with you."}
-                </Empty>
-              );
+              return <Empty title="No shared projects yet" />;
             }
             const needle = query.trim().toLocaleLowerCase();
             const shown = all.filter(
@@ -271,6 +263,7 @@ export default function Projects({ org }: SectionProps) {
       )}
       {dialog === "new" ? <NewOrgProject org={org} onClose={() => setDialog(null)} /> : null}
       {dialog === "add" ? <AddExisting org={org} onClose={() => setDialog(null)} /> : null}
+      {id ? <ProjectLinks org={org} projectId={id} onClose={() => go(org.id, "projects")} /> : null}
     </Page>
   );
 }

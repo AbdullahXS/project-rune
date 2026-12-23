@@ -51,7 +51,8 @@ export function describeActivity(a: Activity): { verb: string; subject: string }
 
 export function activityText(a: Activity, members: Member[] | undefined): string {
   const m = members?.find((x) => x.user_id === a.actor_id);
-  const who = a.actor_id ? (m ? m.display_name || m.email : "Someone") : "A visitor";
+  const who =
+    a.actor_name || (a.actor_id ? (m ? m.display_name || m.email : "Someone") : "A visitor");
   const { verb, subject } = describeActivity(a);
   return `${who} ${verb}${subject ? ` ${subject}` : ""}`;
 }
@@ -69,8 +70,9 @@ export function ActivityList({
   const query = useActivity(org.id);
   // Guests may not list members, so others are "someone" to them.
   const members = useMembers(org.id, atLeast(org.role, "viewer"));
-  const who = (id: string | null) => {
+  const who = (id: string | null, name: string | null | undefined) => {
     if (id && id === me) return "You";
+    if (name) return name;
     const m = members.data?.find((x) => x.user_id === id);
     return m ? m.display_name || m.email : "Someone";
   };
@@ -80,7 +82,7 @@ export function ActivityList({
         const items = page.items
           .filter((a) => !workspaceIds || (a.workspace_id && workspaceIds.has(a.workspace_id)))
           .slice(0, limit);
-        if (items.length === 0) return <p className="hint">Nothing has happened here yet.</p>;
+        if (items.length === 0) return <p className="hint">No activity</p>;
         return (
           <ul className="bz-feed">
             {items.map((a) => {
@@ -88,7 +90,7 @@ export function ActivityList({
               return (
                 <li key={a.id}>
                   <span>
-                    {who(a.actor_id)} {verb}
+                    {who(a.actor_id, a.actor_name)} {verb}
                     {subject ? <strong> {subject}</strong> : null}
                   </span>
                   <time dateTime={a.created_at}>{timeAgo(a.created_at)}</time>

@@ -61,7 +61,6 @@ function Identity({ who, onChange }: { who: Who; onChange: (who: Who) => void })
           onChange={(e) => onChange({ ...who, email: e.target.value })}
         />
       </label>
-      <p>The team sees these as you typed them.</p>
     </fieldset>
   );
 }
@@ -295,7 +294,7 @@ function DeliveryView({
       ) : canDownload ? (
         <p role="status">The single download is still being packed. Reload in a moment.</p>
       ) : (
-        <p>This link lets you see the list of files, not download them.</p>
+        <p>View only</p>
       )}
       <ul className="sp-files">
         {delivery.items.map((item) => (
@@ -329,7 +328,6 @@ function DeliveryView({
       ) : canDownload ? (
         <section className="sp-decide" aria-label="Confirm receipt">
           {shared.recipient_name ? null : <Identity who={who} onChange={setWho} />}
-          <p>Once you have the files, let the team know.</p>
           <div>
             <button
               type="button"
