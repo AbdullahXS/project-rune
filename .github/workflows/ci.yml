@@ -334,6 +334,15 @@ jobs:
           name: rune-windows
           path: apps/desktop/src-tauri/target/release/bundle/setup/*.exe
 
+      # GitHub runs everything as administrator, and there WebView2 ignores the WEBVIEW2_ variables the
+      # check uses. It still follows a policy of the whole machine, which this throwaway one may have.
+      - name: Let the check reach the app's window
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'rune.exe' -Value '--remote-debugging-port=9334' | Out-Null
+
       - name: Use the installed app
         shell: bash
         run: |

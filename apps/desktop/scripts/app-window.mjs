@@ -64,7 +64,7 @@ function describeFailure(work) {
       Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq ${PORT}
       Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, Responding, MainWindowTitle
       Get-ChildItem "$env:LOCALAPPDATA\\dev.rune.*", "$to\\webview" -Depth 1 | Format-Table FullName, LastWriteTime
-      whoami /groups | Select-String 'Mandatory'
+      & "$env:SystemRoot\\System32\\whoami.exe" /groups | Select-String 'Mandatory'
     } *>&1 | Out-String -Width 4000 | Set-Content "$to\\state.txt"
   `;
   try {
