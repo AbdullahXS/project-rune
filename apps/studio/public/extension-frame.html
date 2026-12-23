@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extension</title>
+</head>
+<body>
+<script>
+// Loads one extension package, sent by the page that framed this one. Served with its own
+// Content-Security-Policy (infrastructure/Caddyfile), which sandboxes it wherever it is opened.
+(() => {
+  if (parent === window) return;
+  function load(event) {
+    const data = event.data;
+    if (event.source !== parent || data?.channel !== "rune-extension") return;
+    if (data.type !== "load" || typeof data.html !== "string") return;
+    removeEventListener("message", load);
+    document.open();
+    document.write(data.html);
+    document.close();
+  }
+  addEventListener("message", load);
+  // The sandbox gives this page no origin, so it cannot name its parent's. Nothing secret here.
+  parent.postMessage({ channel: "rune-extension", type: "ready" }, "*");
+})();
+</script>
+</body>
+</html>

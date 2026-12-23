@@ -51,6 +51,8 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
+  // Extensions' page: only the server's copy, with the server's header. Never a cached shell.
+  if (url.pathname === "/extension-frame.html") return;
 
   if (request.mode === "navigate") {
     // Network first, so an update is picked up; the cached shell only when offline.

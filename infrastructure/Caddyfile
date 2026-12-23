@@ -20,6 +20,16 @@
 		}
 	}
 
+	# Where extensions run: a page of its own with its own policy, so the app's stays strict.
+	# `sandbox` keeps it without an origin even if it is opened directly. The dev and preview
+	# servers and the desktop app read this line, so keep it on one line.
+	handle /extension-frame.html {
+		root * {$STUDIO_ROOT:/srv}
+		header Content-Security-Policy "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	handle {
 		root * {$STUDIO_ROOT:/srv}
 		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' blob: data: https://fonts.gstatic.com; img-src 'self' blob: data: {$STORAGE_ORIGIN:}; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com {$STORAGE_ORIGIN:}; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"

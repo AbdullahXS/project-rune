@@ -146,7 +146,8 @@ export async function all<T>(
 }
 
 export function urlFor(base: string, request: ApiRequest): URL {
-  const url = new URL(base.replace(/\/$/, "") + request.path);
+  // A path such as "/api" means this origin.
+  const url = new URL(base.replace(/\/$/, "") + request.path, globalThis.location?.origin);
   for (const [name, value] of Object.entries(request.query ?? {})) {
     if (value !== undefined) url.searchParams.set(name, String(value));
   }

@@ -1,10 +1,11 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { extensionFrame } from "./extension-frame-plugin.ts";
 import { serviceWorker } from "./sw-plugin.ts";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serviceWorker()],
+  plugins: [react(), tailwindcss(), extensionFrame(), serviceWorker()],
   server: {
     port: 5173,
     // Same-origin API in dev, so HttpOnly cookies just work. The backend serves /auth/*, /projects/*

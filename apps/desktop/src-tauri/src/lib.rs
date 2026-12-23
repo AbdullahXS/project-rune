@@ -1,4 +1,5 @@
 mod commands;
+mod extension_frame;
 mod opened;
 mod store;
 
@@ -25,6 +26,9 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .register_uri_scheme_protocol(extension_frame::SCHEME, |_context, request| {
+            extension_frame::respond(request.uri().path())
+        })
         .manage(Opened::default())
         .setup(|app| {
             app.manage(Store::new(app.path().app_local_data_dir()?.join("library")));

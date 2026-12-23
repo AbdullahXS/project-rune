@@ -6,7 +6,8 @@
   "scripts": {
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "check:extensions": "node scripts/check-extension-frame.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

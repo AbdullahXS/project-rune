@@ -1,10 +1,10 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { coloursIn, offBrand, parsePalette } from "../examples/brand-colours/check.ts";
 import { csv, dueJobs } from "../examples/jobs-due/report.ts";
 import { connect, type FrameWindow } from "../src/bridge.ts";
 import type { Job } from "../src/client.ts";
-import { createHost, type Grant } from "../src/host.ts";
+import { createHost, defaultFrameUrl, type Frame, type Grant } from "../src/host.ts";
 import { scopeFor } from "../src/permissions.ts";
 import { verifyWebhook } from "../src/webhooks.ts";
 
@@ -47,28 +47,61 @@ const grant = (permissions: string[]): Grant => ({
 let disconnect = () => {};
 afterEach(() => disconnect());
 
-function start(permissions: string[], status = 200) {
+const HTML = "<p>extension</p>";
+const hash = createHash("sha256").update(HTML).digest("hex");
+
+function start(permissions: string[], status = 200, sha256 = hash) {
   const world = page();
   const requests: { url: string; init: RequestInit }[] = [];
   const downloads: string[] = [];
+  const errors: string[] = [];
+  const attributes: Record<string, string> = {};
+  const loads = new Set<() => void>();
+  const loaded: unknown[] = [];
+  const iframe: Frame = {
+    contentWindow: world.frameSide,
+    src: "",
+    setAttribute: (name, value) => {
+      attributes[name] = value;
+    },
+    removeAttribute: () => {},
+    addEventListener: (_, listener) => loads.add(listener),
+    removeEventListener: (_, listener) => loads.delete(listener),
+  };
+  // Stands in for the frame page: it takes the package from its parent.
+  world.frame.addEventListener("message", (event) => {
+    const data = event.data as { type?: string; html?: string };
+    if (data.type === "load") loaded.push(data.html);
+  });
   disconnect = createHost({
     window: world.window,
-    frame: () => world.frameSide,
+    iframe,
+    package: { html: HTML, sha256 },
+    frameUrl: "/extension-frame.html",
     apiBase: "https://api.example.com",
     getGrant: async () => grant(permissions),
     onToast: () => {},
     onDownload: (name) => downloads.push(name),
+    onError: (error) => errors.push(error.code),
     fetcher: (async (url: URL, init: RequestInit) => {
       requests.push({ url: String(url), init });
       return new Response(JSON.stringify({ items: [], next_cursor: null }), { status });
     }) as unknown as typeof fetch,
   });
-  return { ...world, requests, downloads };
+  const ready = async () => {
+    world.frame.parent.postMessage({ channel: "rune-extension", type: "ready" }, "*");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  const load = () => {
+    for (const listener of [...loads]) listener();
+  };
+  return { ...world, iframe, requests, downloads, errors, attributes, loaded, ready, load };
 }
 
 describe("bridge", () => {
   it("calls the API through the host without ever seeing the token", async () => {
     const world = start(["jobs:read"]);
+    await world.ready();
     const rune = await connect(world.frame);
     expect(rune.config).toEqual({ days: 3 });
     expect(JSON.stringify(rune)).not.toContain("secret-token");
@@ -82,6 +115,7 @@ describe("bridge", () => {
 
   it("refuses calls outside the permissions, on both sides", async () => {
     const world = start(["jobs:read"]);
+    await world.ready();
     const rune = await connect(world.frame);
     await expect(rune.api.projects.list()).rejects.toMatchObject({ code: "missing_scope" });
     await expect(rune.api.jobs.create({ workspace_id: "w", title: "t" })).rejects.toMatchObject({
@@ -93,8 +127,42 @@ describe("bridge", () => {
   it("ignores a hello from any other window", async () => {
     const world = start(["jobs:read"]);
     world.deliver(world.host, { channel: "rune-extension", type: "hello", versions: [1] }, {});
+    await world.ready();
     const rune = await connect(world.frame);
     expect(rune.permissions).toEqual(["jobs:read"]);
+  });
+
+  it("sends the package only when it matches its hash, sandboxed with scripts alone", async () => {
+    const good = start([]);
+    await good.ready();
+    expect(good.loaded).toEqual([HTML]);
+    expect(good.attributes).toEqual({ sandbox: "allow-scripts", referrerpolicy: "no-referrer" });
+    disconnect();
+    const bad = start([], 200, "0".repeat(64));
+    await bad.ready();
+    expect(bad.loaded).toEqual([]);
+    expect(bad.errors).toEqual(["integrity"]);
+  });
+
+  it("cuts off a frame that reloads or navigates", async () => {
+    const reloaded = start([]);
+    await reloaded.ready();
+    await reloaded.ready();
+    expect(reloaded.errors).toEqual(["navigated"]);
+    const moved = start([]);
+    moved.load();
+    moved.load();
+    expect(moved.errors).toEqual([]);
+    moved.load();
+    expect(moved.errors).toEqual(["navigated"]);
+  });
+
+  it("finds the frame page on the web and in the desktop app", () => {
+    expect(defaultFrameUrl(false)).toBe("/extension-frame.html");
+    expect(defaultFrameUrl(true, "Windows NT")).toBe(
+      "http://rune-ext.localhost/extension-frame.html",
+    );
+    expect(defaultFrameUrl(true, "Macintosh")).toBe("rune-ext://localhost/extension-frame.html");
   });
 
   it("accepts only plain /v1 paths", () => {
