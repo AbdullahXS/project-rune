@@ -99,7 +99,12 @@ export function compileNodeCss(node: RuneNode, ctx: NodeCssContext): string {
 }
 
 /** Ids of every node a page renders, in document order, component trees expanded once. */
-export function pageNodeIds(doc: RuneDocument, pageIds: readonly string[]): string[] {
+export function pageNodeIds(
+  doc: RuneDocument,
+  pageIds: readonly string[],
+  /** Further tree roots, such as components that no page uses. */
+  extraRoots: readonly string[] = [],
+): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   const visit = (id: string) => {
@@ -120,6 +125,7 @@ export function pageNodeIds(doc: RuneDocument, pageIds: readonly string[]): stri
     if (!page) throw new Error(`Unknown page: ${pageId}`);
     visit(page.rootId);
   }
+  for (const rootId of extraRoots) visit(rootId);
   // Parents before children, except that an instance follows the component it renders.
   const ordered: string[] = [];
   const emitted = new Set<string>();
@@ -135,6 +141,7 @@ export function pageNodeIds(doc: RuneDocument, pageIds: readonly string[]): stri
     for (const child of node.children) emit(child);
   };
   for (const pageId of pageIds) emit(doc.pages[pageId]?.rootId ?? "");
+  for (const rootId of extraRoots) emit(rootId);
   return ordered.length === out.length ? ordered : out;
 }
 
@@ -158,9 +165,11 @@ export function compileStylesheet(
     bodySelector?: (rootId: string) => string;
     /** Hidden nodes that markup may still show, so their class must not hide them. */
     shown?: ReadonlySet<string>;
+    /** Component roots to style even when no page uses them. */
+    extraRoots?: readonly string[];
   },
 ): string {
-  const ids = pageNodeIds(doc, pageIds);
+  const ids = pageNodeIds(doc, pageIds, options.extraRoots);
   const ctx: StyleContext = { assetUrl: options.assetUrl };
   const unhidden = unhiddenByOverride(doc);
   const base: string[] = [];

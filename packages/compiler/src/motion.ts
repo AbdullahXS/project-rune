@@ -89,7 +89,7 @@ export function compileMotion(
   const full = options.mode === "export";
   const keyframes = new Map<string, string>();
   const rules: string[] = [];
-  const scrollRules: string[] = [];
+  const scrolls = new Map<string, string>();
   const reveals = new Map<string, Reveal>();
   const loops = new Map<string, string>();
   const reveal = (id: string, name: string, frames: string, timing: string) => {
@@ -164,7 +164,7 @@ export function compileMotion(
           const frames = `opacity:0;translate:0 ${round(48 * amount * f)}px`;
           reveal(id, name, frames, `700ms ${EASE_OUT} 0ms`);
         }
-      } else if (!motion.entrance) {
+      } else {
         const name = `rm-scroll-${id}`;
         const distance = round(48 * amount * f);
         const faded = `filter:opacity(${round(1 - 0.8 * amount)})`;
@@ -174,26 +174,44 @@ export function compileMotion(
             ? `@keyframes ${name}{from{translate:0 ${distance}px}to{translate:0 ${-distance}px}}`
             : `@keyframes ${name}{0%,100%{${faded}}30%,70%{filter:opacity(1)}}`,
         );
-        const loop = loops.get(id);
-        scrollRules.push(
-          `${sel}{animation:${loop ? `${loop}, ` : ""}${name} linear both;animation-timeline:${loop ? "auto, " : ""}view();}`,
-        );
+        scrolls.set(id, name);
       }
     }
   }
 
+  // A scroll effect is added on top of the loop and entrance animations (`animation-composition`),
+  // so one element can have all three although they move the same properties.
+  const scrollRules: string[] = [];
+  const combine = (selector: string, earlier: string[], scroll: string, paused: boolean) => {
+    const each = (value: string, last: string) => [...earlier.map(() => value), last].join(", ");
+    const state = paused ? `animation-play-state:${each("paused", "running")};` : "";
+    scrollRules.push(
+      `${selector}{animation:${[...earlier, `${scroll} linear both`].join(", ")};animation-timeline:${each("auto", "view()")};animation-composition:${each("replace", "add")};${state}}`,
+    );
+  };
+  const running: string[] = [];
   for (const { id, animation } of reveals.values()) {
     const loop = loops.get(id);
     const sel = `.rm .r-${id}`;
-    rules.push(
-      `${sel}.rm-e{animation:${loop ? `${loop}, ` : ""}${animation};animation-play-state:paused;}`,
-      `${sel}.rm-in{animation-play-state:running;}`,
-    );
+    const list = [...(loop ? [loop] : []), animation];
+    rules.push(`${sel}.rm-e{animation:${list.join(", ")};animation-play-state:paused;}`);
+    // After the scroll rules, which reset the play state with the same specificity.
+    running.push(`${sel}.rm-in{animation-play-state:running;}`);
     classes.set(id, ["rm-e"]);
+  }
+  for (const [id, scroll] of scrolls) {
+    const loop = loops.get(id);
+    const reveal = reveals.get(id);
+    combine(`.r-${id}`, loop ? [loop] : [], scroll, false);
+    if (reveal) {
+      const list = [...(loop ? [loop] : []), reveal.animation];
+      combine(`.rm .r-${id}.rm-e`, list, scroll, true);
+    }
   }
   if (scrollRules.length > 0) {
     rules.push(`@supports (animation-timeline:view()){\n${scrollRules.join("\n")}\n}`);
   }
+  rules.push(...running);
   if (rules.length === 0) return empty;
   const css = [
     "@media screen and (prefers-reduced-motion:no-preference){",

@@ -180,5 +180,10 @@ export function richDocument(): RuneDocument {
       },
     },
   ]);
+  doc = apply(doc, [
+    { type: "node.setAnchor", params: { nodeId: "n_divider00001", anchor: "plans" } },
+    { type: "node.setAnchor", params: { nodeId: "n_instance0002", anchor: "second" } },
+    { type: "node.setAnchor", params: { nodeId: "n_cardtitle001", anchor: "inner" } },
+  ]);
   return doc;
 }

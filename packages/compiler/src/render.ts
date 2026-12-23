@@ -23,6 +23,11 @@ export interface RenderOptions {
   href?: ((href: string) => string) | undefined;
   /** Extra classes by node id (motion). `renderPage` fills this in export mode. */
   classes?: ReadonlyMap<string, readonly string[]> | undefined;
+  /**
+   * Emit `id` from `node.anchor` (default true). Only page nodes ever get one: a component's inner
+   * anchors would repeat with every instance. Turn off when rendering a component on its own.
+   */
+  anchors?: boolean | undefined;
 }
 
 /** Hooks for exporters that need to know which node produced which element. */
@@ -77,6 +82,7 @@ export function renderNode(
       const overrides = node.props.overrides ?? {};
       const el = visit(component.rootId, { overrides }, node, depth + 1);
       if (!el) return null;
+      if (!scope && node.anchor && options.anchors !== false) el.attrs.id = node.anchor;
       // An instance inside an instance also carries the outer host's classes.
       if (host) el.attrs.class = `${el.attrs.class} ${nodeClass(host.id)}`;
       if (runeIds && scope === null) {
@@ -93,6 +99,7 @@ export function renderNode(
     const label = host?.a11y?.label ?? node.a11y?.label;
     const finish = (tag: string, children: (RenderElement | string)[] = []): RenderElement => {
       const merged: Record<string, string> = { class: classes.join(" "), ...attrs };
+      if (!scope && !host && node.anchor && options.anchors !== false) merged.id = node.anchor;
       if (runeIds) merged[scope ? "data-rune-part" : "data-rune-id"] = node.id;
       const el = element(tag, merged, children);
       hooks.onElement?.(node, el);

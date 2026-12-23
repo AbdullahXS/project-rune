@@ -1,4 +1,10 @@
-import type { Page, RuneComponent, RuneDocument, RuneNode } from "@rune/document";
+import {
+  owningComponent,
+  type Page,
+  type RuneComponent,
+  type RuneDocument,
+  type RuneNode,
+} from "@rune/document";
 import { type ElementNode, element, serializeElement } from "@rune/graphics";
 import { compileStylesheet, nodeClass, pageNodeIds } from "./document-css.ts";
 import { collectAssets, type ExportAsset, type ExportFiles, slugify } from "./export-assets.ts";
@@ -170,12 +176,15 @@ function componentCall(
   emit: Emitter,
   node: Extract<RuneNode, { type: "instance" }>,
   imports: Set<string>,
+  /** Inside a component an anchor would repeat with every use, so none is passed on. */
+  componentOwned: boolean,
 ): Jsx | null {
   const info = emit.components.get(node.props.componentId);
   if (!info || node.props.overrides?.[info.component.rootId]?.hidden) return null;
   imports.add(info.name);
   const host = [nodeClass(node.id), ...(emit.classes.get(node.id) ?? [])].join(" ");
   const attrs: Record<string, string | Code> = { class: host };
+  if (node.anchor && !componentOwned) attrs.id = node.anchor;
   for (const [target, o] of Object.entries(node.props.overrides ?? {})) {
     const props = info.byNode.get(target);
     if (!props) continue;
@@ -224,7 +233,7 @@ function emitTree(
     includeHidden: info !== null,
     replace: (node) => {
       if (node.type !== "instance") return undefined;
-      const call = componentCall(emit, node, imports);
+      const call = componentCall(emit, node, imports, info !== null);
       if (!call) return undefined;
       const placeholder = element("div");
       calls.set(placeholder, call);
@@ -313,7 +322,13 @@ function componentModule(emit: Emitter, info: ComponentInfo): string {
       const el = renderNode(
         emit.doc,
         rootId,
-        { mode: "export", assetUrl: emit.assetUrl, href: emit.href, classes: emit.classes },
+        {
+          mode: "export",
+          assetUrl: emit.assetUrl,
+          href: emit.href,
+          classes: emit.classes,
+          anchors: false,
+        },
         hooks,
       );
       return el ? [el] : [];
@@ -325,10 +340,12 @@ function componentModule(emit: Emitter, info: ComponentInfo): string {
   if (root) {
     const own = typeof root.attrs.class === "string" ? root.attrs.class : "";
     root.attrs.class = { code: `className ? \`${own} \${className}\` : ${literal(own)}` };
+    root.attrs.id = { code: "id" };
   }
-  const names = ["className", ...info.props.map((p) => p.name)];
+  const names = ["id", "className", ...info.props.map((p) => p.name)];
   const type = [
     `export interface ${info.name}Props {`,
+    "  id?: string | undefined;",
     "  className?: string | undefined;",
     ...info.props.map((p) => `  ${p.name}?: ${p.type} | undefined;`),
     "}",
@@ -368,7 +385,9 @@ const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 export function exportReact(doc: RuneDocument, options: ExportReactOptions = {}): ExportResult {
   const files: ExportFiles = new Map();
   const warnings: string[] = [];
-  const nodeIds = pageNodeIds(doc, doc.pageOrder);
+  // Components nothing uses are still exported, so they need their styles and assets too.
+  const extraRoots = Object.values(doc.components ?? {}).map((c) => c.rootId);
+  const nodeIds = pageNodeIds(doc, doc.pageOrder, extraRoots);
   const paths = collectAssets(doc, nodeIds, options.assets, "public/", files, warnings);
   const motion = compileMotion(doc, nodeIds, { mode: "export" });
   const slugs = pageFileNames(doc);
@@ -381,13 +400,14 @@ export function exportReact(doc: RuneDocument, options: ExportReactOptions = {})
     components: describeComponents(doc),
     classes: motion.classes,
     assetUrl: (id) => (paths.has(id) ? `./${paths.get(id)}` : undefined),
-    href: siteHref(doc, (id) => route(id), warnings),
+    href: siteHref(doc, (id, suffix) => `${route(id)}${suffix}`, warnings),
   };
 
   files.set(
     "public/styles.css",
     compileStylesheet(doc, doc.pageOrder, {
       mode: "export",
+      extraRoots,
       assetUrl: (id) => paths.get(id),
       // A component's hidden parts can be switched on through props.
       shown: new Set([...emit.components.values()].flatMap((c) => [...c.byNode.keys()])),
@@ -399,7 +419,13 @@ export function exportReact(doc: RuneDocument, options: ExportReactOptions = {})
   }
 
   const pageNames = new Set(["app", "react", "fragment"]);
-  const routes: { name: string; path: string; rootClass: string; title: string }[] = [];
+  const routes: {
+    name: string;
+    path: string;
+    rootClass: string;
+    title: string;
+    anchors: string[];
+  }[] = [];
   for (const pageId of doc.pageOrder) {
     const page = doc.pages[pageId] as Page;
     const name = unique(`${pascal(page.name, "Page")}Page`, pageNames);
@@ -429,6 +455,9 @@ export function exportReact(doc: RuneDocument, options: ExportReactOptions = {})
       path: route(pageId),
       rootClass: nodeClass(page.rootId),
       title: pageTitle(doc, page),
+      anchors: pageNodeIds(doc, [pageId]).flatMap((id) =>
+        owningComponent(doc, id) === null ? (doc.nodes[id]?.anchor ?? []) : [],
+      ),
     });
   }
 
@@ -445,24 +474,54 @@ const PAGES = [
 ${routes
   .map(
     (r) =>
-      `  { path: ${literal(r.path)}, title: ${literal(r.title)}, rootClass: ${literal(r.rootClass)}, Page: ${r.name} },`,
+      `  { path: ${literal(r.path)}, title: ${literal(r.title)}, rootClass: ${literal(r.rootClass)}, anchors: ${JSON.stringify(r.anchors)}, Page: ${r.name} },`,
   )
   .join("\n")}
 ] as const;
 
+type Route = (typeof PAGES)[number];
+
+interface Location {
+  page: Route;
+  anchor: string;
+}
+
+/** Page routes look like \`#/pricing\` or \`#/pricing#plans\`; a plain \`#plans\` stays on its page. */
+function locate(hash: string, current: Route | null): Location {
+  if (hash === "" || hash.startsWith("#/")) {
+    const [, path = "#/", anchor = ""] = /^(#\\/[^?#]*)(?:\\?[^#]*)?(?:#(.*))?$/.exec(hash) ?? [];
+    return { page: PAGES.find((p) => p.path === path) ?? PAGES[0], anchor };
+  }
+  const anchor = hash.slice(1);
+  const has = (p: Route) => (p.anchors as readonly string[]).includes(anchor);
+  return { page: current && has(current) ? current : (PAGES.find(has) ?? current ?? PAGES[0]), anchor };
+}
+
 export function App() {
-  const [hash, setHash] = useState(() => window.location.hash);
+  const [location, setLocation] = useState(() => locate(window.location.hash, null));
+  const current = location.page;
   useEffect(() => {
-    const onChange = () => setHash(window.location.hash);
+    const onChange = () => {
+      // A bare "#" (a placeholder link) has an empty hash but is not a request for the home page.
+      if (window.location.hash === "" && window.location.href.endsWith("#")) return;
+      setLocation((previous) => locate(window.location.hash, previous.page));
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  const current = PAGES.find((p) => p.path === hash) ?? PAGES[0];
   useEffect(() => {
     document.title = current.title;
     document.body.className = current.rootClass;
-    window.scrollTo(0, 0);
   }, [current]);
+  useEffect(() => {
+    const target = location.anchor ? document.getElementById(location.anchor) : null;
+    if (target) target.scrollIntoView();
+    else window.scrollTo(0, 0);
+    // Keep the address shareable: "#plans" becomes "#/pricing#plans" without another event.
+    if (location.anchor && !window.location.hash.startsWith("#/")) {
+      window.history.replaceState(null, "", \`\${location.page.path}#\${location.anchor}\`);
+    }
+  }, [location]);
 ${reveal ? "  useReveal(current.path);\n" : ""}  const { Page } = current;
   return <Page />;
 }
