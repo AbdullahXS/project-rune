@@ -226,6 +226,12 @@ importers:
 
   apps/studio:
     dependencies:
+      '@fontsource-variable/geist':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/geist-mono':
+        specifier: 5.3.1
+        version: 5.3.1
       '@rune/compiler':
         specifier: workspace:*
         version: link:../../packages/compiler
@@ -618,6 +624,12 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource-variable/geist-mono@5.3.1':
+    resolution: {integrity: sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw==}
+
+  '@fontsource-variable/geist@5.3.1':
+    resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
 
   '@internationalized/date@3.12.4':
     resolution: {integrity: sha512-M1dEn4c1U1HsSlaVR8upZtSqvXrTkHDfv18H01uCSJyjVLDxnBR38v/fMxecmlwXKR4i9HeZcmgQAPE6A+aGJQ==}
@@ -1879,6 +1891,10 @@ snapshots:
   '@csstools/css-tokenizer@4.0.3': {}
 
   '@exodus/bytes@1.16.0': {}
+
+  '@fontsource-variable/geist-mono@5.3.1': {}
+
+  '@fontsource-variable/geist@5.3.1': {}
 
   '@internationalized/date@3.12.4':
     dependencies:

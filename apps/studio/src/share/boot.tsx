@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { createShareApi } from "./api.ts";
 import { Portal } from "./Portal.tsx";
 import { takeToken } from "./token.ts";
+import "../ui/fonts.ts";
 import "../ui/styles.css";
 
 export function boot(container: HTMLElement) {

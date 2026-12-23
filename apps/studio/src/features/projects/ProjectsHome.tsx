@@ -1,5 +1,5 @@
 import { commit, createId, loadDocument } from "@rune/document";
-import { CloudUpload, Copy, FileUp, Moon, Pencil, Plus, Trash2 } from "lucide-react";
+import { CloudUpload, Copy, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Form } from "react-aria-components";
 import { api, type RemoteProjectSummary } from "../../api/client.ts";
@@ -8,6 +8,7 @@ import { getPlatform, type ProjectSummary } from "../../platform/index.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { mergeProjects, type ProjectRow } from "../../sync/status.ts";
+import { Wordmark } from "../../ui/Brand.tsx";
 import { Button, Dialog, IconButton, TextField } from "../../ui/primitives.tsx";
 import { ThemeToggle } from "../../ui/ThemeToggle.tsx";
 import { AccountMenu } from "../auth/AccountMenu.tsx";
@@ -180,10 +181,7 @@ export function ProjectsHome() {
     <main className="home">
       <div className="home-inner">
         <div className="brand">
-          <span className="brand-mark">
-            <Moon size={11} strokeWidth={2.5} aria-hidden />
-          </span>
-          Rune
+          <Wordmark height={26} />
         </div>
         <div className="home-head">
           <h1>Projects</h1>

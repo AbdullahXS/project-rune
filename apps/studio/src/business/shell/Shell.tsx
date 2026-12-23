@@ -2,6 +2,7 @@ import { ArrowLeft, Building2, Check, ChevronsUpDown, Plus } from "lucide-react"
 import { type ReactNode, Suspense, useEffect, useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
 import { AccountMenu } from "../../features/auth/AccountMenu.tsx";
+import { Wordmark } from "../../ui/Brand.tsx";
 import { Button, Menu, MenuItem } from "../../ui/primitives.tsx";
 import { ThemeToggle } from "../../ui/ThemeToggle.tsx";
 import { sectionsFor } from "../nav.ts";
@@ -97,7 +98,7 @@ export function Shell({
         ) : null}
         <a className="bz-back" href="#/">
           <ArrowLeft size={14} aria-hidden />
-          Studio
+          <Wordmark height={13} /> Studio
         </a>
       </header>
       <main className="bz-main" id="bz-main" tabIndex={-1}>

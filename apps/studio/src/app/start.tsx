@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerServiceWorker } from "../offline/register.ts";
 import { getPlatform } from "../platform/index.ts";
+import "../ui/fonts.ts";
 import "../ui/styles.css";
 import { App } from "./App.tsx";
 

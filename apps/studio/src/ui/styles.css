@@ -23,8 +23,8 @@
   --ok: #7ee2a8;
   --focus: #98b0ff;
   --shadow: 0 8px 28px rgb(0 0 0 / 0.45);
-  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  --font-ui: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
   --control: 32px;
   --dur: 120ms;
 }
@@ -367,20 +367,7 @@ textarea.input {
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 600;
   margin-bottom: 32px;
-  color: var(--text-muted);
-  letter-spacing: 0.02em;
-}
-.brand-mark {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  background: var(--accent);
-  display: grid;
-  place-items: center;
-  color: var(--on-accent);
 }
 .project-list {
   list-style: none;
