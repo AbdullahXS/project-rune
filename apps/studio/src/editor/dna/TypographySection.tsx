@@ -1,7 +1,7 @@
 import { fontFaceCss } from "@rune/compiler";
 import { type FontAsset, FontTokenSchema, type VisualDNA } from "@rune/document";
 import { TYPE_PAIRINGS } from "@rune/presets";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Upload } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { FONT_ACCEPT, importFont } from "../../features/assets/import.ts";
@@ -154,9 +154,11 @@ function FontRow({ name }: { name: string }) {
           }}
         />
       ) : null}
-      <Button aria-label={`Upload a font file for ${name}`} onPress={() => void upload()}>
-        Upload
-      </Button>
+      <IconButton
+        icon={Upload}
+        label={`Upload a font file for ${name}`}
+        onPress={() => void upload()}
+      />
       <SelectInput
         label={`Fallback of ${name}`}
         value={font.fallback}

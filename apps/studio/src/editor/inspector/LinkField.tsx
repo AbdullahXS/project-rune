@@ -73,7 +73,11 @@ export function LinkField({
           </option>
         ))}
       </datalist>
-      <span id={`${id}-hint`} className={error ? "field-error" : "field-hint"}>
+      <span
+        id={`${id}-hint`}
+        className={error ? "field-error" : "field-hint"}
+        role={error ? "alert" : undefined}
+      >
         {error ?? "A page, #anchor, https://, mailto: or tel:"}
       </span>
     </div>

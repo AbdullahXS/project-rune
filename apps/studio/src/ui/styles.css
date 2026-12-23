@@ -1414,3 +1414,7 @@ select.input {
   align-items: center;
   justify-content: space-between;
 }
+
+.panel-right .row {
+  flex-wrap: wrap;
+}

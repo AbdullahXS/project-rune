@@ -428,3 +428,8 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.dna-row-font + .dna-row-font {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}

@@ -54,7 +54,7 @@ test("javascript: link addresses are rejected", async ({ page }) => {
   await insertSection(page, PATTERNS.nav);
   const frame = canvas(page);
   await frame.getByRole("link").first().click();
-  const href = page.getByRole("textbox", { name: "Link address" });
+  const href = page.getByRole("combobox", { name: "Link address" });
   await href.fill("javascript:window.__pwned=1");
   await expect(page.getByRole("alert").first()).toBeVisible(); // the field explains the rejection
   await expect(frame.locator('a[href^="javascript" i]')).toHaveCount(0);
