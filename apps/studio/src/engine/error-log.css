@@ -1,0 +1,22 @@
+.error-log {
+  max-height: min(50vh, 420px);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.error-log li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.error-log li:last-child {
+  border-bottom: 0;
+}
+.error-log small {
+  color: var(--text-muted);
+  font-size: 11px;
+}

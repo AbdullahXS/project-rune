@@ -10,12 +10,14 @@ import {
   List,
   Pencil,
   Plus,
+  ScrollText,
   Trash2,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Form, Menu, MenuTrigger, Popover, Button as RacButton } from "react-aria-components";
 import { api, type RemoteProjectSummary } from "../../api/client.ts";
 import { navigate } from "../../app/router.ts";
+import { reportError } from "../../engine/errors.ts";
 import { getPlatform, type ProjectSummary } from "../../platform/index.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
@@ -33,6 +35,9 @@ import { StorageNote } from "./StorageNote.tsx";
 import "./projects.css";
 
 // Templates and their previews are only needed once someone starts a project.
+const ErrorLog = lazy(() =>
+  import("../../engine/ErrorLog.tsx").then((m) => ({ default: m.ErrorLog })),
+);
 const NewProjectDialog = lazy(() =>
   import("./NewProjectDialog.tsx").then((m) => ({ default: m.NewProjectDialog })),
 );
@@ -140,6 +145,7 @@ function RenameDialog({
 export function ProjectsHome() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [creating, setCreating] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -168,7 +174,7 @@ export function ProjectsHome() {
     try {
       setProjects(await getPlatform().projects.list());
     } catch (error) {
-      console.error("Could not list projects", error);
+      reportError(error, "projects");
       setProjects([]);
       setNotice("Local storage is unavailable, so saved projects cannot be shown.");
     }
@@ -357,6 +363,9 @@ export function ProjectsHome() {
           <MenuItem icon={Building2} onAction={() => (window.location.hash = "#/b/")}>
             Organisations
           </MenuItem>
+          <MenuItem icon={ScrollText} onAction={() => setLogOpen(true)}>
+            Error log
+          </MenuItem>
           {narrow && !empty ? (
             <>
               <MenuItem
@@ -454,6 +463,11 @@ export function ProjectsHome() {
           </>
         )}
       </div>
+      {logOpen ? (
+        <Suspense fallback={null}>
+          <ErrorLog onClose={() => setLogOpen(false)} />
+        </Suspense>
+      ) : null}
       {creating ? (
         <Suspense fallback={null}>
           <NewProjectDialog open onClose={() => setCreating(false)} />
