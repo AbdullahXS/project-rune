@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { type RuneDocument, type RuneNode, sequentialIds } from "@rune/document";
+import { TEMPLATES } from "@rune/patterns";
 import { catalogFor } from "@rune/patterns/catalog";
 import { createGraphicProject } from "@rune/patterns/graphic";
 import { createUiProject } from "@rune/patterns/ui";
@@ -7,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { crossings } from "../src/legibility.ts";
 import { measure } from "../src/measure.ts";
 import { METRICS, scorePage } from "../src/score.ts";
+import { site } from "./fixtures.ts";
 
 const rng = (seed: number) => () => {
   seed = (seed * 16807) % 2147483647;
@@ -155,4 +157,81 @@ describe("words over artwork", () => {
     expect(tried).toBeGreaterThan(8);
     expect(missed).toEqual([]);
   });
+});
+
+describe("collisions, canvas and narrow screens", () => {
+  const page = (doc: RuneDocument) => doc.pageOrder[0] as string;
+  const metric = (doc: RuneDocument, key: "collisions" | "canvas" | "responsive") =>
+    scorePage(doc, page(doc)).metrics[key].score;
+
+  it("sees one element dropped onto another", () => {
+    const doc = projects.find((d) => d.pageOrder.length && metric(d, "collisions") === 1)!;
+    const copy = structuredClone(doc);
+    const m = measure(copy, page(copy));
+    const [a, b] = m.boxes.filter((x) => x.text?.content.trim());
+    const section = copy.nodes[copy.nodes[copy.pages[page(copy)]!.rootId]!.children[0]!]!;
+    const node = copy.nodes[b!.id.split("/").at(-1)!]!;
+    const parent = copy.nodes[node.parentId as string]!;
+    parent.children = parent.children.filter((id) => id !== node.id);
+    section.children.push(node.id);
+    node.parentId = section.id;
+    Object.assign(node.style.base, {
+      position: "absolute",
+      left: Math.round(a!.x),
+      top: Math.round(a!.y),
+      width: Math.round(a!.width),
+    });
+    expect(metric(copy, "collisions")).toBeLessThan(0.7);
+  });
+
+  it("sees a design squeezed into a corner", () => {
+    const doc = projects[0]!;
+    const copy = structuredClone(doc);
+    for (const node of Object.values(copy.nodes)) {
+      const s = node.style.base as Record<string, unknown>;
+      if (node.type === "section") continue;
+      for (const key of ["left", "top", "width", "height", "fontSize"]) {
+        if (typeof s[key] === "number") s[key] = Math.max(6, Math.round((s[key] as number) * 0.3));
+      }
+    }
+    expect(metric(copy, "canvas")).toBeLessThan(metric(doc, "canvas") - 0.3);
+  });
+
+  it("sees a page that cannot narrow", () => {
+    const doc = site("restaurant");
+    expect(metric(doc, "responsive")).toBeGreaterThan(0.9);
+    const copy = structuredClone(doc);
+    for (const node of Object.values(copy.nodes)) {
+      if (node.type !== "frame") continue;
+      node.style.tablet = {};
+      node.style.mobile = {};
+      if (node.style.base.display === "flex") node.style.base.flexWrap = "nowrap";
+    }
+    for (const node of Object.values(copy.nodes)) {
+      if (node.type === "heading") Object.assign(node.style.base, { width: 900 });
+    }
+    expect(metric(copy, "responsive")).toBeLessThan(0.7);
+  });
+});
+
+describe("website templates", () => {
+  it("every page scores well, and above a copy with scrambled type and colours", () => {
+    const rows = TEMPLATES.flatMap((template, i) => {
+      const doc = site(template.id);
+      const spoiled = broken(doc, i + 3);
+      return doc.pageOrder.map((id) => ({
+        at: `${template.id}/${doc.pages[id]!.name}`,
+        good: scorePage(doc, id),
+        bad: scorePage(spoiled, id).overall,
+      }));
+    });
+    const poor = rows
+      .filter((r) => r.good.overall < 0.85)
+      .map(
+        (r) =>
+          `${r.at} ${r.good.overall} ${METRICS.filter((k) => r.good.metrics[k].score < 0.8).join()}`,
+      );
+    expect(poor).toEqual([]);
+    expect(rows.filter((r) => r.good.overall - r.bad < 0.1).map((r) => r.at)).toEqual([]);
+  }, 120_000);
 });

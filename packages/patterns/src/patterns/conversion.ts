@@ -1,3 +1,4 @@
+import type { NodeSpec } from "@rune/document";
 import { createKit } from "../kit.ts";
 import type { PatternDefinition, SectionContent } from "../types.ts";
 
@@ -218,6 +219,12 @@ export const ctaBand: PatternDefinition = {
   },
 };
 
+/** An address has no spaces, so it has to be allowed to break in a narrow column. */
+const breaking = (node: NodeSpec): NodeSpec => ({
+  ...node,
+  style: { ...node.style, base: { ...node.style?.base, overflowWrap: "anywhere" } },
+});
+
 export const contactBlock: PatternDefinition = {
   id: "contact-block",
   name: "Contact details",
@@ -231,7 +238,7 @@ export const contactBlock: PatternDefinition = {
         `Contact ${label}`,
         [
           k.text(label, { role: "label", color: "muted", tag: "span" }),
-          k.link(value, href, { role: "h3", color: "text" }),
+          breaking(k.link(value, href, { role: "h3", color: "text" })),
         ],
         { tone: "bg", gap: 8 },
       );

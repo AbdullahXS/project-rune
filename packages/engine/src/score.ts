@@ -13,6 +13,9 @@ export const METRICS = [
   "balance",
   "overflow",
   "legibility",
+  "collisions",
+  "canvas",
+  "responsive",
 ] as const;
 export type Metric = (typeof METRICS)[number];
 
@@ -29,18 +32,21 @@ export interface Score {
 }
 
 const WEIGHTS: Record<Metric, number> = {
-  alignment: 0.15,
-  spacing: 0.1,
-  hierarchy: 0.14,
-  contrast: 0.17,
-  harmony: 0.1,
-  balance: 0.07,
-  overflow: 0.12,
-  legibility: 0.15,
+  alignment: 0.13,
+  spacing: 0.08,
+  hierarchy: 0.12,
+  contrast: 0.14,
+  harmony: 0.08,
+  balance: 0.06,
+  overflow: 0.1,
+  legibility: 0.12,
+  collisions: 0.08,
+  canvas: 0.04,
+  responsive: 0.05,
 };
 
 /** Faults that spoil a design whatever else is right: they cap the total hardest. */
-const HARD: readonly Metric[] = ["contrast", "overflow", "legibility"];
+const HARD: readonly Metric[] = ["contrast", "overflow", "legibility", "collisions"];
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 /** A node id without the instance it is shown through. */
@@ -274,28 +280,98 @@ function balance(m: Measured, fixed: boolean): Finding {
   );
 }
 
-/** Text or controls that leave the canvas, spill their box or run into each other. */
-export function overflowing(m: Measured, fixed: boolean): Box[] {
+/** Text or controls that leave the canvas or do not fit their own box. */
+export function spilling(m: Measured, fixed: boolean): Box[] {
   const slack = Math.max(3, m.width * 0.006);
-  const solid = m.boxes.filter((b) => b.text?.content.trim() || b.node.type === "button");
-  const out = solid.filter((b) => {
+  return m.boxes.filter((b) => {
+    if (!b.text?.content.trim() && b.node.type !== "button") return false;
     if (b.text?.spills) return true;
     if (b.text && b.text.needed > b.height + b.text.size * 0.5) return true;
     if (b.x < -slack || b.x + b.width > m.width + slack) return true;
     return fixed && (b.y < -slack || b.y + b.height > m.height + slack);
   });
+}
+
+const within = (a: Box, b: Box) =>
+  a.x >= b.x - 1 &&
+  a.y >= b.y - 1 &&
+  a.x + a.width <= b.x + b.width + 1 &&
+  a.y + a.height <= b.y + b.height + 1;
+
+/**
+ * Words, buttons, icons and pictures that run into each other. Drawings are judged by the
+ * legibility measure, and something wholly inside a picture was put there on purpose.
+ */
+export function colliding(m: Measured): Box[] {
+  const solid = m.boxes.filter((b) =>
+    b.text
+      ? Boolean(b.text.content.trim()) || b.node.type === "button"
+      : b.node.type === "icon" || b.node.type === "image",
+  );
+  const out: Box[] = [];
   for (let i = 0; i < solid.length; i++) {
     for (let j = i + 1; j < solid.length; j++) {
       const a = solid[i]!;
       const b = solid[j]!;
+      if (a.node.type === "image" && within(b, a)) continue;
+      if (b.node.type === "image" && within(a, b)) continue;
       const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
       const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
       // Line boxes overlap a little where line heights are tight; a third of a line is a collision.
       const line = Math.min(a.text?.size ?? 16, b.text?.size ?? 16);
-      if (w > line && h > line * 0.45 && !out.includes(b)) out.push(b);
+      if (w > line && h > line * 0.45) out.push(b);
     }
   }
-  return out;
+  return [...new Set(out)];
+}
+
+/** Everything that does not fit, for those who only need to know whether a layout works. */
+export function overflowing(m: Measured, fixed: boolean): Box[] {
+  return [...new Set([...spilling(m, fixed), ...colliding(m)])];
+}
+
+/** How much of a fixed canvas the content reaches across. */
+function canvas(m: Measured, fixed: boolean): Finding {
+  const items = m.boxes.filter((b) => isContent(b) && b.width < m.width * 0.98);
+  if (!fixed || !items.length) return finding(1, "Nothing to measure");
+  const left = Math.max(0, Math.min(...items.map((b) => b.x)));
+  const top = Math.max(0, Math.min(...items.map((b) => b.y)));
+  const right = Math.min(m.width, Math.max(...items.map((b) => b.x + b.width)));
+  const bottom = Math.min(m.height, Math.max(...items.map((b) => b.y + b.height)));
+  const share = (Math.max(0, right - left) * Math.max(0, bottom - top)) / (m.width * m.height);
+  return finding(
+    (share - 0.1) / 0.4,
+    `Content reaches across ${Math.round(share * 100)}% of the canvas`,
+    share < 0.5 ? items : [],
+  );
+}
+
+export const VIEWS = [
+  { name: "desktop", width: 1280 },
+  { name: "tablet", width: 768, breakpoint: "tablet" },
+  { name: "phone", width: 390, breakpoint: "mobile" },
+] as const;
+
+/** Whether a page still fits at each of the three widths it is published for. */
+function responsive(doc: RuneDocument, pageId: string, fixed: boolean): Finding {
+  if (fixed) return finding(1, "Fixed size");
+  let worst = 1;
+  const failing: Box[] = [];
+  const names: string[] = [];
+  for (const view of VIEWS) {
+    const m = measure(doc, pageId, view);
+    const texts = m.boxes.filter((b) => b.text?.content.trim() || b.node.type === "button").length;
+    const out = overflowing(m, false);
+    if (!out.length) continue;
+    failing.push(...out);
+    names.push(view.name);
+    worst = Math.min(worst, 0.8 - (out.length / Math.max(1, texts)) * 1.6);
+  }
+  return finding(
+    worst,
+    names.length ? `Does not fit on ${names.join(" and ")}` : "Fits desktop, tablet and phone",
+    failing,
+  );
 }
 
 function legibility(doc: RuneDocument, m: Measured): Finding {
@@ -322,7 +398,8 @@ export function scorePage(doc: RuneDocument, pageId: string, options: ScoreOptio
     for (const box of m.boxes) Object.assign(box, options.boxes[box.id]);
   }
   const fixed = Boolean(doc.pages[pageId]?.artboard);
-  const out = overflowing(m, fixed);
+  const out = spilling(m, fixed);
+  const hits = colliding(m);
   const texts = m.boxes.filter((b) => b.text?.content.trim()).length || 1;
   const metrics: Record<Metric, Finding> = {
     alignment: alignment(m),
@@ -333,10 +410,17 @@ export function scorePage(doc: RuneDocument, pageId: string, options: ScoreOptio
     balance: balance(m, fixed),
     overflow: finding(
       out.length ? 0.8 - (out.length / texts) * 1.6 : 1,
-      out.length ? `${out.length} texts collide, spill or leave the canvas` : "Everything fits",
+      out.length ? `${out.length} texts spill their box or leave the canvas` : "Everything fits",
       out,
     ),
     legibility: legibility(doc, m),
+    collisions: finding(
+      hits.length ? 0.8 - (hits.length / texts) * 1.6 : 1,
+      hits.length ? `${hits.length} elements run into another` : "Nothing overlaps",
+      hits,
+    ),
+    canvas: canvas(m, fixed),
+    responsive: responsive(doc, pageId, fixed),
   };
   const average = METRICS.reduce((sum, key) => sum + metrics[key].score * WEIGHTS[key], 0);
   // One bad measure is not averaged away: the worst sets a ceiling on the whole.

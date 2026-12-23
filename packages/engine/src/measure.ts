@@ -79,6 +79,8 @@ export interface TextMetrics {
   tracking: number;
   upper: boolean;
   nowrap: boolean;
+  /** Long words may break anywhere, so they never stick out. */
+  breaks: boolean;
   family: string;
 }
 
@@ -115,6 +117,7 @@ export function textMetrics(doc: RuneDocument, node: RuneNode, style: StyleProps
     ),
     upper: pick(style.textTransform, ref?.transform, "none") === "uppercase",
     nowrap: style.whiteSpace === "nowrap",
+    breaks: style.overflowWrap === "anywhere" || style.wordBreak === "break-all",
     family: family(doc, node, style, ref),
   };
 }
@@ -166,7 +169,15 @@ export function wrapText(content: string, width: number, m: TextMetrics) {
     let used = 0;
     lines += 1;
     for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      const w = textWidth(word, m);
+      let w = textWidth(word, m);
+      if (m.breaks && w > width) {
+        // The word starts its own line and runs on over as many as it needs.
+        lines += Math.ceil(w / Math.max(1, width)) - (used > 0 ? 0 : 1);
+        w %= Math.max(1, width);
+        used = w;
+        widest = width;
+        continue;
+      }
       spills ||= w > width + 1;
       if (used > 0 && used + space + w > width) {
         lines += 1;
@@ -186,7 +197,17 @@ interface Item {
 }
 
 /** The node tree with component instances opened up and their overrides applied. */
-function tree(doc: RuneDocument, rootId: string): Item | undefined {
+function tree(
+  doc: RuneDocument,
+  rootId: string,
+  breakpoint?: View["breakpoint"],
+): Item | undefined {
+  /** Narrow views take the tablet changes first, then the phone ones, as the stylesheet does. */
+  const styleOf = ({ style }: RuneNode): StyleProps => ({
+    ...style.base,
+    ...(breakpoint && style.tablet),
+    ...(breakpoint === "mobile" && style.mobile),
+  });
   const walk = (
     id: string,
     prefix: string,
@@ -209,12 +230,12 @@ function tree(doc: RuneDocument, rootId: string): Item | undefined {
       const inner =
         component && walk(component.rootId, `${node.id}/`, node.props.overrides ?? {}, depth + 1);
       if (!inner) return undefined;
-      return { ...inner, id: prefix + node.id, style: { ...inner.style, ...node.style.base } };
+      return { ...inner, id: prefix + node.id, style: { ...inner.style, ...styleOf(node) } };
     }
     return {
       id: prefix + node.id,
       node,
-      style: node.style.base,
+      style: styleOf(node),
       children: node.children.flatMap((c) => walk(c, prefix, overrides, depth + 1) ?? []),
     };
   };
@@ -484,10 +505,16 @@ function layout(doc: RuneDocument, item: Item, avail: number, stretch: boolean):
   return placed;
 }
 
-export function measure(doc: RuneDocument, pageId: string): Measured {
+export interface View {
+  /** Lay the page out this wide instead of at its own width. */
+  width: number;
+  breakpoint?: "tablet" | "mobile" | undefined;
+}
+
+export function measure(doc: RuneDocument, pageId: string, view?: View): Measured {
   const page = doc.pages[pageId];
-  const root = page && tree(doc, page.rootId);
-  const width = page?.artboard?.width ?? PAGE_WIDTH;
+  const root = page && tree(doc, page.rootId, view?.breakpoint);
+  const width = view?.width ?? page?.artboard?.width ?? PAGE_WIDTH;
   const boxes: Box[] = [];
   if (!page || !root) return { width, height: page?.artboard?.height ?? 0, boxes };
   const placed = layout(doc, root, width, true);

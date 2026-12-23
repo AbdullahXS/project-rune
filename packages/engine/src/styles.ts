@@ -274,8 +274,8 @@ export const STYLES: readonly StyleProfile[] = [
     ground: "light",
     colors: {
       light: [
-        c("F4EFFD FFFFFF 24143F 61547D 6D28D9 FFFFFF E3D8F8 C4B5FD"),
         c("ECFAF4 FFFFFF 0C2F24 45665B 047857 FFFFFF CDEBDD 6EE7B7"),
+        c("FFF4EF FFFFFF 3A1710 7A5248 B93A0B FFFFFF F8DCD0 FDBA8C"),
       ],
       dark: [c("1A1230 271B45 F3EEFF B4A6D6 B79CFF 1A1230 3A2A63 6D4FC2")],
     },
