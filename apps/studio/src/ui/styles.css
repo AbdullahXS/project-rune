@@ -1883,3 +1883,74 @@ input.frame-title-input {
 .shortcut-grid kbd {
   font: inherit;
 }
+.align-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.tree-toggle {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  opacity: 0;
+}
+.tree-row:hover .tree-toggle,
+.tree-toggle:focus-visible,
+.tree-toggle[data-on] {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .tree-toggle {
+    opacity: 1;
+  }
+}
+.layer-find {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.layer-matches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.layer-matches button {
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.layer-matches button:hover,
+.layer-matches button[aria-current] {
+  background: var(--accent-bg);
+}
+.auto-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.align-grid {
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 20px);
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.align-grid button {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  background: radial-gradient(circle, var(--text-muted) 1.5px, transparent 2px);
+}
+.align-grid button[aria-pressed="true"] {
+  background: radial-gradient(circle, var(--accent) 4px, transparent 4.5px);
+}
+input[data-scrub]:not(:focus) {
+  cursor: ew-resize;
+}

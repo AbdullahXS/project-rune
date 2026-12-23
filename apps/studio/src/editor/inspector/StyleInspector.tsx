@@ -33,6 +33,8 @@ import {
 } from "./fields.tsx";
 import { type Gradient, GradientEditor } from "./GradientEditor.tsx";
 import "./inspector.css";
+import { Button } from "../../ui/primitives.tsx";
+import { AutoLayout, SizingRow } from "./AutoLayout.tsx";
 import { SimpleSections } from "./SimpleSections.tsx";
 import { type SectionId, sectionsFor } from "./sections.ts";
 import { type StyleChange, StyleContext, type StyleCtx, useStyleCtx } from "./style-context.tsx";
@@ -105,6 +107,7 @@ function LayoutSection() {
   const advanced = ctx.mode === "advanced";
   return (
     <Section id="layout">
+      <AutoLayout />
       <EnumRow label="Display" prop="display" options={DISPLAY} />
       {isFlex ? (
         <>
@@ -184,6 +187,8 @@ function SizeSection({ node }: { node: RuneNode }) {
   const r = ctx.resolve("aspectRatio");
   return (
     <Section id="size">
+      <SizingRow axis="width" />
+      <SizingRow axis="height" />
       <LengthRow label="Width" prop="width" rules={AUTO_RULES} />
       <LengthRow label="Height" prop="height" rules={AUTO_RULES} />
       <LengthRow label="Min width" prop="minWidth" rules={AUTO_RULES} />
@@ -380,6 +385,38 @@ function FillSection() {
   );
 }
 
+const CORNERS = [
+  ["Top left", "borderTopLeftRadius"],
+  ["Top right", "borderTopRightRadius"],
+  ["Bottom right", "borderBottomRightRadius"],
+  ["Bottom left", "borderBottomLeftRadius"],
+] as const;
+
+function Corners() {
+  const ctx = useStyleCtx();
+  const [open, setOpen] = useState(() =>
+    CORNERS.some(([, prop]) => ctx.resolve(prop).state === "set"),
+  );
+  return (
+    <>
+      <Button variant="ghost" aria-expanded={open} onPress={() => setOpen(!open)}>
+        Each corner
+      </Button>
+      {open
+        ? CORNERS.map(([label, prop]) => (
+            <LengthRow
+              key={prop}
+              label={label}
+              prop={prop}
+              rules={RADIUS_RULES}
+              tokenGroup="radius"
+            />
+          ))
+        : null}
+    </>
+  );
+}
+
 function BorderSection() {
   return (
     <Section id="border">
@@ -398,6 +435,7 @@ function BorderSection() {
       />
       <ColorRow label="Border colour" short="Colour" prop="borderColor" />
       <LengthRow label="Radius" prop="borderRadius" rules={RADIUS_RULES} tokenGroup="radius" />
+      <Corners />
       <PerSideRows />
     </Section>
   );

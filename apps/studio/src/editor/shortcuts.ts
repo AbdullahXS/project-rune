@@ -17,6 +17,7 @@ import {
 import { deleteFrames, duplicateFrames, moveFrames } from "./frames/frame-commands.ts";
 import { placeArmedTool, startDrawing } from "./insert.ts";
 import { viewRootId } from "./selection.ts";
+import { copyStyle, pasteStyle } from "./style-clipboard.ts";
 
 const EDITABLE = "[contenteditable]:not([contenteditable='false'])";
 
@@ -56,6 +57,8 @@ export type ShortcutAction =
   | "ungroup"
   | "selectAll"
   | "help"
+  | "copyStyle"
+  | "pasteStyle"
   | `z-${ZOrder}`
   | `tool-${Tool}`
   | `nudge:${number}:${number}`;
@@ -96,6 +99,10 @@ type KeyLike = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | 
 export function resolveShortcut(e: KeyLike): ShortcutAction | null {
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
+  if (mod && e.altKey) {
+    if (key === "c") return "copyStyle";
+    if (key === "v") return "pasteStyle";
+  }
   if (mod && !e.altKey) {
     if (key === "z") return e.shiftKey ? "redo" : "undo";
     if (key === "y") return "redo";
@@ -195,6 +202,12 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
     return true;
   }
   switch (action) {
+    case "copyStyle":
+      copyStyle(store);
+      break;
+    case "pasteStyle":
+      pasteStyle(store);
+      break;
     case "help":
       s.showShortcuts(true);
       break;

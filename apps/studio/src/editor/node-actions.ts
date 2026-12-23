@@ -20,14 +20,19 @@ import {
   Group,
   Lock,
   type LucideIcon,
+  PaintBucket,
+  Paintbrush,
   Pencil,
   PenTool,
+  Scaling,
   Scissors,
+  Shuffle,
   Trash2,
   Ungroup,
   Unlink,
   Unlock,
 } from "lucide-react";
+import { engineSettings } from "../engine/settings.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { copySelection, cutSelection, paste, readClipboard } from "./clipboard.ts";
 import {
@@ -46,7 +51,9 @@ import {
   ungroup,
 } from "./commands.ts";
 import { editorExtensions } from "./extensions.ts";
+import { openDesignDialog } from "./generate/state.ts";
 import { isFree } from "./selection.ts";
+import { copyStyle, hasStyle, pasteStyle } from "./style-clipboard.ts";
 
 export interface NodeAction {
   id: string;
@@ -70,6 +77,21 @@ export function nodeActions(store: EditorStore): NodeAction[] {
     add("copy", "Copy", Copy, () => void copySelection(store), "Ctrl+C");
   }
   if (readClipboard()) add("paste", "Paste", ClipboardPaste, () => void paste(store), "Ctrl+V");
+  if (node) add("copy-style", "Copy style", Paintbrush, () => copyStyle(store), "Ctrl+Alt+C");
+  if (node && hasStyle()) {
+    add("paste-style", "Paste style", PaintBucket, () => pasteStyle(store), "Ctrl+Alt+V");
+  }
+  // The frame's own menu: offered for a selected frame, or on a frame's empty canvas.
+  const { frames, activePageId } = store.getState();
+  const frame = frames.length === 1 ? frames[0]! : ids.length === 0 ? activePageId : null;
+  if (frame && doc.pages[frame] && !engineSettings.getState().off.includes("generate")) {
+    add("versions", "Other versions…", Shuffle, () =>
+      openDesignDialog({ kind: "versions", pageId: frame }),
+    );
+    if (doc.pages[frame].artboard) {
+      add("size", "Other size…", Scaling, () => openDesignDialog({ kind: "size", pageId: frame }));
+    }
+  }
   if (!node || ids.length === 0) return out;
 
   if (

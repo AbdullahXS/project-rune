@@ -1,5 +1,14 @@
 import type { RuneNode } from "@rune/document";
-import { ChevronRight, EyeOff, GripVertical, Lock, MoreHorizontal, Pencil } from "lucide-react";
+import {
+  ChevronRight,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Lock,
+  MoreHorizontal,
+  Pencil,
+  Unlock,
+} from "lucide-react";
 import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 import {
   DropIndicator,
@@ -14,7 +23,7 @@ import {
   useDragAndDrop,
 } from "react-aria-components";
 import { MenuItem } from "../../ui/primitives.tsx";
-import { moveNode, renameNode } from "../commands.ts";
+import { moveNode, renameNode, toggleHidden, toggleLocked } from "../commands.ts";
 import { nodeActions } from "../node-actions.ts";
 import { NODE_ICON, nodeLabel } from "../node-meta.tsx";
 import { viewRootId } from "../selection.ts";
@@ -155,12 +164,22 @@ function LayerRow({
       ) : (
         <span className="tree-label">{label}</span>
       )}
-      {node.hidden ? (
-        <EyeOff size={12} className="tree-state" role="img" aria-label="Hidden" />
-      ) : null}
-      {node.locked ? (
-        <Lock size={12} className="tree-state" role="img" aria-label="Locked" />
-      ) : null}
+      <RacButton
+        className="tree-toggle"
+        data-on={node.locked ? "" : undefined}
+        aria-label={`${node.locked ? "Unlock" : "Lock"} ${label}`}
+        onPress={() => toggleLocked(store, node.id)}
+      >
+        {node.locked ? <Lock size={12} aria-hidden /> : <Unlock size={12} aria-hidden />}
+      </RacButton>
+      <RacButton
+        className="tree-toggle"
+        data-on={node.hidden ? "" : undefined}
+        aria-label={`${node.hidden ? "Show" : "Hide"} ${label}`}
+        onPress={() => toggleHidden(store, node.id)}
+      >
+        {node.hidden ? <EyeOff size={12} aria-hidden /> : <Eye size={12} aria-hidden />}
+      </RacButton>
       <MenuTrigger isOpen={menuOpen} onOpenChange={openMenu}>
         <RacButton className="tree-more" aria-label={`Actions for ${label}`}>
           <MoreHorizontal size={14} aria-hidden />
@@ -203,6 +222,7 @@ export function LayerTree() {
   const rootNode = doc.nodes[root];
   const [expanded, setExpandedState] = useState<Set<Key>>(() => new Set(session.expanded));
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [hint, setHint] = useState<string | null>(null);
   const dragged = useRef<string | null>(null);
   const hintRef = useRef<string | null>(null);
@@ -301,6 +321,11 @@ export function LayerTree() {
     }
   };
   const context: LayerContextValue = { renamingId, rename: setRenamingId, onRenameDone };
+  const within = (id: string) => {
+    let at: string | null | undefined = id;
+    while (at && at !== root) at = doc.nodes[at]?.parentId;
+    return at === root;
+  };
   // A component is listed with its own root; a page lists what is on it.
   const top = inComponent ? [root] : (rootNode?.children ?? []);
 
@@ -316,10 +341,39 @@ export function LayerTree() {
         if (handleEditorKey(store, e.nativeEvent)) e.stopPropagation();
       }}
     >
+      <input
+        className="input layer-find"
+        type="search"
+        aria-label="Find layers"
+        placeholder="Find"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+      />
+      {query.trim() ? (
+        <ul className="layer-matches" aria-label="Matching layers">
+          {Object.values(doc.nodes)
+            .filter((n) => n.id !== root && within(n.id))
+            .map((n) => ({ id: n.id, label: n.name ?? nodeLabel(n, mode) }))
+            .filter((n) => n.label.toLowerCase().includes(query.trim().toLowerCase()))
+            .map((n) => (
+              <li key={n.id}>
+                <button
+                  type="button"
+                  aria-current={selected.includes(n.id) || undefined}
+                  onClick={() => store.getState().select(n.id)}
+                >
+                  {n.label}
+                </button>
+              </li>
+            ))}
+        </ul>
+      ) : null}
       <LayerContext.Provider value={context}>
         <Tree
           aria-label="Layers"
           className="tree"
+          style={query.trim() ? { display: "none" } : undefined}
           selectionMode="multiple"
           selectionBehavior="replace"
           disallowEmptySelection={false}

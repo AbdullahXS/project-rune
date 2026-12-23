@@ -4,6 +4,7 @@ import { Region } from "../engine/Region.tsx";
 import { Button } from "../ui/primitives.tsx";
 import { editorExtensions } from "./extensions.ts";
 import { FrameInspector } from "./frames/FrameInspector.tsx";
+import { AlignBar } from "./inspector/AlignBar.tsx";
 import { ButtonIconFields } from "./inspector/ButtonIconFields.tsx";
 import { DraftField } from "./inspector/DraftField.tsx";
 import { LinkField } from "./inspector/LinkField.tsx";
@@ -81,6 +82,7 @@ export function Inspector() {
       <aside className="panel panel-right" aria-label="Inspector">
         <section className="panel-section">
           <h2 className="panel-title">{nodes.length} elements selected</h2>
+          <AlignBar />
         </section>
         <StyleInspector key={selected.join()} node={node} nodes={nodes} />
       </aside>
@@ -93,6 +95,7 @@ export function Inspector() {
     <aside className="panel panel-right" aria-label="Inspector">
       <section className="panel-section">
         <h2 className="panel-title">{typeLabel(node.type, "guided")}</h2>
+        <AlignBar />
         <DraftField
           key={`${node.id}-name`}
           label="Name"

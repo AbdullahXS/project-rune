@@ -22,6 +22,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["Ctrl+Shift+Z", "Redo"],
       ["Ctrl+C  X  V", "Copy, cut, paste"],
       ["Ctrl+D", "Duplicate"],
+      ["Ctrl+Alt+C  V", "Copy, paste style"],
       ["Ctrl+G", "Group"],
       ["Ctrl+Shift+G", "Ungroup"],
       ["Delete", "Delete"],

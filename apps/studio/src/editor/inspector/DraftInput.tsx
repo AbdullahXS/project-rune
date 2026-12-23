@@ -1,4 +1,11 @@
-import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ParseResult } from "./units.ts";
 
 export interface DraftInputProps<T> {
@@ -73,6 +80,47 @@ export function DraftInput<T>(props: DraftInputProps<T>) {
     }
   };
 
+  // Drag sideways across a number to change it, before clicking in to type.
+  const scrub = (e: ReactPointerEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const { step, readOnly } = latest.current;
+    if (!step || readOnly || e.button !== 0 || input.ownerDocument.activeElement === input) return;
+    // Without this the browser may start dragging selected text and swallow the gesture.
+    e.preventDefault();
+    (input.ownerDocument.activeElement as HTMLElement | null)?.blur();
+    const from = draftRef.current || latest.current.placeholder || "0";
+    const startX = e.clientX;
+    let ticks = 0;
+    const move = (ev: PointerEvent) => {
+      const next = Math.trunc((ev.clientX - startX) / 4);
+      if (next === ticks) return;
+      ticks = next;
+      let text = from;
+      let value: T | undefined;
+      for (let i = 0; i < Math.abs(next); i++) {
+        const r = latest.current.step!(text, next > 0 ? 1 : -1, ev.shiftKey);
+        if (!r?.ok) break;
+        value = r.value;
+        text = latest.current.toText(value);
+      }
+      if (value === undefined) return;
+      update(text);
+      latest.current.onError(null);
+      latest.current.onCommit(value);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      // No drag means a click: go on to typing.
+      if (ticks === 0) {
+        input.focus();
+        input.select();
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+  };
+
   const onBlur = () => {
     if (draft.trim() === "" && props.value !== undefined) props.onCommit(undefined);
     props.onError(null);
@@ -93,6 +141,8 @@ export function DraftInput<T>(props: DraftInputProps<T>) {
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
+      onPointerDown={scrub}
+      data-scrub={props.step ? "" : undefined}
     />
   );
 }
