@@ -11,6 +11,7 @@ import type { Gpu, Target } from "../gpu/gpu.ts";
 import type { AssetStore } from "../sources/assets.ts";
 import { Environments, type Surroundings } from "./environment.ts";
 import { Ground } from "./ground.ts";
+import { drawHaze } from "./haze.ts";
 import { floorNearness, type LensView, lensFill, lensShare, lensView, mirrorView } from "./lens.ts";
 import {
   describeLight,
@@ -287,7 +288,12 @@ export class SceneRenderer {
       );
       three.render(this.floor, camera);
     });
-    const share = { uTex: sample.texture, uWeight: 1 / count };
+    let seen = sample;
+    if (frame.haze && frame.haze.density > 0) {
+      seen = this.targets.get("haze", width, height, "plain");
+      drawHaze(gpu, shared, frame.haze, view, sample, sight, frame.ground?.y, seen);
+    }
+    const share = { uTex: seen.texture, uWeight: 1 / count };
     if (!fill) {
       gpu.pass(ADD, share, run.accumulate, { blend: "add" });
       return;

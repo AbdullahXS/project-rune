@@ -8,6 +8,9 @@ import {
   FloatType,
   GLSL3,
   HalfFloatType,
+  InstancedBufferGeometry,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
   type IUniform,
   LinearFilter,
   Mesh,
@@ -27,7 +30,8 @@ import {
 } from "three";
 import type { RendererLimits } from "../types.ts";
 
-export type Blend = "none" | "over" | "add";
+/** `light` adds colour but lets opacity only cover, so it stays a coverage. */
+export type Blend = "none" | "over" | "add" | "light";
 export type TargetKind = "color" | "float" | "nearest";
 export type Uniforms = Record<string, number | number[] | Float32Array | Texture | null>;
 export interface Scissor {
@@ -44,6 +48,22 @@ export interface Target {
   readonly height: number;
   readonly kind: TargetKind;
 }
+
+/** One quad drawn many times; `data` holds `stride` numbers for each. */
+export interface Instances {
+  data: Float32Array;
+  stride: number;
+  count: number;
+  /** Where each vertex attribute starts within one, and how many numbers it takes. */
+  attributes: Record<string, readonly [offset: number, size: number]>;
+}
+
+interface Instanced {
+  geometry: InstancedBufferGeometry;
+  buffer: InstancedInterleavedBuffer;
+}
+
+const CORNERS = new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]);
 
 interface Pooled extends Target {
   used: number;
@@ -95,6 +115,8 @@ export class Gpu {
   private readonly camera = new Camera();
   private readonly mesh: Mesh<BufferGeometry, RawShaderMaterial>;
   private materials = new Map<string, RawShaderMaterial>();
+  /** By layout; a buffer grows when more is asked of it and is reused until then. */
+  private instances = new Map<string, Instanced>();
   private free = new Map<string, Pooled[]>();
   private busy = new Set<Pooled>();
   /** Lookup textures owned by this context. */
@@ -135,10 +157,7 @@ export class Gpu {
       device: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
     };
     const geometry = new BufferGeometry();
-    geometry.setAttribute(
-      "position",
-      new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]), 2),
-    );
+    geometry.setAttribute("position", new BufferAttribute(CORNERS, 2));
     // The vertex shaders place every vertex; three only must not try to measure them.
     geometry.boundingSphere = new Sphere();
     this.mesh = new Mesh(geometry);
@@ -180,13 +199,13 @@ export class Gpu {
     return this.three.getContext().isContextLost();
   }
 
-  private material(fragment: string, quad: boolean, blend: Blend, uniforms: Uniforms) {
-    const key = `${quad ? "q" : "s"}${blend}${fragment}`;
+  private material(vertex: string, fragment: string, blend: Blend, uniforms: Uniforms) {
+    const key = `${blend}${vertex}${fragment}`;
     let material = this.materials.get(key);
     if (!material) {
       material = new RawShaderMaterial({
         glslVersion: GLSL3,
-        vertexShader: quad ? QUAD_VERTEX : SCREEN_VERTEX,
+        vertexShader: vertex.startsWith(HEADER) ? vertex : `${HEADER}${vertex}`,
         fragmentShader: `${HEADER}${fragment}`,
         depthTest: false,
         depthWrite: false,
@@ -195,7 +214,11 @@ export class Gpu {
         blending: blend === "none" ? NoBlending : CustomBlending,
         blendEquation: AddEquation,
         blendSrc: OneFactor,
-        blendDst: blend === "add" ? OneFactor : OneMinusSrcAlphaFactor,
+        blendDst: blend === "add" || blend === "light" ? OneFactor : OneMinusSrcAlphaFactor,
+        ...(blend === "light" && {
+          blendSrcAlpha: OneFactor,
+          blendDstAlpha: OneMinusSrcAlphaFactor,
+        }),
       });
       this.materials.set(key, material);
     }
@@ -228,7 +251,8 @@ export class Gpu {
   ) {
     const size = out ?? this.three.domElement;
     const all = { ...uniforms, uSize: [size.width, size.height] };
-    this.draw(this.material(fragment, false, options.blend ?? "none", all), out, options.scissor);
+    const material = this.material(SCREEN_VERTEX, fragment, options.blend ?? "none", all);
+    this.draw(material, out, options.scissor);
   }
 
   /** A rectangle of layer pixels, `[a, b, c, d, e, f]` taking it to pixels of `out`. */
@@ -248,12 +272,61 @@ export class Gpu {
       uOffset: [e, f],
       uSize: [out.width, out.height],
     };
-    this.draw(this.material(fragment, true, blend, all), out);
+    this.draw(this.material(QUAD_VERTEX, fragment, blend, all), out);
+  }
+
+  /**
+   * One draw call for `instances.count` quads. The vertex shader gets `in vec2 position` (the
+   * corner, 0 to 1), the attributes of one instance and `uSize`.
+   */
+  instanced(
+    vertex: string,
+    fragment: string,
+    uniforms: Uniforms,
+    instances: Instances,
+    out: Target,
+    blend: Blend = "over",
+  ) {
+    const { data, count } = instances;
+    if (count < 1) return;
+    const { geometry, buffer } = this.instanceBuffer(instances);
+    buffer.array.set(data.subarray(0, count * instances.stride));
+    buffer.clearUpdateRanges();
+    buffer.addUpdateRange(0, count * instances.stride);
+    buffer.needsUpdate = true;
+    geometry.instanceCount = count;
+    const all = { ...uniforms, uSize: [out.width, out.height] };
+    const material = this.material(vertex, fragment, blend, all);
+    const quad = this.mesh.geometry;
+    this.mesh.geometry = geometry;
+    this.draw(material, out);
+    this.mesh.geometry = quad;
+    this.handed(count * instances.stride * 4);
+  }
+
+  private instanceBuffer({ stride, count, attributes }: Instances): Instanced {
+    const layout = `${stride}${JSON.stringify(attributes)}`;
+    const held = this.instances.get(layout);
+    if (held && held.buffer.count >= count) return held;
+    held?.geometry.dispose();
+    let room = 1024;
+    while (room < count) room *= 2;
+    const geometry = new InstancedBufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(CORNERS.slice(), 2));
+    const buffer = new InstancedInterleavedBuffer(new Float32Array(room * stride), stride);
+    for (const [name, [offset, size]] of Object.entries(attributes)) {
+      geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, size, offset));
+    }
+    geometry.boundingSphere = new Sphere();
+    const made = { geometry, buffer };
+    this.instances.set(layout, made);
+    return made;
   }
 
   /** Graphics memory held by buffers, in use or waiting. */
   get bytes(): number {
     let sum = 0;
+    for (const { buffer } of this.instances.values()) sum += buffer.array.byteLength;
     for (const e of this.busy) sum += weigh(e);
     for (const list of this.free.values()) for (const e of list) sum += weigh(e);
     return sum;
@@ -345,6 +418,7 @@ export class Gpu {
     this.free.clear();
     this.busy.clear();
     this.materials.clear();
+    this.instances.clear();
     this.tables.clear();
   }
 
@@ -353,6 +427,7 @@ export class Gpu {
     for (const list of this.free.values()) for (const e of list) e.target.dispose();
     for (const material of this.materials.values()) material.dispose();
     for (const table of this.tables.values()) table.dispose();
+    for (const { geometry } of this.instances.values()) geometry.dispose();
     this.mesh.geometry.dispose();
     this.reset();
     this.three.dispose();

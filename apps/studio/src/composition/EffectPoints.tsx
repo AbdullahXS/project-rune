@@ -1,11 +1,19 @@
 import type { Composition, Layer, RuneDocument, Vec2 } from "@rune/document";
+import { apply, invert, layerMatrix } from "@rune/motion";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { writeValue } from "./edits.ts";
 import { type EffectPoint, effectPoints, pointValue } from "./effect-points.ts";
 import { drag } from "./gesture.ts";
+import { propName, valueAt } from "./properties.ts";
 import type { Session } from "./session.ts";
+import { placesOf } from "./simulation/props.ts";
 
-/** Markers for the light, centre and source points of the picked layer's effects. */
+interface Marker extends EffectPoint {
+  /** What to store for a place in the frame. */
+  value(at: Vec2): Vec2;
+}
+
+/** Markers for the points of the picked layer's effects, and for what gives off particles or smoke. */
 export function EffectPoints({
   session,
   doc,
@@ -23,7 +31,23 @@ export function EffectPoints({
   toScreen(p: Vec2): Vec2;
   pointer(e: { clientX: number; clientY: number }): Vec2;
 }) {
-  const start = (e: ReactPointerEvent, point: EffectPoint) => {
+  const matrix = layerMatrix(comp, layer, time);
+  const back = invert(matrix);
+  const points: Marker[] = [
+    ...effectPoints(doc, comp, layer, time).map((p) => ({
+      ...p,
+      value: (at: Vec2) => pointValue(comp, at),
+    })),
+    ...(back
+      ? placesOf(layer).map((prop) => ({
+          path: prop.path,
+          name: propName(prop),
+          at: apply(matrix, valueAt(doc, prop, time) as Vec2),
+          value: (at: Vec2) => apply(back, at).map((v) => Math.round(v * 100) / 100) as Vec2,
+        }))
+      : []),
+  ];
+  const start = (e: ReactPointerEvent, point: Marker) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
@@ -33,10 +57,7 @@ export function EffectPoints({
     drag(e, {
       move(ev) {
         const to = pointer(ev);
-        const next = pointValue(comp, [
-          point.at[0] + to[0] - from[0],
-          point.at[1] + to[1] - from[1],
-        ]);
+        const next = point.value([point.at[0] + to[0] - from[0], point.at[1] + to[1] - from[1]]);
         open.update(
           writeValue(session.comp(), { layerId: layer.id, path: point.path }, time, next),
         );
@@ -50,7 +71,7 @@ export function EffectPoints({
   };
   return (
     <g>
-      {effectPoints(doc, comp, layer, time).map((point) => {
+      {points.map((point) => {
         const [x, y] = toScreen(point.at);
         return (
           <g

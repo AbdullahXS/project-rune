@@ -61,7 +61,8 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
   page,
   baseURL,
 }) => {
-  await page.goto("/");
+  // Not the start page: its clean-up of unused files could take the picture stored below.
+  await page.goto("/#/none");
   const origin = new URL(baseURL!).origin;
   const built = await page.evaluate(async (root) => {
     const load = (path: string) => import(/* @vite-ignore */ `/@fs/${root}/${path}`);

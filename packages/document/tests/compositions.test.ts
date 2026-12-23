@@ -6,11 +6,13 @@ import {
   createComposition,
   createDocument,
   createEffect,
+  createFluidSource,
   createLayer,
   createTextAnimator,
   EFFECT_TYPES,
   EffectSchema,
   LAYER_TYPES,
+  type Layer,
   loadDocument,
   type Operation,
   sequentialIds,
@@ -120,7 +122,7 @@ describe("compositions", () => {
     for (const type of EFFECT_TYPES) {
       expect(EffectSchema.safeParse(createEffect(type)).success, type).toBe(true);
     }
-    expect(LAYER_TYPES).toHaveLength(10);
+    expect(LAYER_TYPES).toHaveLength(12);
   });
 
   it("refuses parents, mattes and nested compositions that form a circle", () => {
@@ -215,5 +217,56 @@ describe("contents of a composition", () => {
     expect(found.texts).toEqual([{ compositionId: inner.id, layerId: title.id, text: "Hello" }]);
     expect(found.tokens).toContain("font.display");
     expect(compositionContents(r.doc, "k_missing").compositions).toEqual([]);
+  });
+});
+
+describe("particles and fluids", () => {
+  const withSource = () => {
+    const s = setup();
+    const shape = { kind: "layer", layerId: s.b, from: "area" };
+    const dust = createLayer({ width: 100, height: 100, duration: 5 }, "particles", { ids: s.ids });
+    const smoke = createLayer({ width: 100, height: 100, duration: 5 }, "fluid", {
+      ids: s.ids,
+      props: { sources: [createFluidSource({ layerId: dust.id }, s.ids)] },
+    });
+    const doc = mustCommit(s.doc, [
+      { type: "layer.add", params: { compositionId: s.id, layers: [dust, smoke] } },
+      s.set(dust.id, "props.emitter.shape", shape),
+    ]);
+    return { s: { ...s, doc }, dust: dust.id, smoke: smoke.id };
+  };
+
+  it("lets go of a source that is deleted", () => {
+    const { s, dust, smoke } = withSource();
+    const doc = mustCommit(s.doc, [
+      { type: "layer.remove", params: { compositionId: s.id, layerIds: [s.b] } },
+    ]);
+    const left = layer(s, doc, dust);
+    expect(left?.type === "particles" && left.props.emitter.shape).toEqual({ kind: "point" });
+    const without = mustCommit(s.doc, [
+      { type: "layer.remove", params: { compositionId: s.id, layerIds: [dust] } },
+    ]);
+    const flow = layer(s, without, smoke);
+    expect(flow?.type === "fluid" && flow.props.sources[0]?.layerId).toBeUndefined();
+  });
+
+  it("refuses sources that do not exist or give nothing off", () => {
+    const { s, dust, smoke } = withSource();
+    const from = (layerId: string) => ({ kind: "layer", layerId, from: "edge" });
+    expect(refused(s, [s.set(dust, "props.emitter.shape", from("l_missing1"))])).toBe(
+      "INVALID_RESULT",
+    );
+    expect(refused(s, [s.set(dust, "props.emitter.shape", from(dust))])).toBe("INVALID_RESULT");
+    expect(refused(s, [s.set(dust, "props.emitter.shape", from(smoke))])).toBe("INVALID_RESULT");
+  });
+
+  it("copies layers so that the copies belong together", () => {
+    const { s, dust, smoke } = withSource();
+    const all = [s.b, dust, smoke].map((id) => layer(s, s.doc, id) as Layer);
+    const [text, copy, flow] = copyLayers(all, s.ids);
+    expect(copy?.type === "particles" && copy.props.emitter.shape).toMatchObject({
+      layerId: text?.id,
+    });
+    expect(flow?.type === "fluid" && flow.props.sources[0]?.layerId).toBe(copy?.id);
   });
 });

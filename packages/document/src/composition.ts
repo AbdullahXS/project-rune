@@ -4,6 +4,7 @@ import type { Animated, Vec2 } from "./schema/animation.ts";
 import type { Composition, Layer, LayerOf, LayerProps, LayerType } from "./schema/composition.ts";
 import type { RuneDocument } from "./schema/document.ts";
 import { EFFECTS, type Effect, type EffectOf, type EffectType } from "./schema/effects.ts";
+import type { FluidSource } from "./schema/simulation.ts";
 import type { TextAnimator } from "./schema/type-animation.ts";
 import { visitTokenRefs } from "./tokens.ts";
 
@@ -39,6 +40,8 @@ const TYPE_NAMES: Record<LayerType, string> = {
   audio: "Sound",
   comp: "Composition",
   scene: "3D scene",
+  particles: "Particles",
+  fluid: "Smoke",
   adjustment: "Adjustment",
   null: "Controller",
 };
@@ -72,6 +75,50 @@ const DEFAULT_LAYER_PROPS: { [T in LayerType]: Partial<LayerProps<T>> } = {
   audio: { offset: 0, speed: 1, volume: { v: 1 }, fadeIn: 0, fadeOut: 0 },
   comp: { offset: 0, speed: 1 },
   scene: { width: 1920, height: 1080, offset: 0, speed: 1 },
+  particles: {
+    seed: 1,
+    emitter: { shape: { kind: "point" }, position: { v: [0, 0] } },
+    rate: { v: 60 },
+    life: [1.5, 3],
+    speed: [120, 260],
+    direction: { v: -90 },
+    spread: { v: 60 },
+    look: { kind: "circle", softness: 0.5 },
+    size: [6, 18],
+    colorOverLife: [{ t: 0, v: "#ffffff" }],
+    opacityOverLife: [
+      { t: 0, v: 0 },
+      { t: 0.1, v: 1 },
+      { t: 0.7, v: 1 },
+      { t: 1, v: 0 },
+    ],
+    overlap: "normal",
+    max: 20000,
+  },
+  fluid: {
+    width: 1920,
+    height: 1080,
+    detail: 384,
+    seed: 1,
+    sources: [],
+    lift: { v: 500 },
+    wind: { v: [0, 0] },
+    swirl: { v: 0.35 },
+    turbulence: { v: 120 },
+    fade: { v: 0.35 },
+    cool: { v: 0.6 },
+    slow: { v: 0.1 },
+    look: {
+      colors: [
+        { t: 0, v: "#8d96a3" },
+        { t: 1, v: "#ffffff" },
+      ],
+      by: "density",
+      cover: { v: 3 },
+      light: { direction: { v: -60 }, amount: { v: 0.7 }, color: { v: "#ffffff" } },
+      glow: { v: 0 },
+    },
+  },
   adjustment: {},
   null: {},
 };
@@ -157,6 +204,46 @@ export function createTextAnimator(
   };
 }
 
+/** Where a layer names the layers that its particles or smoke come from. */
+export function sourceLayers(layer: Layer): { layerId: string }[] {
+  if (layer.type === "particles") {
+    const { shape } = layer.props.emitter;
+    return shape.kind === "layer" ? [shape] : [];
+  }
+  if (layer.type !== "fluid") return [];
+  return layer.props.sources.filter((s): s is typeof s & { layerId: string } => Boolean(s.layerId));
+}
+
+/** What layers get their particles or smoke from is going: a point or an ellipse takes its place. */
+export function releaseSources(layer: Layer, gone: ReadonlySet<string>): void {
+  if (layer.type === "particles") {
+    const { emitter } = layer.props;
+    if (emitter.shape.kind === "layer" && gone.has(emitter.shape.layerId)) {
+      emitter.shape = { kind: "point" };
+    }
+  }
+  if (layer.type === "fluid") {
+    for (const s of layer.props.sources) if (s.layerId && gone.has(s.layerId)) delete s.layerId;
+  }
+}
+
+/** A place that gives off smoke or fire. */
+export function createFluidSource(
+  set: Partial<Omit<FluidSource, "id">> = {},
+  ids: IdFactory = createId,
+): FluidSource {
+  return {
+    id: ids("u"),
+    name: "Source",
+    position: { v: [0, 0] },
+    size: { v: [160, 80] },
+    amount: { v: 3 },
+    heat: { v: 1 },
+    push: { v: [0, 0] },
+    ...set,
+  };
+}
+
 /**
  * Copies of layers with new ids for themselves, their masks and effects. Parents and mattes among
  * the copied layers point at the copies; others are kept.
@@ -171,6 +258,8 @@ export function copyLayers(layers: readonly Layer[], ids: IdFactory = createId):
     for (const mask of layer.masks) mask.id = ids("m");
     for (const effect of layer.effects as Effect[]) effect.id = ids("e");
     if (layer.type === "text") for (const a of layer.props.animators ?? []) a.id = ids("x");
+    if (layer.type === "fluid") for (const s of layer.props.sources) s.id = ids("u");
+    for (const from of sourceLayers(layer)) from.layerId = map.get(from.layerId) ?? from.layerId;
     return layer;
   });
 }
@@ -221,6 +310,9 @@ export function compositionContents(doc: RuneDocument, compositionId: string): C
       if (!layer) continue;
       visitTokenRefs([layer.props, layer.effects], (ref) => tokens.add(ref.token));
       if ("assetId" in layer.props) assets.add(layer.props.assetId);
+      if (layer.type === "particles" && layer.props.look.kind === "asset") {
+        for (const asset of layer.props.look.assetIds) assets.add(asset);
+      }
       if (layer.type === "text") texts.push({ compositionId: id, layerId, text: layer.props.text });
       if (layer.type === "comp") visit(layer.props.compId);
       if (layer.type === "scene") visitScene(layer.props.sceneId);

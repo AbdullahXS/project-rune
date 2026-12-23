@@ -12,10 +12,11 @@ import { PanelTabs } from "../PanelTabs.tsx";
 import type { KeyRef } from "../view-store.ts";
 import { applyPreset, fits, isOwn, type Preset, presetKey } from "./apply.ts";
 import { restingBox } from "./box.ts";
-import { BUILTIN_PRESETS, SCENE_PRESETS } from "./builtin/index.ts";
+import { BUILTIN_PRESETS, MATTER_PRESETS, SCENE_PRESETS } from "./builtin/index.ts";
 import { available } from "./capture.ts";
 import { type OwnPreset, PRESET_EXTENSION, PRESET_FILE_LIMIT, parsePreset } from "./format.ts";
 import { presetLibrary, useLibrary } from "./library.ts";
+import { MATTER_LABEL } from "./matter-types.ts";
 import { PresetTile } from "./PresetTile.tsx";
 import { buildPreview } from "./preview.ts";
 import { SaveDialog } from "./SaveDialog.tsx";
@@ -24,12 +25,16 @@ import { presetFile, presetFileName } from "./storage.ts";
 import { KIND_LABELS, PRESET_KINDS, type PresetKind } from "./types.ts";
 import { usePreviews } from "./use-previews.ts";
 
-type Kind = PresetKind | SceneKind;
+type Kind = PresetKind | SceneKind | "matter";
 type Filter = "all" | "favourites" | "own" | Kind;
 
 // What a 3D layer is chosen for comes first there.
-const KINDS: readonly Kind[] = [...SCENE_KINDS, ...PRESET_KINDS];
-const LABELS: Record<Kind, string> = { ...KIND_LABELS, ...SCENE_KIND_LABELS };
+const KINDS: readonly Kind[] = [...SCENE_KINDS, ...PRESET_KINDS, "matter"];
+const LABELS: Record<Kind, string> = {
+  ...KIND_LABELS,
+  ...SCENE_KIND_LABELS,
+  matter: MATTER_LABEL,
+};
 
 type Ask = { kind: "save" } | { kind: "rename" | "delete"; name: string } | null;
 
@@ -79,7 +84,11 @@ function Browser({
 
   const fitting = useMemo(
     () =>
-      layer ? [...own, ...SCENE_PRESETS, ...BUILTIN_PRESETS].filter((p) => fits(p, layer)) : [],
+      layer
+        ? [...own, ...SCENE_PRESETS, ...BUILTIN_PRESETS, ...MATTER_PRESETS].filter((p) =>
+            fits(p, layer),
+          )
+        : [],
     [own, layer],
   );
   const needle = search.trim().toLowerCase();

@@ -399,6 +399,9 @@ function assetUses(draft: DocDraft, assetId: string): number {
   for (const comp of Object.values(draft.compositions ?? {})) {
     for (const layer of Object.values(comp.layers)) {
       if ("assetId" in layer.props && layer.props.assetId === assetId) uses++;
+      if (layer.type === "particles" && layer.props.look.kind === "asset") {
+        uses += layer.props.look.assetIds.filter((id) => id === assetId).length;
+      }
     }
   }
   for (const scene of Object.values(draft.scenes ?? {})) {

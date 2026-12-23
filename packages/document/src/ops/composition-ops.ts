@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { releaseSources } from "../composition.ts";
 import { compositionIssues } from "../integrity.ts";
 import {
   type Composition,
@@ -117,7 +118,8 @@ export const layerAdd = defineOp({
 
 export const layerRemove = defineOp({
   type: "layer.remove",
-  summary: "Delete layers. Layers that followed them or used them as a matte are released.",
+  summary:
+    "Delete layers. Layers that followed them, used them as a matte or got particles or smoke from them are released.",
   params: z.strictObject({
     compositionId: CompositionIdSchema,
     layerIds: z.array(LayerIdSchema).min(1).max(5000),
@@ -134,6 +136,7 @@ export const layerRemove = defineOp({
     for (const l of Object.values(comp.layers)) {
       if (l.parentId && gone.has(l.parentId)) delete l.parentId;
       if (l.matte && gone.has(l.matte.layerId)) delete l.matte;
+      releaseSources(l, gone);
     }
   },
 });

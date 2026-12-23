@@ -18,6 +18,7 @@ import {
   type Vec2,
 } from "@rune/document";
 import { mediaTime } from "./audio.ts";
+import { type FluidField, fluidMoment } from "./fluid.ts";
 import {
   mixColor,
   numberAt,
@@ -29,7 +30,8 @@ import {
   vecAt,
 } from "./interpolate.ts";
 import { isAnimated } from "./keys.ts";
-import { IDENTITY, type Matrix, multiply, transformMatrix } from "./matrix.ts";
+import { IDENTITY, invert, type Matrix, multiply, transformMatrix } from "./matrix.ts";
+import type { ParticleField } from "./particles.ts";
 import { repeatCopies } from "./repeat.ts";
 import { type SceneFrame, sceneAt } from "./scene.ts";
 import { type FrameSelector, selectorAt } from "./selector.ts";
@@ -107,7 +109,16 @@ export type FrameContent =
   | { type: "video"; assetId: string; time: number }
   | { type: "comp"; frame: Frame }
   | { type: "scene"; scene: SceneFrame }
+  /** `from` is the layer the particles come from, as it looks when they begin. */
+  | { type: "particles"; field: ParticleField; from?: EmitterLayer }
+  | { type: "fluid"; field: FluidField }
   | { type: "adjustment" };
+
+export interface EmitterLayer {
+  layer: FrameLayer;
+  /** Pixels of that layer to pixels of the one it gives something off to. */
+  matrix: Matrix;
+}
 
 /** One animator at one moment. `unitWeights` tells how strongly each unit takes it. */
 export interface FrameTextAnimator {
@@ -210,7 +221,33 @@ function paintAt(doc: RuneDocument, p: LayerProps<"shape" | "text">, t: number):
   };
 }
 
-function contentAt(doc: RuneDocument, layer: Layer, t: number, depth: number): FrameContent | null {
+/**
+ * The layer that particles or smoke come from, as seen from the layer that gets them. Outside its
+ * own time it looks as at its nearest end, so letters can turn to dust when they are over.
+ */
+export function emitterAt(
+  doc: RuneDocument,
+  comp: Composition,
+  into: Layer,
+  layerId: string,
+  t: number,
+  depth: number,
+): EmitterLayer | null {
+  const source = comp.layers[layerId];
+  if (!source) return null;
+  const last = Math.max(source.start, source.end - 1 / comp.fps);
+  const layer = layerAt(doc, comp, source, Math.min(last, Math.max(source.start, t)), depth + 1);
+  const back = invert(layerMatrix(comp, into, t));
+  return layer && back && { layer, matrix: multiply(back, layer.matrix) };
+}
+
+function contentAt(
+  doc: RuneDocument,
+  comp: Composition,
+  layer: Layer,
+  t: number,
+  depth: number,
+): FrameContent | null {
   switch (layer.type) {
     case "shape": {
       const p = layer.props;
@@ -302,6 +339,54 @@ function contentAt(doc: RuneDocument, layer: Layer, t: number, depth: number): F
         scene: sceneAt(doc, scene, time, { width, height, ...(cameraId && { cameraId }) }, depth),
       };
     }
+    case "particles": {
+      const { props } = layer;
+      const { shape } = props.emitter;
+      const begin = layer.start - (props.prewarm ?? 0);
+      const from =
+        shape.kind === "layer" && depth < 32
+          ? emitterAt(doc, comp, layer, shape.layerId, begin, depth)
+          : null;
+      return {
+        type: "particles",
+        field: {
+          layerId: layer.id,
+          begin,
+          time: t,
+          props,
+          colors: props.colorOverLife.map((s) => ({ t: s.t, v: resolveColor(doc, s.v) })),
+        },
+        ...(from && { from }),
+      };
+    }
+    case "fluid": {
+      const { width, height, detail, look, prewarm = 0 } = layer.props;
+      const begin = layer.start - prewarm;
+      return {
+        type: "fluid",
+        field: {
+          layerId: layer.id,
+          begin,
+          ...fluidMoment(begin, t),
+          width,
+          height,
+          detail,
+          look: {
+            colors: look.colors.map((s) => ({ t: s.t, v: resolveColor(doc, s.v) })),
+            by: look.by,
+            cover: numberAt(look.cover, t),
+            ...(look.light && {
+              light: {
+                direction: numberAt(look.light.direction, t),
+                amount: numberAt(look.light.amount, t),
+                color: colorAt(doc, look.light.color, t),
+              },
+            }),
+            glow: numberAt(look.glow, t),
+          },
+        },
+      };
+    }
     case "adjustment":
       return { type: "adjustment" };
     case "audio":
@@ -378,7 +463,7 @@ function layerAt(
   depth: number,
 ): FrameLayer | null {
   if (!isVisibleAt(layer, t)) return null;
-  const content = contentAt(doc, layer, t, depth);
+  const content = contentAt(doc, comp, layer, t, depth);
   if (!content) return null;
   const matteLayer = layer.matte && comp.layers[layer.matte.layerId];
   // A matte outside its own time shows nothing, so an inverted one shows everything.

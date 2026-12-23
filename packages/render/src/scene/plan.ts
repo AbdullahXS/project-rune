@@ -20,6 +20,7 @@ export function renderCount(frame: SceneFrame, requested: number, moving: boolea
     moving ||
     softLight ||
     frosted ||
+    (frame.haze?.density ?? 0) > 0 ||
     (frame.camera.blur !== undefined && count > 1) ||
     (frame.solids.length > 0 && (contact || frame.ground !== undefined));
   return needed ? count : Math.min(count, EDGES);

@@ -37,6 +37,14 @@ export interface SceneFrame {
     rotation: number;
   };
   ground?: { y: number; shadow: number; softness: number; reflection: number };
+  haze?: {
+    color: Rgba;
+    /** Share of light lost over 1000 units, 0-1. */
+    density: number;
+    beams: number;
+    forward: number;
+    layer?: { y: number; depth: number };
+  };
   materials: Record<string, FrameMaterial>;
   solids: FrameSolid[];
   lights: FrameLight[];
@@ -438,7 +446,7 @@ export function sceneAt(
     const m = scene.materials[id];
     if (m) materials[id] = materialAt(doc, m, t, depth);
   }
-  const { ground, environment } = scene;
+  const { ground, environment, haze } = scene;
   return {
     sceneId: scene.id,
     width: view.width,
@@ -456,6 +464,17 @@ export function sceneAt(
         shadow: numberAt(ground.shadow, t),
         softness: numberAt(ground.softness, t),
         reflection: numberAt(ground.reflection, t),
+      },
+    }),
+    ...(haze && {
+      haze: {
+        color: colorAt(doc, haze.color, t),
+        density: numberAt(haze.density, t),
+        beams: numberAt(haze.beams, t),
+        forward: haze.forward ?? 0,
+        ...(haze.layer && {
+          layer: { y: numberAt(haze.layer.y, t), depth: numberAt(haze.layer.depth, t) },
+        }),
       },
     }),
     materials,

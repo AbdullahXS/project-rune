@@ -6,6 +6,8 @@ import {
 } from "@rune/document";
 import { useSession } from "../context.tsx";
 import { setOp } from "../edits.ts";
+import { FluidSection } from "../simulation/FluidSection.tsx";
+import { ParticlesSection } from "../simulation/ParticlesSection.tsx";
 import { NumberField, type useEdit } from "../ValueFields.tsx";
 import { MediaSection } from "./MediaSection.tsx";
 import { Line, Section, Select } from "./parts.tsx";
@@ -30,6 +32,8 @@ export function TypeSection({
 
   if (layer.type === "shape") return <ShapeSection comp={comp} layer={layer} />;
   if (layer.type === "text") return <TextSection doc={doc} comp={comp} layer={layer} />;
+  if (layer.type === "particles") return <ParticlesSection doc={doc} comp={comp} layer={layer} />;
+  if (layer.type === "fluid") return <FluidSection comp={comp} layer={layer} />;
   if (layer.type === "video" || layer.type === "audio") {
     return <MediaSection doc={doc} comp={comp} layer={layer} />;
   }

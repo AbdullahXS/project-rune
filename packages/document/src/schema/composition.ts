@@ -11,6 +11,7 @@ import {
 import { EffectSchema } from "./effects.ts";
 import { AssetIdSchema, ColorValueSchema, GradientSchema, tokenRef } from "./primitives.ts";
 import { SceneLayerPropsSchema } from "./scene.ts";
+import { FluidPropsSchema, ParticlesPropsSchema } from "./simulation.ts";
 import { TextAnimatorSchema } from "./type-animation.ts";
 
 /** Compositions: animated layers on a timeline, drawn by the GPU compositor (ADR-0020). */
@@ -192,6 +193,10 @@ export const LAYER_PROPS_SCHEMAS = {
   }),
   /** A 3D scene seen by a camera. 0,0 is the centre. */
   scene: SceneLayerPropsSchema,
+  /** Snow, sparks, dust, drops. 0,0 is the centre; particles may leave the frame. */
+  particles: ParticlesPropsSchema,
+  /** Smoke, fire and ink. 0,0 is the centre. */
+  fluid: FluidPropsSchema,
   /** Effects on everything below. */
   adjustment: z.strictObject({}),
   /** Draws nothing; other layers follow it. */
@@ -233,6 +238,8 @@ export const LayerSchema = z.discriminatedUnion("type", [
   layerOf("audio"),
   layerOf("comp"),
   layerOf("scene"),
+  layerOf("particles"),
+  layerOf("fluid"),
   layerOf("adjustment"),
   layerOf("null"),
 ]);

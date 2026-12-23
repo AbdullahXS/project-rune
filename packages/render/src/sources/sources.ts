@@ -101,7 +101,7 @@ export class Sources {
   private readonly budget: number;
 
   private readonly gpu: Gpu;
-  private readonly assets: AssetStore;
+  readonly assets: AssetStore;
   private readonly footage: Footage;
 
   constructor(gpu: Gpu, assets: AssetStore, footage: Footage) {

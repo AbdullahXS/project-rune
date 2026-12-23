@@ -478,6 +478,8 @@ textarea.input {
 }
 .notice {
   padding: 8px 12px;
+  /* File paths have no spaces to break at. */
+  overflow-wrap: anywhere;
   border-radius: 6px;
   background: var(--danger-bg);
   color: var(--danger);

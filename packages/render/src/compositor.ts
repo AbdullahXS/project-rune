@@ -1,5 +1,7 @@
-import type { Composition, RuneDocument, Vec2 } from "@rune/document";
+import type { Composition, Layer, LayerOf, RuneDocument, Vec2 } from "@rune/document";
 import {
+  type EmitterLayer,
+  emitterAt,
   type Frame,
   type FrameLayer,
   frameAt,
@@ -13,6 +15,7 @@ import { blendIndex } from "./blend.ts";
 import { contentBounds, piecePoints } from "./bounds.ts";
 import type { EffectEnv } from "./effects/env.ts";
 import { EFFECT_PASSES, effectReach, fillsFrame } from "./effects/index.ts";
+import type { FluidRenderer } from "./fluid/fluid-renderer.ts";
 import { holdFootage } from "./footage/collect.ts";
 import { type Box, grow, intersect, transformBox } from "./geometry.ts";
 import { COPY, CROP } from "./gpu/glsl.ts";
@@ -20,6 +23,11 @@ import type { Gpu, Target } from "./gpu/gpu.ts";
 import { ACCUMULATE, ACCUMULATE_OVER, ADJUSTMENT, BLEND, MATTE, RESOLVE } from "./gpu/passes.ts";
 import { applyMasks, maskCoverage } from "./masks.ts";
 import { sampleCount, shutterTimes } from "./motion-blur.ts";
+import type {
+  ParticleContent,
+  ParticleRenderer,
+  ParticleSource,
+} from "./particles/particle-renderer.ts";
 import { alike } from "./scene/plan.ts";
 import type { SceneRenderer } from "./scene/scene-renderer.ts";
 import type { AssetStore } from "./sources/assets.ts";
@@ -29,6 +37,9 @@ import { steadyWiggle } from "./wiggle.ts";
 
 /** Most moments of the shutter a 3D scene is evaluated at; its renders share them. */
 const SCENE_MOMENTS = 128;
+
+/** Content that is not made of pictures from `Sources`. */
+const DRAWN_BY_THEMSELVES = new Set(["comp", "scene", "particles", "fluid"]);
 
 const MATTE_MODES = { alpha: 0, "alpha-inverted": 1, luma: 2, "luma-inverted": 3 };
 
@@ -46,6 +57,8 @@ interface Stage {
   shutter: number;
   /** Renders averaged into each 3D scene. */
   sceneSamples: number;
+  /** Milliseconds this frame may spend on catching up with a fluid. */
+  patience: number;
   /** Layers of the frame by id, mattes included. */
   middle?: Map<string, FrameLayer>;
   /** Layers of this composition at other moments, mattes included. */
@@ -66,12 +79,23 @@ export class Compositor {
   private readonly sources: Sources;
   private readonly assets: AssetStore;
   private readonly scenes: SceneRenderer;
+  private readonly particles: ParticleRenderer;
+  private readonly fluids: FluidRenderer;
 
-  constructor(gpu: Gpu, sources: Sources, assets: AssetStore, scenes: SceneRenderer) {
+  constructor(
+    gpu: Gpu,
+    sources: Sources,
+    assets: AssetStore,
+    scenes: SceneRenderer,
+    particles: ParticleRenderer,
+    fluids: FluidRenderer,
+  ) {
     this.gpu = gpu;
     this.sources = sources;
     this.assets = assets;
     this.scenes = scenes;
+    this.particles = particles;
+    this.fluids = fluids;
   }
 
   /** Draws a frame into a new buffer of `width` x `height`; the caller releases it. */
@@ -88,6 +112,7 @@ export class Compositor {
       depth?: number;
       /** Seconds; a nested composition gets its parent's shutter in its own time. */
       shutter?: number;
+      patience?: number;
     },
   ): Target {
     this.doc = doc;
@@ -102,6 +127,7 @@ export class Compositor {
       limit: options.samples ?? comp.motionBlur.samples,
       shutter: options.shutter ?? comp.motionBlur.shutter / 360 / comp.fps,
       sceneSamples: options.sceneSamples,
+      patience: options.patience ?? Number.POSITIVE_INFINITY,
       moments: new Map(),
       depth: options.depth ?? 0,
     };
@@ -124,8 +150,7 @@ export class Compositor {
       !layer.effects.length &&
       !layer.matte &&
       samples < 2 &&
-      layer.content.type !== "comp" &&
-      layer.content.type !== "scene";
+      !DRAWN_BY_THEMSELVES.has(layer.content.type);
     if (plain) {
       const matrix = this.matrixOf(stage, layer, this.whole(stage));
       const parts = this.sources.parts(this.doc, layer.content, {
@@ -370,6 +395,14 @@ export class Compositor {
       this.scene(stage, out, layer, matrix, nested, below);
       return;
     }
+    if (content.type === "particles") {
+      this.particles.draw(this.doc, out, content, matrix, this.emitter(stage, content));
+      return;
+    }
+    if (content.type === "fluid") {
+      this.fluid(stage, out, layer.id, content, matrix);
+      return;
+    }
     if (content.type !== "comp") {
       const parts = this.sources.parts(this.doc, content, {
         matrix,
@@ -399,6 +432,7 @@ export class Compositor {
         transparent: true,
         depth: stage.depth + 1,
         shutter: stage.shutter * this.speed(stage, layer.id),
+        patience: stage.patience,
       });
       nested.held = { key, target };
     }
@@ -410,6 +444,117 @@ export class Compositor {
     };
     const part = { texture: nested.held.target.texture, rect, paint: { type: "own" as const } };
     drawPart(this.gpu, out, part, matrix, 1, true);
+  }
+
+  private fluid(
+    stage: Stage,
+    out: Target,
+    layerId: string,
+    content: Extract<FrameLayer["content"], { type: "fluid" }>,
+    matrix: Matrix,
+  ) {
+    const { comp } = stage;
+    const layer = comp.layers[layerId] as LayerOf<"fluid">;
+    const { width: w, height: h } = content.field;
+    this.fluids.draw(out, {
+      doc: this.doc,
+      comp,
+      layer,
+      content,
+      matrix,
+      patience: stage.patience,
+      source: (id, time, width, height) => {
+        const from = emitterAt(this.doc, comp, layer as Layer, id, time, stage.depth);
+        const scale = width / w;
+        const place: Matrix = [scale, 0, 0, height / h, width / 2, height / 2];
+        // What a flow is made of must be the same in every render: the step's own time, no
+        // limit of patience and one quality for scenes.
+        const then = { ...stage, patience: Number.POSITIVE_INFINITY, sceneSamples: 4 };
+        // Effects and masks of the source are measured in the pixels of the flow's layer.
+        return from && this.alone(then, from, place, width, height, { time, scale });
+      },
+    });
+  }
+
+  /** The layer particles come from, as the particle renderer needs it. */
+  private emitter(stage: Stage, content: ParticleContent): ParticleSource | null {
+    const { from } = content;
+    if (!from) return null;
+    const zoom = maxScale(from.layer.matrix);
+    const own = maxScale(from.matrix);
+    const back = invert(from.layer.matrix);
+    if (!(zoom > 1e-5 && own > 1e-5) || !back) return null;
+    const { width, height } = stage.frame;
+    // Its box in its own pixels, grown by what its effects add.
+    const still = { ...from.layer, matrix: [1, 0, 0, 1, 0, 0] as Matrix };
+    const reach = effectReach(from.layer.effects, width, height) / zoom;
+    const there = grow(this.extent({ ...stage, scale: 1 }, still), reach + 1);
+    // No further than half a frame beyond the frame: particles from there seldom come into view.
+    const view = grow({ x: 0, y: 0, width, height }, Math.max(width, height) / 2);
+    const box = intersect(
+      transformBox(from.matrix, there),
+      transformBox(multiply(from.matrix, back), view),
+    );
+    if (!box) return null;
+    const pixel = zoom / own;
+    return {
+      box,
+      pixel,
+      // As it looks when the particles begin, whichever frame asks first, and the same in every
+      // render: no limit of patience and one quality for scenes.
+      draw: (place, w, h) => {
+        const then = { ...stage, patience: Number.POSITIVE_INFINITY, sceneSamples: 4 };
+        const at = { time: content.field.begin, scale: maxScale(place) / pixel };
+        return this.alone(then, from, place, w, h, at);
+      },
+    };
+  }
+
+  /** A layer that gives something off to another, by itself: `place` leads from there to the buffer. */
+  private alone(
+    stage: Stage,
+    from: EmitterLayer,
+    place: Matrix,
+    width: number,
+    height: number,
+    at: { time: number; scale: number } = { time: stage.frame.time, scale: 1 },
+  ): Target {
+    const { gpu } = this;
+    const moved = multiply(place, from.matrix);
+    const back = invert(from.layer.matrix);
+    // Effects measure in composition pixels times `scale`; the matrices carry the rest of the way.
+    const to: Matrix = [1 / at.scale, 0, 0, 1 / at.scale, 0, 0];
+    const lead = multiply(to, back ? multiply(moved, back) : moved);
+    // A matte keeps its place against the layer it shapes.
+    const shift = (l: FrameLayer): FrameLayer => ({
+      ...l,
+      motionBlur: false,
+      ...(l.matte && { matte: { ...l.matte, layer: shift(l.matte.layer) } }),
+      matrix: back ? multiply(lead, l.matrix) : multiply(to, moved),
+    });
+    const layer = shift(from.layer);
+    const own: Stage = {
+      ...stage,
+      frame: {
+        ...stage.frame,
+        time: at.time,
+        width: width / at.scale,
+        height: height / at.scale,
+        layers: [layer],
+      },
+      scale: at.scale,
+      width,
+      height,
+      limit: 1,
+      moments: new Map(),
+    };
+    delete own.middle;
+    const { target, opacity } = this.surface(own, layer, { x: 0, y: 0, width, height }, 1);
+    if (opacity >= 1) return target;
+    const faded = gpu.acquire(width, height);
+    gpu.pass(COPY, { uTex: target.texture, uOpacity: opacity, uOffset: [0, 0] }, faded);
+    gpu.release(target);
+    return faded;
   }
 
   /**
@@ -472,6 +617,7 @@ export class Compositor {
               sceneSamples: stage.sceneSamples,
               transparent: false,
               depth: stage.depth + 1,
+              patience: stage.patience,
             }),
         },
         target,
@@ -534,10 +680,17 @@ export class Compositor {
     if (!layer.motionBlur || stage.limit < 2) return 1;
     const probes: Vec2[][] = [];
     const looks: string[] = [];
+    // Particles have no corners of their own: one point moves as fast as the fastest of them.
+    const { content: now } = layer;
+    const speed =
+      now.type === "particles" ? this.particles.speed(this.doc, now, this.emitter(stage, now)) : 0;
     for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) {
       const at = this.moment(stage, stage.frame.time + k * stage.shutter).get(layer.id);
       if (!at) continue;
-      const box = this.bounds(at);
+      const particles = at.content.type === "particles";
+      const box = particles
+        ? { x: 0, y: 0, width: stage.frame.width, height: stage.frame.height }
+        : this.bounds(at);
       const m = this.matrixOf(stage, at, this.whole(stage));
       const corners: Vec2[] = [
         [box.x, box.y],
@@ -545,13 +698,14 @@ export class Compositor {
         [box.x, box.y + box.height],
         [box.x + box.width, box.y + box.height],
         ...piecePoints(at.content, this.family(at) ?? "sans-serif"),
+        ...(particles ? [[k * stage.shutter * speed, 0] as Vec2] : []),
       ];
       probes.push(
         corners.map(([x, y]): Vec2 => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]),
       );
-      // A scene blurs what moves inside it by itself.
+      // A scene blurs what moves inside it by itself, and smoke has no sharp edges to blur.
       const { type } = at.content;
-      const content = type === "comp" || type === "scene" ? "" : JSON.stringify(at.content);
+      const content = DRAWN_BY_THEMSELVES.has(type) ? "" : JSON.stringify(at.content);
       looks.push(`${content}${at.opacity.toFixed(2)}${JSON.stringify(at.masks)}`);
     }
     return sampleCount(probes, stage.limit, new Set(looks).size > 1);
@@ -569,6 +723,8 @@ export class Compositor {
   /** A box holding all a layer can paint at one moment, in frame pixels. */
   private extent(stage: Stage, layer: FrameLayer): Box {
     const { content } = layer;
+    // Particles fly wherever they like; the frame and the reach of the effects cut them.
+    if (content.type === "particles") return { x: -1e7, y: -1e7, width: 2e7, height: 2e7 };
     let spill = 1;
     // Glyphs reach past their layout box, and sharp stroke corners past the outline.
     if (content.type === "text") spill = content.size * 0.5 + content.paint.strokeWidth * 2;

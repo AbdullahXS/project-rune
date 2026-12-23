@@ -377,7 +377,8 @@ test("cropped, flipped and turned pictures: PNG, SVG and website agree", async (
   baseURL,
 }, testInfo) => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..").replaceAll("\\", "/");
-  await page.goto("/");
+  // Not the start page: its clean-up of unused files could take the picture stored below.
+  await page.goto("/#/none");
   const origin = new URL(baseURL!).origin;
   const built = await page.evaluate(async (root) => {
     const load = (path: string) => import(/* @vite-ignore */ `/@fs/${root}/${path}`);

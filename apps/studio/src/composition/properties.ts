@@ -19,6 +19,7 @@ import {
   vecAt,
 } from "@rune/motion";
 import { sceneProps, splitScenePath } from "./scene/props.ts";
+import { simulationProps } from "./simulation/props.ts";
 
 /** Every animatable value of a layer as one flat list: what the timeline and inspector show. */
 
@@ -315,6 +316,7 @@ function effectProps(layer: Layer): Prop[] {
 export const layerProps = (layer: Layer): Prop[] => [
   ...transformProps(layer),
   ...typeProps(layer),
+  ...simulationProps(layer),
   ...animatorProps(layer),
   ...maskProps(layer),
   ...effectProps(layer),

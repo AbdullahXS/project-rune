@@ -27,6 +27,7 @@ export function videoUses(layers: readonly FrameLayer[]): VideoUse[] {
       surfaceFrames(content).forEach((f) => {
         f.layers.forEach(visit);
       });
+    else if (content.type === "particles" && content.from) visit(content.from.layer);
     if (layer.matte) visit(layer.matte.layer);
   };
   layers.forEach(visit);

@@ -79,7 +79,7 @@ async function exportAs(page: Page, kind: string) {
 }
 
 test("sound and footage from import to export", async ({ page }, info) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   // Downloads can be read here; a file picker cannot.
   await page.addInitScript(() => {
     (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = undefined;

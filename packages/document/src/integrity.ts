@@ -1,3 +1,4 @@
+import { sourceLayers } from "./composition.ts";
 import { objectMaterials, sceneCompositions } from "./scene.ts";
 import type { Asset, VectorAsset } from "./schema/assets.ts";
 import type { Composition, Layer } from "./schema/composition.ts";
@@ -207,9 +208,31 @@ export function layerIssues(doc: RuneDocument, comp: Composition, layer: Layer):
     add("layer-path", `"${layer.name}" has no path`);
   }
   const animators = layer.type === "text" ? (layer.props.animators ?? []) : [];
-  const ids = [...layer.masks, ...layer.effects, ...animators].map((x) => x.id);
+  const sources = layer.type === "fluid" ? layer.props.sources : [];
+  const ids = [...layer.masks, ...layer.effects, ...animators, ...sources].map((x) => x.id);
   if (new Set(ids).size !== ids.length) {
-    add("id-mismatch", "Masks, effects and animators need their own ids");
+    add("id-mismatch", "Masks, effects, animators and sources need their own ids");
+  }
+  if (layer.type === "particles" && layer.props.look.kind === "asset") {
+    for (const id of layer.props.look.assetIds) {
+      const kind = has(doc.assets, id) && doc.assets[id]?.kind === "vector" ? "vector" : "image";
+      const issue = assetIssue(doc, id, kind, `${path}.props.look`);
+      if (issue) out.push(issue);
+    }
+  }
+  for (const { layerId } of sourceLayers(layer)) {
+    const from = has(comp.layers, layerId) ? comp.layers[layerId] : undefined;
+    if (!from) add("source-layer", "The layer that particles or smoke come from does not exist");
+    // Smoke may come from particles, but nothing comes from smoke, so there are no circles.
+    else if (
+      ["audio", "adjustment", "null", "fluid"].includes(from.type) ||
+      (layer.type === "particles" && from.type === "particles") ||
+      // Footage of the moment they begin, or of every step of a flow, would have to be decoded
+      // before any frame can be drawn.
+      from.type === "video"
+    ) {
+      add("source-layer", `Nothing can come from "${from.name}"`);
+    }
   }
   if (layer.matte) {
     if (layer.matte.layerId === layer.id) add("matte", "A layer cannot be its own matte");

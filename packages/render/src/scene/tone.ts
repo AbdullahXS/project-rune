@@ -35,4 +35,25 @@ export function inverseNeutral(color: Rgb, ceiling = 0.985): Rgb {
   return c.map((v) => v + before - low) as Rgb;
 }
 
+/**
+ * Light that keeps the hue of `color`. No light shows a colour that is both strong and as bright as
+ * the display can be; such a one comes out as much darker as it takes.
+ */
+export function lightOf(color: Rgb): Rgb {
+  const possible = (k: number) => {
+    const wanted = color.map((v) => v * k) as Rgb;
+    const shown = neutral(inverseNeutral(wanted, 1));
+    return shown.every((v, i) => Math.abs(v - (wanted[i] as number)) < 0.003);
+  };
+  let least = 0;
+  let most = 1;
+  if (possible(1)) least = 1;
+  for (let i = 0; i < 12 && least < most; i++) {
+    const middle = (least + most) / 2;
+    if (possible(middle)) least = middle;
+    else most = middle;
+  }
+  return inverseNeutral(color.map((v) => v * least) as Rgb);
+}
+
 export const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);

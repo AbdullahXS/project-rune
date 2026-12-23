@@ -62,6 +62,11 @@ export interface RenderOptions {
    * edges come from them. Default: `SCENE_SAMPLES.preview`; an export takes its quality's number.
    */
   sceneSamples?: number;
+  /**
+   * Milliseconds a frame may spend on working out smoke that lies far ahead. When they are over the
+   * picture shows the moment reached so far and `Renderer.behind` is true. Default: no limit.
+   */
+  patience?: number;
   /** Keep transparency instead of the composition's background. */
   transparent?: boolean;
 }
@@ -80,6 +85,8 @@ export interface Renderer {
    * the nearest frame decoded so far while the right one is fetched.
    */
   render(compositionId: string, time: number, options: RenderOptions): void;
+  /** The last picture shows smoke at an earlier moment than asked for: draw again. */
+  readonly behind: boolean;
   /** The object of a scene a ray meets first. Text, drawings and models must be prepared. */
   pick(scene: SceneFrame, ray: SceneRay): string | null;
   /** The box around one copy of an object, in the object's own space. */

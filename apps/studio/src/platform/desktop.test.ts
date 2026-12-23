@@ -168,6 +168,24 @@ describe.each(adapters)("%s platform contract", (_name, create) => {
 });
 
 describe("desktop specifics", () => {
+  it("stores a media file again that a collection is just deleting", async () => {
+    const rust = fakeRust();
+    const film = new Blob([new Uint8Array([9, 9, 9])]);
+    let again: Promise<unknown> | undefined;
+    const p: PlatformAdapter = createDesktopPlatform(async (command, args, options) => {
+      if (command === "store_delete" && !again) {
+        p.blobs.holdForEditor();
+        again = p.blobs.putFile(film, "video/mp4");
+        await new Promise((done) => setTimeout(done, 20));
+      }
+      return rust.call(command, args, options);
+    });
+    const { sha256 } = await p.blobs.putFile(film, "video/mp4");
+    expect(await p.blobs.collectGarbage()).toBe(1);
+    await again;
+    expect(await p.blobs.has(sha256)).toBe(true);
+  });
+
   it("lists a project whose summary was lost and returns damaged data raw", async () => {
     const rust = fakeRust();
     const p = createDesktopPlatform(rust.call);

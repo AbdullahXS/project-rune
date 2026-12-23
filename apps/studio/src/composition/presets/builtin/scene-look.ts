@@ -45,6 +45,7 @@ interface Lighting {
   background?: string;
   ground: { shadow: number; softness: number; reflection: number };
   lamps: Lamp[];
+  haze?: { color: string; density: number; beams: number; forward?: number };
 }
 
 const lit =
@@ -107,6 +108,25 @@ const lit =
         rotation: { v: l.environment.turn ?? 0 },
       }),
       ...(l.background ? [set("background", l.background)] : []),
+      ...(l.haze || scene.haze
+        ? [
+            {
+              type: "scene.set",
+              params: {
+                sceneId,
+                path: "haze",
+                ...(l.haze && {
+                  value: {
+                    ...l.haze,
+                    density: { v: l.haze.density },
+                    beams: { v: l.haze.beams },
+                    color: { v: l.haze.color },
+                  },
+                }),
+              },
+            } as Operation,
+          ]
+        : []),
       // Only a scene that has a floor keeps one, at the height it has.
       ...(scene.ground
         ? [
@@ -295,6 +315,45 @@ const LIGHTING: ScenePreset[] = (
             at: [0, 0.7, 0.35],
             size: [0.6, 0.2],
             shadow: true,
+          },
+        ],
+      },
+    ],
+    [
+      "beams",
+      "Beams in haze",
+      {
+        environment: { preset: "rim", intensity: 0.25 },
+        background: "#04060a",
+        haze: { color: "#05070d", density: 0.35, beams: 2.2, forward: 0.45 },
+        ground: { shadow: 0.6, softness: 0.4, reflection: 0.3 },
+        lamps: [
+          {
+            name: "Back beam left",
+            light: "spot",
+            color: "#9fc4ff",
+            intensity: 26,
+            at: [-0.5, 0.55, -0.6],
+            angle: 26,
+            softness: 0.35,
+            shadow: true,
+          },
+          {
+            name: "Back beam right",
+            light: "spot",
+            color: "#ffd2a1",
+            intensity: 26,
+            at: [0.5, 0.55, -0.6],
+            angle: 26,
+            softness: 0.35,
+            shadow: true,
+          },
+          {
+            name: "Front light",
+            light: "area",
+            intensity: 2.4,
+            at: [-0.3, 0.35, 0.8],
+            size: [0.5, 0.4],
           },
         ],
       },

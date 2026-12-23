@@ -69,7 +69,7 @@ const sceneRoots = Object.keys(SceneSettingsShape);
 export const sceneSet = defineOp({
   type: "scene.set",
   summary:
-    'Set one property of a scene by path: "name", "environment.rotation", "background" or "ground". Without a value, an optional property is cleared.',
+    'Set one property of a scene by path: "name", "environment.rotation", "background", "ground" or "haze". Without a value, an optional property is cleared.',
   params: z.strictObject({ ...inScene, path: PropertyPathSchema, value: z.json().optional() }),
   actors: ACTORS,
   apply(draft, p) {
@@ -86,6 +86,7 @@ export const sceneSet = defineOp({
     }).safeParse(own);
     if (!parsed.success) throw new OpError("INVALID_RESULT", formatZodError(parsed.error));
     if (!parsed.data.ground) delete scene.ground;
+    if (!parsed.data.haze) delete scene.haze;
     Object.assign(scene, parsed.data);
     assertSound(draft, scene);
   },

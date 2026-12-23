@@ -168,7 +168,7 @@ function materialValues(m: Material, add: Add) {
 }
 
 function settingValues(scene: Scene, add: Add) {
-  const { environment: e, ground: g } = scene;
+  const { environment: e, ground: g, haze: h } = scene;
   add("environment.intensity", "Brightness", "number", e.intensity, {
     min: 0,
     max: 100,
@@ -176,6 +176,13 @@ function settingValues(scene: Scene, add: Add) {
     unit: "%",
   });
   add("environment.rotation", "Rotation", "number", e.rotation, { unit: "°" });
+  if (h) {
+    add("haze.color", "Haze colour", "color", h.color);
+    add("haze.density", "Haze", "number", h.density, percent);
+    add("haze.beams", "Beams", "number", h.beams, { min: 0, max: 10, scale: 100, unit: "%" });
+    add("haze.layer.y", "Haze height", "number", h.layer?.y);
+    add("haze.layer.depth", "Haze depth", "number", h.layer?.depth, length);
+  }
   if (!g) return;
   add("ground.y", "Floor height", "number", g.y);
   add("ground.shadow", "Floor shadow", "number", g.shadow, percent);

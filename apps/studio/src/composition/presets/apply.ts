@@ -3,15 +3,17 @@ import { sceneOf } from "../scene/bind.ts";
 import { compileRecipe } from "./compile.ts";
 import type { Target } from "./context.ts";
 import type { OwnPreset } from "./format.ts";
+import type { MatterPreset } from "./matter-types.ts";
 import { compileOwn } from "./own.ts";
 import { type Placed, placePlan } from "./place.ts";
 import type { ScenePreset } from "./scene-types.ts";
 import type { PresetKind, Recipe } from "./types.ts";
 
-export type Preset = Recipe | OwnPreset | ScenePreset;
+export type Preset = Recipe | OwnPreset | ScenePreset | MatterPreset;
 
 export const isOwn = (p: Preset): p is OwnPreset => "format" in p;
 export const isScene = (p: Preset): p is ScenePreset => "build" in p;
+export const isMatter = (p: Preset): p is MatterPreset => "make" in p;
 export const presetKey = (p: Preset) => (isOwn(p) ? `own:${p.name}` : p.id);
 
 /** Whether a preset means anything for this kind of layer. */
@@ -21,6 +23,9 @@ export function fits(preset: Preset, layer: Layer): boolean {
     return layer.type === "scene" && (!preset.needs || objects.some((o) => o.type === "text"));
   }
   if (layer.type === "null") return false;
+  if (isMatter(preset)) {
+    return !["audio", "video", "adjustment", "particles", "fluid"].includes(layer.type);
+  }
   const kind: PresetKind = preset.kind;
   const needsText =
     kind === "text-in" ||
@@ -56,6 +61,15 @@ export function applyPreset(
     if (layer.type !== "scene" || !scene) return { ops: [], skipped: ["The scene is gone"] };
     const made = preset.build({ ...target, layer, scene });
     return typeof made === "string" ? { ops: [], skipped: [made] } : { ops: made, skipped: [] };
+  }
+  if (isMatter(preset)) {
+    const { comp, layer } = target;
+    const { ops, layers } = preset.make(target);
+    const index = comp.layerOrder.indexOf(layer.id) + 1;
+    return {
+      ops: [...ops, { type: "layer.add", params: { compositionId: comp.id, layers, index } }],
+      skipped: [],
+    };
   }
   const plan = isOwn(preset)
     ? (knownColors(target.doc, compileOwn(preset, target)) as ReturnType<typeof compileOwn>)

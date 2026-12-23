@@ -8,6 +8,7 @@ import {
   Circle,
   Crosshair,
   Film,
+  Flame,
   Frame,
   Hexagon,
   Image,
@@ -16,6 +17,7 @@ import {
   Rotate3d,
   Shapes,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Star,
   Type,
@@ -36,6 +38,8 @@ import { useEditor, useSession } from "./context.tsx";
 import { MediaPicker } from "./MediaPicker.tsx";
 import { SHAPE_NAMES, SHAPES } from "./scene/build.ts";
 import { insert3d, SceneFileDialog } from "./scene/SceneInsert.tsx";
+import { FLUID_LOOKS, fluidLayer } from "./simulation/fluid-looks.ts";
+import { PARTICLE_LOOKS, particleLayer } from "./simulation/particle-looks.ts";
 
 type Picking = "image" | "vector" | "comp" | "page" | null;
 
@@ -97,6 +101,58 @@ export function InsertMenu() {
         <MenuItem id="audio" icon={AudioLines} onAction={() => setMedia("audio")}>
           Sound…
         </MenuItem>
+        <SubmenuTrigger>
+          <MenuItem id="particles" icon={Sparkles}>
+            Particles
+          </MenuItem>
+          <Popover offset={4}>
+            <RacMenu className="menu">
+              <MenuItem
+                id="plain"
+                onAction={() =>
+                  act.addLayer(session, {
+                    type: "particles",
+                    props: { colorOverLife: [{ t: 0, v: fill().v }] },
+                  })
+                }
+              >
+                Plain
+              </MenuItem>
+              {PARTICLE_LOOKS.map((look) => (
+                <MenuItem
+                  key={look.id}
+                  id={look.id}
+                  onAction={() => act.addLayer(session, particleLayer(look, session.comp()))}
+                >
+                  {look.name}
+                </MenuItem>
+              ))}
+            </RacMenu>
+          </Popover>
+        </SubmenuTrigger>
+        <SubmenuTrigger>
+          <MenuItem id="fluid" icon={Flame}>
+            Smoke and fire
+          </MenuItem>
+          <Popover offset={4}>
+            <RacMenu className="menu">
+              {FLUID_LOOKS.map((look) => (
+                <MenuItem
+                  key={look.id}
+                  id={look.id}
+                  onAction={() =>
+                    act.addLayer(
+                      session,
+                      fluidLayer(look, session.comp(), session.view.getState().time),
+                    )
+                  }
+                >
+                  {look.name}
+                </MenuItem>
+              ))}
+            </RacMenu>
+          </Popover>
+        </SubmenuTrigger>
         <MenuItem id="text3d" icon={Type} onAction={() => insert3d(session, { type: "text" })}>
           3D text
         </MenuItem>

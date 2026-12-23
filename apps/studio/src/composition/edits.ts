@@ -5,6 +5,7 @@ import {
   type IdFactory,
   type Keyframe,
   type Layer,
+  type LayerOf,
   type Operation,
 } from "@rune/document";
 import {
@@ -211,6 +212,15 @@ const playing = (layer: Layer) =>
     ? layer.props
     : null;
 
+const simulated = (layer: Layer): layer is LayerOf<"particles"> | LayerOf<"fluid"> =>
+  layer.type === "particles" || layer.type === "fluid";
+
+/** How long particles or smoke have been running at `t`, so that a cut there changes nothing. */
+const runningAt = (layer: Layer, t: number) =>
+  simulated(layer)
+    ? Math.max(0, Math.round(((layer.props.prewarm ?? 0) + t - layer.start) * 1e6) / 1e6)
+    : 0;
+
 /** The place in the file or composition that plays at `t`, so a cut there changes nothing. */
 function offsetAt(layer: Layer, t: number): number | null {
   const props = playing(layer);
@@ -244,6 +254,7 @@ export function trimLayers(
     return [
       ...setSpan(comp, layer, next, layer.end),
       ...(offset === null ? [] : [setOp(comp, id, "props.offset", offset)]),
+      ...(simulated(layer) ? [setOp(comp, id, "props.prewarm", runningAt(layer, next))] : []),
     ];
   });
 }
@@ -272,6 +283,7 @@ export function splitLayers(
     second.start = at;
     const offset = offsetAt(layer, at);
     if (offset !== null) (second.props as { offset: number }).offset = offset;
+    if (simulated(second)) second.props.prewarm = runningAt(layer, at);
     const media = second.type === "video" || second.type === "audio";
     if (media) second.props.fadeIn = 0;
     made.push(second.id);

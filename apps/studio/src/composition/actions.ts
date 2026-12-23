@@ -5,6 +5,8 @@ import {
   type Layer,
   type LayerProps,
   type LayerType,
+  releaseSources,
+  sourceLayers,
 } from "@rune/document";
 import { type EasingName, snapToFrame } from "@rune/motion";
 import {
@@ -226,6 +228,10 @@ export function paste(s: Session) {
     const here = (id: string) => comp.layers[id] || layers.some((l) => l.id === id);
     if (layer.parentId && !here(layer.parentId)) delete layer.parentId;
     if (layer.matte && !here(layer.matte.layerId)) delete layer.matte;
+    releaseSources(
+      layer,
+      new Set(sourceLayers(layer).flatMap((s) => (here(s.layerId) ? [] : [s.layerId]))),
+    );
   }
   const error = s.run(
     [{ type: "layer.add", params: { compositionId: comp.id, layers } }],
@@ -281,7 +287,7 @@ export type NewLayer = {
   type: LayerType;
   name?: string;
   props?: Partial<LayerProps<LayerType>>;
-};
+} & Partial<Pick<Layer, "effects" | "blend" | "motionBlur">>;
 
 /** Adds a layer above the picked one (on top otherwise), in the middle, from the playhead on. */
 export function addLayer(s: Session, spec: NewLayer): string | null {
@@ -289,6 +295,9 @@ export function addLayer(s: Session, spec: NewLayer): string | null {
   const view = s.view.getState();
   const layer = createLayer(comp, spec.type, {
     ...(spec.props && { props: spec.props as never }),
+    ...(spec.effects && { effects: spec.effects }),
+    ...(spec.blend && { blend: spec.blend }),
+    ...(spec.motionBlur !== undefined && { motionBlur: spec.motionBlur }),
   }) as Layer;
   layer.name = nextName(comp, (spec.name ?? layer.name).slice(0, 120));
   const above = view.layers.at(-1);

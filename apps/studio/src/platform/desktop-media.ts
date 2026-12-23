@@ -52,7 +52,8 @@ export function createMediaFiles(call: Call) {
     ): Promise<string> {
       const sha256 = options.sha256 ?? (await sha256File(file, options));
       options.signal?.throwIfAborted();
-      if ((await size(sha256)) !== null) return sha256;
+      // In the queue too: a collection under way may be about to delete this very file.
+      if (await exclusive(async () => (await size(sha256)) !== null)) return sha256;
       const id = (await call("media_begin")) as number;
       const type = encoder.encode(mime).subarray(0, 255);
       async function* pieces() {

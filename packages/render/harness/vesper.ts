@@ -1,5 +1,6 @@
-/** Test page for the stage 3 film: draws and exports a scene of glass, gold and light. */
+/** Test page for the films of stages 3 and 4: draws and exports them. `?film=cinder` picks one. */
 import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import { cinderFilm } from "../samples/cinder.ts";
 import { vesperFilm } from "../samples/vesper.ts";
 import { createRenderer, exportVideo } from "../src/index.ts";
 import type { CompositionRenderer } from "../src/renderer.ts";
@@ -17,7 +18,7 @@ const assets: RenderAssets = {
     return [{ id: "geist-latin", bytes, weight: [100, 900] as const }];
   },
 };
-const { doc, id } = vesperFilm();
+const { doc, id } = location.search.includes("cinder") ? cinderFilm() : vesperFilm();
 const base64 = async (blob: Blob) => {
   const url = await new Promise<string>((resolve) => {
     const reader = new FileReader();

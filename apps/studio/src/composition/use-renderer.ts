@@ -17,6 +17,9 @@ export interface Stage {
   renderer: Renderer | null;
 }
 
+/** Milliseconds one picture of the preview may spend on smoke that lies far ahead. */
+const PATIENCE = 40;
+
 /** Keys of `dna.font` used by a composition and those inside it, with the text each draws. */
 function fontsUsed(session: ReturnType<typeof useSession>) {
   const doc = session.view.getState().draft ?? session.editor.getState().doc;
@@ -124,6 +127,7 @@ export function useRenderer(
       try {
         renderer.render(comp.id, state.time, {
           transparent: state.grid,
+          patience: PATIENCE,
           ...(sceneSamples && { sceneSamples }),
           scale: previewScale(
             state.quality,
@@ -185,10 +189,12 @@ export function useRenderer(
         clock = null;
         rest();
         draw();
+        if (renderer?.behind) schedule();
         // Nobody waits for a better picture while a hand is still moving something.
         if (
           loaded &&
           canvas.current &&
+          !renderer?.behind &&
           state.draft === null &&
           showsScene(latest(), state.compositionId)
         ) {

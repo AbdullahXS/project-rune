@@ -23,6 +23,8 @@ export class AssetStore {
   /** The last drawing loaded per asset, shown until a changed one is prepared. */
   private readonly latest = new Map<string, string>();
   private svgCache = new WeakMap<VectorAsset, { colors: unknown; svg: string }>();
+  /** Grows with every picture or font loaded, for caches of what was drawn with them. */
+  version = 0;
 
   private readonly host: RenderAssets;
 
@@ -87,6 +89,9 @@ export class AssetStore {
     for (const id of compositions) {
       for (const layer of Object.values(doc.compositions?.[id]?.layers ?? {})) {
         if (layer.type === "image" || layer.type === "vector") images.add(layer.props.assetId);
+        if (layer.type === "particles" && layer.props.look.kind === "asset") {
+          for (const assetId of layer.props.look.assetIds) images.add(assetId);
+        }
         if (layer.type === "text") {
           const font = layer.props.font.token.slice("font.".length);
           const { weight, italic = false, text } = layer.props;
@@ -102,6 +107,7 @@ export class AssetStore {
       ...[...faces].map(async ([key, { font, weight, italic, text }]) => {
         try {
           const face = await this.host.font(font, { weight, italic, text });
+          if (this.faces.get(key)?.family !== face.family) this.version++;
           this.faces.set(key, face);
           if (face.missing) missing.add(face.missing);
         } catch {
@@ -114,14 +120,19 @@ export class AssetStore {
         try {
           if (asset?.kind === "vector") {
             const svg = this.svg(doc, asset);
-            if (!this.drawings.has(svg)) this.drawings.set(svg, await decodeSvg(svg));
+            if (!this.drawings.has(svg)) {
+              this.drawings.set(svg, await decodeSvg(svg));
+              this.version++;
+            }
             this.latest.set(assetId, svg);
           } else if (asset?.kind === "image") {
             const key = this.pictureKey(doc, assetId);
             if (this.pictures.has(key)) return;
             const blob = await this.host.image(assetId);
-            if (blob) this.pictures.set(key, await createImageBitmap(blob));
-            else missing.add(asset.name);
+            if (blob) {
+              this.pictures.set(key, await createImageBitmap(blob));
+              this.version++;
+            } else missing.add(asset.name);
           } else missing.add(assetId);
         } catch {
           missing.add(asset?.name ?? assetId);

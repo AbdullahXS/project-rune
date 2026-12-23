@@ -1,9 +1,11 @@
 import type { RuneDocument } from "@rune/document";
 import { frameAt, type SceneFrame } from "@rune/motion";
 import { Compositor } from "./compositor.ts";
+import { FluidRenderer } from "./fluid/fluid-renderer.ts";
 import { Footage } from "./footage/footage.ts";
 import { Gpu, type Target } from "./gpu/gpu.ts";
 import { PRESENT } from "./gpu/passes.ts";
+import { ParticleRenderer } from "./particles/particle-renderer.ts";
 import { pickSolid, type SceneBox, type SceneRay, solidBox } from "./scene/pick.ts";
 import { prepareScenes } from "./scene/prepare.ts";
 import { SceneRenderer } from "./scene/scene-renderer.ts";
@@ -24,6 +26,8 @@ export class CompositionRenderer implements Renderer {
   private readonly sources: Sources;
   private readonly compositor: Compositor;
   private readonly scenes: SceneRenderer;
+  private readonly particles: ParticleRenderer;
+  private readonly fluids: FluidRenderer;
   private readonly host: RenderAssets;
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, assets: RenderAssets) {
@@ -35,7 +39,16 @@ export class CompositionRenderer implements Renderer {
     this.footage.onArrived = () => this.onFootage?.();
     this.sources = new Sources(this.gpu, this.assets, this.footage);
     this.scenes = new SceneRenderer(this.gpu, this.assets, new Solids());
-    this.compositor = new Compositor(this.gpu, this.sources, this.assets, this.scenes);
+    this.particles = new ParticleRenderer(this.gpu, this.sources);
+    this.fluids = new FluidRenderer(this.gpu, this.assets);
+    this.compositor = new Compositor(
+      this.gpu,
+      this.sources,
+      this.assets,
+      this.scenes,
+      this.particles,
+      this.fluids,
+    );
     // Registered after three's own listeners, so its state is rebuilt when ours runs.
     canvas.addEventListener("webglcontextlost", this.freeOnLoss);
     canvas.addEventListener("webglcontextrestored", this.restored);
@@ -45,9 +58,14 @@ export class CompositionRenderer implements Renderer {
     return this.gpu.limits;
   }
 
-  /** Graphics memory in use, in bytes: compositor buffers, drawn sources and 3D scenes. */
+  /** Graphics memory in use, in bytes. */
   get memory() {
-    return { buffers: this.gpu.bytes, sources: this.sources.bytes, scenes: this.scenes.bytes };
+    return {
+      buffers: this.gpu.bytes,
+      sources: this.sources.bytes,
+      scenes: this.scenes.bytes,
+      simulation: this.particles.bytes + this.fluids.bytes,
+    };
   }
 
   get lost() {
@@ -75,8 +93,15 @@ export class CompositionRenderer implements Renderer {
     this.sources.reset(false);
     this.footage.reset();
     this.scenes.reset();
+    this.particles.reset();
+    this.fluids.reset();
     this.onRestored?.();
   };
+
+  /** The last picture shows smoke at an earlier moment, because `patience` ran out. */
+  get behind() {
+    return this.fluids.behind;
+  }
 
   setDocument(doc: RuneDocument): void {
     this.doc = doc;
@@ -135,6 +160,7 @@ export class CompositionRenderer implements Renderer {
     const { doc, gpu } = this;
     const comp = doc?.compositions?.[compositionId];
     if (!doc || !comp) return;
+    this.fluids.beginFrame();
     try {
       const target = this.compositor.draw(doc, frameAt(doc, comp, time), {
         scale: options.scale,
@@ -143,6 +169,7 @@ export class CompositionRenderer implements Renderer {
         samples: options.samples,
         sceneSamples: options.sceneSamples ?? SCENE_SAMPLES.preview,
         transparent: options.transparent ?? false,
+        ...(options.patience !== undefined && { patience: options.patience }),
       });
       use(target, gpu);
     } finally {
@@ -167,6 +194,8 @@ export class CompositionRenderer implements Renderer {
     this.footage.dispose();
     this.sources.reset();
     this.scenes.dispose();
+    this.particles.dispose();
+    this.fluids.dispose();
     this.assets.dispose();
     this.gpu.dispose();
   }

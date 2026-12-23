@@ -162,6 +162,49 @@ export function EnvironmentSection({
         values={values}
         keys={["ground.y", "ground.shadow", "ground.softness", "ground.reflection"]}
       />
+      <Line label="Haze">
+        <Toggle
+          label="Haze"
+          value={Boolean(scene.haze)}
+          onChange={(v) =>
+            set(
+              "haze",
+              v
+                ? { color: { v: "#0b0e14" }, density: { v: 0.3 }, beams: { v: 2 }, forward: 0.4 }
+                : undefined,
+              "Haze",
+            )
+          }
+          disabled={disabled}
+        />
+      </Line>
+      <Rows
+        layerId={layer.id}
+        values={values}
+        keys={["haze.color", "haze.density", "haze.beams"]}
+      />
+      {scene.haze ? (
+        <Line label="Low haze">
+          <Toggle
+            label="Low haze"
+            value={Boolean(scene.haze.layer)}
+            onChange={(v) =>
+              set(
+                "haze.layer",
+                v
+                  ? {
+                      y: { v: scene.ground?.y.v ?? -Math.round(comp.height * 0.25) },
+                      depth: { v: Math.round(comp.height * 0.6) },
+                    }
+                  : undefined,
+                "Low haze",
+              )
+            }
+            disabled={disabled}
+          />
+        </Line>
+      ) : null}
+      <Rows layerId={layer.id} values={values} keys={["haze.layer.y", "haze.layer.depth"]} />
     </Section>
   );
 }

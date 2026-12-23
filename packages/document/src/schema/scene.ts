@@ -266,6 +266,20 @@ export const EnvironmentSchema = z.strictObject({
 export const SceneSettingsShape = {
   name,
   environment: EnvironmentSchema,
+  /** Haze in the air. Lights show their beams in it, with the shadows things cast through it. */
+  haze: z
+    .strictObject({
+      color: ColorAnim,
+      /** Share of light lost over 1000 units. */
+      density: unit,
+      /** How strongly lights show in it. */
+      beams: animated(z.number().min(0).max(10)),
+      /** Beams are brighter towards the light: 0 is even. */
+      forward: z.number().min(-0.95).max(0.95).optional(),
+      /** Lies on this height and thins out over `depth` units above it; left out: everywhere. */
+      layer: z.strictObject({ y: NumberAnim, depth: length }).optional(),
+    })
+    .optional(),
   /** `null` is see-through: the layers below show. */
   background: ColorValueSchema.nullable(),
   /** A floor that shows only shadow and reflection. */

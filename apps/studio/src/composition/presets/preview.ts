@@ -1,7 +1,7 @@
 import { type Composition, commit, type Layer, type RuneDocument } from "@rune/document";
 import { apply, numberAt, transformMatrix, vecAt } from "@rune/motion";
 import type { Box } from "../geometry.ts";
-import { applyPreset, isOwn, isScene, type Preset } from "./apply.ts";
+import { applyPreset, isMatter, isOwn, isScene, type Preset } from "./apply.ts";
 import { durationFor } from "./compile.ts";
 
 /**
@@ -37,13 +37,13 @@ export function buildPreview(
 ): Preview | null {
   const at = Math.min(Math.max(0, (layer.start + layer.end) / 2), comp.duration - 1 / comp.fps);
   const seconds =
-    isScene(preset) || isOwn(preset) || layer.type !== "text"
+    isScene(preset) || isMatter(preset) || isOwn(preset) || layer.type !== "text"
       ? preset.duration
       : durationFor(preset, { doc, comp, layer, time: at, box });
   const loops =
     preset.kind === "loop" ||
     preset.kind === "scene-loop" ||
-    (!isScene(preset) && !isOwn(preset) && preset.cycle === true);
+    (!isScene(preset) && !isMatter(preset) && !isOwn(preset) && preset.cycle === true);
   const out = preset.kind === "text-out" || preset.kind === "layer-out";
   // Light and materials are judged on the scene as it stands when everything has arrived.
   const still = preset.kind === "scene-set" || preset.kind === "scene-finish";
@@ -68,7 +68,7 @@ export function buildPreview(
     const anchor = vecAt(layer.transform.anchor, at);
     const wide = box.width * Math.abs(scale[0]);
     const tall = box.height * Math.abs(scale[1]);
-    const room = isScene(preset) ? 1 : preset.kind === "look" ? 1.25 : 1.6;
+    const room = isScene(preset) ? 1 : isMatter(preset) ? 1.9 : preset.kind === "look" ? 1.25 : 1.6;
     const width = Math.round(
       Math.min(8192, Math.max(64, wide * room, tall * room * PREVIEW_ASPECT)),
     );

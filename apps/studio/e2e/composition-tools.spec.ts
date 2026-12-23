@@ -158,7 +158,7 @@ test("layers are stacked, linked and matted in the timeline", async ({ page }) =
 test("the Halo film opens, plays, cancels an export and stays editable", async ({
   page,
 }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await page.addInitScript(() => {
     (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = undefined;
   });

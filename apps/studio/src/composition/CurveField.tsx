@@ -41,10 +41,10 @@ export function CurveField({
     <svg
       ref={box}
       className="curve-field"
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
+      // As wide as the style makes it, so points stay round.
+      viewBox="0 0 160 100"
       role="group"
-      aria-label={`${label} curve`}
+      aria-label={/curve$/i.test(label) ? label : `${label} curve`}
       onPointerDown={(e) => {
         const [x, y] = at(e);
         const i = points.findIndex((p) => p[0] > x);
@@ -55,19 +55,19 @@ export function CurveField({
         take(e, next, index);
       }}
     >
-      <path d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100" className="curve-grid" />
+      <path d="M40 0V100M80 0V100M120 0V100M0 25H160M0 50H160M0 75H160" className="curve-grid" />
       <polyline
         points={[[0, points[0]?.[1] ?? 0], ...points, [1, points.at(-1)?.[1] ?? 1]]
-          .map(([x, y]) => `${(x ?? 0) * 100},${100 - (y ?? 0) * 100}`)
+          .map(([x, y]) => `${(x ?? 0) * 160},${100 - (y ?? 0) * 100}`)
           .join(" ")}
       />
       {points.map(([x, y], i) => (
         <circle
           // biome-ignore lint/suspicious/noArrayIndexKey: a point is its place in the curve
           key={i}
-          cx={x * 100}
+          cx={x * 160}
           cy={100 - y * 100}
-          r={4}
+          r={2.8}
           tabIndex={0}
           role="slider"
           aria-label={`${label} point ${i + 1}`}

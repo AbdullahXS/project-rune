@@ -10,7 +10,7 @@ export const keys = <T>(...list: [number, T][]) => ({
 let count = 0;
 const id = (prefix: string) => `${prefix}_${String(++count).padStart(8, "0")}`;
 
-type Extra = Record<string, unknown> & {
+export type Extra = Record<string, unknown> & {
   position?: [number, number] | object;
   scale?: [number, number];
   rotation?: number | object;

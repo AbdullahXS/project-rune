@@ -1,5 +1,8 @@
 import type { ScenePreset } from "../scene-types.ts";
 import type { Recipe } from "../types.ts";
+
+export { MATTER as MATTER_PRESETS } from "./matter.ts";
+
 import { LAYER_IN, LAYER_OUT } from "./layer.ts";
 import { LOOKS } from "./look.ts";
 import { LOOPS } from "./loop.ts";

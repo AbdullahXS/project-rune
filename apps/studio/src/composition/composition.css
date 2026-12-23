@@ -1079,7 +1079,9 @@ textarea.input.ci-text {
   outline-offset: 2px;
 }
 .curve-field {
-  width: 100%;
+  /* Room for the points at both ends. */
+  width: calc(100% - 12px);
+  margin-inline: 6px;
   aspect-ratio: 1.6;
   background: var(--fill);
   border-radius: 6px;

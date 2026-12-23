@@ -22,6 +22,7 @@ export * from "./schema/effects.ts";
 export * from "./schema/nodes.ts";
 export * from "./schema/primitives.ts";
 export * from "./schema/scene.ts";
+export * from "./schema/simulation.ts";
 export * from "./schema/style.ts";
 export * from "./schema/text.ts";
 export * from "./schema/type-animation.ts";
