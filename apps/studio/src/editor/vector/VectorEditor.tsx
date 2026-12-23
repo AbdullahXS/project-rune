@@ -22,21 +22,25 @@ import {
 import {
   ArrowLeft,
   Circle,
-  Hand,
+  Copy,
+  Group,
+  Keyboard,
+  Magnet,
   Maximize,
   Minus,
-  MousePointer2,
   PenTool,
   Plus,
-  Slash,
-  Spline,
+  Shapes,
   Square,
+  Trash2,
+  Ungroup,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Button, IconButton } from "../../ui/primitives.tsx";
 import { run } from "../commands.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { Artwork } from "./Artwork.tsx";
+import { fitInto } from "./library.ts";
 import {
   addNode,
   addPointAfter,
@@ -59,19 +63,8 @@ import {
   withAnchors,
 } from "./model.ts";
 import { SidePanel } from "./SidePanel.tsx";
+import { TOOLS, ToolRail, type VectorTool } from "./ToolRail.tsx";
 import "./vector.css";
-
-export type VectorTool = "select" | "points" | "pen" | "rect" | "ellipse" | "line" | "hand";
-
-const TOOLS = [
-  { id: "select", label: "Select (V)", icon: MousePointer2, key: "v" },
-  { id: "points", label: "Edit points (A)", icon: Spline, key: "a" },
-  { id: "pen", label: "Pen (P)", icon: PenTool, key: "p" },
-  { id: "rect", label: "Rectangle (R)", icon: Square, key: "r" },
-  { id: "ellipse", label: "Ellipse (O)", icon: Circle, key: "o" },
-  { id: "line", label: "Line (L)", icon: Slash, key: "l" },
-  { id: "hand", label: "Pan (H)", icon: Hand, key: "h" },
-] as const;
 
 interface Camera {
   x: number;
@@ -124,6 +117,19 @@ const arrow = (key: string): Point | null =>
           ? { x: 0, y: 1 }
           : null;
 
+const LibraryDialog = lazy(() => import("./LibraryDialog.tsx"));
+
+const SHORTCUTS: [string, string][] = [
+  ["V A P R O L H", "Pick a tool"],
+  ["Arrows", "Move the selection (Shift: further)"],
+  ["Ctrl+A / Ctrl+D", "Select all / duplicate"],
+  ["Ctrl+G / Ctrl+Shift+G", "Group / ungroup"],
+  ["[ and ]", "Send backward / bring forward"],
+  ["Space + drag", "Pan; wheel zooms"],
+  ["S", "Smooth or corner point"],
+  ["Enter / Esc", "Finish / cancel"],
+];
+
 export default function VectorEditor({ assetId, onDone }: { assetId: string; onDone: () => void }) {
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
@@ -131,7 +137,12 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
   const stored = doc.assets[assetId] as VectorAsset | undefined;
   const [draft, setDraft] = useState<VectorAsset | null>(null);
   const asset = draft ?? stored;
-  const [tool, setTool] = useState<VectorTool>("select");
+  // New artwork opens ready to draw.
+  const [tool, setTool] = useState<VectorTool>(() =>
+    stored && stored.rootIds.length === 0 ? "pen" : "select",
+  );
+  const [library, setLibrary] = useState(false);
+  const [help, setHelp] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   /** Group whose members are being edited, or null for the whole artwork. */
   const [scope, setScope] = useState<string | null>(null);
@@ -796,16 +807,37 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
         <strong className="ve-name" title={stored.name}>
           {stored.name}
         </strong>
-        <Segmented<VectorTool>
-          label="Drawing tool"
-          iconOnly
-          value={tool}
-          onChange={pickTool}
-          options={TOOLS.map((t) => ({ id: t.id, label: t.label, title: t.label, icon: t.icon }))}
-        />
+        <span className="ve-divider" />
+        <Button variant="ghost" onPress={() => setLibrary(true)}>
+          <Shapes size={15} aria-hidden /> Add shape or icon
+        </Button>
+        {selected.length > 0 ? (
+          <>
+            <IconButton icon={Copy} label="Duplicate" shortcut="Ctrl+D" onPress={duplicate} />
+            <IconButton icon={Trash2} label="Delete" shortcut="Del" onPress={remove} />
+            <IconButton
+              icon={Group}
+              label="Group"
+              shortcut="Ctrl+G"
+              isDisabled={selected.length < 2}
+              onPress={group}
+            />
+            <IconButton
+              icon={Ungroup}
+              label="Ungroup"
+              shortcut="Ctrl+Shift+G"
+              isDisabled={editable?.type !== "group"}
+              onPress={ungroup}
+            />
+          </>
+        ) : null}
         {pen.length > 0 ? (
           <>
-            <Button onPress={() => finishPen(pen, false)} isDisabled={pen.length < 2}>
+            <Button
+              variant="primary"
+              onPress={() => finishPen(pen, false)}
+              isDisabled={pen.length < 2}
+            >
               Finish path
             </Button>
             <Button onPress={() => finishPen(pen, true)} isDisabled={pen.length < 3}>
@@ -813,20 +845,49 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
             </Button>
           </>
         ) : null}
-        <label className="ve-check">
-          <input
-            type="checkbox"
-            checked={snapping}
-            onChange={(e) => setSnapping(e.target.checked)}
-          />
-          Snap
-        </label>
         <span className="ve-spacer" />
-        <IconButton icon={Minus} label="Zoom out artwork" onPress={() => zoomBy(0.8)} />
-        <span className="ve-zoom">{Math.round(view.zoom * 100)}%</span>
-        <IconButton icon={Plus} label="Zoom in artwork" onPress={() => zoomBy(1.25)} />
-        <IconButton icon={Maximize} label="Fit artwork" onPress={() => fit()} />
+        <Button variant="ghost" aria-pressed={snapping} onPress={() => setSnapping((v) => !v)}>
+          <Magnet size={15} aria-hidden /> Snap {snapping ? "on" : "off"}
+        </Button>
+        <span className="ve-zoomgroup">
+          <IconButton icon={Minus} label="Zoom out artwork" onPress={() => zoomBy(0.8)} />
+          <span className="ve-zoom">{Math.round(view.zoom * 100)}%</span>
+          <IconButton icon={Plus} label="Zoom in artwork" onPress={() => zoomBy(1.25)} />
+          <IconButton icon={Maximize} label="Fit artwork" shortcut="0" onPress={() => fit()} />
+        </span>
+        <IconButton
+          icon={Keyboard}
+          label="Keyboard shortcuts"
+          aria-expanded={help}
+          onPress={() => setHelp((v) => !v)}
+        />
       </header>
+      {help ? (
+        <dl className="ve-help">
+          {SHORTCUTS.map(([keys, what]) => (
+            <div key={keys}>
+              <dt>
+                <kbd className="ve-kbd">{keys}</kbd>
+              </dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {library ? (
+        <Suspense fallback={null}>
+          <LibraryDialog
+            onClose={() => setLibrary(false)}
+            onPick={(picked) => {
+              const added = fitInto(stored, picked, scopeId);
+              commit(added.asset, "Add shape");
+              setPicked([added.id]);
+              setTool("select");
+              setLibrary(false);
+            }}
+          />
+        </Suspense>
+      ) : null}
       {uses > 1 ? (
         <div className="ve-note" role="note">
           <span>This shape is used in {uses} places. Changes apply to all of them.</span>
@@ -834,12 +895,14 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
         </div>
       ) : null}
       <div className="ve-body">
+        <ToolRail tool={tool} onChange={pickTool} />
         <div className="ve-stage" ref={stageRef}>
           <svg
             ref={svgRef}
             className="ve-svg"
             data-tool={tool}
             viewBox={`${origin.x} ${origin.y} ${size.w * unit} ${size.h * unit}`}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: the drawing surface takes the keyboard commands
             tabIndex={0}
             role="application"
             aria-label="Drawing area. Arrow keys move the selection; Escape cancels."
@@ -919,6 +982,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
                           return (
                             <g key={side}>
                               <line className="ve-arm" x1={at.x} y1={at.y} x2={to.x} y2={to.y} />
+                              {/* biome-ignore lint/a11y/useSemanticElements: an SVG shape cannot be a button element */}
                               <circle
                                 className="ve-handle"
                                 data-point={`${s}:${a}:${side}`}
@@ -933,6 +997,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
                             </g>
                           );
                         })}
+                        {/* biome-ignore lint/a11y/useSemanticElements: an SVG shape cannot be a button element */}
                         <rect
                           className="ve-anchor"
                           data-point={`${s}:${a}`}
@@ -977,6 +1042,26 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
               <circle className="ve-cursor" cx={cursor.x} cy={cursor.y} r={6 * unit} />
             ) : null}
           </svg>
+          {asset.rootIds.length === 0 && pen.length === 0 && !draft ? (
+            <div className="ve-start">
+              <h2>Start drawing</h2>
+              <p>Pick a way to begin. You can change colours and shapes afterwards.</p>
+              <div>
+                <Button onPress={() => pickTool("pen")}>
+                  <PenTool size={18} aria-hidden /> Draw with the pen
+                </Button>
+                <Button onPress={() => pickTool("rect")}>
+                  <Square size={18} aria-hidden /> Rectangle
+                </Button>
+                <Button onPress={() => pickTool("ellipse")}>
+                  <Circle size={18} aria-hidden /> Ellipse
+                </Button>
+                <Button onPress={() => setLibrary(true)}>
+                  <Shapes size={18} aria-hidden /> Shapes and icons
+                </Button>
+              </div>
+            </div>
+          ) : null}
           <p className="ve-hint">
             {tool === "pen"
               ? "Click to add points, drag for curves. Enter finishes; click the first point to close."
@@ -986,7 +1071,9 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
                   : "Pick a path to edit its points. Other shapes can be converted in the panel."
                 : scopeId
                   ? "Editing inside a group. Escape leaves it."
-                  : null}
+                  : selected.length > 0
+                    ? "Drag to move, handles to resize, the round handle to turn."
+                    : "Click a shape to change it. Double-click a path to edit its points."}
           </p>
         </div>
         <SidePanel
@@ -1002,7 +1089,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
             setPoint(null);
           }}
           commit={commit}
-          actions={{ remove, duplicate, group, ungroup, editPoints: () => pickTool("points") }}
+          onEditPoints={() => pickTool("points")}
         />
       </div>
     </div>

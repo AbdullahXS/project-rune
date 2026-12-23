@@ -1,5 +1,6 @@
+import { createDocument } from "@rune/document";
 import { beforeEach, describe, expect, it } from "vitest";
-import { filePath, uniquePath } from "./formats.ts";
+import { defaultSettings, filePath, groupsFor, quickExports, uniquePath } from "./formats.ts";
 import { loadPresets, parsePresets, removePreset, savePreset } from "./presets.ts";
 import { outputSize, unionBox } from "./raster.ts";
 
@@ -73,5 +74,25 @@ describe("presets", () => {
       parsePresets('[{"name":"x","settings":{"format":"png","scales":[9],"width":-1}}]')[0]
         ?.settings,
     ).toMatchObject({ scales: [1], width: undefined, viewportWidth: 1440 });
+  });
+});
+
+describe("choices per kind of project", () => {
+  const project = (kind: "website" | "ui" | "graphic") => {
+    const doc = createDocument({ name: "P" });
+    return { ...doc, meta: { ...doc.meta, kind } };
+  };
+
+  it("leads with a website for websites and with images of every frame otherwise", () => {
+    const site = project("website");
+    expect(defaultSettings(site, site.pageOrder[0]!).format).toBe("website");
+    expect(groupsFor("website")[0]).toBe("code");
+    for (const kind of ["ui", "graphic"] as const) {
+      const doc = project(kind);
+      expect(defaultSettings(doc, "").format).toBe("png");
+      expect(defaultSettings(doc, "").pageIds).toEqual(doc.pageOrder);
+      expect(groupsFor(kind)[0]).toBe("image");
+      expect(quickExports(doc)[0]?.settings.format).toBe("png");
+    }
   });
 });

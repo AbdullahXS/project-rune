@@ -155,8 +155,14 @@
   gap: 8px;
 }
 .ve-section h3 {
-  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 600;
+}
+.ve-section + .ve-section {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
 }
 .ve-grid {
   display: grid;
@@ -263,4 +269,100 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+.ve-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 4px;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+}
+.ve-tool {
+  display: grid;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--dur),
+    color var(--dur),
+    transform var(--dur);
+}
+.ve-tool[data-hovered] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.ve-tool[data-pressed] {
+  transform: scale(0.94);
+}
+.ve-tool[data-selected] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.ve-tool[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.ve-kbd {
+  margin-left: 8px;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font: 11px var(--font-mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ve-divider {
+  width: 1px;
+  align-self: stretch;
+  background: var(--border);
+}
+.ve-zoomgroup {
+  display: inline-flex;
+  align-items: center;
+}
+.ve-help {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 4px 16px;
+  padding: 8px 12px;
+  margin: 0;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border);
+}
+.ve-help > div {
+  display: flex;
+  gap: 8px;
+}
+.ve-help dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+.ve-start {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: min(360px, 90%);
+  padding: 16px;
+  text-align: center;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.ve-start h2 {
+  font-weight: 600;
+}
+.ve-start p {
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+.ve-start > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }

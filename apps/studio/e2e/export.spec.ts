@@ -36,8 +36,8 @@ async function serve(page: Page, base: string, files: Record<string, Uint8Array>
         : path.endsWith(".svg")
           ? "image/svg+xml"
           : path.endsWith(".js")
-          ? "text/javascript"
-          : "application/octet-stream";
+            ? "text/javascript"
+            : "application/octet-stream";
     return route.fulfill({ body: Buffer.from(body), contentType: type });
   });
 }
@@ -92,7 +92,7 @@ test("website ZIP opens as built and the PNG matches it", async ({ page, baseURL
   expect(Object.keys(files)).toEqual(expect.arrayContaining(["index.html", "styles.css"]));
   await expect(page.getByText("is ready")).toBeVisible();
 
-  await page.getByRole("radio", { name: /PNG image/ }).check();
+  await page.getByRole("radio", { name: /^PNG/ }).check();
   const one = await exportFile(page);
   expect(one.name).toBe("home@1x.png");
   const [width, height] = pngSize(one.bytes);
@@ -151,7 +151,7 @@ test("artboard: PNG and SVG match the exported page", async ({ page, baseURL }) 
   await waitSaved(page);
   await openExport(page);
 
-  await page.getByRole("radio", { name: /PNG image/ }).check();
+  await page.getByRole("radio", { name: /^PNG/ }).check();
   const png = await exportFile(page);
   expect(pngSize(png.bytes)).toEqual([1080, 1080]);
   await page.getByRole("radio", { name: /^SVG/ }).check();
@@ -178,7 +178,12 @@ test("artboard: PNG and SVG match the exported page", async ({ page, baseURL }) 
   await writeFile("test-results/board-svg.png", vector);
   const raster = await difference(page, shot, png.bytes);
   const svgDiff = await difference(page, shot, vector);
-  console.log("artboard: PNG vs site", JSON.stringify(raster), "SVG vs site", JSON.stringify(svgDiff));
+  console.log(
+    "artboard: PNG vs site",
+    JSON.stringify(raster),
+    "SVG vs site",
+    JSON.stringify(svgDiff),
+  );
   expect(raster.differing).toBeLessThan(0.02);
   expect(svgDiff.differing).toBeLessThan(0.05);
 });

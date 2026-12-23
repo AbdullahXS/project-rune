@@ -82,7 +82,10 @@ test("draw with the pen, edit a point, recolour by brand token and undo", async 
   await undo(page);
   await expect(path).toHaveAttribute("stroke", colour!);
 
-  await page.getByRole("button", { name: /Switch to light|Light theme|theme/i }).first().click();
+  await page
+    .getByRole("button", { name: /Switch to light|Light theme|theme/i })
+    .first()
+    .click();
   await page.screenshot({ path: "test-results/vector-dark.png" });
   await editor.getByRole("button", { name: "Done" }).click();
   await expect(canvas(page).locator(".rv svg path")).toHaveCount(2);
@@ -105,6 +108,8 @@ test("a hostile SVG is imported without anything that can run or call out", asyn
   const art = canvas(page).locator(".rv");
   await expect(art.locator("rect").first()).toBeVisible();
   const markup = await art.innerHTML();
-  expect(markup).not.toMatch(/script|onload|onclick|onerror|javascript:|evil\.example|foreignObject/i);
+  expect(markup).not.toMatch(
+    /script|onload|onclick|onerror|javascript:|evil\.example|foreignObject/i,
+  );
   // The fixture fails the test on any dialog or foreign request.
 });

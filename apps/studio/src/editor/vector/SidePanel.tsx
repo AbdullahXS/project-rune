@@ -19,15 +19,15 @@ import {
   AlignVerticalDistributeCenter,
   ArrowDown,
   ArrowUp,
-  Copy,
   Eye,
   EyeOff,
-  Group,
-  Shapes,
-  Trash2,
-  Ungroup,
+  Layers as LayersIcon,
+  Move,
+  Palette,
+  Pipette,
+  Spline,
 } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { Button, IconButton } from "../../ui/primitives.tsx";
 import { ColorPicker } from "../inspector/fields.tsx";
 import { StyleContext, type StyleCtx } from "../inspector/style-context.tsx";
@@ -35,7 +35,6 @@ import "../inspector/inspector.css";
 import { multiply, rotation, scaling, translation } from "@rune/graphics";
 import { useEditor } from "../store-context.tsx";
 import { colorOf } from "./Artwork.tsx";
-import { fitInto } from "./library.ts";
 import {
   addPointAfter,
   alignNodes,
@@ -53,16 +52,6 @@ import {
   withAnchors,
 } from "./model.ts";
 
-const LibraryDialog = lazy(() => import("./LibraryDialog.tsx"));
-
-interface Actions {
-  remove(): void;
-  duplicate(): void;
-  group(): void;
-  ungroup(): void;
-  editPoints(): void;
-}
-
 interface Props {
   asset: VectorAsset;
   selected: string[];
@@ -72,7 +61,7 @@ interface Props {
   pathId: string | null;
   onSelect(ids: string[], scope: string | null): void;
   commit(next: VectorAsset, label?: string, coalesce?: string): void;
-  actions: Actions;
+  onEditPoints(): void;
 }
 
 const ALIGN = [
@@ -121,7 +110,7 @@ function NumberField({
   );
 }
 
-function Properties({ asset, selected, commit, actions }: Props) {
+function Properties({ asset, selected, commit, onEditPoints }: Props) {
   const [error, setError] = useState<string | null>(null);
   const leaves = selected.flatMap((id) => leavesOf(asset, id));
   const first = leaves[0];
@@ -209,6 +198,9 @@ function Properties({ asset, selected, commit, actions }: Props) {
   return (
     <>
       <section className="ve-section" aria-label="Position and size">
+        <h3>
+          <Move size={14} aria-hidden /> Position and size
+        </h3>
         <div className="ve-grid">
           <NumberField label="X" value={box.x} onCommit={(v) => move(v - box.x, 0)} />
           <NumberField label="Y" value={box.y} onCommit={(v) => move(0, v - box.y)} />
@@ -225,20 +217,6 @@ function Properties({ asset, selected, commit, actions }: Props) {
           <NumberField label="Rotate by" value={0} onCommit={turn} />
         </div>
         <div className="ve-row">
-          <IconButton icon={Copy} label="Duplicate shape" onPress={actions.duplicate} />
-          <IconButton icon={Trash2} label="Delete shape" onPress={actions.remove} />
-          <IconButton
-            icon={Group}
-            label="Group"
-            isDisabled={selected.length < 2}
-            onPress={actions.group}
-          />
-          <IconButton
-            icon={Ungroup}
-            label="Ungroup"
-            isDisabled={node?.type !== "group"}
-            onPress={actions.ungroup}
-          />
           <IconButton
             icon={ArrowUp}
             label="Bring forward"
@@ -276,7 +254,7 @@ function Properties({ asset, selected, commit, actions }: Props) {
           <Button
             onPress={() => {
               commit(convertToPath(asset, selected), "Convert to path");
-              actions.editPoints();
+              onEditPoints();
             }}
           >
             Convert to path
@@ -284,6 +262,9 @@ function Properties({ asset, selected, commit, actions }: Props) {
         ) : null}
       </section>
       <section className="ve-section" aria-label="Appearance">
+        <h3>
+          <Palette size={14} aria-hidden /> Fill and outline
+        </h3>
         {paint("fill", "Fill")}
         {paint("stroke", "Outline")}
         {error ? (
@@ -332,7 +313,9 @@ function PointSection({ asset, point, subpaths, pathId, commit }: Props) {
   const apply = (next: SubPath[], label: string) => commit(withAnchors(asset, pathId, next), label);
   return (
     <section className="ve-section" aria-label="Point">
-      <h3>Point</h3>
+      <h3>
+        <Spline size={14} aria-hidden /> Point
+      </h3>
       {point && anchor ? (
         <div className="ve-row ve-wrap">
           <Button
@@ -365,7 +348,9 @@ function BrandColours({ asset, commit }: Props) {
   const literal = uses.some((u) => typeof u.paint === "string" && u.paint !== "transparent");
   return (
     <section className="ve-section" aria-label="Recolour">
-      <h3>Colours in this artwork</h3>
+      <h3>
+        <Pipette size={14} aria-hidden /> Colours in this artwork
+      </h3>
       <ul className="ve-colours">
         {uses.map((use) => {
           const current = typeof use.paint === "string" ? use.paint : use.paint.token;
@@ -458,7 +443,9 @@ function Layers({ asset, selected, scopeId, onSelect, commit }: Props) {
     });
   return (
     <section className="ve-section" aria-label="Shape layers">
-      <h3>Layers</h3>
+      <h3>
+        <LayersIcon size={14} aria-hidden /> Layers
+      </h3>
       {asset.rootIds.length === 0 ? (
         <p className="hint">Nothing drawn yet. Pick the pen or a shape tool.</p>
       ) : (
@@ -470,25 +457,11 @@ function Layers({ asset, selected, scopeId, onSelect, commit }: Props) {
 
 export function SidePanel(props: Props) {
   const dna = useEditor((s) => s.doc.dna);
-  const [library, setLibrary] = useState(false);
   return (
     <StyleContext.Provider value={styleContext(dna)}>
       <div className="ve-panel">
-        <Button onPress={() => setLibrary(true)}>
-          <Shapes size={14} aria-hidden /> Add shape or icon
-        </Button>
-        {library ? (
-          <Suspense fallback={null}>
-            <LibraryDialog
-              onClose={() => setLibrary(false)}
-              onPick={(picked) => {
-                const added = fitInto(props.asset, picked, props.scopeId);
-                props.commit(added.asset, "Add shape");
-                props.onSelect([added.id], props.scopeId);
-                setLibrary(false);
-              }}
-            />
-          </Suspense>
+        {props.selected.length === 0 && props.asset.rootIds.length > 0 ? (
+          <p className="hint">Select a shape to change its size, colour and order.</p>
         ) : null}
         <PointSection {...props} />
         <Properties {...props} />

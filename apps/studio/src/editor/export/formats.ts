@@ -17,16 +17,106 @@ import { type RasterFormat, renderPageImage } from "./raster.ts";
 
 export type ExportFormat = "website" | "react" | "svg" | RasterFormat | "tokens" | "rune";
 
-export const FORMATS: { id: ExportFormat; label: string; hint: string }[] = [
-  { id: "website", label: "Website", hint: "HTML and CSS files, ready to host (ZIP)" },
-  { id: "react", label: "React project", hint: "Source code for developers (ZIP)" },
-  { id: "png", label: "PNG image", hint: "Sharp, with transparency" },
-  { id: "jpeg", label: "JPEG image", hint: "Smaller, for photos" },
-  { id: "webp", label: "WebP image", hint: "Smallest, for the web" },
-  { id: "svg", label: "SVG", hint: "Vector file of an artboard" },
-  { id: "tokens", label: "Design tokens", hint: "Brand colours, type and spacing (CSS and JSON)" },
-  { id: "rune", label: "Rune project", hint: "Everything, to open in Rune again (.rune)" },
+export type FormatGroup = "image" | "code" | "file";
+
+export const GROUP_LABEL: Record<FormatGroup, string> = {
+  image: "Images",
+  code: "Code",
+  file: "Project files",
+};
+
+export const FORMATS: { id: ExportFormat; label: string; hint: string; group: FormatGroup }[] = [
+  { id: "png", label: "PNG", hint: "Sharp, keeps transparency", group: "image" },
+  { id: "jpeg", label: "JPEG", hint: "Small files for photos", group: "image" },
+  { id: "webp", label: "WebP", hint: "Smallest, for the web", group: "image" },
+  { id: "svg", label: "SVG", hint: "Vector file of a frame", group: "image" },
+  { id: "website", label: "Website", hint: "HTML and CSS, ready to host", group: "code" },
+  { id: "react", label: "React project", hint: "Source code for developers", group: "code" },
+  { id: "tokens", label: "Design tokens", hint: "Colours, type and spacing", group: "file" },
+  { id: "rune", label: "Rune project", hint: "Everything, to reopen in Rune", group: "file" },
 ];
+
+type Kind = RuneDocument["meta"]["kind"];
+
+/** A website leads with the website; interface and graphic work leads with images. */
+export function groupsFor(kind: Kind): FormatGroup[] {
+  return kind === "website" ? ["code", "image", "file"] : ["image", "file", "code"];
+}
+
+export function defaultSettings(
+  doc: RuneDocument,
+  activePageId: string,
+  viewportWidth = 1440,
+): ExportSettings {
+  const { kind } = doc.meta;
+  return {
+    format: kind === "website" ? "website" : "png",
+    // Interface and graphic projects are sets of frames: all of them are chosen to begin with.
+    pageIds: kind === "website" ? [activePageId] : [...doc.pageOrder],
+    scales: kind === "ui" ? [2] : [1],
+    viewportWidth,
+    pattern: DEFAULT_PATTERN,
+    selectionOnly: false,
+  };
+}
+
+export interface QuickExport {
+  id: string;
+  label: string;
+  hint: string;
+  settings: Partial<ExportSettings>;
+}
+
+/** One-press starting points, for people who do not want to think about formats. */
+export function quickExports(doc: RuneDocument): QuickExport[] {
+  const all = [...doc.pageOrder];
+  const png = (id: string, label: string, hint: string, scales: number[]): QuickExport => ({
+    id,
+    label,
+    hint,
+    settings: { format: "png", scales, pageIds: all, width: undefined, height: undefined },
+  });
+  switch (doc.meta.kind) {
+    case "website":
+      return [
+        {
+          id: "host",
+          label: "Put it online",
+          hint: "Website ZIP",
+          settings: { format: "website" },
+        },
+        png("shots", "Pictures of my pages", "PNG of every page", [1]),
+        {
+          id: "dev",
+          label: "Hand to a developer",
+          hint: "React ZIP",
+          settings: { format: "react" },
+        },
+      ];
+    case "ui":
+      return [
+        png("frames", "All frames", "PNG at 2x", [2]),
+        png("handoff", "Developer handoff", "PNG at 1x, 2x and 3x", [1, 2, 3]),
+        {
+          id: "tokens",
+          label: "Design tokens",
+          hint: "CSS and JSON",
+          settings: { format: "tokens" },
+        },
+      ];
+    default:
+      return [
+        png("share", "Ready to share", "PNG at actual size", [1]),
+        png("print", "Extra sharp", "PNG at 3x", [3]),
+        {
+          id: "small",
+          label: "Small for the web",
+          hint: "WebP",
+          settings: { format: "webp", scales: [1], pageIds: all },
+        },
+      ];
+  }
+}
 
 export const isRaster = (f: ExportFormat): f is RasterFormat =>
   f === "png" || f === "jpeg" || f === "webp";
