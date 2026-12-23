@@ -7,7 +7,7 @@ export function linkTargets(doc: RuneDocument, pageId: string): { value: string;
   const out: { value: string; label: string }[] = [];
   for (const id of doc.pageOrder) {
     const page = doc.pages[id];
-    if (!page || page.artboard) continue;
+    if (!page) continue;
     const path = `/${page.slug}`;
     out.push({ value: path, label: `Page: ${page.name}` });
     const walk = (nodeId: string) => {

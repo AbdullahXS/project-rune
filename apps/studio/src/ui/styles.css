@@ -1777,3 +1777,72 @@ input.frame-title-input {
 .grad .si-pair .si-input {
   width: 60px;
 }
+/* ── prototype links and the preview window ──────────────────────────────── */
+.connectors {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+}
+.connector {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: calc(1.5px * var(--inv));
+}
+.connectors marker path {
+  fill: var(--accent);
+}
+.connector-handle {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: calc(2px * var(--inv));
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.btn-icon[data-selected] {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.present,
+.present-modal,
+.present-dialog {
+  position: fixed;
+  inset: 0;
+}
+.present {
+  z-index: 60;
+  background: var(--bg);
+}
+.present-dialog {
+  display: grid;
+  grid-template-rows: 44px 1fr;
+  outline: none;
+}
+.present-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.present-name {
+  flex: 1;
+  text-align: center;
+  font-weight: 600;
+}
+.present-stage {
+  min-height: 0;
+  margin: 16px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.present-stage iframe {
+  border: 0;
+  background: #fff;
+  box-shadow: var(--shadow);
+}

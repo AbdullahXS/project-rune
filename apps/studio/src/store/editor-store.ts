@@ -59,6 +59,10 @@ export interface EditorState {
   hidden: { left: boolean; right: boolean };
   /** The side panel opened as a drawer on narrow screens. */
   drawer: "left" | "right" | null;
+  /** Show the links between frames and let them be drawn. */
+  prototype: boolean;
+  /** The page the preview window started on, or null when it is closed. */
+  presenting: string | null;
   /** Device preset the frame tool places on a click. */
   device: string;
   viewport: Viewport;
@@ -85,6 +89,8 @@ export interface EditorState {
   /** Shows or hides a side panel: a drawer on narrow screens, a column on wide ones. */
   togglePanel(side: "left" | "right" | "both"): void;
   closeDrawer(): void;
+  setPrototype(on: boolean): void;
+  present(pageId: string | null): void;
   setViewport(v: Viewport): void;
   setMode(m: EditorMode): void;
   setActivePage(id: string): void;
@@ -167,6 +173,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       frames: [],
       canvasView: options.doc.meta.kind === "website" ? "page" : "all",
       device: "phone",
+      prototype: false,
+      presenting: null,
       shapeId: "arrow",
       setShape: (shapeId) => set({ shapeId, tool: "shape" }),
       hidden: { left: false, right: false },
@@ -245,6 +253,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         set({ hidden: { left: hide, right: hide } });
       },
       closeDrawer: () => set({ drawer: null }),
+      setPrototype: (prototype) => set({ prototype }),
+      present: (presenting) => set({ presenting }),
       setViewport: (viewport) => set({ viewport }),
       setMode: (mode) => set({ mode }),
       setActivePage: (id) => {

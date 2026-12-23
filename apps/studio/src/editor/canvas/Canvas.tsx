@@ -4,8 +4,19 @@
  * element in any of them can be edited directly; frames off screen are placeholders.
  */
 
-import { ArrowLeft, Grid2x2, Maximize, Minus, Plus, ScanSearch, SquarePlus } from "lucide-react";
+import {
+  ArrowLeft,
+  Grid2x2,
+  Maximize,
+  Minus,
+  Play,
+  Plus,
+  Route,
+  ScanSearch,
+  SquarePlus,
+} from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ToggleButton } from "react-aria-components";
 import { flushSync } from "react-dom";
 import { Region } from "../../engine/Region.tsx";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
@@ -29,6 +40,7 @@ import { clampZoom, fitZoom, zoomStep } from "../geometry/zoom.ts";
 import { isFree, viewRootId } from "../selection.ts";
 import { isTypingTarget } from "../shortcuts.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { Connectors } from "./Connectors.tsx";
 import { ContextMenu } from "./ContextMenu.tsx";
 import { elementRect, layoutBox, nodeElement, visualBox } from "./dom.ts";
 import { FrameTitle } from "./FrameTitle.tsx";
@@ -65,6 +77,7 @@ export function Canvas() {
   const selectedFrames = useEditor((s) => s.frames);
   const canvasView = useEditor((s) => s.canvasView);
   const tool = useEditor((s) => s.tool);
+  const prototype = useEditor((s) => s.prototype);
   const mode = useEditor((s) => s.mode);
   const rootId = viewRootId({ doc, componentId, activePageId: pageId });
   const component = componentId ? doc.components?.[componentId] : undefined;
@@ -820,6 +833,16 @@ export function Canvas() {
                       </div>
                     );
                   })}
+                  {prototype && all ? (
+                    <Connectors
+                      frames={frames}
+                      origin={bounds}
+                      handles={handles_.current}
+                      version={ready}
+                      scale={scale}
+                      toWorld={toWorld}
+                    />
+                  ) : null}
                   {draft ? (
                     <div
                       className="draft-box"
@@ -889,6 +912,26 @@ export function Canvas() {
                 <span className="zoom-sep" aria-hidden />
               </>
             ) : null}
+            {component ? null : (
+              <>
+                {all ? (
+                  <ToggleButton
+                    className="btn btn-icon"
+                    aria-label="Prototype links"
+                    isSelected={prototype}
+                    onChange={(on) => store.getState().setPrototype(on)}
+                  >
+                    <Route size={16} aria-hidden />
+                  </ToggleButton>
+                ) : null}
+                <IconButton
+                  icon={Play}
+                  label="Preview"
+                  onPress={() => store.getState().present(store.getState().activePageId)}
+                />
+                <span className="zoom-sep" aria-hidden />
+              </>
+            )}
             <IconButton icon={Minus} label="Zoom out" onPress={() => zoomAt(zoomStep(scale, -1))} />
             <Button
               variant="ghost"

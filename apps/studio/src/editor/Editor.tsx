@@ -7,6 +7,7 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { editorExtensions } from "./extensions.ts";
 import { Inspector } from "./Inspector.tsx";
 import { LeftPanel } from "./LeftPanel.tsx";
+import { Present } from "./Present.tsx";
 import { handleEditorKey } from "./shortcuts.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
 import { TopBar } from "./TopBar.tsx";
@@ -18,6 +19,8 @@ export function Editor() {
       // The vector editor has its own keys; only history stays global there.
       const history = (e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase());
       if (store.getState().vectorAssetId && !history) return;
+      // The preview window is for clicking through, not for editing.
+      if (store.getState().presenting) return;
       handleEditorKey(store, e);
     };
     window.addEventListener("keydown", onKey);
@@ -32,6 +35,7 @@ export function Editor() {
     if (panelId && !panel) store.getState().openPanel(null);
   }, [panelId, panel, store]);
   const drawer = useEditor((s) => s.drawer);
+  const presenting = useEditor((s) => s.presenting);
   const hidden = useEditor((s) => s.hidden);
   const closePanel = () => store.getState().openPanel(null);
   return (
@@ -66,6 +70,11 @@ export function Editor() {
         <Region name="Inspector">
           <Inspector />
         </Region>
+        {presenting ? (
+          <Region name="Preview">
+            <Present start={presenting} onClose={() => store.getState().present(null)} />
+          </Region>
+        ) : null}
         {drawer ? (
           <button
             type="button"
