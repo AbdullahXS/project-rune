@@ -154,13 +154,17 @@ export function AuthDialog() {
           error={feedback.fields.password}
         />
         {register ? null : (
-          <a
-            href="#/forgot-password"
-            onClick={close}
-            style={{ color: "var(--accent)", alignSelf: "flex-start" }}
-          >
-            Forgot your password?
-          </a>
+          <div>
+            <Button
+              variant="ghost"
+              onPress={() => {
+                close();
+                window.location.hash = "#/forgot-password";
+              }}
+            >
+              Forgot your password?
+            </Button>
+          </div>
         )}
         <div className="dialog-actions">
           <Button variant="ghost" onPress={() => setMode(register ? "signIn" : "register")}>

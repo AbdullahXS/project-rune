@@ -154,6 +154,10 @@
 .bz-pop a {
   color: var(--accent);
 }
+.bz .bz-head p a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .bz .bz-nav a,
 .bz .bz-back {
   color: var(--text-muted);
@@ -182,7 +186,8 @@ a.btn:hover {
 .bz-section {
   margin-top: 40px;
 }
-.bz-section:first-of-type {
+.bz-head + .bz-section,
+.bz-tabs + .bz-section {
   margin-top: 0;
 }
 .bz-section > * + * {
@@ -767,6 +772,9 @@ a.btn:hover {
 .bz-detail > * {
   flex: none;
 }
+.bz-detail h2:focus {
+  outline: none;
+}
 .bz-detail h2 {
   min-width: 0;
   margin: 0;
@@ -792,6 +800,12 @@ a.btn:hover {
 .bz-picker-files {
   max-height: 46vh;
   overflow: auto;
+}
+
+/* Hints carry instructions, so they need the readable grey (the shared faint one is under 4.5:1). */
+.bz .field-hint,
+.dialog:has(.bz-form) .field-hint {
+  color: var(--text-muted);
 }
 
 @media (max-width: 1100px) {
@@ -875,6 +889,13 @@ a.btn:hover {
   }
   .bz-cell-control {
     width: auto;
+  }
+  .bz .bz-cell-control select.input {
+    min-width: 92px;
+  }
+  .bz-table .bz-cell-actions > .btn-ghost {
+    display: flex;
+    margin-left: auto;
   }
   .bz-library {
     grid-template-columns: minmax(0, 1fr);

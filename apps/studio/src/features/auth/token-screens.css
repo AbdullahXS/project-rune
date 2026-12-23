@@ -15,6 +15,12 @@
   margin: 0 0 12px;
   overflow-wrap: anywhere;
 }
+.token-screen p {
+  margin: 0 0 16px;
+}
+.token-screen p:last-child {
+  margin: 24px 0 0;
+}
 .token-screen a {
   color: var(--accent);
 }

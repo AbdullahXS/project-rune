@@ -404,7 +404,7 @@ export default function Library({ org }: SectionProps) {
 
         {open ? (
           <Detail
-            key={`${open.id}:${open.updated_at}`}
+            key={open.id}
             org={org}
             resource={open}
             folders={folders.data ?? []}

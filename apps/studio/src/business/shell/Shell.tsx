@@ -49,7 +49,11 @@ export function Shell({
         <div className="bz-rail-top">
           <Menu
             trigger={
-              <Button variant="ghost" className="bz-switch" aria-label="Switch organisation">
+              <Button
+                variant="ghost"
+                className="bz-switch"
+                aria-label={`${org?.name ?? "Organisations"}: switch organisation`}
+              >
                 <Building2 size={15} aria-hidden />
                 <span className="bz-switch-name">{org?.name ?? "Organisations"}</span>
                 <ChevronsUpDown size={13} aria-hidden />

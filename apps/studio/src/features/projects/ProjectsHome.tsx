@@ -193,6 +193,9 @@ export function ProjectsHome() {
           <Button variant="primary" onPress={() => setCreating(true)}>
             <Plus size={15} aria-hidden /> New project
           </Button>
+          <Button variant="ghost" onPress={() => (window.location.hash = "#/b/")}>
+            Organisations
+          </Button>
           <ThemeToggle />
           <AccountMenu />
         </div>
