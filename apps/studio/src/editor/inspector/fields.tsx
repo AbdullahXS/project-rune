@@ -7,8 +7,9 @@ import {
   type StyleProps,
   type TokenGroup,
 } from "@rune/document";
-import { RotateCcw } from "lucide-react";
+import { Pipette, RotateCcw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { IconButton } from "../../ui/primitives.tsx";
 import { DraftInput } from "./DraftInput.tsx";
 import { type StyleChange, useStyleCtx } from "./style-context.tsx";
 import { TARGET_LABEL } from "./style-target.ts";
@@ -23,6 +24,8 @@ import {
   stepLength,
   stepNumber,
 } from "./units.ts";
+
+type EyeDropperApi = { open(): Promise<{ sRGBHex: string }> };
 
 // ── row ───────────────────────────────────────────────────────────────────────
 
@@ -434,6 +437,20 @@ export function ColorPicker({
   const currentToken = isTokenRef(current) ? current.token : undefined;
   const display =
     current === undefined ? "None" : isTokenRef(current) ? (tokenName(current) ?? "") : current;
+  const solid = isTokenRef(current)
+    ? tokens.find((t) => t.path === current.token)?.swatch
+    : current;
+  const pickerValue = solid && /^#[0-9a-f]{6}$/i.test(solid) ? solid : "#000000";
+  const pickFromScreen = async () => {
+    const Dropper = (window as unknown as { EyeDropper: new () => EyeDropperApi }).EyeDropper;
+    try {
+      const { sRGBHex } = await new Dropper().open();
+      onError(null);
+      onPick(sRGBHex);
+    } catch {
+      // Cancelled with Escape.
+    }
+  };
   return (
     <div className="si-color">
       <fieldset className="si-swatches" aria-label={`${label} tokens`}>
@@ -465,6 +482,24 @@ export function ColorPicker({
         />
       </fieldset>
       <div className="si-pair">
+        {/* The system picker brings the spectrum, and on most platforms an eyedropper. */}
+        <input
+          type="color"
+          className="color-well"
+          aria-label={`${label} picker`}
+          value={pickerValue}
+          onChange={(e) => {
+            onError(null);
+            onPick(e.target.value);
+          }}
+        />
+        {"EyeDropper" in window ? (
+          <IconButton
+            icon={Pipette}
+            label={`Pick ${label.toLowerCase()} from the screen`}
+            onPress={() => void pickFromScreen()}
+          />
+        ) : null}
         <DraftInput<string>
           label={`${label} custom value`}
           value={typeof value === "string" ? value : undefined}

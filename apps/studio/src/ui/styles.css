@@ -1736,3 +1736,44 @@ input.frame-title-input {
   gap: 8px;
   padding-left: 92px;
 }
+.color-well {
+  width: var(--control);
+  height: var(--control);
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+}
+.color-well::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+.color-well::-webkit-color-swatch {
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+}
+.grad {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.grad-bar {
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+.grad-stop {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.grad-stop .si-select {
+  flex: 1;
+}
+.grad-at {
+  width: 52px;
+}
+.grad .si-pair .si-input {
+  width: 60px;
+}

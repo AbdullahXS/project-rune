@@ -19,7 +19,6 @@ import {
   TransformRows,
 } from "./extra-rows.tsx";
 import {
-  ColorPicker,
   ColorRow,
   EnumRow,
   LengthInput,
@@ -32,6 +31,7 @@ import {
   SPACE_RULES,
   TokenRow,
 } from "./fields.tsx";
+import { type Gradient, GradientEditor } from "./GradientEditor.tsx";
 import "./inspector.css";
 import { type SectionId, sectionsFor } from "./sections.ts";
 import { type StyleChange, StyleContext, type StyleCtx, useStyleCtx } from "./style-context.tsx";
@@ -357,78 +357,14 @@ function TypographySection() {
 function GradientRow() {
   const ctx = useStyleCtx();
   const r = ctx.resolve("backgroundGradient");
-  type Stop = { color: string | { token: string }; at: number };
-  type Grad = { type: "linear" | "radial"; angle?: number; stops: Stop[] };
-  const g = r.state === "unset" ? undefined : (r.value as Grad);
-  const accentKey = ctx.dna.color.accent ? "accent" : (Object.keys(ctx.dna.color)[0] ?? "accent");
-  const fresh: Grad = {
-    type: "linear",
-    angle: 180,
-    stops: [
-      { color: { token: `color.${accentKey}` }, at: 0 },
-      { color: "transparent", at: 100 },
-    ],
-  };
   return (
     <PropRow label="Gradient" keys={["backgroundGradient"]} wide>
-      {(h) => {
-        const write = (next: Grad) => h.run({ set: { backgroundGradient: next } as StyleProps });
-        if (!g) {
-          return (
-            <button type="button" className="btn si-add" onClick={() => write(fresh)}>
-              Add gradient
-            </button>
-          );
-        }
-        const first = g.stops[0] as Stop;
-        const last = g.stops[g.stops.length - 1] as Stop;
-        const setStop = (idx: number, color: Stop["color"]) =>
-          write({ ...g, stops: g.stops.map((s, i) => (i === idx ? { ...s, color } : s)) });
-        return (
-          <div className="si-grad">
-            <select
-              className="input si-select"
-              aria-label="Gradient type"
-              value={g.type}
-              onChange={(e) => write({ ...g, type: e.target.value as Grad["type"] })}
-            >
-              <option value="linear">Linear</option>
-              <option value="radial">Radial</option>
-            </select>
-            {g.type === "linear" ? (
-              <input
-                className="input si-input"
-                type="number"
-                min={0}
-                max={360}
-                aria-label="Gradient angle"
-                value={g.angle ?? 180}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  if (e.target.value === "" || !(n >= 0 && n <= 360)) {
-                    h.setError("Angle must be between 0 and 360.");
-                    return;
-                  }
-                  h.setError(null);
-                  write({ ...g, angle: n });
-                }}
-              />
-            ) : null}
-            <ColorPicker
-              label="Gradient start"
-              value={first.color}
-              onPick={(v) => setStop(0, v)}
-              onError={h.setError}
-            />
-            <ColorPicker
-              label="Gradient end"
-              value={last.color}
-              onPick={(v) => setStop(g.stops.length - 1, v)}
-              onError={h.setError}
-            />
-          </div>
-        );
-      }}
+      {(h) => (
+        <GradientEditor
+          value={r.state === "unset" ? undefined : (r.value as Gradient)}
+          onChange={(next) => h.run({ set: { backgroundGradient: next } as StyleProps })}
+        />
+      )}
     </PropRow>
   );
 }

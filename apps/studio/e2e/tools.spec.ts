@@ -60,3 +60,25 @@ test("a button takes an icon, keeps it while its label is typed, and can be icon
   await page.getByRole("button", { name: "Remove icon" }).click();
   await expect(canvas(page).getByText("Start now")).toBeVisible();
 });
+
+test("a gradient is added, edited and undone in one step each", async ({ page }) => {
+  await createProject(page, "Gradient");
+  await insertSection(page, PATTERNS.hero);
+  await canvas(page).locator("h1").first().click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  const section = canvas(page).locator("section").first();
+  await section.click({ position: { x: 10, y: 10 } });
+  const image = () => section.evaluate((el) => getComputedStyle(el).backgroundImage);
+  await page.getByRole("button", { name: "Add gradient" }).click();
+  await expect.poll(image).toContain("linear-gradient(");
+  await page.getByRole("spinbutton", { name: "Gradient angle" }).fill("90");
+  await expect.poll(image).toContain("linear-gradient(90deg");
+  await page.getByRole("radio", { name: "Radial" }).click();
+  await expect.poll(image).toContain("radial-gradient");
+  await page.getByRole("button", { name: "Add stop" }).click();
+  await expect(page.getByRole("spinbutton", { name: "Stop 3 position" })).toBeVisible();
+  await undo(page);
+  await expect(page.getByRole("spinbutton", { name: "Stop 3 position" })).toHaveCount(0);
+});
