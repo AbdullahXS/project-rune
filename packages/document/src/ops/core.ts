@@ -1,7 +1,7 @@
 import { current, type Draft, isDraft } from "immer";
 import type { z } from "zod";
 import type { IdFactory } from "../ids.ts";
-import { nodeReferenceIssues } from "../integrity.ts";
+import { instanceIssues, nodeReferenceIssues } from "../integrity.ts";
 import type { RuneDocument } from "../schema/document.ts";
 import { NodeSchema, type RuneNode } from "../schema/nodes.ts";
 
@@ -108,6 +108,16 @@ export function formatZodError(error: z.ZodError): string {
     .slice(0, 5)
     .map((i) => `${i.path.length ? i.path.join(".") : "(root)"}: ${i.message}`)
     .join("; ");
+}
+
+/** Check every instance among `ids` once they sit at their final place in the tree. */
+export function assertInstancesFit(draft: DocDraft, ids: Iterable<string>): void {
+  for (const id of ids) {
+    const node = getNode(draft, id);
+    if (node.type !== "instance") continue;
+    const issue = instanceIssues(asDoc(draft), node as RuneNode)[0];
+    if (issue) throw new OpError("INVALID_TARGET", issue.message, issue.path);
+  }
 }
 
 /** Re-validate a node after mutation: schema + token/asset references. */

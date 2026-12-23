@@ -4,6 +4,7 @@ import { VisualDNASchema } from "./dna.ts";
 import { NodeSchema } from "./nodes.ts";
 import {
   AssetIdSchema,
+  ComponentIdSchema,
   DocIdSchema,
   IsoDateTimeSchema,
   NodeIdSchema,
@@ -21,14 +22,35 @@ export const SeoSchema = z.strictObject({
 /** `""` is the home page. Otherwise lowercase kebab-case. */
 export const SlugSchema = z.string().regex(/^(?:|[a-z0-9]+(?:-[a-z0-9]+)*)$/);
 
+/** Fixed-size page for freeform graphics. Absent on responsive web pages. */
+export const ArtboardSchema = z.strictObject({
+  width: z.number().int().min(1).max(10000),
+  height: z.number().int().min(1).max(10000),
+});
+export type Artboard = z.infer<typeof ArtboardSchema>;
+
+const GuideList = z.array(z.number().min(-10000).max(20000)).max(100);
+/** Ruler guides in page pixels: `x` are vertical lines, `y` horizontal ones. */
+export const GuidesSchema = z.strictObject({ x: GuideList, y: GuideList });
+
 export const PageSchema = z.strictObject({
   id: PageIdSchema,
   name: z.string().min(1).max(120),
   slug: SlugSchema,
   rootId: NodeIdSchema,
   seo: SeoSchema.optional(),
+  artboard: ArtboardSchema.optional(),
+  guides: GuidesSchema.optional(),
 });
 export type Page = z.infer<typeof PageSchema>;
+
+/** A reusable node tree. `rootId` is a parentless node that is not a page root. */
+export const ComponentSchema = z.strictObject({
+  id: ComponentIdSchema,
+  name: z.string().min(1).max(120),
+  rootId: NodeIdSchema,
+});
+export type RuneComponent = z.infer<typeof ComponentSchema>;
 
 export const DocumentMetaSchema = z.strictObject({
   name: z.string().min(1).max(200),
@@ -58,6 +80,7 @@ export const DocumentSchema = z.strictObject({
   pageOrder: z.array(PageIdSchema).min(1).max(200),
   nodes: z.record(NodeIdSchema, NodeSchema),
   assets: z.record(AssetIdSchema, AssetSchema),
+  components: z.record(ComponentIdSchema, ComponentSchema).optional(),
 });
 
 export type RuneDocument = z.infer<typeof DocumentSchema>;

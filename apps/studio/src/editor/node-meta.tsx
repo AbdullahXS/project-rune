@@ -1,5 +1,6 @@
 import type { NodeType, RuneNode } from "@rune/document";
 import {
+  Component as ComponentIcon,
   Heading as HeadingIcon,
   Image as ImageIcon,
   LayoutPanelTop,
@@ -26,6 +27,7 @@ export const NODE_ICON: Record<NodeType, LucideIcon> = {
   vector: Shapes,
   icon: Star,
   divider: Minus,
+  instance: ComponentIcon,
 };
 
 const FRIENDLY: Record<NodeType, string> = {
@@ -40,6 +42,7 @@ const FRIENDLY: Record<NodeType, string> = {
   vector: "Shape",
   icon: "Icon",
   divider: "Divider",
+  instance: "Component",
 };
 
 export const typeLabel = (type: NodeType, mode: EditorMode) =>

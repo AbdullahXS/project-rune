@@ -2,7 +2,13 @@ import { z } from "zod";
 import { vectorAssetIssues } from "../integrity.ts";
 import { AssetSchema } from "../schema/assets.ts";
 import { TOKEN_VALUE_SCHEMAS } from "../schema/dna.ts";
-import { DocumentMetaSchema, SeoSchema, SlugSchema } from "../schema/document.ts";
+import {
+  ArtboardSchema,
+  DocumentMetaSchema,
+  GuidesSchema,
+  SeoSchema,
+  SlugSchema,
+} from "../schema/document.ts";
 import type { RuneNode } from "../schema/nodes.ts";
 import {
   AssetIdSchema,
@@ -14,6 +20,7 @@ import {
   type TokenRef,
 } from "../schema/primitives.ts";
 import { forEachTokenRef, parseTokenPath, resolveToken } from "../tokens.ts";
+import { cloneSubtree } from "./clone.ts";
 import {
   ALL_ACTORS,
   asDoc,
@@ -21,6 +28,7 @@ import {
   type DocDraft,
   defineOp,
   OpError,
+  plainCopy,
   subtreeIds,
 } from "./core.ts";
 
@@ -182,6 +190,7 @@ export const pageAdd = defineOp({
     name: z.string().min(1).max(120),
     slug: SlugSchema,
     index: z.number().int().min(0).optional(),
+    artboard: ArtboardSchema.optional(),
   }),
   actors: ALL_ACTORS,
   apply(draft, p, ctx) {
@@ -203,6 +212,7 @@ export const pageAdd = defineOp({
     };
     draft.nodes[rootId] = root;
     draft.pages[pageId] = { id: pageId, name: p.name, slug: p.slug, rootId };
+    if (p.artboard) draft.pages[pageId].artboard = { ...p.artboard };
     draft.pageOrder.splice(index, 0, pageId);
   },
 });
@@ -215,12 +225,15 @@ const getPage = (draft: DocDraft, id: string) => {
 
 export const pageUpdate = defineOp({
   type: "page.update",
-  summary: "Rename a page, change its slug, or set its SEO metadata (null clears SEO).",
+  summary:
+    "Rename a page, change its slug, or set its SEO metadata, artboard size or guides (null clears).",
   params: z.strictObject({
     pageId: PageIdSchema,
     name: z.string().min(1).max(120).optional(),
     slug: SlugSchema.optional(),
     seo: SeoSchema.nullable().optional(),
+    artboard: ArtboardSchema.nullable().optional(),
+    guides: GuidesSchema.nullable().optional(),
   }),
   actors: ALL_ACTORS,
   apply(draft, p) {
@@ -230,11 +243,38 @@ export const pageUpdate = defineOp({
       page.slug = p.slug;
     }
     if (p.name !== undefined) page.name = p.name;
+    if (p.artboard === null) delete page.artboard;
+    else if (p.artboard !== undefined) page.artboard = { ...p.artboard };
+    if (p.guides === null) delete page.guides;
+    else if (p.guides !== undefined) page.guides = structuredClone(p.guides);
     if (p.seo === null) delete page.seo;
     else if (p.seo !== undefined) {
       if (p.seo.ogImage) assertImageAsset(draft, p.seo.ogImage);
       page.seo = { ...p.seo };
     }
+  },
+});
+
+export const pageDuplicate = defineOp({
+  type: "page.duplicate",
+  summary: "Copy a page with all of its content and place it after the original.",
+  params: z.strictObject({
+    pageId: PageIdSchema,
+    newPageId: PageIdSchema.optional(),
+    name: z.string().min(1).max(120),
+    slug: SlugSchema,
+  }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const page = getPage(draft, p.pageId);
+    const newId = p.newPageId ?? ctx.ids("p");
+    if (Object.hasOwn(draft.pages, newId)) throw new OpError("CONFLICT", `Page ${newId} exists`);
+    if (draft.pageOrder.length >= 200) throw new OpError("LIMIT", "A project can have 200 pages");
+    assertUniqueSlug(draft, p.slug);
+    const rootId = cloneSubtree(draft, page.rootId, null, ctx);
+    const copy = plainCopy(page);
+    draft.pages[newId] = { ...copy, id: newId, name: p.name, slug: p.slug, rootId };
+    draft.pageOrder.splice(draft.pageOrder.indexOf(page.id) + 1, 0, newId);
   },
 });
 
@@ -325,6 +365,9 @@ function assetUses(draft: DocDraft, assetId: string): number {
   let uses = 0;
   for (const node of Object.values(draft.nodes)) {
     if ("assetId" in node.props && node.props.assetId === assetId) uses++;
+    if (node.type === "instance") {
+      for (const o of Object.values(node.props.overrides ?? {})) if (o.assetId === assetId) uses++;
+    }
     for (const target of ["base", "tablet", "mobile", "hover"] as const) {
       if (node.style[target]?.backgroundAsset?.assetId === assetId) uses++;
     }
@@ -337,12 +380,32 @@ function assetUses(draft: DocDraft, assetId: string): number {
 
 export const assetAdd = defineOp({
   type: "asset.add",
-  summary: "Register an image or vector asset in the project.",
+  summary: "Register an image, vector or font asset in the project.",
   params: z.strictObject({ asset: AssetSchema }),
   actors: ALL_ACTORS,
   apply(draft, p) {
     if (Object.hasOwn(draft.assets, p.asset.id)) {
       throw new OpError("CONFLICT", `Asset ${p.asset.id} already exists`);
+    }
+    const asset = structuredClone(p.asset);
+    draft.assets[asset.id] = asset;
+    if (asset.kind === "vector") {
+      const issue = vectorAssetIssues(asDoc(draft), asset)[0];
+      if (issue) throw new OpError("INVALID_RESULT", issue.message, issue.path);
+    }
+  },
+});
+
+export const assetReplace = defineOp({
+  type: "asset.replace",
+  summary: "Replace an asset's content in place (same id and kind); everything using it updates.",
+  params: z.strictObject({ asset: AssetSchema }),
+  actors: ["user", "system"],
+  apply(draft, p) {
+    const old = Object.hasOwn(draft.assets, p.asset.id) ? draft.assets[p.asset.id] : undefined;
+    if (!old) throw new OpError("NOT_FOUND", `Asset ${p.asset.id} does not exist`);
+    if (old.kind !== p.asset.kind) {
+      throw new OpError("INVALID_TARGET", `Asset ${p.asset.id} is ${old.kind}`);
     }
     const asset = structuredClone(p.asset);
     draft.assets[asset.id] = asset;
@@ -386,11 +449,13 @@ export const DOC_OPS = [
   dnaUpdate,
   pageAdd,
   pageUpdate,
+  pageDuplicate,
   pageDelete,
   pageReorder,
   metaUpdate,
   settingsUpdate,
   assetAdd,
+  assetReplace,
   assetRename,
   assetRemove,
 ] as const;

@@ -57,12 +57,90 @@ export function nodeReferenceIssues(doc: RuneDocument, node: RuneNode): Issue[] 
     const issue = assetIssue(doc, node.props.assetId, "vector", `${path}.props.assetId`);
     if (issue) out.push(issue);
   }
+  if (node.type === "instance") {
+    if (!doc.components || !has(doc.components, node.props.componentId)) {
+      out.push({
+        code: "missing-component",
+        message: `Component ${node.props.componentId} does not exist`,
+        path: `${path}.props.componentId`,
+      });
+    }
+    for (const [target, override] of Object.entries(node.props.overrides ?? {})) {
+      if (override.assetId && !has(doc.assets, override.assetId)) {
+        out.push({
+          code: "missing-asset",
+          message: `Asset ${override.assetId} does not exist`,
+          path: `${path}.props.overrides.${target}.assetId`,
+        });
+      }
+    }
+  }
   for (const target of ["base", "tablet", "mobile", "hover"] as const) {
     const bg = node.style[target]?.backgroundAsset;
     if (bg) {
       const issue = assetIssue(doc, bg.assetId, "image", `${path}.style.${target}.backgroundAsset`);
       if (issue) out.push(issue);
     }
+  }
+  return out;
+}
+
+/** Id of the component whose tree contains `nodeId`, or null when the node is on a page. */
+export function owningComponent(doc: RuneDocument, nodeId: string): string | null {
+  let node = has(doc.nodes, nodeId) ? doc.nodes[nodeId] : undefined;
+  let guard = 0;
+  while (node?.parentId && guard++ < 10000) node = doc.nodes[node.parentId];
+  const rootId = node?.id;
+  return Object.values(doc.components ?? {}).find((c) => c.rootId === rootId)?.id ?? null;
+}
+
+/** True when rendering component `from` would render component `target` (directly or nested). */
+function componentReaches(
+  doc: RuneDocument,
+  from: string,
+  target: string,
+  seen = new Set<string>(),
+): boolean {
+  if (from === target) return true;
+  if (seen.has(from)) return false;
+  seen.add(from);
+  const component = doc.components && has(doc.components, from) ? doc.components[from] : undefined;
+  const stack = component ? [component.rootId] : [];
+  let guard = 0;
+  while (stack.length > 0 && guard++ < 200_000) {
+    const node = doc.nodes[stack.pop() as string];
+    if (!node) continue;
+    if (node.type === "instance" && componentReaches(doc, node.props.componentId, target, seen)) {
+      return true;
+    }
+    stack.push(...node.children);
+  }
+  return false;
+}
+
+/** Document-aware rules for an instance: its component fits the parent and never contains itself. */
+export function instanceIssues(doc: RuneDocument, node: RuneNode): Issue[] {
+  if (node.type !== "instance") return [];
+  const path = `nodes.${node.id}`;
+  const { componentId } = node.props;
+  const component =
+    doc.components && has(doc.components, componentId) ? doc.components[componentId] : undefined;
+  if (!component) return []; // reported by nodeReferenceIssues
+  const out: Issue[] = [];
+  const isSection = doc.nodes[component.rootId]?.type === "section";
+  const parent = node.parentId ? doc.nodes[node.parentId] : undefined;
+  if (parent && (parent.type === "root") !== isSection) {
+    out.push({
+      code: "containment",
+      message: isSection
+        ? `Section component "${component.name}" can only be placed directly on a page`
+        : `Component "${component.name}" must be placed inside a section or frame`,
+      path,
+    });
+  }
+  const owner = owningComponent(doc, node.id);
+  if (owner && componentReaches(doc, componentId, owner)) {
+    out.push({ code: "component-cycle", message: "A component cannot contain itself", path });
   }
   return out;
 }
@@ -172,11 +250,24 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
     }
     walk(page.rootId, null, null);
   }
+  for (const [key, component] of Object.entries(doc.components ?? {})) {
+    if (component.id !== key) {
+      out.push({ code: "id-mismatch", message: `Component key ${key} ≠ id ${component.id}` });
+    }
+    const root = has(doc.nodes, component.rootId) ? doc.nodes[component.rootId] : undefined;
+    if (!root || root.type === "root") {
+      out.push({ code: "component-root", message: `Component ${key} has no valid root node` });
+      continue;
+    }
+    walk(component.rootId, null, null);
+  }
   for (const id of Object.keys(doc.nodes)) {
     if (!reached.has(id)) out.push({ code: "orphan", message: `Node ${id} is not on any page` });
   }
 
-  for (const node of Object.values(doc.nodes)) out.push(...nodeReferenceIssues(doc, node));
+  for (const node of Object.values(doc.nodes)) {
+    out.push(...nodeReferenceIssues(doc, node), ...instanceIssues(doc, node));
+  }
 
   for (const [key, text] of Object.entries(doc.dna.text)) {
     if (!has(doc.dna.font, text.font)) {

@@ -33,6 +33,7 @@ export const NodeIdSchema = z.string().regex(/^n_[A-Za-z0-9]{6,32}$/);
 export const PageIdSchema = z.string().regex(/^p_[A-Za-z0-9]{6,32}$/);
 export const AssetIdSchema = z.string().regex(/^a_[A-Za-z0-9]{6,32}$/);
 export const DocIdSchema = z.string().regex(/^d_[A-Za-z0-9]{6,32}$/);
+export const ComponentIdSchema = z.string().regex(/^c_[A-Za-z0-9]{6,32}$/);
 export const VectorNodeIdSchema = z.string().regex(/^v_[A-Za-z0-9]{6,32}$/);
 
 // ── values ────────────────────────────────────────────────────────────────────

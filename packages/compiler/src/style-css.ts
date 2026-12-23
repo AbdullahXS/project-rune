@@ -1,5 +1,6 @@
 import {
   ALIGN_CONTENT_VALUES,
+  BLEND_MODE_VALUES,
   BORDER_STYLE_VALUES,
   isTokenRef,
   JUSTIFY_ITEMS_VALUES,
@@ -68,6 +69,7 @@ const ENUMS: Partial<Record<keyof StyleProps, readonly string[]>> = {
   alignContent: ALIGN_CONTENT_VALUES,
   justifyItems: JUSTIFY_ITEMS_VALUES,
   justifySelf: JUSTIFY_SELF_VALUES,
+  mixBlendMode: BLEND_MODE_VALUES,
   borderTopStyle: BORDER_STYLE_VALUES,
   borderRightStyle: BORDER_STYLE_VALUES,
   borderBottomStyle: BORDER_STYLE_VALUES,
@@ -159,6 +161,7 @@ const AFTER_TEXT_STYLE: Decl[] = [
   // boxShadow handled separately
   d("opacity", "num"),
   d("objectFit", "raw"),
+  d("mixBlendMode", "enum"),
 ];
 
 function decl(props: StyleProps, [key, prop, kind]: Decl): string | null {
@@ -270,6 +273,46 @@ function transformString(v: unknown): string | null {
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+function filterString(v: StyleProps["filter"]): string | null {
+  if (typeof v !== "object" || v === null) return null;
+  const parts: string[] = [];
+  if (finite(v.blur)) parts.push(`blur(${v.blur}px)`);
+  for (const fn of ["brightness", "contrast", "saturate", "grayscale"] as const) {
+    if (finite(v[fn])) parts.push(`${fn}(${v[fn]})`);
+  }
+  if (finite(v.hueRotate)) parts.push(`hue-rotate(${v.hueRotate}deg)`);
+  return parts.length > 0 ? parts.join(" ") : null;
+}
+
+function clipPath(v: StyleProps["clipShape"]): string | null {
+  if (typeof v !== "object" || v === null) return null;
+  const pct = (...values: unknown[]) => (values.every(finite) ? values.map((n) => `${n}%`) : null);
+  switch (v.type) {
+    case "circle": {
+      const p = pct(v.radius, v.x, v.y);
+      return p && `circle(${p[0]} at ${p[1]} ${p[2]})`;
+    }
+    case "ellipse": {
+      const p = pct(v.radiusX, v.radiusY, v.x, v.y);
+      return p && `ellipse(${p[0]} ${p[1]} at ${p[2]} ${p[3]})`;
+    }
+    case "inset": {
+      const p = pct(v.top, v.right, v.bottom, v.left);
+      return p && `inset(${p.join(" ")}${finite(v.round) ? ` round ${v.round}px` : ""})`;
+    }
+    case "polygon": {
+      const points = v.points.map(([x, y]) => pct(x, y));
+      return points.every((p) => p !== null)
+        ? `polygon(${points.map((p) => p.join(" ")).join(", ")})`
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
 function textStyleDecls(ref: unknown): string[] {
   if (!isTokenRef(ref)) return [];
   const parsed = parseTokenPath(ref.token);
@@ -354,6 +397,17 @@ export function compileStyleProps(props: StyleProps, ctx: StyleContext = {}): st
   if (transition !== null) out.push(`transition:${transition}`);
   const transform = transformString(props.transform);
   if (transform !== null) out.push(`transform:${transform}`);
+  const filter = filterString(props.filter);
+  if (filter !== null) out.push(`filter:${filter}`);
+  if (finite(props.backdropBlur)) {
+    out.push(`-webkit-backdrop-filter:blur(${props.backdropBlur}px)`);
+    out.push(`backdrop-filter:blur(${props.backdropBlur}px)`);
+  }
+  const clip = clipPath(props.clipShape);
+  if (clip !== null) out.push(`clip-path:${clip}`);
+  if (props.objectPosition && finite(props.objectPosition.x) && finite(props.objectPosition.y)) {
+    out.push(`object-position:${props.objectPosition.x}% ${props.objectPosition.y}%`);
+  }
   if (props.boxShadow === "none") out.push("box-shadow:none");
   else {
     const shadow = tokenOf(props.boxShadow, "shadow");

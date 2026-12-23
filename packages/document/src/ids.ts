@@ -1,6 +1,6 @@
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
-export type IdPrefix = "n" | "p" | "a" | "d" | "v";
+export type IdPrefix = "n" | "p" | "a" | "d" | "v" | "c";
 export type IdFactory = (prefix: IdPrefix) => string;
 
 type CryptoLike = { getRandomValues<T extends Uint8Array>(array: T): T };

@@ -35,6 +35,20 @@ export const ImageAssetSchema = z.strictObject({
   credit: AssetCreditSchema.optional(),
 });
 
+/** Uploaded brand font, referenced by a `font` token with `source: "asset"`. */
+export const FontAssetSchema = z.strictObject({
+  id: AssetIdSchema,
+  kind: z.literal("font"),
+  name: NameSchema,
+  storage: z.strictObject({
+    key: StorageRefSchema.shape.key,
+    mime: z.enum(["font/woff2", "font/woff", "font/ttf", "font/otf"]),
+    bytes: StorageRefSchema.shape.bytes,
+    sha256: StorageRefSchema.shape.sha256,
+  }),
+  credit: AssetCreditSchema.optional(),
+});
+
 // ── vector ────────────────────────────────────────────────────────────────────
 const Paint = z.union([ColorValueSchema, z.literal("none")]);
 
@@ -94,7 +108,12 @@ export const VectorAssetSchema = z.strictObject({
   credit: AssetCreditSchema.optional(),
 });
 
-export const AssetSchema = z.discriminatedUnion("kind", [ImageAssetSchema, VectorAssetSchema]);
+export const AssetSchema = z.discriminatedUnion("kind", [
+  ImageAssetSchema,
+  VectorAssetSchema,
+  FontAssetSchema,
+]);
 export type Asset = z.infer<typeof AssetSchema>;
 export type ImageAsset = z.infer<typeof ImageAssetSchema>;
+export type FontAsset = z.infer<typeof FontAssetSchema>;
 export type VectorAsset = z.infer<typeof VectorAssetSchema>;

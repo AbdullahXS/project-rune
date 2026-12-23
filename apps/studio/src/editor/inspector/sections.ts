@@ -34,6 +34,7 @@ const BY_TYPE: Record<NodeType, SectionId[]> = {
   icon: ["size", "spacing", "fill", "effects", "position"],
   vector: ["size", "spacing", "effects", "position"],
   divider: ["size", "spacing", "fill", "border", "effects"],
+  instance: ["size", "spacing", "effects", "position"],
 };
 
 export const sectionsFor = (type: NodeType): SectionId[] => BY_TYPE[type];

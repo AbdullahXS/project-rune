@@ -85,6 +85,62 @@ const TransformSchema = z.strictObject({
   rotate: z.number().min(-360).max(360).optional(),
 });
 
+export const BLEND_MODE_VALUES = [
+  "normal",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "color-dodge",
+  "color-burn",
+  "hard-light",
+  "soft-light",
+  "difference",
+  "exclusion",
+  "hue",
+  "saturation",
+  "color",
+  "luminosity",
+] as const;
+
+const FilterSchema = z.strictObject({
+  blur: z.number().min(0).max(200).optional(),
+  brightness: z.number().min(0).max(3).optional(),
+  contrast: z.number().min(0).max(3).optional(),
+  saturate: z.number().min(0).max(3).optional(),
+  grayscale: z.number().min(0).max(1).optional(),
+  hueRotate: z.number().min(-360).max(360).optional(),
+});
+
+const Percent = z.number().min(-100).max(200);
+/** Masking by shape. All coordinates are percentages of the element's box. */
+const ClipShapeSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("circle"), radius: Percent, x: Percent, y: Percent }),
+  z.strictObject({
+    type: z.literal("ellipse"),
+    radiusX: Percent,
+    radiusY: Percent,
+    x: Percent,
+    y: Percent,
+  }),
+  z.strictObject({
+    type: z.literal("inset"),
+    top: Percent,
+    right: Percent,
+    bottom: Percent,
+    left: Percent,
+    round: z.number().min(0).max(10000).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("polygon"),
+    points: z
+      .array(z.tuple([Percent, Percent]))
+      .min(3)
+      .max(64),
+  }),
+]);
+
 /**
  * Every style property the editor, AI and compiler understand. Strict: unknown keys are rejected,
  * so neither AI output nor imported files can smuggle raw CSS in.
@@ -193,6 +249,15 @@ export const StylePropsSchema = z
     transition: z.array(TransitionSchema).min(1).max(4),
     transform: TransformSchema,
     objectFit: z.enum(["cover", "contain", "fill", "none"]),
+    /** Focal point for cropped images, in percent. */
+    objectPosition: z.strictObject({
+      x: z.number().min(0).max(100),
+      y: z.number().min(0).max(100),
+    }),
+    filter: FilterSchema,
+    backdropBlur: z.number().min(0).max(200),
+    mixBlendMode: z.enum(BLEND_MODE_VALUES),
+    clipShape: ClipShapeSchema,
   })
   .partial();
 

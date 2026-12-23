@@ -21,6 +21,7 @@ import {
 import {
   ALL_ACTORS,
   assertEditable,
+  assertInstancesFit,
   assertValidNode,
   type DocDraft,
   defineOp,
@@ -126,6 +127,7 @@ export const nodeInsert = defineOp({
     }
     const id = buildSubtree(draft, p.node, parent.id, parent.type, ctx, new Set());
     parent.children.splice(index, 0, id);
+    assertInstancesFit(draft, subtreeIds(draft, id));
   },
 });
 
@@ -182,6 +184,7 @@ export const nodeMove = defineOp({
     }
     target.children.splice(index, 0, node.id);
     node.parentId = target.id;
+    assertInstancesFit(draft, subtreeIds(draft, node.id));
   },
 });
 
@@ -246,6 +249,7 @@ export const nodeUpdateProps = defineOp({
     for (const key of p.unset ?? []) delete props[key];
     // Removing a required prop fails validation here and rolls back the whole transaction.
     assertValidNode(draft, node);
+    assertInstancesFit(draft, [node.id]);
   },
 });
 

@@ -110,6 +110,11 @@ export function compilePageCss(doc: RuneDocument, pageId: string, options: Compi
     if (p.tablet) tablet.push(p.tablet);
     if (p.mobile) mobile.push(p.mobile);
     for (const child of node.children) visit(child);
+    // All instances of a component share its rules, so they are emitted once per page.
+    if (node.type === "instance") {
+      const component = doc.components?.[node.props.componentId];
+      if (component) visit(component.rootId);
+    }
   };
   visit(page.rootId);
 

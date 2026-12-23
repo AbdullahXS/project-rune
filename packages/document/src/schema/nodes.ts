@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AssetIdSchema, NodeIdSchema, SafeHrefSchema } from "./primitives.ts";
+import { AssetIdSchema, ComponentIdSchema, NodeIdSchema, SafeHrefSchema } from "./primitives.ts";
 import { MotionSpecSchema, StyleSetSchema } from "./style.ts";
 
 export const NODE_TYPES = [
@@ -14,10 +14,20 @@ export const NODE_TYPES = [
   "vector",
   "icon",
   "divider",
+  "instance",
 ] as const;
 export type NodeType = (typeof NODE_TYPES)[number];
 
 const PlainText = z.string().max(10000);
+
+/** Per-instance changes to one node of the component: its text, link, asset or visibility. */
+export const InstanceOverrideSchema = z.strictObject({
+  text: PlainText.optional(),
+  href: SafeHrefSchema.optional(),
+  assetId: AssetIdSchema.optional(),
+  hidden: z.boolean().optional(),
+});
+export type InstanceOverride = z.infer<typeof InstanceOverrideSchema>;
 
 export const NODE_PROPS_SCHEMAS = {
   root: z.strictObject({}),
@@ -46,6 +56,11 @@ export const NODE_PROPS_SCHEMAS = {
   vector: z.strictObject({ assetId: AssetIdSchema.nullable() }),
   icon: z.strictObject({ assetId: AssetIdSchema.nullable() }),
   divider: z.strictObject({}),
+  /** Renders a component's node tree. Overrides are keyed by the component's node ids. */
+  instance: z.strictObject({
+    componentId: ComponentIdSchema,
+    overrides: z.record(NodeIdSchema, InstanceOverrideSchema).optional(),
+  }),
 } as const satisfies Record<NodeType, z.ZodType>;
 
 export type NodeProps<T extends NodeType> = z.infer<(typeof NODE_PROPS_SCHEMAS)[T]>;
@@ -63,6 +78,8 @@ export const DEFAULT_PROPS: { [T in NodeType]: NodeProps<T> } = {
   vector: { assetId: null },
   icon: { assetId: null },
   divider: {},
+  // Always supplied by the caller; an empty id fails validation on purpose.
+  instance: { componentId: "" },
 };
 
 export const A11ySchema = z.strictObject({
@@ -100,12 +117,15 @@ export const NodeSchema = z.discriminatedUnion("type", [
   nodeOf("vector"),
   nodeOf("icon"),
   nodeOf("divider"),
+  nodeOf("instance"),
 ]);
 export type RuneNode = z.infer<typeof NodeSchema>;
 
 /** Containment rules. Pages hold sections; sections and frames hold content; the rest are leaves. */
 export function canContain(parent: NodeType, child: NodeType): boolean {
   if (child === "root") return false;
+  // Whether a given instance fits (section component or not) needs the document: instanceIssues().
+  if (child === "instance") return isContainerType(parent);
   if (parent === "root") return child === "section";
   if (parent === "section" || parent === "frame") return child !== "section";
   return false;

@@ -39,6 +39,12 @@ const KINDS = [
   "pageDelete",
   "pageReorder",
   "motion",
+  "pageDuplicate",
+  "componentCreate",
+  "componentInstance",
+  "componentOverride",
+  "componentDetach",
+  "componentDelete",
   "garbage",
 ] as const;
 
@@ -235,6 +241,48 @@ function toOps(doc: RuneDocument, it: Intent): Operation[] {
         },
       ];
     }
+    case "pageDuplicate":
+      return [
+        {
+          type: "page.duplicate",
+          params: { pageId: pick(doc.pageOrder, it.a), name: "Copy", slug: `s${it.d % 6}` },
+        },
+      ];
+    case "componentCreate":
+      return [{ type: "component.create", params: { nodeId: target, name: "C" } }];
+    case "componentInstance": {
+      const id = pick(Object.keys(doc.components ?? {}), it.a) ?? "c_missing00";
+      return [
+        insert(it.d % 3 ? parent : rootParent, { type: "instance", props: { componentId: id } }),
+      ];
+    }
+    case "componentOverride": {
+      const instances = ids.filter((i) => doc.nodes[i]?.type === "instance");
+      return [
+        {
+          type: "node.updateProps",
+          params: {
+            nodeId: pick(instances, it.a) ?? target,
+            props: {
+              overrides: { [anyNode]: it.d % 2 ? { text: "over" } : { href: "javascript:x" } },
+            },
+          },
+        },
+      ];
+    }
+    case "componentDetach": {
+      const instances = ids.filter((i) => doc.nodes[i]?.type === "instance");
+      return [
+        { type: "component.detach", params: { instanceId: pick(instances, it.a) ?? target } },
+      ];
+    }
+    case "componentDelete":
+      return [
+        {
+          type: "component.delete",
+          params: { componentId: pick(Object.keys(doc.components ?? {}), it.a) ?? "c_missing00" },
+        },
+      ];
     case "pageAdd":
       return [{ type: "page.add", params: { name: "P", slug: `s${it.d % 6}` } }];
     case "pageDelete":
