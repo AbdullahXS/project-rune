@@ -11,6 +11,9 @@ catalog:
   "@types/node": ^24.0.0
   openapi-typescript: 7.13.0
 
+# The compiler and the patterns test each other; neither needs the other to run.
+ignoreWorkspaceCycles: true
+
 minimumReleaseAgeExclude:
   - immer@11.2.26
   - "@vitejs/plugin-react@6.4.0"

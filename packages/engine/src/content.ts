@@ -33,11 +33,11 @@ export function contentOf(doc: RuneDocument, pageId: string): Content {
     return node.type === "image" && node.props.assetId ? [node.props.assetId] : [];
   });
   return {
-    eyebrow: eyebrow?.text!.content,
-    title: title?.text!.content,
-    text: body?.text!.content,
+    eyebrow: eyebrow?.text?.content,
+    title: title?.text?.content,
+    text: body?.text?.content,
     items,
-    action: action?.text!.content,
+    action: action?.text?.content,
     pictures: [...new Set(pictures)],
   };
 }

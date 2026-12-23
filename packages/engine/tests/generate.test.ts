@@ -123,7 +123,7 @@ describe("generate", () => {
     const started = performance.now();
     const steps = generateSteps({ ...request, seed: 41 });
     let longest = 0;
-    let found;
+    let found: Extract<ReturnType<typeof steps.next>, { done: true }>["value"];
     for (;;) {
       const at = performance.now();
       const next = steps.next();

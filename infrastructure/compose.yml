@@ -39,7 +39,13 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)",
+        ]
       interval: 10s
       retries: 12
 
@@ -75,7 +81,12 @@ services:
       - ./scripts:/scripts:ro
       - ${BACKUP_DIR:-./backups}:/backups
       - files:/data:ro
-    entrypoint: ["sh", "-c", "while true; do sh /scripts/backup.sh || echo 'BACKUP FAILED' >&2; sleep 86400; done"]
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "while true; do sh /scripts/backup.sh || echo 'BACKUP FAILED' >&2; sleep 86400; done",
+      ]
     depends_on:
       db: { condition: service_healthy }
     restart: unless-stopped

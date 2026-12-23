@@ -311,7 +311,7 @@ export function useInteractions(options: Options) {
       window.removeEventListener("blur", onBlur);
       scroll?.removeEventListener("wheel", onWheel);
     };
-  }, [keyHandlers]);
+  }, [keyHandlers, store]);
 
   // The frame document: selection, direct manipulation, inline text, context menu and drops.
   /** Attaches the editor to one frame document; returns the matching detach. */
