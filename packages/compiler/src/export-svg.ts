@@ -16,6 +16,7 @@ import {
   vectorToElement,
 } from "@rune/graphics";
 import type { ExportAsset } from "./export-assets.ts";
+import { backgroundPlacement, borderPath, clipShapeElement } from "./svg-effects.ts";
 
 export interface Box {
   x: number;
@@ -262,6 +263,36 @@ export function exportPageSvg(
   const clipTo = (box: Box, rx: number) =>
     define("clipPath", {}, [element("rect", rectAttrs(box, rx))]);
 
+  const backgroundImage = (s: StyleProps, box: Box, rx: number): ElementNode | null => {
+    const background = s.backgroundAsset;
+    const asset = background && doc.assets[background.assetId];
+    if (!background || asset?.kind !== "image") return null;
+    const data = options.assets?.get(asset.id);
+    if (!data) {
+      warnings.add("A background image without data was skipped");
+      return null;
+    }
+    const at = backgroundPlacement(background, asset.storage, box);
+    const href = `data:${asset.storage.mime};base64,${base64(data.bytes)}`;
+    const image = (place: Box) =>
+      element("image", { ...rectAttrs(place, 0), href, preserveAspectRatio: "none" });
+    if (!background.repeat) {
+      return element("g", { "clip-path": clipTo(box, rx) }, [image(at)]);
+    }
+    const fill = define(
+      "pattern",
+      {
+        patternUnits: "userSpaceOnUse",
+        x: n(at.x),
+        y: n(at.y),
+        width: n(at.width),
+        height: n(at.height),
+      },
+      [image({ x: 0, y: 0, width: at.width, height: at.height })],
+    );
+    return element("rect", { ...rectAttrs(box, rx), fill });
+  };
+
   const shadows = (token: StyleProps["boxShadow"], box: Box, rx: number): ElementNode[] => {
     if (!isTokenRef(token)) return [];
     // The first CSS layer is on top, so it is painted last.
@@ -441,16 +472,11 @@ export function exportPageSvg(
       if (ref) group.attrs.filter = ref;
     }
     if (s.backdropBlur) warnings.add("Backdrop blur is not exported");
-    if (s.clipShape) warnings.add("Clip shapes are not exported");
-    if (s.mixBlendMode && s.mixBlendMode !== "normal") warnings.add("Blend modes are not exported");
-    if (s.backgroundAsset) warnings.add("Background images are not exported");
-    if (
-      [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].some(
-        (w) => w !== undefined && node.type !== "divider",
-      )
-    ) {
-      warnings.add("Per-side borders are not exported");
+    if (s.mixBlendMode && s.mixBlendMode !== "normal") {
+      group.attrs.style = `mix-blend-mode:${s.mixBlendMode}`;
     }
+    const sides = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
+    const perSide = node.type !== "divider" && sides.some((w) => w !== undefined);
 
     let rx = 0;
     if (box) {
@@ -465,6 +491,22 @@ export function exportPageSvg(
         if (opaque) group.children.push(...shadows(s.boxShadow, box, rx));
         else warnings.add("Shadows of transparent elements are not exported");
       }
+      const picture = node.type !== "divider" ? backgroundImage(s, box, rx) : null;
+      if (picture) {
+        // CSS paints the colour, then the picture, then the gradient on top of it.
+        const under = color(s.backgroundColor);
+        if (under) {
+          group.children.push(
+            element("rect", { ...rectAttrs(box, rx), ...paintAttrs("fill", under) }),
+          );
+        }
+        group.children.push(picture);
+        fill = null;
+      }
+      if (s.clipShape) {
+        const shape = clipShapeElement(s.clipShape, box);
+        group.attrs["clip-path"] = define("clipPath", {}, [element(shape.tag, shape.attrs)]);
+      }
       if (gradient) fill = gradientFill(gradient, box);
       const borderWidth = s.borderWidth ?? 0;
       const stroke = borderWidth > 0 && s.borderStyle !== "none" ? color(s.borderColor) : null;
@@ -476,7 +518,17 @@ export function exportPageSvg(
           }),
         );
       }
-      if (node.type !== "divider" && stroke) {
+      if (perSide && s.borderStyle !== "none") {
+        const [top, right, bottom, left] = sides.map((w) => w ?? borderWidth) as number[];
+        const ink = color(s.borderColor) ?? color(text.color) ?? roleColor("text") ?? "#000000";
+        group.children.push(
+          element("path", {
+            d: borderPath(box, rx, { top: top!, right: right!, bottom: bottom!, left: left! }),
+            "fill-rule": "evenodd",
+            ...paintAttrs("fill", ink),
+          }),
+        );
+      } else if (node.type !== "divider" && stroke) {
         // A CSS border lies inside the box; an SVG stroke is centred on its outline.
         const inner: Box = {
           x: box.x + borderWidth / 2,

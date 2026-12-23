@@ -92,7 +92,36 @@ describe("exportPageSvg", () => {
     ]);
     const out = exportPageSvg(other, home, options);
     expect(out.ok && out.warnings).toEqual(
-      expect.arrayContaining(["Backdrop blur is not exported", "Blend modes are not exported"]),
+      expect.arrayContaining(["Backdrop blur is not exported"]),
+    );
+    expect(out.ok && out.svg).toContain("mix-blend-mode:multiply");
+  });
+
+  it("draws clip shapes, background pictures and borders that differ per side", () => {
+    const style = (set: object) => ({
+      type: "node.updateStyle" as const,
+      params: { nodeId: "n_card00000001", target: "base" as const, set },
+    });
+    const draw = (set: object) => {
+      const out = exportPageSvg(apply(doc, [style(set)]), home, options);
+      if (!out.ok) throw new Error(out.reason);
+      expect(() => parseXml(out.svg)).not.toThrow();
+      return out;
+    };
+    const clipped = draw({ clipShape: { type: "circle", radius: 50, x: 50, y: 50 } });
+    expect(clipped.svg).toMatch(/<clipPath id="d\d+"><circle /);
+    const bordered = draw({ borderBottomWidth: 6, borderColor: "#00FF00", borderStyle: "solid" });
+    expect(bordered.svg).toContain('fill-rule="evenodd"');
+    const pictured = draw({ backgroundAsset: { assetId: "a_image000001" } });
+    expect(pictured.svg.match(/<image /g)?.length).toBeGreaterThan(
+      svg.match(/<image /g)?.length ?? 0,
+    );
+    const tiled = draw({
+      backgroundAsset: { assetId: "a_image000001", size: "auto", repeat: true },
+    });
+    expect(tiled.svg).toContain("<pattern ");
+    expect([...clipped.warnings, ...bordered.warnings, ...pictured.warnings].join()).not.toMatch(
+      /Clip|Per-side|Background/,
     );
   });
 });
