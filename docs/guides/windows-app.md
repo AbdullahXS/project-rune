@@ -10,7 +10,7 @@ Until the installer carries a paid signature, Windows shows "Windows protected y
 
 ## Design
 
-Projects are kept on this computer and saved while you work. **Export** makes websites, PNG, SVG and PDF files; a `.rune` file holds a whole project for another computer.
+Projects are kept on this computer and saved while you work. **Export** makes websites, React projects, and PNG, JPEG, WebP and SVG files; a `.rune` file holds a whole project for another computer.
 
 ## Clients, jobs, reviews and deliveries
 
