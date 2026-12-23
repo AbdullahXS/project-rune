@@ -6,9 +6,13 @@
   "scripts": {
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build",
+    "desktop:build": "tauri build && node scripts/build-setup.mjs",
+    "build:setup": "node scripts/build-setup.mjs",
+    "build:check": "node scripts/build-check.mjs",
+    "check:setup": "node scripts/check-setup.mjs",
     "build:service": "node scripts/build-service.mjs",
     "check:app": "node scripts/check-app.mjs",
+    "check:update": "node scripts/check-update.mjs",
     "check:sign-in": "node scripts/check-sign-in.mjs",
     "check:extensions": "node scripts/check-extension-frame.mjs"
   },

@@ -8,7 +8,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-pub const COLLECTIONS: [&str; 8] = [
+pub const COLLECTIONS: [&str; 9] = [
     "documents",
     "history",
     "versions",
@@ -17,6 +17,7 @@ pub const COLLECTIONS: [&str; 8] = [
     "blobs",
     "settings",
     "backups",
+    "media",
 ];
 pub const MAX_RECORD_BYTES: usize = 64 * 1024 * 1024;
 
@@ -67,14 +68,14 @@ impl Store {
         Self { root }
     }
 
-    fn dir(&self, collection: &str) -> io::Result<PathBuf> {
+    pub fn dir(&self, collection: &str) -> io::Result<PathBuf> {
         if !COLLECTIONS.contains(&collection) {
             return Err(invalid("unknown collection"));
         }
         Ok(self.root.join(collection))
     }
 
-    fn path(&self, collection: &str, key: &str) -> io::Result<PathBuf> {
+    pub fn path(&self, collection: &str, key: &str) -> io::Result<PathBuf> {
         // The suffix also keeps reserved Windows names such as `con` or `nul` from being used.
         Ok(self
             .dir(collection)?

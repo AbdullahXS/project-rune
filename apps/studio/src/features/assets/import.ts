@@ -1,7 +1,21 @@
-import { type Asset, createId, type FontAsset, type ImageAsset } from "@rune/document";
+import {
+  type Asset,
+  createId,
+  type FontAsset,
+  type ImageAsset,
+  type MediaAsset,
+} from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
 import type { EncodeJob } from "./encode.worker.ts";
-import { type ImageMime, sniffFont, sniffImage } from "./sniff.ts";
+import { importMedia } from "./media-import.ts";
+import { importSceneFile } from "./scene-import.ts";
+import {
+  type ImageMime,
+  looksLikeMedia,
+  looksLikeSceneFile,
+  sniffFont,
+  sniffImage,
+} from "./sniff.ts";
 
 export const MAX_INPUT_BYTES = 50 * 1024 * 1024;
 /** Larger images are scaled down on import. */
@@ -129,7 +143,13 @@ export async function importFont(file: File): Promise<ImportResult<FontAsset>> {
   };
 }
 
-export const importFile = (file: File): Promise<ImportResult<ImageAsset | FontAsset>> =>
-  /\.(woff2?|ttf|otf)$/i.test(file.name) || file.type.startsWith("font/")
-    ? importFont(file)
-    : importImage(file);
+export async function importFile(
+  file: File,
+): Promise<ImportResult<ImageAsset | FontAsset | MediaAsset>> {
+  if (/\.(woff2?|ttf|otf)$/i.test(file.name) || file.type.startsWith("font/")) {
+    return importFont(file);
+  }
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  if (looksLikeSceneFile(head)) return importSceneFile(file);
+  return looksLikeMedia(head) ? importMedia(file) : importImage(file);
+}

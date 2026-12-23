@@ -261,7 +261,48 @@ def sniff_deliverable(data: bytes, filename: str) -> str | None:
     return None
 
 
-def process(data: bytes, *, filename: str = "", deliverable: bool = False) -> ProcessedFile:
+def sniff_media(data: bytes) -> str | None:
+    """Footage, sound and 3D files of a composition.
+
+    Stored as sent and only ever served as an attachment.
+    """
+    head = data[:12]
+    if head[4:8] == b"ftyp":
+        brand = head[8:12]
+        if brand in (b"avif", b"avis", b"heic", b"heix", b"mif1"):
+            return None
+        if brand == b"qt  ":
+            return "video/quicktime"
+        return "audio/mp4" if brand in (b"M4A ", b"M4B ") else "video/mp4"
+    if head[4:8] in (b"moov", b"mdat", b"wide"):
+        return "video/quicktime"
+    if head.startswith(b"\x1aE\xdf\xa3"):
+        return "video/webm" if b"webm" in data[:64] else "video/x-matroska"
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return "audio/wav"
+    if head[:4] == b"glTF" and head[4:8] == b"\x02\x00\x00\x00":
+        return "model/gltf-binary"
+    if head.startswith((b"#?RADIANCE", b"#?RGBE")):
+        return "image/vnd.radiance"
+    if head.startswith(b"v/1\x01"):
+        return "image/x-exr"
+    if head.startswith(b"OggS"):
+        return "audio/ogg"
+    if head.startswith(b"fLaC"):
+        return "audio/flac"
+    if head.startswith(b"ID3"):
+        return "audio/mpeg"
+    if len(head) >= 2 and head[0] == 0xFF:
+        if head[1] & 0xF6 == 0xF0:
+            return "audio/aac"
+        if head[1] & 0xE0 == 0xE0 and head[1] & 0x06:
+            return "audio/mpeg"
+    return None
+
+
+def process(
+    data: bytes, *, filename: str = "", deliverable: bool = False, playable: bool = False
+) -> ProcessedFile:
     """Blocking and CPU-bound: call through asyncio.to_thread."""
     if not data:
         raise _reject("empty_file", "The file is empty")
@@ -269,6 +310,8 @@ def process(data: bytes, *, filename: str = "", deliverable: bool = False) -> Pr
     if deliverable:
         # HTML may contain an inline <svg>, so it is recognised first.
         mime = sniff_deliverable(data, filename) or mime
+    if mime is None and playable:
+        mime = sniff_media(data)
     if mime is None:
         raise _reject("unsupported_type", "This file type is not allowed", 415)
     if mime in _RASTER_FORMATS:

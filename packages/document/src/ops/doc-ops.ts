@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { vectorAssetIssues } from "../integrity.ts";
+import { sceneAssets } from "../scene.ts";
 import { AssetSchema } from "../schema/assets.ts";
 import { TOKEN_VALUE_SCHEMAS } from "../schema/dna.ts";
 import {
@@ -395,6 +396,14 @@ function assetUses(draft: DocDraft, assetId: string): number {
   if (draft.meta.seo?.ogImage === assetId) uses++;
   for (const page of Object.values(draft.pages)) if (page.seo?.ogImage === assetId) uses++;
   for (const font of Object.values(draft.dna.font)) if (font.assetId === assetId) uses++;
+  for (const comp of Object.values(draft.compositions ?? {})) {
+    for (const layer of Object.values(comp.layers)) {
+      if ("assetId" in layer.props && layer.props.assetId === assetId) uses++;
+    }
+  }
+  for (const scene of Object.values(draft.scenes ?? {})) {
+    uses += sceneAssets(scene).filter((id) => id === assetId).length;
+  }
   return uses;
 }
 

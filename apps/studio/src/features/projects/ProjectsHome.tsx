@@ -31,6 +31,7 @@ import { AccountMenu } from "../auth/AccountMenu.tsx";
 import { importProject } from "../project-files.ts";
 import { ConflictDialog } from "../sync/ConflictDialog.tsx";
 import { SyncBadge } from "../sync/SyncBadge.tsx";
+import { updates, useUpdates } from "../updates.ts";
 import { KIND_LABEL, timeAgo } from "./format.ts";
 import { ProjectThumb } from "./ProjectThumb.tsx";
 import { StorageNote } from "./StorageNote.tsx";
@@ -81,6 +82,22 @@ function More({
         <Menu className="menu">{children}</Menu>
       </Popover>
     </MenuTrigger>
+  );
+}
+
+/** Only there when the installed app has found a newer version. */
+function UpdateButton() {
+  const { step, version, percent } = useUpdates();
+  useEffect(() => void updates.lookAtStart(), []);
+  if (!version) return null;
+  return (
+    <Button isDisabled={step === "fetching"} onPress={() => void updates.install()}>
+      {step === "fetching"
+        ? `Updating ${percent}%`
+        : step === "failed"
+          ? "Try update again"
+          : "Update"}
+    </Button>
   );
 }
 
@@ -263,7 +280,7 @@ export function ProjectsHome() {
     const platform = getPlatform();
     const file = await platform.files.open([".rune"]);
     if (!file) return;
-    const result = await importProject(new Uint8Array(await file.arrayBuffer()));
+    const result = await importProject(file);
     if (!result.ok) return setNotice(`Could not import "${file.name}". ${result.message}`);
     navigate({ name: "editor", id: result.id });
   };
@@ -362,6 +379,7 @@ export function ProjectsHome() {
             <span className="home-new-label">New project</span>
           </Button>
         )}
+        <UpdateButton />
         <More label="More">
           <MenuItem icon={FileUp} onAction={() => void importFile()}>
             Import .rune

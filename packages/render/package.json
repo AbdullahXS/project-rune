@@ -1,0 +1,38 @@
+{
+  "name": "@rune/render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "GPU compositor for compositions, and export to video and pictures. Browser only.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./media": "./src/media/probe.ts",
+    "./scene-files": "./src/scene/files.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@rune/document": "workspace:*",
+    "@rune/graphics": "workspace:*",
+    "@rune/motion": "workspace:*",
+    "clipper2-ts": "3.0.1",
+    "fflate": "0.8.4",
+    "fontkit": "3.1.1",
+    "mediabunny": "1.66.8",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@playwright/test": "^1.66.1",
+    "@types/fontkit": "^2.0.9",
+    "@types/node": "catalog:",
+    "@types/three": "0.188.0",
+    "typescript": "catalog:",
+    "vite": "8.4.5",
+    "vitest": "catalog:"
+  }
+}

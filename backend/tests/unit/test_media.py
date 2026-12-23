@@ -100,3 +100,35 @@ def test_animation_survives_and_bombs_do_not(monkeypatch):
     with pytest.raises(AppError) as err:
         media.process(big.getvalue())
     assert err.value.code == "image_too_large"
+
+
+@pytest.mark.parametrize(
+    ("head", "mime"),
+    [
+        (b"\x00\x00\x00\x18ftypisom", "video/mp4"),
+        (b"\x00\x00\x00\x14ftypqt  ", "video/quicktime"),
+        (b"\x00\x00\x00\x18ftypM4A ", "audio/mp4"),
+        (b"\x1aE\xdf\xa3\x01\x00\x00\x00webm", "video/webm"),
+        (b"\x1aE\xdf\xa3\x01\x00\x00\x00matroska", "video/x-matroska"),
+        (b"RIFF\x00\x00\x00\x00WAVE", "audio/wav"),
+        (b"OggS\x00\x02\x00\x00\x00\x00\x00\x00", "audio/ogg"),
+        (b"fLaC\x00\x00\x00\x22\x00\x00\x00\x00", "audio/flac"),
+        (b"ID3\x04\x00\x00\x00\x00\x00\x00\x00\x00", "audio/mpeg"),
+        (b"\xff\xfb\x90\x64" + b"\x00" * 8, "audio/mpeg"),
+        (b"\xff\xf1\x50\x80" + b"\x00" * 8, "audio/aac"),
+        (b"glTF\x02\x00\x00\x00\x20\x00\x00\x00", "model/gltf-binary"),
+        (b"#?RADIANCE\n", "image/vnd.radiance"),
+        (b"v/1\x01\x02\x00\x00\x00", "image/x-exr"),
+    ],
+)
+def test_footage_and_sound_are_accepted_only_where_asked(head, mime):
+    data = head + b"\x00" * 32
+    with pytest.raises(AppError):
+        media.process(data)
+    result = media.process(data, playable=True)
+    assert (result.mime, result.data) == (mime, data)
+
+
+def test_media_acceptance_does_not_widen_to_other_bytes():
+    with pytest.raises(AppError):
+        media.process(b"MZ\x90\x00 an executable", playable=True)

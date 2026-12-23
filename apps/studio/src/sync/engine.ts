@@ -1,10 +1,15 @@
-import { commit, createId, loadDocument, type RuneDocument } from "@rune/document";
+import { commit, createId, isMediaAsset, loadDocument, type RuneDocument } from "@rune/document";
 import type { Api, RemoteProject, RemoteProjectSummary } from "../api/client.ts";
 import { type ApiError, conflictRevision } from "../api/errors.ts";
 import { errorMessage } from "../api/messages.ts";
 import { reportError } from "../engine/errors.ts";
 import type { CloudLink, PlatformAdapter } from "../platform/types.ts";
-import { type AssetLedger, createAssetLedger, createAssetSync } from "./assets.ts";
+import {
+  type AssetLedger,
+  createAssetLedger,
+  createAssetSync,
+  type LocalOnlyReason,
+} from "./assets.ts";
 
 export type SyncPhase =
   /** Nothing to do (or not linked). */
@@ -82,6 +87,13 @@ function pushFailure(error: ApiError): string {
   if (error.kind === "too_large" || error.code === "document_too_large")
     return describeApiError(error);
   return errorMessage(error);
+}
+
+export interface LocalOnlyFile {
+  assetId: string;
+  name: string;
+  /** Too large for the server's upload limit, or a kind it does not take. */
+  reason: LocalOnlyReason;
 }
 
 export function createSyncEngine(options: SyncEngineOptions) {
@@ -183,7 +195,12 @@ export function createSyncEngine(options: SyncEngineOptions) {
     });
 
     if (res.ok) {
-      const resend = await assets.confirm(cloud.remoteId, prepared.unconfirmed);
+      const media = Object.values(local.data.assets).filter(isMediaAsset);
+      const resend = await assets.confirm(
+        cloud.remoteId,
+        prepared.unconfirmed,
+        new Set(media.map((a) => a.storage.sha256)),
+      );
       if (typeof resend !== "boolean") {
         // The document is saved; stay dirty so the files are checked again.
         await platform.projects.updateCloud(
@@ -595,6 +612,19 @@ export function createSyncEngine(options: SyncEngineOptions) {
       return () => void listeners.delete(listener);
     },
     notifyLocalChange,
+    /** Footage and sound of a project that the cloud copy does not have, and why. */
+    async localOnlyFiles(id: string): Promise<LocalOnlyFile[]> {
+      const remoteId = (await platform.projects.getSummary(id))?.cloud?.remoteId;
+      const local = await readLocal(id);
+      if (!remoteId || !local.ok) return [];
+      const reasons = ledger.localOnly(remoteId);
+      return Object.values(local.data.assets)
+        .filter(isMediaAsset)
+        .flatMap((asset) => {
+          const reason = reasons[asset.storage.sha256];
+          return reason ? [{ assetId: asset.id, name: asset.name, reason }] : [];
+        });
+    },
     /** Push now (skips the debounce). */
     pushNow: push,
     upload,

@@ -15,9 +15,11 @@ from app.storage import Storage, blob_key
 
 
 async def process_upload(
-    data: bytes, *, filename: str = "", deliverable: bool = False
+    data: bytes, *, filename: str = "", deliverable: bool = False, playable: bool = False
 ) -> media.ProcessedFile:
-    return await asyncio.to_thread(media.process, data, filename=filename, deliverable=deliverable)
+    return await asyncio.to_thread(
+        media.process, data, filename=filename, deliverable=deliverable, playable=playable
+    )
 
 
 async def store_blob(
@@ -66,7 +68,8 @@ async def upload_project_asset(
     data: bytes,
 ) -> Blob:
     project, _ = await access.authorize_project(session, user_id, project_id, "edit")
-    file = await process_upload(data)
+    # A project's compositions use footage and sound; nothing else accepts them.
+    file = await process_upload(data, playable=True)
     blob = await store_blob(session, storage, file, org_id=project.org_id, user_id=project.owner_id)
     await asset_repo.link(session, project.org_id, project.id, blob.id)
     return blob

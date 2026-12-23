@@ -9,6 +9,12 @@
 .settings-row:last-child {
   border-bottom: 0;
 }
+.settings-update {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
 .switch {
   position: relative;
   flex: none;

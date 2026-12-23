@@ -1,0 +1,129 @@
+/* 3D: the object tree and materials in the inspector. */
+.sc-tree {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow: auto;
+  min-height: var(--control);
+}
+.sc-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: var(--control);
+  border-radius: var(--radius);
+  cursor: default;
+  user-select: none;
+}
+.sc-row:hover {
+  background: var(--bg-hover);
+}
+.sc-row[aria-selected="true"] {
+  background: var(--fill);
+}
+.sc-row[data-primary] {
+  background: var(--bg-active);
+}
+.sc-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.sc-row[data-drop="before"] {
+  box-shadow: inset 0 2px var(--accent);
+}
+.sc-row[data-drop="after"] {
+  box-shadow: inset 0 -2px var(--accent);
+}
+.sc-row[data-drop="inside"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.sc-row[data-off] :is(.sc-label, .sc-icon) {
+  opacity: 0.45;
+}
+.sc-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+.sc-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.input.sc-name {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--control) - 4px);
+}
+.sc-fold,
+.sc-switch {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+}
+.sc-fold {
+  width: 14px;
+}
+.sc-row[aria-expanded="true"] .sc-fold svg {
+  transform: rotate(90deg);
+}
+/* Unused switches stay out of the way until the row is looked at. */
+.sc-switch {
+  opacity: 0;
+}
+.sc-row:is(:hover, :focus-within) .sc-switch,
+.sc-switch[aria-label^="Lock"][aria-pressed="true"],
+.sc-switch[aria-label^="Show"][aria-pressed="false"] {
+  opacity: 1;
+}
+.sc-swatch {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.sc-dot {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+}
+.sc-materials {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sc-materials button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: var(--control);
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.sc-materials button:hover {
+  background: var(--bg-hover);
+}
+.sc-materials button[aria-pressed="true"] {
+  background: var(--fill);
+}

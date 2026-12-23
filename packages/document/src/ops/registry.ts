@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { COMPONENT_OPS } from "./component-ops.ts";
+import { COMPOSITION_OPS } from "./composition-ops.ts";
 import type { Actor, OperationDef } from "./core.ts";
 import { DOC_OPS } from "./doc-ops.ts";
 import { NODE_OPS } from "./node-ops.ts";
+import { SCENE_OPS } from "./scene-ops.ts";
 import { VERSION_OPS } from "./version-ops.ts";
 
 /** Every operation the editor, AI, importer and Quality Lab may perform. */
@@ -10,6 +12,8 @@ export const OPERATIONS: readonly OperationDef[] = [
   ...NODE_OPS,
   ...DOC_OPS,
   ...COMPONENT_OPS,
+  ...COMPOSITION_OPS,
+  ...SCENE_OPS,
   ...VERSION_OPS,
 ];
 

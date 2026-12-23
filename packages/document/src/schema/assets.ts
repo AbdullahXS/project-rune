@@ -86,6 +86,99 @@ export const FontAssetSchema = z.strictObject({
   credit: AssetCreditSchema.optional(),
 });
 
+/** Files that play. They can be far larger than pictures, so they are read in pieces. */
+const mediaShape = {
+  key: StorageRefSchema.shape.key,
+  bytes: z
+    .number()
+    .int()
+    .min(1)
+    .max(64 * 1024 ** 3),
+  /** Seconds. */
+  duration: z.number().min(0.001).max(360000),
+  sha256: StorageRefSchema.shape.sha256,
+};
+export const VIDEO_MIMES = [
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "video/x-matroska",
+] as const;
+export const AUDIO_MIMES = [
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/aac",
+  "audio/wav",
+  "audio/ogg",
+  "audio/flac",
+  "audio/webm",
+] as const;
+
+export const VideoAssetSchema = z.strictObject({
+  id: AssetIdSchema,
+  kind: z.literal("video"),
+  name: NameSchema,
+  storage: z.strictObject({
+    ...mediaShape,
+    mime: z.enum(VIDEO_MIMES),
+    /** As shown: after the rotation stored in the file. */
+    width: z.number().int().min(1).max(20000),
+    height: z.number().int().min(1).max(20000),
+    /** Average; footage may have a variable rate. */
+    fps: z.number().min(0.01).max(1000),
+    hasAudio: z.boolean(),
+  }),
+  origin: z.enum(["upload", "generated", "library"]),
+  credit: AssetCreditSchema.optional(),
+});
+
+export const AudioAssetSchema = z.strictObject({
+  id: AssetIdSchema,
+  kind: z.literal("audio"),
+  name: NameSchema,
+  storage: z.strictObject({ ...mediaShape, mime: z.enum(AUDIO_MIMES) }),
+  origin: z.enum(["upload", "generated", "library"]),
+  credit: AssetCreditSchema.optional(),
+});
+
+const fileShape = {
+  key: StorageRefSchema.shape.key,
+  bytes: z
+    .number()
+    .int()
+    .min(1)
+    .max(500 * 1024 * 1024),
+  sha256: StorageRefSchema.shape.sha256,
+};
+
+/** 3D model, read only by Rune's own importer. */
+export const ModelAssetSchema = z.strictObject({
+  id: AssetIdSchema,
+  kind: z.literal("model"),
+  name: NameSchema,
+  storage: z.strictObject({ ...fileShape, mime: z.literal("model/gltf-binary") }),
+  /** Read once at import, for the parts list and for warnings. */
+  stats: z.strictObject({
+    triangles: z.number().int().min(0),
+    parts: z.array(z.string().min(1).max(200)).max(2000),
+    size: z.tuple([z.number().min(0), z.number().min(0), z.number().min(0)]),
+  }),
+  origin: z.enum(["upload", "generated", "library"]),
+  credit: AssetCreditSchema.optional(),
+});
+export type ModelAsset = z.infer<typeof ModelAssetSchema>;
+
+/** Picture of light from all directions, for lighting and reflections. */
+export const EnvironmentAssetSchema = z.strictObject({
+  id: AssetIdSchema,
+  kind: z.literal("environment"),
+  name: NameSchema,
+  storage: z.strictObject({ ...fileShape, mime: z.enum(["image/vnd.radiance", "image/x-exr"]) }),
+  origin: z.enum(["upload", "generated", "library"]),
+  credit: AssetCreditSchema.optional(),
+});
+export type EnvironmentAsset = z.infer<typeof EnvironmentAssetSchema>;
+
 // ── vector ────────────────────────────────────────────────────────────────────
 export const LINE_ENDS = [
   "none",
@@ -270,8 +363,25 @@ export const AssetSchema = z.discriminatedUnion("kind", [
   ImageAssetSchema,
   VectorAssetSchema,
   FontAssetSchema,
+  VideoAssetSchema,
+  AudioAssetSchema,
+  ModelAssetSchema,
+  EnvironmentAssetSchema,
 ]);
 export type Asset = z.infer<typeof AssetSchema>;
 export type ImageAsset = z.infer<typeof ImageAssetSchema>;
 export type FontAsset = z.infer<typeof FontAssetSchema>;
 export type VectorAsset = z.infer<typeof VectorAssetSchema>;
+export type VideoAsset = z.infer<typeof VideoAssetSchema>;
+export type AudioAsset = z.infer<typeof AudioAssetSchema>;
+export type MediaAsset = VideoAsset | AudioAsset | ModelAsset | EnvironmentAsset;
+
+/**
+ * Footage, sound, 3D models and pictures of light: used by compositions only, never by pages, and
+ * often too large to hold whole.
+ */
+export const isMediaAsset = (asset: Asset | undefined): asset is MediaAsset =>
+  asset?.kind === "video" ||
+  asset?.kind === "audio" ||
+  asset?.kind === "model" ||
+  asset?.kind === "environment";

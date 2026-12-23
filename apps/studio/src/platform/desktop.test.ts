@@ -10,6 +10,8 @@ import { createWebPlatform } from "./web.ts";
 function fakeRust() {
   const store = new Map<string, Uint8Array>();
   const saved: { name: string; bytes: Uint8Array }[] = [];
+  const uploads = new Map<number, { name: string; pieces: number[] }>();
+  let next = 0;
   const found = (bytes?: Uint8Array) =>
     (bytes ? new Uint8Array([1, ...bytes]) : new Uint8Array([0])).buffer;
   const call: Call = async (command, args, options) => {
@@ -26,9 +28,32 @@ function fakeRust() {
         return [...store.keys()]
           .filter((k) => k.startsWith(`${a.collection}/`))
           .map((k) => k.slice(k.indexOf("/") + 1));
-      case "file_save":
-        saved.push({ name: h["x-name"] ?? "", bytes: args as Uint8Array });
-        return true;
+      case "media_begin":
+      case "save_begin": {
+        const id = ++next;
+        uploads.set(id, { name: h["x-name"] ?? "", pieces: [] });
+        return id;
+      }
+      case "upload_append":
+        return void uploads.get(Number(h["x-id"]))?.pieces.push(...(args as Uint8Array));
+      case "upload_abort":
+        return void uploads.delete(Number(a.id));
+      case "media_commit":
+      case "save_commit": {
+        const up = uploads.get(Number(a.id));
+        if (!up) throw new Error("unknown upload");
+        uploads.delete(Number(a.id));
+        const bytes = new Uint8Array(up.pieces);
+        if (command === "media_commit") store.set(`media/${a.key}`, bytes);
+        else saved.push({ name: up.name, bytes });
+        return;
+      }
+      case "media_size":
+        return store.get(`media/${a.key}`)?.length ?? null;
+      case "media_read": {
+        const { offset, length } = args as unknown as { offset: number; length: number };
+        return store.get(`media/${a.key}`)?.slice(offset, offset + length).buffer;
+      }
       case "take_opened_files": {
         const name = new TextEncoder().encode("Café.rune");
         return found(new Uint8Array([name.length, 0, 0, 0, ...name, 7, 8]));
@@ -37,7 +62,7 @@ function fakeRust() {
         throw new Error(`unexpected ${command}`);
     }
   };
-  return { call, store, saved };
+  return { call, store, saved, uploads };
 }
 
 let counter = 0;

@@ -23,6 +23,13 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - Design system drawer and brand kits (`.runekit`).
 - Playwright end-to-end suite and CI job.
 - Studio is now at `/studio`, and every earlier link still works.
+- Compositions: a timeline and compositor in Studio for motion graphics. Layers, keyframes and curves, motion paths, parenting, masks and mattes, motion blur, 40 effects, nested compositions, pages as layers.
+- Text animators, text on a path, shape operators and 55 editable presets; own presets are kept and shared as `.runepreset`.
+- Footage and sound in compositions: import, waveforms, trim and split, volume with keyframes, playback that follows the sound.
+- 3D in compositions: solid text and logos with bevels, shapes, `.glb` models, glass, metal and other physically based materials, lights with soft shadows, environments, several cameras with lens blur, letter animators in space. Handles, picking and a free view on the stage; 37 presets for arrivals, camera moves, lighting and materials.
+- The Windows app updates itself: **Update** on the start page, or Settings. 0.1.0-alpha.1 and alpha.2 cannot do this yet: install alpha.3 once by hand, over the old version.
+- A new Windows installer: seconds instead of most of a minute, and 61 MB instead of 330 MB; a second one brings everything for computers without internet.
+- Export to MP4 and WebM with sound, PNG, PNG sequence and WAV, computed on the device.
 
 ### Changed
 - AI is optional and scheduled last; CI guards that nothing depends on an AI SDK.

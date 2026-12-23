@@ -1,4 +1,7 @@
+import { useEffect, useState } from "react";
 import { Switch } from "react-aria-components";
+import { updates, useUpdates } from "../features/updates.ts";
+import { getPlatform } from "../platform/index.ts";
 import { Button, Dialog, Segmented } from "../ui/primitives.tsx";
 import {
   type Effects,
@@ -15,8 +18,43 @@ const TOOLS: { id: ModuleId; label: string }[] = [
   { id: "styles", label: "Styles" },
 ];
 
+function Updates({ current }: { current: () => Promise<string> }) {
+  const { auto, step, version, percent } = useUpdates();
+  const [now, setNow] = useState("");
+  useEffect(() => void current().then(setNow, () => {}), [current]);
+  const said = {
+    idle: "",
+    looking: "Checking",
+    current: "Up to date",
+    found: "",
+    fetching: `${percent}%`,
+    failed: version ? "The update failed" : "Could not check",
+  }[step];
+  return (
+    <>
+      <div className="settings-row">
+        <span>Rune {now}</span>
+        <span className="settings-update">
+          <span role="status">{said}</span>
+          <Button
+            isDisabled={step === "looking" || step === "fetching"}
+            onPress={() => void (version ? updates.install() : updates.look())}
+          >
+            {version ? `Update to ${version}` : "Check for updates"}
+          </Button>
+        </span>
+      </div>
+      <Switch className="settings-row switch-row" isSelected={auto} onChange={updates.setAuto}>
+        <span>Check when Rune starts</span>
+        <span className="switch" aria-hidden />
+      </Switch>
+    </>
+  );
+}
+
 export function Settings({ onClose }: { onClose: () => void }) {
   const { effects, off } = useEngineSettings();
+  const installed = getPlatform().updates;
   return (
     <Dialog title="Settings" isOpen onOpenChange={(open) => !open && onClose()}>
       <div className="settings">
@@ -44,6 +82,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
             <span className="switch" aria-hidden />
           </Switch>
         ))}
+        {installed ? <Updates current={installed.current} /> : null}
       </div>
       <div className="dialog-actions">
         <Button variant="primary" onPress={onClose}>

@@ -292,6 +292,14 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
 
   // The canvas at its own size: what the page frame holds, without the editor's zoom.
   await page.goto(`/#/p/${built.id}`);
+  // The frame's first, empty document is replaced as the page opens; a look at that one finds nothing.
+  await expect
+    .poll(() =>
+      page
+        .locator('iframe[title="Page preview"]')
+        .evaluate((el: HTMLIFrameElement) => el.contentDocument?.querySelectorAll("img").length),
+    )
+    .toBe(3);
   await expect(canvas(page).locator("img")).toHaveCount(3);
   await expect(canvas(page).locator(".rv")).toHaveCount(9);
   await page.waitForTimeout(500);

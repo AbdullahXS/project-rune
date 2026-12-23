@@ -1,6 +1,23 @@
-import { type LoadResult, parseDocumentJson, type RuneDocument } from "@rune/document";
-import { strFromU8, strToU8, unzipSync, type Zippable, zipSync } from "fflate";
-import { sha256Hex } from "../platform/hash.ts";
+/**
+ * The `.rune` package: a zip with the document and the files it refers to. Pictures and fonts are
+ * small and handled in memory; footage and sound can be far larger and are only ever streamed.
+ */
+import {
+  isMediaAsset,
+  type LoadResult,
+  parseDocumentJson,
+  type RuneDocument,
+} from "@rune/document";
+import { strFromU8, strToU8 } from "fflate";
+import { sha256File, sha256Hex } from "../platform/hash.ts";
+import {
+  openZip,
+  writeZip,
+  type ZipEntry,
+  ZipError,
+  type ZipInput,
+  type ZipReader,
+} from "./zip.ts";
 
 export const RUNE_FORMAT_VERSION = 1;
 export const MAX_PACKAGE_BYTES = 200 * 1024 * 1024;
@@ -25,7 +42,12 @@ export type PackageFailureReason =
 type Failure = { ok: false; reason: PackageFailureReason; message: string };
 
 export type UnpackResult =
-  | (Extract<LoadResult, { ok: true }> & { blobs: Map<string, Uint8Array> })
+  | (Extract<LoadResult, { ok: true }> & {
+      /** Pictures and fonts. */
+      blobs: Map<string, Uint8Array>;
+      /** Footage and sound, as parts of the package file: read on demand. */
+      media: Map<string, Blob>;
+    })
   | Extract<LoadResult, { ok: false }>
   | Failure;
 
@@ -44,122 +66,139 @@ export function documentBlobs(doc: RuneDocument): Map<string, string> {
   return out;
 }
 
-export function packRune(
-  doc: RuneDocument,
-  blobs: ReadonlyMap<string, Uint8Array> = new Map(),
-): Uint8Array {
-  const files: Zippable = {
-    "manifest.json": strToU8(
-      JSON.stringify({ format: "rune-package", version: RUNE_FORMAT_VERSION }),
-    ),
-    "document.json": strToU8(JSON.stringify(doc)),
-  };
-  let total = 0;
-  for (const sha of documentBlobs(doc).keys()) {
-    const data = blobs.get(sha);
-    if (!data) continue;
-    total += data.byteLength;
-    if (data.byteLength > MAX_ASSET_BYTES || total > MAX_TOTAL_ASSET_BYTES) {
-      throw new Error("The project's images and fonts are too large to export");
-    }
-    // Images and fonts are already compressed.
-    files[`assets/${sha}`] = [data, { level: 0 }];
+/** Files used only as footage or sound, with the size the document declares. */
+export function documentMedia(doc: RuneDocument): Map<string, number> {
+  const out = new Map<string, number>();
+  const other = new Set<string>();
+  for (const asset of Object.values(doc.assets)) {
+    if (isMediaAsset(asset)) out.set(asset.storage.sha256, asset.storage.bytes);
+    else if (asset.kind !== "vector") other.add(asset.storage.sha256);
   }
-  return zipSync(files);
+  for (const sha of other) out.delete(sha);
+  return out;
 }
 
-/**
- * Never throws. Declared sizes are checked (in the unzip filter) before anything is inflated.
- * Asset hashes are not verified here: use `readRunePackage`.
- */
-export function unpackRune(bytes: Uint8Array): UnpackResult {
-  if (bytes.byteLength > MAX_PACKAGE_BYTES) {
-    return fail("too-large", "This file is too large to be a Rune project");
-  }
-  let entries = 0;
-  let oversized = false;
-  let assetOversized = false;
-  let assetTotal = 0;
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes, {
-      filter(file) {
-        entries++;
-        if (entries > MAX_ENTRIES) return false;
-        if (file.name === "manifest.json") {
-          if (file.originalSize > 64 * 1024) oversized = true;
-          return file.originalSize <= 64 * 1024;
-        }
-        if (file.name === "document.json") {
-          if (file.originalSize > MAX_DOCUMENT_BYTES) oversized = true;
-          return file.originalSize <= MAX_DOCUMENT_BYTES;
-        }
-        if (ASSET_PATH.test(file.name)) {
-          assetTotal += file.originalSize;
-          if (file.originalSize > MAX_ASSET_BYTES || assetTotal > MAX_TOTAL_ASSET_BYTES) {
-            assetOversized = true;
-            return false;
-          }
-          return true;
-        }
-        return false;
-      },
-    });
-  } catch {
-    return fail("not-a-package", "This is not a Rune project file");
-  }
-  if (entries > MAX_ENTRIES) return fail("too-many-entries", "This file has too many entries");
-  if (oversized) return fail("document-too-large", "The project file is too large");
-  if (assetOversized)
-    return fail("asset-too-large", "The images or fonts in this file are too large");
+const sizeOf = (data: Uint8Array | Blob) => (data instanceof Blob ? data.size : data.byteLength);
 
-  const manifestBytes = files["manifest.json"];
-  if (!manifestBytes) return fail("bad-manifest", "This is not a Rune project file");
+/** The result is assembled from the files themselves, so large media is not copied into memory. */
+export async function packRune(
+  doc: RuneDocument,
+  files: ReadonlyMap<string, Uint8Array | Blob> = new Map(),
+): Promise<Blob> {
+  const inputs: ZipInput[] = [
+    {
+      name: "manifest.json",
+      data: strToU8(JSON.stringify({ format: "rune-package", version: RUNE_FORMAT_VERSION })),
+      compress: true,
+    },
+    { name: "document.json", data: strToU8(JSON.stringify(doc)), compress: true },
+  ];
+  const media = documentMedia(doc);
+  let total = 0;
+  for (const sha of documentBlobs(doc).keys()) {
+    const data = files.get(sha);
+    if (!data) continue;
+    if (!media.has(sha)) {
+      total += sizeOf(data);
+      if (sizeOf(data) > MAX_ASSET_BYTES || total > MAX_TOTAL_ASSET_BYTES) {
+        throw new Error("The project's images and fonts are too large to export");
+      }
+    }
+    // Images, fonts and media are already compressed.
+    inputs.push({ name: `assets/${sha}`, data });
+  }
+  if (inputs.length > MAX_ENTRIES) throw new Error("The project has too many files to export");
+  return writeZip(inputs);
+}
+
+const NOT_A_PACKAGE = "This is not a Rune project file";
+const DAMAGED = "An image, font or media file in this file is damaged";
+
+async function read(zip: ZipReader, fileSize: number): Promise<UnpackResult> {
+  const named = new Map(zip.entries.map((entry) => [entry.name, entry]));
+  const manifestEntry = named.get("manifest.json");
+  if (!manifestEntry) return fail("bad-manifest", NOT_A_PACKAGE);
+  const documentEntry = named.get("document.json");
+  if (
+    manifestEntry.size > 64 * 1024 ||
+    (documentEntry && documentEntry.size > MAX_DOCUMENT_BYTES)
+  ) {
+    return fail("document-too-large", "The project file is too large");
+  }
   let manifest: unknown;
   try {
-    manifest = JSON.parse(strFromU8(manifestBytes));
+    manifest = JSON.parse(strFromU8(await zip.bytes(manifestEntry)));
   } catch {
-    return fail("bad-manifest", "This is not a Rune project file");
+    return fail("bad-manifest", NOT_A_PACKAGE);
   }
   const m = manifest as { format?: unknown; version?: unknown } | null;
   if (!m || typeof m !== "object" || m.format !== "rune-package" || typeof m.version !== "number") {
-    return fail("bad-manifest", "This is not a Rune project file");
+    return fail("bad-manifest", NOT_A_PACKAGE);
   }
   if (m.version > RUNE_FORMAT_VERSION) {
     return fail("too-new", "Made with a newer version of Rune. Update Rune to open it.");
   }
-  const docBytes = files["document.json"];
-  if (!docBytes) return fail("missing-document", "The project file has no document");
-  if (docBytes.byteLength > MAX_DOCUMENT_BYTES) {
-    return fail("document-too-large", "The project file is too large");
-  }
-  const loaded = parseDocumentJson(strFromU8(docBytes), MAX_DOCUMENT_BYTES);
+  if (!documentEntry) return fail("missing-document", "The project file has no document");
+  const loaded = parseDocumentJson(strFromU8(await zip.bytes(documentEntry)), MAX_DOCUMENT_BYTES);
   if (!loaded.ok) return loaded;
 
-  const blobs = new Map<string, Uint8Array>();
-  for (const [name, data] of Object.entries(files)) {
-    const sha = ASSET_PATH.exec(name)?.[1];
-    if (sha) blobs.set(sha, data);
+  // Sizes first, all of them, before any asset is read.
+  const declared = documentMedia(loaded.doc);
+  const assets: [string, ZipEntry][] = [];
+  let total = 0;
+  let mediaBytes = 0;
+  for (const entry of zip.entries) {
+    const sha = ASSET_PATH.exec(entry.name)?.[1];
+    if (!sha) continue;
+    const limit = declared.get(sha);
+    if (limit === undefined) {
+      total += entry.size;
+      if (entry.size > MAX_ASSET_BYTES || total > MAX_TOTAL_ASSET_BYTES) {
+        return fail("asset-too-large", "The images or fonts in this file are too large");
+      }
+    } else {
+      // Media is streamed out of the package as it is, so it cannot have been compressed.
+      if (entry.size > limit || !entry.stored) return fail("bad-asset", DAMAGED);
+      mediaBytes += entry.size;
+    }
+    assets.push([sha, entry]);
   }
-  return { ...loaded, blobs };
+  if (fileSize - mediaBytes > MAX_PACKAGE_BYTES) {
+    return fail("too-large", "This file is too large to be a Rune project");
+  }
+
+  const wanted = documentBlobs(loaded.doc);
+  const blobs = new Map<string, Uint8Array>();
+  const media = new Map<string, Blob>();
+  for (const [sha, entry] of assets) {
+    if (declared.has(sha)) {
+      const file = await zip.raw(entry);
+      if ((await sha256File(file)) !== sha) return fail("bad-asset", DAMAGED);
+      media.set(sha, file);
+    } else {
+      const data = await zip.bytes(entry);
+      if ((await sha256Hex(data)) !== sha) return fail("bad-asset", DAMAGED);
+      if (wanted.has(sha)) blobs.set(sha, data);
+    }
+  }
+  return { ...loaded, blobs, media };
 }
 
 /**
- * Unpacks and checks every asset against the hash in its name. Only files the document refers
- * to are returned. A missing asset is allowed (older packages have none).
+ * Never throws. Declared sizes are checked before anything is unpacked, and every asset is checked
+ * against the hash in its name. Only files the document refers to are returned; a missing asset is
+ * allowed (older packages have none).
  */
-export async function readRunePackage(bytes: Uint8Array): Promise<UnpackResult> {
-  const result = unpackRune(bytes);
-  if (!result.ok) return result;
-  const wanted = documentBlobs(result.doc);
-  const blobs = new Map<string, Uint8Array>();
-  for (const [sha, data] of result.blobs) {
-    if ((await sha256Hex(data)) !== sha) {
-      return fail("bad-asset", "An image or font in this file is damaged");
+export async function readRunePackage(input: Blob | Uint8Array): Promise<UnpackResult> {
+  const file = input instanceof Blob ? input : new Blob([input as BlobPart]);
+  try {
+    return await read(await openZip(file, MAX_ENTRIES), file.size);
+  } catch (error) {
+    if (error instanceof ZipError && error.reason === "too-many-entries") {
+      return fail("too-many-entries", "This file has too many entries");
     }
-    if (wanted.has(sha)) blobs.set(sha, data);
+    return fail("not-a-package", NOT_A_PACKAGE);
   }
-  return { ...result, blobs };
 }
 
 export const runeFileName = (name: string) =>

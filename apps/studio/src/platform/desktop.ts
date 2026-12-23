@@ -1,10 +1,13 @@
 import type { RuneDocument } from "@rune/document";
-import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { reportError } from "../engine/errors.ts";
+import { createMediaFiles, saveInPieces } from "./desktop-media.ts";
 import { sha256Hex } from "./hash.ts";
 import type { BrandKit, PlatformAdapter, ProjectSummary, VersionInfo } from "./types.ts";
 import { createVersionStore, versionKey } from "./versions.ts";
+import { openFile } from "./web.ts";
 import { referencedHashes } from "./web-blobs.ts";
 
 type Args = Record<string, unknown>;
@@ -80,6 +83,7 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
   };
 
   let holders = 0;
+  const media = createMediaFiles(call);
 
   const summarise = (doc: RuneDocument): ProjectSummary => ({
     id: doc.id,
@@ -89,6 +93,12 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
     pageCount: doc.pageOrder.length,
   });
 
+  /** A stored media file in the shape of a blob record, read whole. */
+  const mediaRecord = async (sha256: string) => {
+    const file = await media.get(sha256);
+    return file && packBlob(new Uint8Array(await file.arrayBuffer()), file.type);
+  };
+
   return {
     blobs: {
       async put(bytes, mime) {
@@ -96,8 +106,21 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
         await exclusive(() => put("blobs", sha256, packBlob(bytes, mime)));
         return { sha256, mime, size: bytes.byteLength };
       },
-      async get(sha256) {
+      async putFile(file, mime, options = {}) {
+        const sha256 = await media.put(file, mime, options, exclusive);
+        return { sha256, mime, size: file.size };
+      },
+      async getFile(sha256) {
+        const stored = await media.get(sha256);
+        if (stored) return stored;
         const record = await get("blobs", sha256);
+        if (!record) return undefined;
+        const start = 1 + (record[0] ?? 0);
+        const type = decoder.decode(record.subarray(1, start));
+        return new Blob([record.slice(start)], { type });
+      },
+      async get(sha256) {
+        const record = (await get("blobs", sha256)) ?? (await mediaRecord(sha256));
         if (!record) return undefined;
         const start = 1 + (record[0] ?? 0);
         return {
@@ -107,7 +130,7 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
         };
       },
       async has(sha256) {
-        return (await keys("blobs")).includes(sha256);
+        return (await keys("blobs")).includes(sha256) || (await media.has(sha256));
       },
       holdForEditor() {
         holders++;
@@ -130,10 +153,12 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
             }
           }
           let removed = 0;
-          for (const key of await keys("blobs")) {
-            if (used.has(key)) continue;
-            await remove("blobs", key);
-            removed++;
+          for (const collection of ["blobs", "media"]) {
+            for (const key of await keys(collection)) {
+              if (used.has(key)) continue;
+              await remove(collection, key);
+              removed++;
+            }
           }
           return removed;
         }),
@@ -254,13 +279,22 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
       });
       return () => void listening.then((stop) => stop());
     },
+    updates: {
+      current: getVersion,
+      check: async () => (await call("update_check")) as string | null,
+      async install(onPercent) {
+        const percent = new Channel<number>();
+        percent.onmessage = onPercent;
+        await call("update_install", { percent });
+      },
+    },
     files: {
       async save(blob, suggestedName) {
-        await call("file_save", new Uint8Array(await blob.arrayBuffer()), {
-          headers: { "x-name": hex(suggestedName) },
-        });
+        await saveInPieces(call, blob, hex(suggestedName));
       },
       async open(accept) {
+        // Project files can be far larger than one message: the WebView's own picker streams them.
+        if (accept.includes(".rune")) return openFile(accept);
         const extensions = accept.flatMap((a) =>
           a.split(",").map((part) => part.trim().replace(/^(?:image|font)\//, "")),
         );

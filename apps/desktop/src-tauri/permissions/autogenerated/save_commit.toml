@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-commit"
+description = "Enables the save_commit command without any pre-configured scope."
+commands.allow = ["save_commit"]
+
+[[permission]]
+identifier = "deny-save-commit"
+description = "Denies the save_commit command without any pre-configured scope."
+commands.deny = ["save_commit"]

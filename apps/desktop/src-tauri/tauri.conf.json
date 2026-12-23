@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Rune",
   "mainBinaryName": "rune",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "identifier": "dev.rune.desktop",
   "build": {
     "beforeDevCommand": "pnpm --filter @rune/studio dev",
@@ -27,29 +27,20 @@
     }
   },
   "bundle": {
-    "active": true,
-    "targets": ["nsis"],
+    "active": false,
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
-    "fileAssociations": [
-      {
-        "ext": ["rune"],
-        "name": "Rune project",
-        "description": "Rune project",
-        "mimeType": "application/x-rune",
-        "role": "Editor"
-      }
-    ],
-    "windows": {
-      "webviewInstallMode": {
-        "type": "offlineInstaller"
-      },
-      "nsis": {
-        "installMode": "currentUser"
-      }
-    },
     "resources": {
       "service": "service",
       "fonts": "fonts"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5NTQ2Nzc4QUEwM0ExRTkKUldUcG9RT3FlR2RVU1g0cjRvTmJnQk9BeVhESFM5QWZkM1VTYkVoZGZtcWVDdlZaN1haRWNhVjUK",
+      "endpoints": [
+        "https://github.com/AbdullahXS/project-rune/releases/download/updates/latest.json"
+      ],
+      "requireSignedVersion": true
     }
   }
 }

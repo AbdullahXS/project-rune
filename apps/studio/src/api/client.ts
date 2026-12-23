@@ -94,6 +94,8 @@ export interface Api {
     getAsset(id: string, sha256: string): Promise<ApiResult<ArrayBuffer>>;
   };
   orgIds(): Promise<ApiResult<string[]>>;
+  /** What this server allows; absent in a double that does not care. */
+  capabilities?(): Promise<ApiResult<{ max_upload_bytes: number }>>;
 }
 
 /**
@@ -277,6 +279,7 @@ export function createApi(options: ApiOptions): Api {
       );
     },
 
+    capabilities: () => call(() => client.GET("/capabilities")),
     async orgIds() {
       const r = await call(() => client.GET("/orgs"));
       return r.ok ? { ok: true, data: r.data.map((o) => o.id) } : r;

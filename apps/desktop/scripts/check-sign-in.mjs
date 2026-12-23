@@ -10,12 +10,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { createApp, data, exe, expect, root } from "./app-window.mjs";
+import { createApp, data, exe, expect, id, root } from "./app-window.mjs";
 
 const SERVER = "http://localhost:8000";
 const SITE = "https://studio.example.com/";
 const work = join(root, ".tmp/desktop-sign-in");
-const stored = () => execFileSync("cmdkey", ["/list"], { encoding: "utf8" }).includes("dev.rune");
+const stored = () =>
+  execFileSync("cmdkey", ["/list"], { encoding: "utf8" }).includes(`refresh-token.${id}`);
 
 if (existsSync(data) || stored()) {
   console.error("Rune is in use on this computer. This check only runs where it is not.");
@@ -115,5 +116,5 @@ try {
   await current?.close();
   // Only what this run made: neither existed when it started.
   rmSync(data, { recursive: true, force: true });
-  if (stored()) execFileSync("cmdkey", ["/delete:refresh-token.dev.rune.desktop"]);
+  if (stored()) execFileSync("cmdkey", [`/delete:refresh-token.${id}`]);
 }

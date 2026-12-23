@@ -147,7 +147,7 @@ export function PagesPanel() {
   const pageOrder = useEditor((s) => s.doc.pageOrder);
   const pages = useEditor((s) => s.doc.pages);
   const web = useEditor((s) => s.doc.meta.kind === "website");
-  const activeId = useEditor((s) => s.activePageId);
+  const activeId = useEditor((s) => (s.compositionId ? "" : s.activePageId));
   const [settings, setSettings] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
   const editing = settings ? pages[settings] : undefined;

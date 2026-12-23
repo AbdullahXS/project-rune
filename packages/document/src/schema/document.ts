@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AssetSchema } from "./assets.ts";
+import { CompositionIdSchema, CompositionSchema } from "./composition.ts";
 import { VisualDNASchema } from "./dna.ts";
 import { NodeSchema } from "./nodes.ts";
 import {
@@ -10,6 +11,7 @@ import {
   NodeIdSchema,
   PageIdSchema,
 } from "./primitives.ts";
+import { SceneIdSchema, SceneSchema } from "./scene.ts";
 
 export const CURRENT_SCHEMA_VERSION = 1 as const;
 
@@ -98,6 +100,8 @@ export const DocumentSchema = z.strictObject({
   nodes: z.record(NodeIdSchema, NodeSchema),
   assets: z.record(AssetIdSchema, AssetSchema),
   components: z.record(ComponentIdSchema, ComponentSchema).optional(),
+  compositions: z.record(CompositionIdSchema, CompositionSchema).optional(),
+  scenes: z.record(SceneIdSchema, SceneSchema).optional(),
 });
 
 export type RuneDocument = z.infer<typeof DocumentSchema>;

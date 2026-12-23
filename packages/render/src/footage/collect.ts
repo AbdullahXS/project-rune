@@ -1,0 +1,61 @@
+/** Pure walking of evaluated frames: which footage they need, and at what moment. */
+import type { Frame, FrameContent, FrameLayer } from "@rune/motion";
+
+export interface VideoUse {
+  assetId: string;
+  /** Seconds inside the file. */
+  time: number;
+}
+
+export const useKey = ({ assetId, time }: VideoUse) => `${assetId}@${time.toFixed(6)}`;
+
+/** The compositions a scene shows on its surfaces. */
+const surfaceFrames = ({ scene }: Extract<FrameContent, { type: "scene" }>): Frame[] =>
+  Object.values(scene.materials).flatMap((m) =>
+    Object.values(m.maps).flatMap((map) => (map.source.kind === "comp" ? [map.source.frame] : [])),
+  );
+
+/** Every moment of footage a frame shows: mattes and nested compositions included, each once. */
+export function videoUses(layers: readonly FrameLayer[]): VideoUse[] {
+  const found = new Map<string, VideoUse>();
+  const visit = (layer: FrameLayer) => {
+    const { content } = layer;
+    if (content.type === "video") {
+      found.set(useKey(content), { assetId: content.assetId, time: content.time });
+    } else if (content.type === "comp") content.frame.layers.forEach(visit);
+    else if (content.type === "scene")
+      surfaceFrames(content).forEach((f) => {
+        f.layers.forEach(visit);
+      });
+    if (layer.matte) visit(layer.matte.layer);
+  };
+  layers.forEach(visit);
+  return [...found.values()];
+}
+
+function held(middle: FrameContent, at: FrameContent): FrameContent {
+  if (middle.type === "video" && at.type === "video") return middle;
+  if (middle.type !== "comp" || at.type !== "comp") return at;
+  const layers = new Map(middle.frame.layers.map((l) => [l.id, l]));
+  return {
+    type: "comp",
+    frame: {
+      ...at.frame,
+      layers: at.frame.layers.map((l) => holdFootage(layers.get(l.id), l)),
+    },
+  };
+}
+
+/**
+ * A motion blur sample with the footage of the shutter's middle: a camera's frame is one picture,
+ * however its layer moves while the shutter is open.
+ */
+export function holdFootage(middle: FrameLayer | undefined, at: FrameLayer): FrameLayer {
+  if (!middle) return at;
+  const content = held(middle.content, at.content);
+  const matte =
+    at.matte && middle.matte
+      ? { ...at.matte, layer: holdFootage(middle.matte.layer, at.matte.layer) }
+      : at.matte;
+  return content === at.content && matte === at.matte ? at : { ...at, content, matte };
+}

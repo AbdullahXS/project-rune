@@ -121,7 +121,7 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
 /// The same folder Tauri names later; it is needed before the app exists.
 fn dirs_data() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-        .join("dev.rune.desktop")
+        .join(crate::ID)
         .join("service")
 }
 

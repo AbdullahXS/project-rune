@@ -1,15 +1,26 @@
 mod commands;
 mod extension_frame;
 mod fonts;
+mod media;
 mod opened;
 mod service;
 mod store;
+mod update;
+mod uploads;
 
 use std::path::PathBuf;
 
 use opened::Opened;
 use store::Store;
 use tauri::{Emitter, Manager};
+use uploads::Uploads;
+
+/// Names Rune's data and its entry in Credential Manager; the same as in tauri.conf.json. Checks build
+/// a copy with another one, so that they never meet the projects of the person at this computer.
+const ID: &str = match option_env!("RUNE_APP_ID") {
+    Some(id) => id,
+    None => "dev.rune.desktop",
+};
 
 pub fn run() {
     tauri::Builder::default()
@@ -28,6 +39,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(service::plugin())
         .register_uri_scheme_protocol(extension_frame::SCHEME, |_context, request| {
             extension_frame::respond(request.uri().path())
@@ -41,8 +53,13 @@ pub fn run() {
             fonts::respond(request.uri(), &folder.join("fonts"))
         })
         .manage(Opened::default())
+        .manage(Uploads::default())
+        .manage(update::Updates::default())
         .setup(|app| {
-            app.manage(Store::new(app.path().app_local_data_dir()?.join("library")));
+            update::tidy(app.handle());
+            let store = Store::new(app.path().app_local_data_dir()?.join("library"));
+            uploads::remove_abandoned(&store.dir("media")?);
+            app.manage(store);
             let cwd = std::env::current_dir().unwrap_or_default();
             app.state::<Opened>().queue(std::env::args().skip(1), &cwd);
             Ok(())
@@ -53,12 +70,21 @@ pub fn run() {
             commands::store_delete,
             commands::store_keys,
             commands::file_open,
-            commands::file_save,
+            media::media_begin,
+            media::media_commit,
+            media::media_size,
+            media::media_read,
+            media::save_begin,
+            media::save_commit,
+            media::upload_append,
+            media::upload_abort,
             commands::take_opened_files,
             commands::secret_get,
             commands::secret_set,
             commands::secret_delete,
             service::service_start,
+            update::update_check,
+            update::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Rune");

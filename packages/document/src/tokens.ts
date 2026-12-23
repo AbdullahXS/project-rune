@@ -48,6 +48,8 @@ export function visitTokenRefs(value: unknown, visit: (ref: TokenRef) => void): 
 export type TokenRefLocation =
   | { kind: "node"; nodeId: string }
   | { kind: "vector"; assetId: string; vectorNodeId: string }
+  | { kind: "composition"; compositionId: string; layerId?: string }
+  | { kind: "scene"; sceneId: string }
   | { kind: "illustration-palette" };
 
 /** Every token reference in a document: node styles and motion, vector paints, illustration palette. */
@@ -67,6 +69,24 @@ export function forEachTokenRef(
       const where: TokenRefLocation = { kind: "vector", assetId: asset.id, vectorNodeId: vnode.id };
       visitTokenRefs(vnode, (ref) => fn(ref, where));
     }
+  }
+  for (const comp of Object.values(doc.compositions ?? {})) {
+    visitTokenRefs(comp.background, (ref) =>
+      fn(ref, { kind: "composition", compositionId: comp.id }),
+    );
+    for (const layer of Object.values(comp.layers)) {
+      const where: TokenRefLocation = {
+        kind: "composition",
+        compositionId: comp.id,
+        layerId: layer.id,
+      };
+      visitTokenRefs([layer.props, layer.effects], (ref) => fn(ref, where));
+    }
+  }
+  for (const scene of Object.values(doc.scenes ?? {})) {
+    visitTokenRefs([scene.objects, scene.materials, scene.background], (ref) =>
+      fn(ref, { kind: "scene", sceneId: scene.id }),
+    );
   }
   for (const ref of doc.dna.illustration.palette) fn(ref, { kind: "illustration-palette" });
 }

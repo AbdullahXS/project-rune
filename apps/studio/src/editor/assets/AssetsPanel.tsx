@@ -1,5 +1,5 @@
 import { tokenVar } from "@rune/compiler";
-import type { Asset } from "@rune/document";
+import { type Asset, isMediaAsset } from "@rune/document";
 import {
   ImagePlus,
   MoreHorizontal,
@@ -93,13 +93,15 @@ export function AssetsPanel() {
       c.value,
     ]),
   ) as React.CSSProperties;
-  const list = Object.values(assets).filter(
+  // Footage and sound belong to compositions, which list their own.
+  const own = Object.values(assets).filter((a) => !isMediaAsset(a));
+  const list = own.filter(
     (a) =>
       // An adjusted picture is shown once, as the file it was made from.
       !(a.kind === "image" && a.edit && assets[a.edit.source]) &&
       a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const unused = Object.keys(assets).length - used.size;
+  const unused = own.filter((a) => !used.has(a.id)).length;
 
   const insert = (asset: Asset) => {
     if (asset.kind === "image") {
@@ -150,7 +152,7 @@ export function AssetsPanel() {
           ))}
         </div>
       ) : null}
-      {Object.keys(assets).length === 0 ? <p className="hint">No assets</p> : null}
+      {own.length === 0 ? <p className="hint">No assets</p> : null}
       {GROUPS.map(({ kind, label }) => {
         const items = list.filter((a) => a.kind === kind);
         if (items.length === 0) return null;

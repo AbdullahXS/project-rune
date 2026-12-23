@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Region } from "../engine/Region.tsx";
 import { useEnabled } from "../engine/settings.ts";
 import { IconButton } from "../ui/primitives.tsx";
@@ -15,6 +15,8 @@ import { handleEditorKey } from "./shortcuts.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
 import { TopBar } from "./TopBar.tsx";
 
+const CompositionWorkspace = lazy(() => import("../composition/Workspace.tsx"));
+
 export function Editor() {
   const store = useEditorStore();
   const shortcuts = useEditor((s) => s.shortcutsOpen);
@@ -25,6 +27,8 @@ export function Editor() {
       if (store.getState().vectorAssetId && !history) return;
       // The preview window is for clicking through, not for editing.
       if (store.getState().presenting) return;
+      // The composition workspace has its own keys; the page editor's stay out of it.
+      if (store.getState().compositionId) return;
       handleEditorKey(store, e);
     };
     window.addEventListener("keydown", onKey);
@@ -43,6 +47,21 @@ export function Editor() {
   const hidden = useEditor((s) => s.hidden);
   const widths = usePanelWidths();
   const closePanel = () => store.getState().openPanel(null);
+  const compositionId = useEditor((s) => s.compositionId);
+  if (compositionId) {
+    return (
+      <div className="editor">
+        <Region name="Toolbar">
+          <TopBar />
+        </Region>
+        <Region name="Composition" key={compositionId}>
+          <Suspense fallback={<p className="hint">Loading…</p>}>
+            <CompositionWorkspace compositionId={compositionId} />
+          </Suspense>
+        </Region>
+      </div>
+    );
+  }
   return (
     <div className="editor">
       <DesignDialogs />

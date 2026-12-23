@@ -9,10 +9,11 @@ import {
   slugify,
   validateExport,
 } from "@rune/compiler";
-import type { RuneDocument } from "@rune/document";
+import { isMediaAsset, type RuneDocument } from "@rune/document";
 import { escapeText } from "@rune/graphics";
 import { zipSync } from "fflate";
-import { documentBlobs, packRune, runeFileName } from "../../features/rune-file.ts";
+import { runeFileOf } from "../../features/project-files.ts";
+import { runeFileName } from "../../features/rune-file.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { loadWebFonts, selfHostFonts } from "./font-cache.ts";
 import { documentText, layoutPage, loadResources, measureBoxes, measureLines } from "./layout.ts";
@@ -204,7 +205,8 @@ export function uniquePath(path: string, taken: ReadonlySet<string>): string {
 async function exportAssets(doc: RuneDocument, warnings: string[]) {
   const out = new Map<string, ExportAsset>();
   for (const asset of Object.values(doc.assets)) {
-    if (asset.kind === "vector") continue;
+    // Pages never show footage or sound.
+    if (asset.kind === "vector" || isMediaAsset(asset)) continue;
     const blob = await getPlatform().blobs.get(asset.storage.sha256);
     if (!blob) {
       warnings.push(`"${asset.name}" is not stored on this device and was left out.`);
@@ -359,16 +361,12 @@ export async function buildExport(
   context.signal?.throwIfAborted();
 
   if (settings.format === "rune") {
-    const blobs = new Map<string, Uint8Array>();
-    for (const sha of documentBlobs(doc).keys()) {
-      const blob = await getPlatform().blobs.get(sha);
-      if (blob) blobs.set(sha, blob.bytes);
-      else warnings.push("An image or font is not stored on this device and was left out.");
+    const { file, missing } = await runeFileOf(doc);
+    if (missing) {
+      warnings.push(`${missing} file(s) are not stored on this device and were left out.`);
     }
     const name = runeFileName(doc.meta.name);
-    return done(name, new Blob([packRune(doc, blobs) as BlobPart], { type: "application/zip" }), [
-      name,
-    ]);
+    return done(name, file, [name]);
   }
 
   if (settings.format === "tokens") {

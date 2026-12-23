@@ -10,10 +10,9 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     opened::{read_limited, Opened},
-    store::{write_atomic, Store},
+    store::Store,
 };
 
-const SECRET_SERVICE: &str = "dev.rune.desktop";
 const SECRET_NAMES: [&str; 1] = ["refresh-token"];
 
 type Result<T> = std::result::Result<T, String>;
@@ -22,7 +21,7 @@ fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-fn header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str> {
+pub fn header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str> {
     request
         .headers()
         .get(name)
@@ -97,7 +96,7 @@ fn clean_extensions(extensions: &[String]) -> Vec<String> {
 }
 
 /// Turn a suggested name into a safe Windows file name.
-fn clean_file_name(name: &str) -> String {
+pub fn clean_file_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|c| {
@@ -134,25 +133,7 @@ pub fn file_open(app: AppHandle, extensions: Vec<String>) -> Result<Response> {
     Ok(Response::new(frame_file(&path, content)))
 }
 
-/// Returns false when the user cancels.
-#[tauri::command(async)]
-pub fn file_save(app: AppHandle, request: Request<'_>) -> Result<bool> {
-    // Header values are ASCII, so the name arrives as hex-encoded UTF-8.
-    let name = decode_hex(header(&request, "x-name")?).ok_or("bad file name")?;
-    let name = clean_file_name(&name);
-    let mut dialog = app.dialog().file().set_file_name(&name);
-    if let Some(ext) = Path::new(&name).extension().and_then(|e| e.to_str()) {
-        dialog = dialog.add_filter(ext.to_uppercase(), &[ext]);
-    }
-    let Some(picked) = dialog.blocking_save_file() else {
-        return Ok(false);
-    };
-    let path = picked.into_path().map_err(text)?;
-    write_atomic(&path, raw_body(&request)?).map_err(text)?;
-    Ok(true)
-}
-
-fn decode_hex(hex: &str) -> Option<String> {
+pub fn decode_hex(hex: &str) -> Option<String> {
     if !hex.is_ascii() || !hex.len().is_multiple_of(2) || hex.len() > 4096 {
         return None;
     }
@@ -177,7 +158,7 @@ fn secret(name: &str) -> Result<keyring::Entry> {
     if !SECRET_NAMES.contains(&name) {
         return Err("unknown secret".into());
     }
-    keyring::Entry::new(SECRET_SERVICE, name).map_err(text)
+    keyring::Entry::new(crate::ID, name).map_err(text)
 }
 
 #[tauri::command(async)]

@@ -16,7 +16,7 @@ export function OpenedFiles() {
     let running: Promise<void> = Promise.resolve();
     const drain = async () => {
       for (let file = await takeOpenedFile(); file; file = await takeOpenedFile()) {
-        const result = await importProject(new Uint8Array(await file.arrayBuffer()));
+        const result = await importProject(file);
         if (result.ok) navigate({ name: "editor", id: result.id });
         else setError(`Could not open "${file.name}". ${result.message}`);
       }

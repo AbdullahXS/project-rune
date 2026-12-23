@@ -52,7 +52,11 @@ export function TopBar() {
   const [theme, toggleTheme] = useTheme();
   // Screen sizes belong to responsive pages; the insert library suits pages and artboards alike.
   const inComponent = useEditor((s) => Boolean(s.componentId));
-  const pageTools = useEditor((s) => !s.componentId && !s.doc.pages[s.activePageId]?.artboard);
+  // The composition workspace brings its own insert, sizes and export.
+  const composing = useEditor((s) => Boolean(s.compositionId));
+  const pageTools = useEditor(
+    (s) => !s.componentId && !s.compositionId && !s.doc.pages[s.activePageId]?.artboard,
+  );
 
   const [problem, setProblem] = useState<string | null>(null);
   const exportRune = async () => {
@@ -88,7 +92,7 @@ export function TopBar() {
       <span className="project-title" title={name}>
         {name}
       </span>
-      <div className="topbar-wide">
+      <div className="topbar-wide" hidden={composing}>
         <Segmented<EditorMode>
           label="Editing mode"
           value={mode}
@@ -99,7 +103,7 @@ export function TopBar() {
           ]}
         />
       </div>
-      {inComponent ? null : <InsertPicker />}
+      {inComponent || composing ? null : <InsertPicker />}
       <div className="spacer" />
       {pageTools ? (
         <div className="topbar-wide">
@@ -171,7 +175,7 @@ export function TopBar() {
         </span>
       ) : null}
       <div className="topbar-wide">
-        {panels.map((p) => (
+        {(composing ? [] : panels).map((p) => (
           <TooltipTrigger key={p.id} delay={400} closeDelay={0}>
             <Button variant="ghost" onPress={() => store.getState().openPanel(p.id)}>
               {p.icon ? <p.icon size={16} aria-hidden /> : null}
@@ -184,7 +188,7 @@ export function TopBar() {
           </TooltipTrigger>
         ))}
       </div>
-      {editorExtensions.topBar.map(({ id, Component }) => (
+      {(composing ? [] : editorExtensions.topBar).map(({ id, Component }) => (
         <Region key={id} name={id}>
           <Component />
         </Region>
@@ -203,12 +207,14 @@ export function TopBar() {
             </RacButton>
           }
         >
-          <MenuItem
-            id="mode"
-            onAction={() => get().setMode(mode === "guided" ? "advanced" : "guided")}
-          >
-            {mode === "guided" ? "Advanced" : "Guided"}
-          </MenuItem>
+          {composing ? null : (
+            <MenuItem
+              id="mode"
+              onAction={() => get().setMode(mode === "guided" ? "advanced" : "guided")}
+            >
+              {mode === "guided" ? "Advanced" : "Guided"}
+            </MenuItem>
+          )}
           {pageTools
             ? (["desktop", "tablet", "mobile"] as const).map((v) => (
                 <MenuItem key={v} id={v} onAction={() => get().setViewport(v)}>
@@ -219,7 +225,7 @@ export function TopBar() {
           <MenuItem id="redo" icon={Redo2} isDisabled={!canRedo} onAction={() => get().redo()}>
             Redo
           </MenuItem>
-          {panels.map((p) => (
+          {(composing ? [] : panels).map((p) => (
             <MenuItem key={p.id} id={p.id} onAction={() => get().openPanel(p.id)}>
               {p.title}
             </MenuItem>

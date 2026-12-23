@@ -17,7 +17,8 @@ interface RuneDB extends DBSchema {
 export interface BlobRecord {
   sha256: string;
   mime: string;
-  data: ArrayBuffer;
+  /** Media is kept as a Blob, which the browser holds on disk and reads on demand. */
+  data: ArrayBuffer | Blob;
   /** Epoch ms of the last `put`. */
   addedAt: number;
 }
@@ -55,7 +56,7 @@ async function saveFile(blob: Blob, suggestedName: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function openFile(accept: string[]): Promise<File | null> {
+export function openFile(accept: string[]): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";

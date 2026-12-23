@@ -2,6 +2,7 @@ import { CloudUpload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useReopenEditor } from "../../editor/reopen-context.tsx";
 import { type CloudLink, getPlatform } from "../../platform/index.ts";
+import type { LocalOnlyFile } from "../../sync/engine.ts";
 import { useSession, useSyncStatus } from "../../sync/hooks.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { Button, IconButton } from "../../ui/primitives.tsx";
@@ -21,6 +22,27 @@ function useCloudLink(projectId: string, ...refreshKeys: unknown[]): CloudLink |
   return link;
 }
 
+/** Footage and sound the cloud copy does not have. Read again each time a sync has finished. */
+function useLocalOnly(projectId: string, link: CloudLink | null | undefined): LocalOnlyFile[] {
+  const [files, setFiles] = useState<LocalOnlyFile[]>([]);
+  useEffect(() => {
+    if (!link || link.dirtySinceSync) return;
+    let cancelled = false;
+    void getSyncEngine()
+      .localOnlyFiles(projectId)
+      .then((found) => !cancelled && setFiles(found));
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, link]);
+  return files;
+}
+
+const WHY: Record<LocalOnlyFile["reason"], string> = {
+  "too-large": "too large for the cloud",
+  refused: "not accepted by the cloud",
+};
+
 /** Quiet sync status that sits next to the save status in the top bar. */
 export function EditorSyncStatus({
   projectId,
@@ -38,6 +60,7 @@ export function EditorSyncStatus({
   const status = useSyncStatus(projectId);
   const [tick, setTick] = useState(0);
   const link = useCloudLink(projectId, status, tick);
+  const onlyHere = useLocalOnly(projectId, link);
   const reopen = useReopenEditor();
   const [resolving, setResolving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -67,6 +90,7 @@ export function EditorSyncStatus({
 
   let text: string;
   let state: string;
+  let details = status.message;
   switch (status.phase) {
     case "syncing":
       text = "Syncing…";
@@ -99,6 +123,10 @@ export function EditorSyncStatus({
       } else if (unsaved || link.dirtySinceSync) {
         text = "Changes not synced";
         state = "dirty";
+      } else if (onlyHere.length) {
+        text = `Synced, ${onlyHere.length === 1 ? "1 file" : `${onlyHere.length} files`} only on this device`;
+        state = "dirty";
+        details = onlyHere.map((f) => `${f.name}: ${WHY[f.reason]}`).join("\n");
       } else {
         text = "Synced";
         state = "synced";
@@ -107,7 +135,7 @@ export function EditorSyncStatus({
 
   return (
     <>
-      <span className="sync-status" data-state={state} role="status" title={status.message}>
+      <span className="sync-status" data-state={state} role="status" title={details}>
         <span className="sync-dot" aria-hidden />
         {text}
       </span>

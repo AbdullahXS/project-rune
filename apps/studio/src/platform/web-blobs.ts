@@ -1,6 +1,6 @@
 import type { IDBPDatabase } from "idb";
-import { sha256Hex } from "./hash.ts";
-import type { BlobStore } from "./types.ts";
+import { sha256File, sha256Hex } from "./hash.ts";
+import { type BlobStore, StorageFullError } from "./types.ts";
 import type { BlobRecord } from "./web.ts";
 
 /** Every 64-hex run in a stored value. Deliberately over-inclusive: keeping too much is safe. */
@@ -16,25 +16,48 @@ export function createBlobStore(
   const lockName = `rune-editor:${dbName}`;
   let holders = 0;
 
+  const read = async (sha256: string) =>
+    (await (await db()).get("blobs", sha256)) as BlobRecord | undefined;
+  const has = async (sha256: string) => (await (await db()).count("blobs", sha256)) > 0;
+  /** One transaction, so a failed or interrupted write leaves nothing behind. */
+  const write = async (record: BlobRecord) => {
+    const tx = (await db()).transaction("blobs", "readwrite");
+    try {
+      await Promise.all([tx.store.put(record), tx.done]);
+    } catch (error) {
+      const names = [(error as Error)?.name, tx.error?.name];
+      throw names.includes("QuotaExceededError") ? new StorageFullError() : error;
+    }
+  };
+
   return {
     async put(bytes, mime) {
       const sha256 = await sha256Hex(bytes);
-      const record: BlobRecord = {
-        sha256,
-        mime,
-        data: bytes.slice().buffer,
-        addedAt: Date.now(),
-      };
-      await (await db()).put("blobs", record);
+      await write({ sha256, mime, data: bytes.slice().buffer, addedAt: Date.now() });
       return { sha256, mime, size: bytes.byteLength };
     },
+    async putFile(file, mime, options = {}) {
+      const sha256 = options.sha256 ?? (await sha256File(file, options));
+      options.signal?.throwIfAborted();
+      if (!(await has(sha256))) {
+        await write({ sha256, mime, data: file.slice(0, file.size, mime), addedAt: Date.now() });
+      }
+      return { sha256, mime, size: file.size };
+    },
     async get(sha256) {
-      const record = (await (await db()).get("blobs", sha256)) as BlobRecord | undefined;
-      return record && { sha256, mime: record.mime, bytes: new Uint8Array(record.data) };
+      const record = await read(sha256);
+      if (!record) return undefined;
+      const { data, mime } = record;
+      const buffer = data instanceof Blob ? await data.arrayBuffer() : data;
+      return { sha256, mime, bytes: new Uint8Array(buffer) };
     },
-    async has(sha256) {
-      return (await (await db()).count("blobs", sha256)) > 0;
+    async getFile(sha256) {
+      const record = await read(sha256);
+      if (!record) return undefined;
+      const { data, mime } = record;
+      return data instanceof Blob ? data : new Blob([data], { type: mime });
     },
+    has,
     holdForEditor() {
       holders++;
       let release: () => void = () => {};

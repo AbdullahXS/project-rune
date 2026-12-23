@@ -76,15 +76,16 @@ try {
     console.log("a change made while closing was kept");
     await current.close();
 
-    const rune = (name) => {
+    const rune = async (name) => {
       const file = join(work, `${name}.rune`);
-      writeFileSync(file, packRune(createDocument({ name })));
+      const packed = await packRune(createDocument({ name }));
+      writeFileSync(file, Buffer.from(await packed.arrayBuffer()));
       return file;
     };
-    current = await open(rune("From Explorer"));
+    current = await open(await rune("From Explorer"));
     const third = current.page;
     await expect(third.locator(".project-title")).toHaveText("From Explorer");
-    spawn(exe, [rune("While open")], { env: environment }); // hands over to the running window
+    spawn(exe, [await rune("While open")], { env: environment }); // hands over to the running window
     await expect(third.locator(".project-title")).toHaveText("While open");
     console.log("opens .rune files");
 

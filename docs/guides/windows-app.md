@@ -1,12 +1,22 @@
 # Rune for Windows
 
-Windows 10 or 11, 64-bit, 8 GB of memory. Nothing else has to be installed, and no internet is needed.
+Windows 10 or 11, 64-bit, 8 GB of memory. Nothing else has to be installed.
 
 ## Install
 
-Open `Rune_<version>_x64-setup.exe`. It installs for your Windows account only and needs no administrator. Rune then opens from the Start menu, and by double-clicking a `.rune` file.
+Open `Rune_<version>_x64-setup.exe` and choose **Install**, or **Change folder** first. It takes a few seconds, for your Windows account only, and needs no administrator. Rune then opens by itself; later from the Start menu, or by double-clicking a `.rune` file.
+
+Rune draws its window with Microsoft Edge WebView2, which Windows 11 and nearly every Windows 10 have. If it is missing, the installer gets it from Microsoft. For a computer without internet, take `Rune_<version>_x64-offline-setup.exe`, which brings it along.
 
 Until the installer carries a paid signature, Windows shows "Windows protected your PC". Check that the file comes from where you expect it, then choose **More info** and **Run anyway**.
+
+## Update
+
+When there is a newer version, **Update** appears on the start page. It fetches the new version, checks that it really comes from Rune, installs it and opens Rune again. Projects and settings stay. Nothing is installed until you choose it.
+
+To look for one, Rune asks GitHub for the number of the newest version when it starts. That request holds nothing about you or your projects; GitHub sees your internet address, as any website does. Switch it off under **Settings**, **Check when Rune starts**, and use **Check for updates** there instead.
+
+Versions before 0.1.0-alpha.3 cannot do this yet: install that one once by hand, over the old one.
 
 ## Design
 
@@ -27,10 +37,10 @@ Links for clients need a Rune server they can reach. To work with others, choose
 | Projects | `%LOCALAPPDATA%\dev.rune.desktop` |
 | The workspace on this computer | `%LOCALAPPDATA%\dev.rune.desktop\service` |
 
-To back up, close Rune and copy the whole folder. Uninstalling leaves it in place unless you tick **Delete the application data**.
+To back up, close Rune and copy the whole folder. Removing Rune leaves it in place unless you tick **Delete my projects too**.
 
 ## When something is wrong
 
 - A damaged project opens from its last good copy; the damaged file is kept.
-- **Settings** shows the problems Rune recorded. Nothing is sent anywhere.
+- **Error log** shows the problems Rune recorded. They are not sent anywhere.
 - If the workspace does not start, `service\service.log` in the folder above says why. Your designs are not affected.

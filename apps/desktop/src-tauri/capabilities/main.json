@@ -16,11 +16,21 @@
     "allow-store-delete",
     "allow-store-keys",
     "allow-file-open",
-    "allow-file-save",
+    "allow-media-begin",
+    "allow-media-commit",
+    "allow-media-size",
+    "allow-media-read",
+    "allow-save-begin",
+    "allow-save-commit",
+    "allow-upload-append",
+    "allow-upload-abort",
     "allow-take-opened-files",
     "allow-secret-get",
     "allow-secret-set",
     "allow-secret-delete",
-    "allow-service-start"
+    "allow-service-start",
+    "allow-update-check",
+    "allow-update-install",
+    "core:app:allow-version"
   ]
 }

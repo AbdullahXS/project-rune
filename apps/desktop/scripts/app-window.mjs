@@ -14,8 +14,39 @@ export { expect };
 const at = process.argv.indexOf("--exe");
 export const exe =
   at > 0 ? process.argv[at + 1] : join(root, "apps/desktop/src-tauri/target/release/rune.exe");
-export const data = join(process.env.LOCALAPPDATA, "dev.rune.desktop");
+/** `--id <name>` for a copy built under another name (build:check), which has data of its own. */
+const named = process.argv.indexOf("--id");
+export const id = named > 0 ? process.argv[named + 1] : "dev.rune.desktop";
+export const data = join(process.env.LOCALAPPDATA, id);
 const PORT = 9334;
+
+/** The app that an update opened again: it kept the port, but this script did not start it. */
+export async function attach(exe) {
+  let browser;
+  for (let i = 0; !browser; i++) {
+    await new Promise((ok) => setTimeout(ok, 500));
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch((error) => {
+      if (i > 120) throw error;
+    });
+  }
+  const page = browser.contexts()[0].pages()[0];
+  page.setDefaultTimeout(15_000);
+  await expect(page.locator("#root")).not.toBeEmpty({ timeout: 20_000 });
+  const close = async () => {
+    await browser.close().catch(() => {});
+    execFileSync(
+      "powershell",
+      [
+        "-NoProfile",
+        "-Command",
+        "Get-Process rune | Where-Object Path -eq $env:RUNE_EXE | Stop-Process",
+      ],
+      { env: { ...process.env, RUNE_EXE: exe } },
+    );
+    await new Promise((ok) => setTimeout(ok, 1500));
+  };
+  return { page, close };
+}
 
 export function createApp(exe, work) {
   const errors = [];
@@ -65,7 +96,8 @@ export function createApp(exe, work) {
         await browser.close().catch(() => {});
         await new Promise((ok) => setTimeout(ok, 1500));
       };
-      return { page, close, closeWindow };
+      const left = new Promise((ok) => app.once("exit", ok));
+      return { page, close, closeWindow, left };
     } catch (error) {
       app.kill();
       throw error;

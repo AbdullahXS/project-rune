@@ -1,7 +1,10 @@
-import type { VectorAsset } from "./schema/assets.ts";
+import { objectMaterials, sceneCompositions } from "./scene.ts";
+import type { Asset, VectorAsset } from "./schema/assets.ts";
+import type { Composition, Layer } from "./schema/composition.ts";
 import type { RuneDocument } from "./schema/document.ts";
 import { canContain, type RuneNode } from "./schema/nodes.ts";
 import type { TokenRef } from "./schema/primitives.ts";
+import type { Scene } from "./schema/scene.ts";
 import { STYLE_TARGETS, styleAssetIds } from "./schema/style.ts";
 import { isTokenRef, resolveToken, visitTokenRefs } from "./tokens.ts";
 
@@ -28,7 +31,7 @@ function tokenIssues(doc: RuneDocument, value: unknown, path: string, out: Issue
 function assetIssue(
   doc: RuneDocument,
   assetId: string,
-  kind: "image" | "vector",
+  kind: Exclude<Asset["kind"], "font">,
   path: string,
 ): Issue | null {
   const asset = has(doc.assets, assetId) ? doc.assets[assetId] : undefined;
@@ -183,6 +186,195 @@ export function vectorAssetIssues(doc: RuneDocument, asset: VectorAsset): Issue[
   return out;
 }
 
+/** Rules of one layer: its assets, tokens, parent, matte and nested composition fit the project. */
+export function layerIssues(doc: RuneDocument, comp: Composition, layer: Layer): Issue[] {
+  const out: Issue[] = [];
+  const path = `compositions.${comp.id}.layers.${layer.id}`;
+  const add = (code: string, message: string) => out.push({ code, message, path });
+  if (layer.end <= layer.start) add("layer-time", `"${layer.name}" must end after it starts`);
+  tokenIssues(doc, layer.props, `${path}.props`, out);
+  tokenIssues(doc, layer.effects, `${path}.effects`, out);
+  if (
+    layer.type === "image" ||
+    layer.type === "vector" ||
+    layer.type === "video" ||
+    layer.type === "audio"
+  ) {
+    const issue = assetIssue(doc, layer.props.assetId, layer.type, `${path}.props.assetId`);
+    if (issue) out.push(issue);
+  }
+  if (layer.type === "shape" && layer.props.shape === "path" && !layer.props.path) {
+    add("layer-path", `"${layer.name}" has no path`);
+  }
+  const animators = layer.type === "text" ? (layer.props.animators ?? []) : [];
+  const ids = [...layer.masks, ...layer.effects, ...animators].map((x) => x.id);
+  if (new Set(ids).size !== ids.length) {
+    add("id-mismatch", "Masks, effects and animators need their own ids");
+  }
+  if (layer.matte) {
+    if (layer.matte.layerId === layer.id) add("matte", "A layer cannot be its own matte");
+    else if (!has(comp.layers, layer.matte.layerId)) add("matte", "The matte layer does not exist");
+    else {
+      const seen = new Set([layer.id]);
+      let next: string | undefined = layer.matte.layerId;
+      while (next && has(comp.layers, next)) {
+        if (seen.has(next)) {
+          add("matte", "Mattes cannot use each other in a circle");
+          break;
+        }
+        seen.add(next);
+        next = comp.layers[next]?.matte?.layerId;
+      }
+    }
+  }
+  const seen = new Set([layer.id]);
+  let parent = layer.parentId;
+  while (parent !== undefined) {
+    if (!has(comp.layers, parent)) {
+      add("layer-parent", "The parent layer does not exist");
+      break;
+    }
+    if (seen.has(parent)) {
+      add("layer-parent", "A layer cannot follow itself");
+      break;
+    }
+    seen.add(parent);
+    parent = comp.layers[parent]?.parentId;
+  }
+  if (layer.type === "comp") {
+    const target = layer.props.compId;
+    if (!doc.compositions || !has(doc.compositions, target)) {
+      add("missing-composition", `Composition ${target} does not exist`);
+    } else if (compositionReaches(doc, target, comp.id)) {
+      add("composition-cycle", "A composition cannot contain itself");
+    }
+  }
+  if (layer.type === "scene") {
+    const { sceneId, cameraId } = layer.props;
+    const scene = doc.scenes && has(doc.scenes, sceneId) ? doc.scenes[sceneId] : undefined;
+    if (!scene) add("missing-scene", `Scene ${sceneId} does not exist`);
+    else {
+      if (cameraId && scene.objects[cameraId]?.type !== "camera") {
+        add("scene-camera", `"${layer.name}" looks through a camera that does not exist`);
+      }
+      if (sceneCompositions(scene).some((id) => compositionReaches(doc, id, comp.id))) {
+        add("composition-cycle", "A composition cannot contain itself");
+      }
+    }
+  }
+  return out;
+}
+
+/** True when drawing composition `from` would draw `target`. */
+export function compositionReaches(doc: RuneDocument, from: string, target: string): boolean {
+  const seen = new Set<string>();
+  const stack = [from];
+  while (stack.length > 0) {
+    const id = stack.pop() as string;
+    if (id === target) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const comp = doc.compositions && has(doc.compositions, id) ? doc.compositions[id] : undefined;
+    for (const l of Object.values(comp?.layers ?? {})) {
+      if (l.type === "comp") stack.push(l.props.compId);
+      if (l.type === "scene") {
+        const scene = doc.scenes?.[l.props.sceneId];
+        if (scene) stack.push(...sceneCompositions(scene));
+      }
+    }
+  }
+  return false;
+}
+
+/** Rules of a 3D scene. Loops through its textures are found from the compositions that show it. */
+export function sceneIssues(doc: RuneDocument, scene: Scene): Issue[] {
+  const out: Issue[] = [];
+  const path = `scenes.${scene.id}`;
+  const add = (code: string, message: string) => out.push({ code, message, path });
+  const { objects, materials } = scene;
+  tokenIssues(doc, [objects, materials, scene.background], path, out);
+  const ids = Object.keys(objects);
+  const order = new Set(scene.objectOrder);
+  if (
+    order.size !== scene.objectOrder.length ||
+    order.size !== ids.length ||
+    ids.some((id) => !order.has(id))
+  ) {
+    add("object-order", "objectOrder must list every object once");
+  }
+  const asset = (id: string, kind: Exclude<Asset["kind"], "font">) => {
+    const issue = assetIssue(doc, id, kind, path);
+    if (issue) out.push(issue);
+  };
+  for (const [key, o] of Object.entries(objects)) {
+    if (o.id !== key) add("id-mismatch", `Object key ${key} ≠ id ${o.id}`);
+    const seen = new Set([key]);
+    for (let parent = o.parentId; parent; parent = objects[parent]?.parentId) {
+      if (!has(objects, parent)) {
+        add("object-parent", `The group of "${o.name}" does not exist`);
+        break;
+      }
+      if (seen.has(parent)) {
+        add("object-parent", `"${o.name}" cannot be inside itself`);
+        break;
+      }
+      seen.add(parent);
+    }
+    for (const id of objectMaterials(o)) {
+      if (!has(materials, id)) add("missing-material", `A material of "${o.name}" does not exist`);
+    }
+    if (o.type === "vector") asset(o.assetId, "vector");
+    if (o.type === "model") asset(o.assetId, "model");
+    if (o.type === "text") {
+      const own = (o.animators ?? []).map((a) => a.id);
+      if (new Set(own).size !== own.length) add("id-mismatch", "Animators need their own ids");
+    }
+    if (o.type === "camera") {
+      const focus = o.blur?.focus.kind === "object" ? o.blur.focus.objectId : undefined;
+      for (const id of [o.targetId, focus]) {
+        if (id === key) add("scene-camera", `"${o.name}" cannot look at itself`);
+        else if (id && !has(objects, id)) add("scene-camera", `"${o.name}" looks at nothing`);
+      }
+    }
+  }
+  for (const [key, m] of Object.entries(materials)) {
+    if (m.id !== key) add("id-mismatch", `Material key ${key} ≠ id ${m.id}`);
+    for (const texture of Object.values(m.maps ?? {})) {
+      if (!texture) continue;
+      if (texture.source.kind === "asset") asset(texture.source.assetId, "image");
+      else if (!doc.compositions || !has(doc.compositions, texture.source.compId)) {
+        add("missing-composition", `Composition ${texture.source.compId} does not exist`);
+      }
+    }
+  }
+  if (scene.environment.source.kind === "asset") {
+    asset(scene.environment.source.assetId, "environment");
+  }
+  return out;
+}
+
+export function compositionIssues(doc: RuneDocument, comp: Composition): Issue[] {
+  const out: Issue[] = [];
+  const path = `compositions.${comp.id}`;
+  tokenIssues(doc, comp.background, `${path}.background`, out);
+  const ids = Object.keys(comp.layers);
+  const order = new Set(comp.layerOrder);
+  if (
+    order.size !== comp.layerOrder.length ||
+    order.size !== ids.length ||
+    ids.some((id) => !order.has(id))
+  ) {
+    out.push({ code: "layer-order", message: "layerOrder must list every layer once", path });
+  }
+  for (const [key, layer] of Object.entries(comp.layers)) {
+    if (layer.id !== key) {
+      out.push({ code: "id-mismatch", message: `Layer key ${key} ≠ id ${layer.id}`, path });
+    }
+    out.push(...layerIssues(doc, comp, layer));
+  }
+  return out;
+}
+
 /**
  * Semantic integrity beyond the Zod schema: tree consistency, containment, reachability,
  * unique slugs, token/asset references. Returns an empty array for a valid document.
@@ -319,6 +511,18 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
 
   for (const asset of Object.values(doc.assets)) {
     if (asset.kind === "vector") out.push(...vectorAssetIssues(doc, asset));
+  }
+  for (const [key, comp] of Object.entries(doc.compositions ?? {})) {
+    if (comp.id !== key) {
+      out.push({ code: "id-mismatch", message: `Composition key ${key} ≠ id ${comp.id}` });
+    }
+    out.push(...compositionIssues(doc, comp));
+  }
+  for (const [key, scene] of Object.entries(doc.scenes ?? {})) {
+    if (scene.id !== key) {
+      out.push({ code: "id-mismatch", message: `Scene key ${key} ≠ id ${scene.id}` });
+    }
+    out.push(...sceneIssues(doc, scene));
   }
   return out;
 }

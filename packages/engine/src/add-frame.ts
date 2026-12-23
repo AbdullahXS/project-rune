@@ -6,6 +6,7 @@ import {
   commit,
   createId,
   type IdFactory,
+  isMediaAsset,
   type NodeSpec,
   type Operation,
   type RuneDocument,
@@ -100,6 +101,8 @@ export function addFrame(
   const assets = new Map<string, string>();
   const operations: Operation[] = [];
   for (const asset of Object.values(source.assets)) {
+    // A generated page never shows footage or sound.
+    if (isMediaAsset(asset)) continue;
     // A picture or drawing the project already has is used as it is.
     if (asset.kind !== "vector" && doc.assets[asset.id]) continue;
     const mine = remap(asset, colours, new Map());

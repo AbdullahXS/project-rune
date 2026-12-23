@@ -13,6 +13,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -52,7 +53,10 @@ mkdirSync(python, { recursive: true });
 // Windows' own tar reads zip files; another one may come first in PATH.
 run(join(process.env.SystemRoot, "System32/tar.exe"), ["-xf", zip, "-C", python]);
 // The only folders this Python looks in: nothing installed on the computer can get in its way.
-writeFileSync(join(python, "python312._pth"), "python312.zip\n.\n..\\site\n..\\backend\n");
+writeFileSync(
+  join(python, "python312._pth"),
+  "python312.zip\n.\n..\\site.zip\n..\\site\n..\\backend\n",
+);
 
 const wanted = join(cache, "service-requirements.txt");
 writeFileSync(
@@ -98,26 +102,26 @@ const lacking = readdirSync(out, { recursive: true, withFileTypes: true })
 if (lacking.length)
   throw new Error(`These need msvcp140.dll, which must then be added here: ${lacking.join(", ")}`);
 
-// Compiled ahead, so the first start is quick and nothing is written beside the program.
-run(join(python, "python.exe"), [
-  ...["-m", "compileall", "-q", "--invalidation-mode", "unchecked-hash"],
-  ...[site, join(out, "backend/app"), join(out, "backend/migrations")],
-]);
+requireLicences();
+run(join(python, "python.exe"), [join(root, "apps/desktop/scripts/pack-service.py"), out]);
 run(join(python, "python.exe"), ["-c", "import app.local, app.main, pgserver, uvicorn"]);
 
 const crates = writeLicences(root, out);
-const bare = readdirSync(site)
-  .filter((name) => name.endsWith(".dist-info"))
-  .filter(
-    (name) =>
-      !readdirSync(join(site, name), { recursive: true }).some((f) =>
-        /(^|[\\/])(licen[cs]e|copying|notice)/i.test(f),
-      ),
-  );
-if (bare.length) throw new Error(`These bring no licence text: ${bare.join(", ")}`);
 console.log(`licences: ${crates} Rust packages, PostgreSQL, Python and its packages`);
 
-let bytes = 0;
-for (const f of readdirSync(out, { recursive: true, withFileTypes: true }))
-  if (f.isFile()) bytes += readFileSync(join(f.parentPath, f.name)).length;
-console.log(`service ready: ${Math.round(bytes / 1e6)} MB`);
+const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
+const bytes = files.reduce((sum, f) => sum + statSync(join(f.parentPath, f.name)).size, 0);
+console.log(`service ready: ${files.length} files, ${Math.round(bytes / 1e6)} MB`);
+
+/** The licences go into the packed site with their packages. */
+function requireLicences() {
+  const bare = readdirSync(site)
+    .filter((name) => name.endsWith(".dist-info"))
+    .filter(
+      (name) =>
+        !readdirSync(join(site, name), { recursive: true }).some((f) =>
+          /(^|[\\/])(licen[cs]e|copying|notice)/i.test(f),
+        ),
+    );
+  if (bare.length) throw new Error(`These bring no licence text: ${bare.join(", ")}`);
+}

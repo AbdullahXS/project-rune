@@ -1,5 +1,7 @@
-import type { Asset, RuneDocument } from "@rune/document";
+import { type Asset, isMediaAsset, type RuneDocument } from "@rune/document";
 import { FONT_ACCEPT, IMAGE_ACCEPT, importFile } from "../../features/assets/import.ts";
+import { MEDIA_ACCEPT } from "../../features/assets/media-import.ts";
+import { LIGHT_ACCEPT, MODEL_ACCEPT } from "../../features/assets/scene-import.ts";
 import { getPlatform } from "../../platform/index.ts";
 import type { EditorStore } from "../../store/editor-store.ts";
 
@@ -20,9 +22,19 @@ export async function addFiles(store: EditorStore, files: readonly File[]): Prom
   return errors;
 }
 
+const ACCEPT: Record<Asset["kind"], string[]> = {
+  image: IMAGE_ACCEPT,
+  vector: IMAGE_ACCEPT,
+  font: FONT_ACCEPT,
+  video: MEDIA_ACCEPT,
+  audio: MEDIA_ACCEPT,
+  model: MODEL_ACCEPT,
+  environment: LIGHT_ACCEPT,
+};
+
 /** Picks a file of the same kind and swaps the asset's content; everything using it updates. */
 export async function replaceAsset(store: EditorStore, asset: Asset): Promise<string | null> {
-  const file = await getPlatform().files.open(asset.kind === "font" ? FONT_ACCEPT : IMAGE_ACCEPT);
+  const file = await getPlatform().files.open(ACCEPT[asset.kind]);
   if (!file) return null;
   const result = await importFile(file);
   if (!result.ok) return result.message;
@@ -51,8 +63,9 @@ export function usedAssets(doc: RuneDocument): Set<string> {
 export function removeUnused(store: EditorStore): number {
   const { doc, dispatch } = store.getState();
   const used = usedAssets(doc);
+  // Files of compositions are not listed here, so this does not remove them either.
   const ops = Object.keys(doc.assets)
-    .filter((id) => !used.has(id))
+    .filter((id) => !used.has(id) && !isMediaAsset(doc.assets[id]))
     .map((assetId) => ({ type: "asset.remove", params: { assetId } }));
   if (ops.length > 0) dispatch(ops, { label: "Remove unused assets" });
   return ops.length;

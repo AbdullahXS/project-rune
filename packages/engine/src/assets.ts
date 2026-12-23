@@ -199,7 +199,7 @@ export function documentIndex(doc: RuneDocument): IndexEntry[] {
         ? paint
         : undefined;
   return Object.values(doc.assets).flatMap((asset) => {
-    if (asset.kind === "font") return [];
+    if (asset.kind !== "image" && asset.kind !== "vector") return [];
     const vector = asset.kind === "vector";
     const size: [number, number] = vector
       ? [asset.viewBox[2], asset.viewBox[3]]

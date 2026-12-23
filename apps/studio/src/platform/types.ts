@@ -1,4 +1,5 @@
 import type { RuneDocument, VisualDNA } from "@rune/document";
+import type { FileProgress } from "./hash.ts";
 
 /**
  * Link between a local project and its cloud copy. Absent on local-only projects and on every
@@ -39,6 +40,16 @@ export interface BrandKit {
   updatedAt: string;
 }
 
+/** A write failed for want of space; the message says what to do about it. */
+export class StorageFullError extends Error {
+  constructor() {
+    super(
+      "There is not enough free space on this device to store this file. Free some space, then try again.",
+    );
+    this.name = "StorageFullError";
+  }
+}
+
 /** Raw bytes of an imported image or font, addressed by the SHA-256 of their content. */
 export interface StoredBlob {
   sha256: string;
@@ -56,6 +67,18 @@ export interface BlobStore {
   /** Idempotent: the same bytes are stored once. */
   put(bytes: Uint8Array, mime: string): Promise<BlobInfo>;
   get(sha256: string): Promise<StoredBlob | undefined>;
+  /**
+   * `put` for footage and sound: the file is hashed and stored in pieces, never held whole in
+   * memory. Stored completely or not at all. `sha256` may be given by a caller that has just
+   * computed it from this very file.
+   */
+  putFile(
+    file: Blob,
+    mime: string,
+    options?: FileProgress & { sha256?: string },
+  ): Promise<BlobInfo>;
+  /** A stored file of any kind, without reading it into memory where the platform allows. */
+  getFile(sha256: string): Promise<Blob | undefined>;
   has(sha256: string): Promise<boolean>;
   /**
    * Deletes blobs that no stored project or brand kit mentions and that are not in `keep`.
@@ -146,6 +169,14 @@ export interface PlatformAdapter {
    * the person is asked first. Browsers have an event of their own for this.
    */
   beforeClose?(ready: () => Promise<boolean>): () => void;
+  /** Where Rune is installed as an app: newer versions of it. */
+  updates?: {
+    current(): Promise<string>;
+    /** The newer version, or null. */
+    check(): Promise<string | null>;
+    /** Fetches and installs what `check` found. The app closes and opens again. */
+    install(onPercent: (percent: number) => void): Promise<void>;
+  };
   files: {
     save(blob: Blob, suggestedName: string): Promise<void>;
     open(accept: string[]): Promise<File | null>;

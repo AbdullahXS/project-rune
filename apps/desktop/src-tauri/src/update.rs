@@ -1,0 +1,85 @@
+//! New versions of Rune. The package behind this accepts only what Rune's own key has signed, for the
+//! version it says it is. Nothing is fetched or installed until the person asks for it.
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use tauri::{ipc::Channel, AppHandle, Manager, State};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+#[derive(Default)]
+pub struct Updates(Mutex<Option<Update>>);
+
+fn text(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+/// The installer waits here. Gone again at the next start.
+fn folder(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(text)?
+        .join("update"))
+}
+
+pub fn tidy(app: &AppHandle) {
+    if let Ok(folder) = folder(app) {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
+/// The newer version there is, if any.
+#[tauri::command]
+pub async fn update_check(
+    app: AppHandle,
+    updates: State<'_, Updates>,
+) -> Result<Option<String>, String> {
+    let exe = std::env::current_exe().map_err(text)?;
+    let home = exe.parent().ok_or("Rune has no folder")?;
+    let found = app
+        .updater_builder()
+        .timeout(Duration::from_secs(20))
+        // This copy is the one to replace, wherever it is. It must stay the last option.
+        .installer_arg(format!("/D={}", home.display()))
+        .build()
+        .map_err(text)?
+        .check()
+        .await
+        .map_err(text)?;
+    let version = found.as_ref().map(|u| u.version.clone());
+    *updates.0.lock().map_err(text)? = found;
+    Ok(version)
+}
+
+/// Fetches the version found last, and hands over to its installer, which opens Rune again.
+#[tauri::command]
+pub async fn update_install(
+    app: AppHandle,
+    updates: State<'_, Updates>,
+    percent: Channel<u8>,
+) -> Result<(), String> {
+    let update = updates.0.lock().map_err(text)?.clone();
+    let update = update.ok_or("There is no newer version")?;
+    let (mut have, mut said) = (0u64, 0u8);
+    let bytes = update
+        .download(
+            |part, total| {
+                have += part as u64;
+                let now = (have * 100 / total.unwrap_or(u64::MAX).max(1)).min(100) as u8;
+                if now > said {
+                    said = now;
+                    let _ = percent.send(now);
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(text)?;
+    let folder = folder(&app)?;
+    std::fs::create_dir_all(&folder).map_err(text)?;
+    // The installer is written to the folder for passing files, which not every computer lets
+    // programs start from.
+    std::env::set_var("TMP", &folder);
+    update.install(bytes).map_err(text)
+}

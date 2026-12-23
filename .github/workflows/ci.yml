@@ -239,14 +239,38 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
+      - name: Installer checks
+        working-directory: apps/desktop/setup
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
       - name: Build installers
         run: pnpm --filter @rune/desktop desktop:build
+
+      # From alpha 2 on, whose installer was another one: people must get to the new version from there.
+      - name: Install, update and remove Rune
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release download v0.1.0-alpha.2 -R "$GITHUB_REPOSITORY" -p '*_x64-setup.exe' -O "$RUNNER_TEMP/former.exe"
+          node apps/desktop/scripts/check-setup.mjs --former "$(cygpath -w "$RUNNER_TEMP/former.exe")"
+          node apps/desktop/scripts/check-setup.mjs
+
+      - name: Use the installed app
+        shell: bash
+        run: |
+          to="$(cygpath -w "$RUNNER_TEMP")\\Rune"
+          MSYS_NO_PATHCONV=1 apps/desktop/src-tauri/target/release/bundle/setup/Rune_*_x64-setup.exe /S /N "/D=$to"
+          node apps/desktop/scripts/check-app.mjs --exe "$to\\rune.exe"
 
       # Unsigned: Windows SmartScreen warns until a code-signing certificate is configured.
       - uses: actions/upload-artifact@v4
         with:
           name: rune-windows
-          path: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          path: apps/desktop/src-tauri/target/release/bundle/setup/*.exe
 
   dependencies:
     name: Dependency security (npm, Python, Rust)

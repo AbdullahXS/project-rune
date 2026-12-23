@@ -1,5 +1,5 @@
 /** A snapshot's document, checked, with object URLs for the files it refers to. */
-import { loadDocument, type RuneDocument } from "@rune/document";
+import { isMediaAsset, loadDocument, type RuneDocument } from "@rune/document";
 import { useEffect, useRef, useState } from "react";
 
 export type AssetFetch = (sha256: string) => Promise<Blob | ArrayBuffer | null>;
@@ -31,7 +31,8 @@ export function useSnapshot(raw: unknown, fetchAsset: AssetFetch): Snapshot {
       }
       const urls = new Map<string, string>();
       for (const asset of Object.values(loaded.doc.assets)) {
-        if (asset.kind === "vector") continue;
+        // Pages never show footage or sound.
+        if (asset.kind === "vector" || isMediaAsset(asset)) continue;
         const blob = await fetcher.current(asset.storage.sha256).catch(() => null);
         if (cancelled) return;
         if (!blob) continue;

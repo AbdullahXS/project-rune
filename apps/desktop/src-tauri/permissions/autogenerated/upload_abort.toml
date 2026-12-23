@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-upload-abort"
+description = "Enables the upload_abort command without any pre-configured scope."
+commands.allow = ["upload_abort"]
+
+[[permission]]
+identifier = "deny-upload-abort"
+description = "Denies the upload_abort command without any pre-configured scope."
+commands.deny = ["upload_abort"]

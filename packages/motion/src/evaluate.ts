@@ -1,0 +1,426 @@
+import {
+  type Animated,
+  type BezierPath,
+  type Composition,
+  type CurvePoints,
+  EFFECTS,
+  type Effect,
+  type EffectParam,
+  type EffectType,
+  isTokenRef,
+  type Layer,
+  type LayerBlendMode,
+  type LayerProps,
+  type Mask,
+  type RuneDocument,
+  resolveToken,
+  type TextAnimator,
+  type Vec2,
+} from "@rune/document";
+import { mediaTime } from "./audio.ts";
+import {
+  mixColor,
+  numberAt,
+  parseHex,
+  pathAt,
+  positionAt,
+  type Rgba,
+  sample,
+  vecAt,
+} from "./interpolate.ts";
+import { isAnimated } from "./keys.ts";
+import { IDENTITY, type Matrix, multiply, transformMatrix } from "./matrix.ts";
+import { repeatCopies } from "./repeat.ts";
+import { type SceneFrame, sceneAt } from "./scene.ts";
+import { type FrameSelector, selectorAt } from "./selector.ts";
+
+/** Everything the renderer needs to draw one moment. Plain data: no keys, tokens or DOM. */
+export interface Frame {
+  compositionId: string;
+  width: number;
+  height: number;
+  time: number;
+  background: Rgba;
+  /** Visible layers, bottom to top. Layers only used as a matte are not in the list. */
+  layers: FrameLayer[];
+}
+
+export interface FrameLayer {
+  id: string;
+  /** Layer pixels to composition pixels, parents included. */
+  matrix: Matrix;
+  opacity: number;
+  blend: LayerBlendMode;
+  content: FrameContent;
+  masks: FrameMask[];
+  effects: FrameEffect[];
+  matte?: { layer: FrameLayer; mode: "alpha" | "alpha-inverted" | "luma" | "luma-inverted" };
+  motionBlur: boolean;
+}
+
+export interface FramePaint {
+  fill: Rgba | null;
+  gradient?: { type: "linear" | "radial"; angle: number; stops: { color: Rgba; at: number }[] };
+  stroke: Rgba | null;
+  strokeWidth: number;
+  strokeCap: "butt" | "round" | "square";
+  strokeJoin: "miter" | "round" | "bevel";
+}
+
+export type FrameContent =
+  | {
+      type: "shape";
+      shape: LayerProps<"shape">["shape"];
+      size: Vec2;
+      radius: number;
+      points: number;
+      inner: number;
+      path?: BezierPath;
+      paint: FramePaint;
+      trim?: { start: number; end: number; offset: number };
+      dash?: { length: number; gap: number; offset: number };
+      wiggle?: { size: number; detail: number; evolution: number; seed: number };
+      /** Where each copy stands and how visible it is, first copy first. */
+      copies?: { matrix: Matrix; opacity: number }[];
+    }
+  | {
+      type: "text";
+      text: string;
+      /** Key in `dna.font`. */
+      font: string;
+      weight: number;
+      italic: boolean;
+      size: number;
+      tracking: number;
+      leading: number;
+      align: "left" | "center" | "right";
+      width?: number;
+      /** Letter spacing or size is animated: letters move apart instead of being drawn again. */
+      elastic: boolean;
+      paint: FramePaint;
+      animators: FrameTextAnimator[];
+      path?: BezierPath;
+      pathOffset: number;
+    }
+  | { type: "image" | "vector"; assetId: string }
+  /** `time` is inside the file, in seconds. */
+  | { type: "video"; assetId: string; time: number }
+  | { type: "comp"; frame: Frame }
+  | { type: "scene"; scene: SceneFrame }
+  | { type: "adjustment" };
+
+/** One animator at one moment. `unitWeights` tells how strongly each unit takes it. */
+export interface FrameTextAnimator {
+  selector: FrameSelector;
+  /** Added per unit, times its weight. Scale 1, opacity 1 and no colour change nothing. */
+  position: Vec2;
+  scale: Vec2;
+  rotation: number;
+  opacity: number;
+  blur: number;
+  tracking: number;
+  fill: Rgba | null;
+}
+
+export interface FrameMask {
+  mode: "add" | "subtract" | "intersect";
+  inverted: boolean;
+  path: BezierPath;
+  feather: number;
+  expansion: number;
+  opacity: number;
+}
+
+export type FrameEffectValue = number | string | Rgba | Vec2 | CurvePoints;
+/** Every parameter of the effect is present, defaults filled in. Colours are `Rgba`. */
+export interface FrameEffect {
+  type: EffectType;
+  params: Record<string, FrameEffectValue>;
+}
+
+const CLEAR: Rgba = [0, 0, 0, 0];
+const parsed = new Map<string, Rgba>();
+
+export function resolveColor(doc: RuneDocument, value: unknown): Rgba {
+  const raw = isTokenRef(value)
+    ? (resolveToken(doc.dna, value.token) as { value?: string } | undefined)?.value
+    : value;
+  if (typeof raw !== "string" || !raw.startsWith("#")) return CLEAR;
+  let color = parsed.get(raw);
+  if (!color) {
+    if (parsed.size > 5000) parsed.clear();
+    color = parseHex(raw);
+    parsed.set(raw, color);
+  }
+  return color;
+}
+
+export const colorAt = (doc: RuneDocument, value: Animated<LayerColor>, t: number): Rgba =>
+  sample(
+    value,
+    t,
+    (v) => resolveColor(doc, v),
+    (a, b, k) => mixColor(resolveColor(doc, a.v), resolveColor(doc, b.v), k),
+  );
+type LayerColor = string | { token: string };
+
+export const isVisibleAt = (layer: Pick<Layer, "start" | "end">, t: number) =>
+  t >= layer.start - 1e-6 && t < layer.end - 1e-6;
+
+const ownMatrix = ({ transform: f }: Layer, t: number) =>
+  transformMatrix({
+    anchor: vecAt(f.anchor, t),
+    position: positionAt(f.position, t),
+    scale: vecAt(f.scale, t),
+    rotation: numberAt(f.rotation, t),
+  });
+
+/** Transform of what the layer follows: the space its position is given in. */
+export function parentMatrix(comp: Composition, layer: Layer, t: number): Matrix {
+  let matrix = IDENTITY;
+  const seen = new Set([layer.id]);
+  let id = layer.parentId;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const parent: Layer | undefined = comp.layers[id];
+    if (!parent) break;
+    matrix = multiply(ownMatrix(parent, t), matrix);
+    id = parent.parentId;
+  }
+  return matrix;
+}
+
+export const layerMatrix = (comp: Composition, layer: Layer, t: number): Matrix =>
+  multiply(parentMatrix(comp, layer, t), ownMatrix(layer, t));
+
+function paintAt(doc: RuneDocument, p: LayerProps<"shape" | "text">, t: number): FramePaint {
+  return {
+    fill: p.fill && colorAt(doc, p.fill, t),
+    ...(p.fillGradient && {
+      gradient: {
+        type: p.fillGradient.type,
+        angle: p.fillGradient.angle ?? 180,
+        stops: p.fillGradient.stops.map((s) => ({ color: resolveColor(doc, s.color), at: s.at })),
+      },
+    }),
+    stroke: p.stroke && colorAt(doc, p.stroke, t),
+    strokeWidth: numberAt(p.strokeWidth, t),
+    strokeCap: p.strokeCap ?? "butt",
+    strokeJoin: p.strokeJoin ?? "miter",
+  };
+}
+
+function contentAt(doc: RuneDocument, layer: Layer, t: number, depth: number): FrameContent | null {
+  switch (layer.type) {
+    case "shape": {
+      const p = layer.props;
+      return {
+        type: "shape",
+        shape: p.shape,
+        size: vecAt(p.size, t),
+        radius: numberAt(p.radius, t),
+        points: numberAt(p.points, t),
+        inner: numberAt(p.inner, t),
+        ...(p.path && { path: pathAt(p.path, t) }),
+        paint: paintAt(doc, p, t),
+        ...(p.trim && {
+          trim: {
+            start: numberAt(p.trim.start, t),
+            end: numberAt(p.trim.end, t),
+            offset: numberAt(p.trim.offset, t),
+          },
+        }),
+        ...(p.dash && {
+          dash: {
+            length: numberAt(p.dash.length, t),
+            gap: numberAt(p.dash.gap, t),
+            offset: numberAt(p.dash.offset, t),
+          },
+        }),
+        ...(p.wiggle && {
+          wiggle: {
+            size: numberAt(p.wiggle.size, t),
+            detail: numberAt(p.wiggle.detail, t),
+            evolution: numberAt(p.wiggle.evolution, t),
+            seed: p.wiggle.seed,
+          },
+        }),
+        ...(p.repeat && {
+          copies: repeatCopies({
+            copies: numberAt(p.repeat.copies, t),
+            offset: numberAt(p.repeat.offset, t),
+            position: vecAt(p.repeat.position, t),
+            scale: vecAt(p.repeat.scale, t),
+            rotation: numberAt(p.repeat.rotation, t),
+            fade: numberAt(p.repeat.fade, t),
+          }),
+        }),
+      };
+    }
+    case "text": {
+      const p = layer.props;
+      return {
+        type: "text",
+        text: p.text,
+        font: p.font.token.slice("font.".length),
+        weight: p.weight,
+        italic: p.italic ?? false,
+        size: numberAt(p.size, t),
+        tracking: numberAt(p.tracking, t),
+        leading: numberAt(p.leading, t),
+        align: p.align,
+        ...(p.width !== undefined && { width: p.width }),
+        elastic: isAnimated(p.tracking) || isAnimated(p.size),
+        paint: paintAt(doc, p, t),
+        animators: (p.animators ?? []).flatMap((a) => (a.off ? [] : [animatorAt(doc, a, t)])),
+        ...(p.path && { path: pathAt(p.path, t) }),
+        pathOffset: p.pathOffset ? numberAt(p.pathOffset, t) : 0,
+      };
+    }
+    case "image":
+    case "vector":
+      return { type: layer.type, assetId: layer.props.assetId };
+    case "video": {
+      const asset = doc.assets[layer.props.assetId];
+      if (asset?.kind !== "video") return null;
+      const time = mediaTime(layer, asset.storage.duration, t);
+      return time === null ? null : { type: "video", assetId: asset.id, time };
+    }
+    case "comp": {
+      const nested = doc.compositions?.[layer.props.compId];
+      const time = (t - layer.start) * layer.props.speed + layer.props.offset;
+      if (!nested || depth >= 32 || time < 0 || time >= nested.duration) return null;
+      return { type: "comp", frame: frameAt(doc, nested, time, depth + 1) };
+    }
+    case "scene": {
+      const { sceneId, cameraId, width, height, offset, speed } = layer.props;
+      const scene = doc.scenes?.[sceneId];
+      const time = (t - layer.start) * speed + offset;
+      if (!scene || depth >= 32) return null;
+      return {
+        type: "scene",
+        scene: sceneAt(doc, scene, time, { width, height, ...(cameraId && { cameraId }) }, depth),
+      };
+    }
+    case "adjustment":
+      return { type: "adjustment" };
+    case "audio":
+    case "null":
+      return null;
+  }
+}
+
+function animatorAt(doc: RuneDocument, a: TextAnimator, t: number): FrameTextAnimator {
+  return {
+    selector: selectorAt(a.selector, t),
+    position: a.position ? vecAt(a.position, t) : [0, 0],
+    scale: a.scale ? vecAt(a.scale, t) : [1, 1],
+    rotation: a.rotation ? numberAt(a.rotation, t) : 0,
+    opacity: a.opacity ? numberAt(a.opacity, t) : 1,
+    blur: a.blur ? numberAt(a.blur, t) : 0,
+    tracking: a.tracking ? numberAt(a.tracking, t) : 0,
+    fill: a.fill ? colorAt(doc, a.fill, t) : null,
+  };
+}
+
+const maskAt = (mask: Mask, t: number): FrameMask[] =>
+  mask.mode === "none"
+    ? []
+    : [
+        {
+          mode: mask.mode,
+          inverted: mask.inverted ?? false,
+          path: pathAt(mask.path, t),
+          feather: numberAt(mask.feather, t),
+          expansion: numberAt(mask.expansion, t),
+          opacity: numberAt(mask.opacity, t),
+        },
+      ];
+
+export function effectAt(doc: RuneDocument, effect: Effect, t: number): FrameEffect {
+  const given = effect.params as Record<string, unknown>;
+  const params: Record<string, FrameEffectValue> = {};
+  for (const [key, spec] of Object.entries(EFFECTS[effect.type].params) as [
+    string,
+    EffectParam,
+  ][]) {
+    const value = given[key];
+    switch (spec.kind) {
+      case "number":
+        params[key] = value ? numberAt(value as Animated<number>, t) : spec.default;
+        break;
+      case "color":
+        params[key] = value
+          ? colorAt(doc, value as Animated<LayerColor>, t)
+          : resolveColor(doc, spec.default);
+        break;
+      case "point":
+        params[key] = value ? vecAt(value as Animated<Vec2>, t) : spec.default;
+        break;
+      case "choice":
+        params[key] = (value as string | undefined) ?? spec.default;
+        break;
+      case "curve":
+        params[key] = (value as CurvePoints | undefined) ?? [
+          [0, 0],
+          [1, 1],
+        ];
+    }
+  }
+  return { type: effect.type, params };
+}
+
+function layerAt(
+  doc: RuneDocument,
+  comp: Composition,
+  layer: Layer,
+  t: number,
+  depth: number,
+): FrameLayer | null {
+  if (!isVisibleAt(layer, t)) return null;
+  const content = contentAt(doc, layer, t, depth);
+  if (!content) return null;
+  const matteLayer = layer.matte && comp.layers[layer.matte.layerId];
+  // A matte outside its own time shows nothing, so an inverted one shows everything.
+  const matte = matteLayer ? layerAt(doc, comp, matteLayer, t, depth) : null;
+  if (matteLayer && !matte && !layer.matte?.mode.endsWith("inverted")) return null;
+  return {
+    id: layer.id,
+    matrix: layerMatrix(comp, layer, t),
+    opacity: numberAt(layer.transform.opacity, t),
+    blend: layer.blend,
+    content,
+    masks: layer.masks.flatMap((m) => maskAt(m, t)),
+    effects: layer.effects.flatMap((e) => (e.off ? [] : [effectAt(doc, e, t)])),
+    ...(matte && layer.matte && { matte: { layer: matte, mode: layer.matte.mode } }),
+    motionBlur: comp.motionBlur.enabled && (layer.motionBlur ?? false),
+  };
+}
+
+/** The composition at `t` seconds. */
+export function frameAt(doc: RuneDocument, comp: Composition, t: number, depth = 0): Frame {
+  const mattes = new Set<string>();
+  let solo = false;
+  for (const l of Object.values(comp.layers)) {
+    if (l.matte) mattes.add(l.matte.layerId);
+    solo ||= Boolean(l.solo);
+  }
+  const layers: FrameLayer[] = [];
+  for (const id of comp.layerOrder) {
+    const layer = comp.layers[id];
+    if (!layer || layer.hidden || mattes.has(id) || (solo && !layer.solo)) continue;
+    const drawn = layerAt(doc, comp, layer, t, depth);
+    if (drawn && (drawn.opacity > 0 || drawn.content.type === "adjustment")) layers.push(drawn);
+  }
+  return {
+    compositionId: comp.id,
+    width: comp.width,
+    height: comp.height,
+    time: t,
+    background: resolveColor(doc, comp.background),
+    layers,
+  };
+}
+
+export const frameCount = (comp: Pick<Composition, "duration" | "fps">) =>
+  Math.max(1, Math.round(comp.duration * comp.fps));

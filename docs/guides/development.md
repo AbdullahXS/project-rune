@@ -105,16 +105,22 @@ pnpm build                 # packages, the studio and the public page
 
 ### Windows app
 
-`pnpm --filter @rune/desktop desktop:build` writes `apps/desktop/src-tauri/target/release/rune.exe` and the installer to `target/release/bundle/nsis`. The installer brings everything, so the first build needs `uv` and the internet: it fetches Python, the backend's packages and WebView2.
+`pnpm --filter @rune/desktop desktop:build` writes `apps/desktop/src-tauri/target/release/rune.exe` and two installers to `target/release/bundle/setup`: the usual one, and one that brings all of WebView2 for computers without internet. The installer brings everything, so the first build needs `uv` and the internet: it fetches Python, the backend's packages and WebView2.
 
 | Command (`pnpm --filter @rune/desktop …`) | What it does |
 |---|---|
 | `build:service` | Puts Python, the backend and PostgreSQL into `src-tauri/service`. Needed once before `cargo build`, and after a backend change |
 | `node scripts/fetch-fonts.mjs` | Fetches the fonts again after `packages/presets/src/typography.ts` gained a family |
 | `check:app` | Starts the built app: blank window, errors, saving, `.rune` files, repair, fonts, the workspace on this computer. `-- --look` only opens it, `-- --exe <path>` checks an installed copy |
+| `build:setup` | Only packs the installers again. Their program is in `apps/desktop/setup` |
+| `check:setup` | Installs, updates and removes Rune for real; `-- --former <installer>` begins with an earlier version. Only where Rune is not installed |
+| `build:check` | Builds a copy with a name and data of its own, `.tmp/check/rune.exe`, for checks on a computer where Rune is in use (`-- --id dev.rune.check`) |
+| `check:update` | Offers that copy a newer version and forged ones |
 | `check:sign-in` | Signs in to a server from the built app. Needs a throwaway server on port 8000; the command is at the top of the script |
 
 The checks refuse to run where Rune already keeps projects.
+
+The app accepts an update only with a signature by Rune's private update key, made for that version. The key is not in this repository. The public half and the address the app asks are in `tauri.conf.json`; the answer there is a [static file](https://v2.tauri.app/plugin/updater/#static-json-file) naming the version, the installer and its signature.
 
 A debug executable (`cargo build`, `desktop:dev`) shows an empty window unless the Studio dev server is running: it loads the page from there.
 

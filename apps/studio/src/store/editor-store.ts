@@ -56,6 +56,8 @@ export interface EditorState {
   selected: string[];
   /** Component being edited in isolation, or `null` for the page. */
   componentId: string | null;
+  /** Composition open in the composition workspace, or `null` for the canvas. */
+  compositionId: string | null;
   tool: Tool;
   /** The tool stays armed after it was used (double-click on it). */
   toolLocked: boolean;
@@ -96,6 +98,7 @@ export interface EditorState {
   selectMany(ids: readonly string[]): void;
   editComponent(id: string | null): void;
   setTool(tool: Tool, locked?: boolean): void;
+  openComposition(id: string | null): void;
   /** Which library shape the "shape" tool draws. */
   shapeId: string;
   setShape(id: string): void;
@@ -171,11 +174,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     });
     const reconcile = (doc: RuneDocument) => {
       const { selected, componentId, activePageId, vectorAssetId, frames } = get();
+      const { compositionId } = get();
       const kept = selected.filter((id) => doc.nodes[id]);
       return {
         ...(kept.length === selected.length ? {} : pick(kept)),
         componentId: componentId && doc.components?.[componentId] ? componentId : null,
         vectorAssetId: vectorAssetId && doc.assets[vectorAssetId] ? vectorAssetId : null,
+        compositionId: compositionId && doc.compositions?.[compositionId] ? compositionId : null,
         frames: frames.filter((id) => doc.pages[id]),
         activePageId: doc.pages[activePageId] ? activePageId : (doc.pageOrder[0] ?? activePageId),
       };
@@ -187,6 +192,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       selection: null,
       selected: [],
       componentId: null,
+      compositionId: null,
       tool: "select",
       toolLocked: false,
       vectorAssetId: null,
@@ -266,10 +272,19 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       editComponent: (id) =>
         set({
           componentId: id && get().doc.components?.[id] ? id : null,
+          compositionId: null,
           vectorAssetId: null,
           ...pick([]),
         }),
       setTool: (tool, toolLocked = false) => set({ tool, toolLocked }),
+      openComposition: (id) =>
+        set({
+          compositionId: id && get().doc.compositions?.[id] ? id : null,
+          componentId: null,
+          vectorAssetId: null,
+          drawer: null,
+          ...pick([]),
+        }),
       editVector: (id) =>
         set({ vectorAssetId: id && get().doc.assets[id]?.kind === "vector" ? id : null }),
       openPanel: (panel) => set({ panel }),
@@ -280,6 +295,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           ...pick([]),
           frames,
           componentId: null,
+          compositionId: null,
           vectorAssetId: null,
           ...(last && { activePageId: last }),
         });
@@ -306,7 +322,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       setMode: (mode) => set({ mode }),
       setActivePage: (id) => {
         if (get().doc.pages[id])
-          set({ activePageId: id, componentId: null, vectorAssetId: null, ...pick([]) });
+          set({
+            activePageId: id,
+            componentId: null,
+            compositionId: null,
+            vectorAssetId: null,
+            ...pick([]),
+          });
       },
       flush: writeNow,
     };
