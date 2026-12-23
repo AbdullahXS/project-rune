@@ -123,3 +123,9 @@
     overflow-x: auto;
   }
 }
+
+.insert-design {
+  flex: none;
+  justify-content: flex-start;
+  margin: 6px 8px 0;
+}

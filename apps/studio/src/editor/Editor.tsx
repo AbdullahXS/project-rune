@@ -5,6 +5,7 @@ import { useEnabled } from "../engine/settings.ts";
 import { IconButton } from "../ui/primitives.tsx";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { editorExtensions } from "./extensions.ts";
+import { DesignDialogs } from "./generate/DesignDialogs.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { LeftPanel } from "./LeftPanel.tsx";
 import { Present } from "./Present.tsx";
@@ -42,6 +43,7 @@ export function Editor() {
   const closePanel = () => store.getState().openPanel(null);
   return (
     <div className="editor">
+      <DesignDialogs />
       <Region name="Toolbar">
         <TopBar />
       </Region>

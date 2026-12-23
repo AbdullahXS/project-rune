@@ -31,6 +31,14 @@ test("after one visit the app opens, edits and saves with the network off", asyn
   await page.getByRole("button", { name: "New project" }).first().click();
   await expect(page.getByRole("dialog", { name: "New project" })).toBeVisible();
 
+  // The design engine composes without a network, in its own worker.
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await dialog.getByRole("button", { name: "Design from your words" }).click();
+  await dialog.getByRole("textbox", { name: "Title", exact: true }).fill("No network");
+  await expect(
+    dialog.getByRole("radiogroup", { name: "Compositions" }).getByRole("radio").first(),
+  ).toBeAttached({ timeout: 30_000 });
+
   const cached = await page.evaluate(async () => {
     const out: string[] = [];
     for (const key of await caches.keys()) {

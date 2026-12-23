@@ -10,6 +10,7 @@ import { QualityBadge } from "./quality/QualityBadge.tsx";
 import { AssetActions } from "./vector/AssetActions.tsx";
 
 // Only small triggers are imported directly; everything behind them loads on first use.
+const Matches = lazy(() => import("./generate/Matches.tsx"));
 const MotionSection = lazy(() => import("./motion/MotionSection.tsx"));
 const PictureSection = lazy(() => import("./picture/PictureSection.tsx"));
 const QualityPanel = lazy(() => import("./quality/QualityPanel.tsx"));
@@ -80,6 +81,9 @@ export const editorExtensions: EditorExtensions = {
       badge: QualityBadge,
     },
   ],
-  assets: [{ id: "vector", Component: AssetActions }],
+  assets: [
+    { id: "vector", Component: AssetActions },
+    { id: "matches", Component: lazily(Matches) },
+  ],
   vectorEditor: lazily(VectorEditor),
 };

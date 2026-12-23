@@ -779,6 +779,7 @@ export function Canvas() {
                             onSelect={() => store.getState().selectFrames([id])}
                             onRename={(next) => renameFrame(store, id, next)}
                             onZoom={() => zoomTo(rect)}
+                            onMenu={setMenu}
                           />
                         ) : null}
                         {live ? (

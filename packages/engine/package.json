@@ -13,7 +13,9 @@
     "./styles": "./src/styles.ts",
     "./generate": "./src/generate.ts",
     "./suggest": "./src/suggest.ts",
-    "./frames": "./src/frames.ts"
+    "./frames": "./src/frames.ts",
+    "./content": "./src/content.ts",
+    "./add-frame": "./src/add-frame.ts"
   },
   "scripts": {
     "test": "vitest run",

@@ -9,6 +9,7 @@ export function FrameTitle({
   onSelect,
   onRename,
   onZoom,
+  onMenu,
 }: {
   name: string;
   size: string | null;
@@ -17,6 +18,8 @@ export function FrameTitle({
   onSelect: () => void;
   onRename: (name: string) => void;
   onZoom: () => void;
+  /** The frame's menu, at these window coordinates. */
+  onMenu: (at: { x: number; y: number }) => void;
 }) {
   const [editing, setEditing] = useState(false);
   if (editing) {
@@ -48,6 +51,13 @@ export function FrameTitle({
       aria-pressed={selected}
       aria-keyshortcuts="F2 Enter"
       onPointerDown={onPointerDown}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onSelect();
+        const box = e.currentTarget.getBoundingClientRect();
+        onMenu({ x: e.clientX || box.left, y: e.clientY || box.bottom });
+      }}
       onClick={(e) => {
         // Pointer presses already selected; this is the keyboard route.
         if (e.detail === 0) onSelect();

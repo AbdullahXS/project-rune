@@ -237,7 +237,7 @@ export const GRAPHIC_RECIPES: readonly Recipe[] = [
   recipe(
     "words-top",
     "Words on top",
-    (w, h, c) => regular(w, h) && short(c),
+    (w, h, c) => regular(w, h) && h >= w * 0.9 && short(c),
     (ctx) => {
       const { W, H, u, stack } = ctx.g;
       const m = u * 7;

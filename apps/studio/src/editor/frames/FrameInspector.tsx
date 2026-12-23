@@ -1,7 +1,19 @@
 /** The selected frame's size, position and device — or the device the frame tool will place. */
-import { Copy, Laptop, Monitor, Smartphone, Tablet, Trash2, Watch } from "lucide-react";
+import {
+  Copy,
+  Laptop,
+  Monitor,
+  Scaling,
+  Shuffle,
+  Smartphone,
+  Tablet,
+  Trash2,
+  Watch,
+} from "lucide-react";
+import { useEngineSettings } from "../../engine/settings.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { getBridge } from "../bridge.ts";
+import { openDesignDialog } from "../generate/state.ts";
 import { DraftField } from "../inspector/DraftField.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import {
@@ -25,6 +37,7 @@ export function FrameInspector() {
   const page = id ? doc.pages[id] : undefined;
   const layout = () => getBridge(store)?.frames() ?? new Map();
   const rect = id ? layout().get(id) : undefined;
+  const designing = !useEngineSettings().off.includes("generate");
   const placing = tool === "frame" && frames.length === 0;
 
   const number = (label: string, value: number, apply: (n: number) => boolean | void) => (
@@ -105,6 +118,18 @@ export function FrameInspector() {
               );
             })}
           </fieldset>
+        ) : null}
+        {designing && id && page ? (
+          <div className="row">
+            <Button onPress={() => openDesignDialog({ kind: "versions", pageId: id })}>
+              <Shuffle size={14} aria-hidden /> Other versions
+            </Button>
+            {page.artboard ? (
+              <Button onPress={() => openDesignDialog({ kind: "size", pageId: id })}>
+                <Scaling size={14} aria-hidden /> Other size
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         {frames.length > 0 ? (
           <div className="row">

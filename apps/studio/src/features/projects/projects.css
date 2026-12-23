@@ -585,3 +585,10 @@
   background-repeat: no-repeat;
   background-position: right 8px center;
 }
+
+.np-back {
+  align-self: flex-start;
+}
+.np-words {
+  margin-bottom: 10px;
+}

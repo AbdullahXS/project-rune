@@ -1,12 +1,14 @@
 import type { RuneDocument } from "@rune/document";
 import { categoriesFor, type ProjectKind } from "@rune/patterns/catalog";
 import { resolveTheme } from "@rune/patterns/theme";
-import { AppWindow, Palette, Plus, Smartphone } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppWindow, ArrowLeft, Palette, Plus, Smartphone, Type } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Form, Radio, RadioGroup } from "react-aria-components";
 import { navigate } from "../../app/router.ts";
 import { validKitDna } from "../../editor/dna/kit-file.ts";
+import { NO_WORDS } from "../../editor/generate/ContentForm.tsx";
 import { reportError } from "../../engine/errors.ts";
+import { useEngineSettings } from "../../engine/settings.ts";
 import { type BrandKit, getPlatform } from "../../platform/index.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
 import { FrameThumb } from "./FrameThumb.tsx";
@@ -26,6 +28,8 @@ import { BLANK, type BuildInput, buildProject } from "./project-builder.ts";
 import { SetupPanel } from "./SetupPanel.tsx";
 import "./projects.css";
 import { useSeen } from "./use-seen.ts";
+
+const FromWords = lazy(() => import("../../editor/generate/FromWords.tsx"));
 
 const TYPES: { kind: ProjectKind; icon: typeof AppWindow }[] = [
   { kind: "website", icon: AppWindow },
@@ -95,6 +99,11 @@ export function NewProjectDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<RuneDocument | null>(null);
+  const [fromWords, setFromWords] = useState(false);
+  const [words, setWords] = useState(NO_WORDS);
+  const [composed, setComposed] = useState<RuneDocument | null>(null);
+  const designing = !useEngineSettings().off.includes("generate");
+  const composing = fromWords && designing;
 
   useEffect(() => {
     if (!open) return;
@@ -166,11 +175,16 @@ export function NewProjectDialog({
   const name = nameOf(state);
   const create = async () => {
     const trimmed = name.trim() || nameOf({ ...state, name: null });
-    if (busy || !sizeOk) return;
+    if (busy || !sizeOk || (composing && !composed)) return;
     setBusy(true);
     setError(null);
     try {
-      const doc = await buildProject(input(trimmed.slice(0, 200)));
+      const made = await buildProject(input(trimmed.slice(0, 200)));
+      // The chosen composition, as a project of its own with its own id and name.
+      const doc: RuneDocument =
+        composing && composed
+          ? { ...structuredClone(composed), id: made.id, meta: made.meta }
+          : made;
       await getPlatform().projects.put(doc);
       navigate({ name: "editor", id: doc.id });
     } catch (e) {
@@ -201,6 +215,7 @@ export function NewProjectDialog({
               value={state.kind}
               onChange={(v) => {
                 setState((s) => choose(s, { kind: v as ProjectKind }));
+                setComposed(null);
                 setCategory("");
                 setQuery("");
                 galleryRef.current?.scrollTo?.({ top: 0 });
@@ -229,60 +244,104 @@ export function NewProjectDialog({
           </div>
 
           <section className="np-browse" aria-label="Templates">
-            <input
-              type="search"
-              className="input np-search"
-              aria-label="Search templates"
-              placeholder="Search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-            />
-            {/* Enter on a card creates the project (a radio has no implicit submit). */}
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: key handler delegates for the radio cards inside */}
-            <div
-              className="np-scroll"
-              ref={galleryRef}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !busy) {
-                  e.preventDefault();
-                  void create();
-                }
-              }}
-            >
-              <RadioGroup
-                aria-label="Start from"
-                value={state.templateId}
-                onChange={(id) => setState((s) => choose(s, { templateId: id }))}
-                className="np-gallery"
-              >
-                <Radio value={BLANK} className="template-card">
-                  <div
-                    className="template-preview template-blank"
-                    data-kind={state.kind}
-                    aria-hidden
+            {composing ? (
+              <>
+                <Button
+                  variant="ghost"
+                  className="np-back"
+                  onPress={() => {
+                    setFromWords(false);
+                    setComposed(null);
+                  }}
+                >
+                  <ArrowLeft size={14} aria-hidden /> Templates
+                </Button>
+                <Suspense fallback={<p className="hint">Loading…</p>}>
+                  <FromWords
+                    words={words}
+                    onWords={setWords}
+                    onChosen={setComposed}
+                    options={{
+                      target: state.kind,
+                      width: size?.width ?? 1280,
+                      height: size?.height ?? 800,
+                      paletteId: look.paletteId,
+                      pairingId: look.pairingId,
+                      mode: look.mode,
+                      dna: look.kit?.dna,
+                    }}
+                  />
+                </Suspense>
+              </>
+            ) : (
+              <>
+                <input
+                  type="search"
+                  className="input np-search"
+                  aria-label="Search templates"
+                  placeholder="Search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+                />
+                {/* Enter on a card creates the project (a radio has no implicit submit). */}
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: key handler delegates for the radio cards inside */}
+                <div
+                  className="np-scroll"
+                  ref={galleryRef}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !busy) {
+                      e.preventDefault();
+                      void create();
+                    }
+                  }}
+                >
+                  {designing ? (
+                    <Button
+                      className="np-words"
+                      onPress={() => {
+                        setState((s) => choose(s, { templateId: BLANK }));
+                        setFromWords(true);
+                      }}
+                    >
+                      <Type size={14} aria-hidden /> Design from your words
+                    </Button>
+                  ) : null}
+                  <RadioGroup
+                    aria-label="Start from"
+                    value={state.templateId}
+                    onChange={(id) => setState((s) => choose(s, { templateId: id }))}
+                    className="np-gallery"
                   >
-                    <span>
-                      <Plus size={20} strokeWidth={1.5} />
-                    </span>
-                  </div>
-                  <span className="template-name">Blank</span>
-                </Radio>
-                {entries.map((e) => (
-                  <Radio key={e.id} value={e.id} className="template-card" data-template={e.id}>
-                    <GalleryThumb kind={e.kind} id={e.id} />
-                    <span className="template-name">{e.name}</span>
-                  </Radio>
-                ))}
-              </RadioGroup>
-              {entries.length === 0 ? <p className="home-note">No matches</p> : null}
-            </div>
+                    <Radio value={BLANK} className="template-card">
+                      <div
+                        className="template-preview template-blank"
+                        data-kind={state.kind}
+                        aria-hidden
+                      >
+                        <span>
+                          <Plus size={20} strokeWidth={1.5} />
+                        </span>
+                      </div>
+                      <span className="template-name">Blank</span>
+                    </Radio>
+                    {entries.map((e) => (
+                      <Radio key={e.id} value={e.id} className="template-card" data-template={e.id}>
+                        <GalleryThumb kind={e.kind} id={e.id} />
+                        <span className="template-name">{e.name}</span>
+                      </Radio>
+                    ))}
+                  </RadioGroup>
+                  {entries.length === 0 ? <p className="home-note">No matches</p> : null}
+                </div>
+              </>
+            )}
           </section>
 
           <SetupPanel
             state={state}
             setState={setState}
-            preview={preview?.meta.kind === state.kind ? preview : null}
+            preview={composing ? composed : preview?.meta.kind === state.kind ? preview : null}
             theme={theme}
             kits={kits}
           />
@@ -302,7 +361,11 @@ export function NewProjectDialog({
           />
           <div className="dialog-actions">
             <Button onPress={onClose}>Cancel</Button>
-            <Button variant="primary" type="submit" isDisabled={busy || !sizeOk}>
+            <Button
+              variant="primary"
+              type="submit"
+              isDisabled={busy || !sizeOk || (composing && !composed)}
+            >
               Create
             </Button>
           </div>
