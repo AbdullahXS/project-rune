@@ -1,8 +1,13 @@
-import { FontTokenSchema, type VisualDNA } from "@rune/document";
+import { fontFaceCss } from "@rune/compiler";
+import { type FontAsset, FontTokenSchema, type VisualDNA } from "@rune/document";
 import { TYPE_PAIRINGS } from "@rune/presets";
 import { Plus, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
+import { useAssetUrls } from "../../features/assets/asset-urls.ts";
+import { FONT_ACCEPT, importFont } from "../../features/assets/import.ts";
+import { getPlatform } from "../../platform/index.ts";
 import { Button, IconButton } from "../../ui/primitives.tsx";
+import { useEditor, useEditorStore } from "../store-context.tsx";
 import { DeleteTokenDialog } from "./DeleteTokenDialog.tsx";
 import { KEY_RE, uniqueKey } from "./dna-model.ts";
 import { cssFamily, fontsHref, useFontLink } from "./fonts-loader.ts";
@@ -34,6 +39,13 @@ function parseWeights(text: string): number[] | null {
     : null;
 }
 
+/** A family name the token accepts, taken from the file's name. */
+const familyFor = (asset: FontAsset) =>
+  asset.name
+    .replace(/[^A-Za-z0-9 -]+/g, " ")
+    .trim()
+    .slice(0, 80) || "Uploaded font";
+
 function FontRow({ name }: { name: string }) {
   const dna = useDna();
   const actions = useDnaActions();
@@ -41,6 +53,9 @@ function FontRow({ name }: { name: string }) {
   const [deleting, setDeleting] = useState(false);
   const listId = useId();
   const font = dna.font[name] as Font;
+  const store = useEditorStore();
+  const assets = useEditor((s) => s.doc.assets);
+  const fontAssets = Object.values(assets).filter((a): a is FontAsset => a.kind === "font");
   const [familyDraft, setFamilyDraft] = useState(font.family);
   const [weightsText, setWeightsText] = useState(font.weights.join(", "));
 
@@ -51,6 +66,24 @@ function FontRow({ name }: { name: string }) {
         ? actions.upsert("font", name, parsed.data)
         : "Family: letters, numbers, spaces and hyphens only (max 80).",
     );
+  };
+
+  const applyFile = (asset: FontAsset) => {
+    const family = familyFor(asset);
+    setFamilyDraft(family);
+    save({ ...font, source: "asset", assetId: asset.id, family });
+  };
+
+  const upload = async () => {
+    const file = await getPlatform().files.open(FONT_ACCEPT);
+    if (!file) return;
+    const result = await importFont(file);
+    if (!result.ok) return setError(result.message);
+    const added = store
+      .getState()
+      .dispatch([{ type: "asset.add", params: { asset: result.asset } }], { label: "Add font" });
+    if (!added.ok) return setError(added.error.message);
+    applyFile(result.asset as FontAsset);
   };
 
   return (
@@ -93,14 +126,37 @@ function FontRow({ name }: { name: string }) {
       </datalist>
       <SelectInput
         label={`Source of ${name}`}
-        value={font.source === "asset" ? "asset" : font.source}
+        value={font.source}
         options={[
           { value: "google", label: "Google Fonts" },
           { value: "system", label: "System" },
-          ...(font.source === "asset" ? [{ value: "asset" as const, label: "Uploaded" }] : []),
+          ...(fontAssets.length > 0 || font.source === "asset"
+            ? [{ value: "asset" as const, label: "Uploaded" }]
+            : []),
         ]}
-        onChange={(source) => save({ ...font, source })}
+        onChange={(source) => {
+          if (source === "asset") {
+            if (fontAssets[0]) applyFile(fontAssets[0]);
+          } else {
+            const { assetId: _assetId, ...rest } = font;
+            save({ ...rest, source });
+          }
+        }}
       />
+      {font.source === "asset" ? (
+        <SelectInput
+          label={`Font file of ${name}`}
+          value={font.assetId ?? ""}
+          options={fontAssets.map((a) => ({ value: a.id, label: a.name }))}
+          onChange={(id) => {
+            const asset = fontAssets.find((a) => a.id === id);
+            if (asset) applyFile(asset);
+          }}
+        />
+      ) : null}
+      <Button aria-label={`Upload a font file for ${name}`} onPress={() => void upload()}>
+        Upload
+      </Button>
       <SelectInput
         label={`Fallback of ${name}`}
         value={font.fallback}
@@ -245,6 +301,10 @@ export function TypographySection() {
     [dna.font],
   );
   useFontLink(href);
+  // Specimens live in this document, so uploaded faces are declared here too.
+  const doc = useEditor((s) => s.doc);
+  const urls = useAssetUrls(doc.assets);
+  const faces = fontFaceCss(doc, (id) => urls.get(id));
 
   const addFont = () => {
     const key = uniqueKey(dna.font, "font");
@@ -276,6 +336,7 @@ export function TypographySection() {
         </Button>
       </header>
       <ErrorLine message={error} />
+      {faces ? <style>{faces}</style> : null}
       <ul className="dna-rows">
         {Object.keys(dna.font).map((k) => (
           <FontRow key={k} name={k} />

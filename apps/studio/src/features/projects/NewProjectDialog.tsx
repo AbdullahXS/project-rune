@@ -5,6 +5,7 @@ import { Form, Label as RacLabel, Radio, RadioGroup } from "react-aria-component
 import { navigate } from "../../app/router.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
+import { ARTBOARD_PRESETS, createGraphic, MAX_ARTBOARD, validSize } from "./artboards.ts";
 import { KIND_LABEL } from "./format.ts";
 import { TemplatePreview } from "./TemplatePreview.tsx";
 
@@ -16,6 +17,13 @@ export function NewProjectDialog({ open, onClose }: { open: boolean; onClose: ()
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("website");
   const [choice, setChoice] = useState(BLANK);
+  const [preset, setPreset] = useState<string>(ARTBOARD_PRESETS[0].id);
+  const [custom, setCustom] = useState({ width: "1200", height: "800" });
+  const size =
+    ARTBOARD_PRESETS.find((p) => p.id === preset) ??
+    ({ width: Number(custom.width), height: Number(custom.height) } as const);
+  const graphic = choice === BLANK && kind === "graphic";
+  const sizeOk = !graphic || (validSize(size.width) && validSize(size.height));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,14 +40,16 @@ export function NewProjectDialog({ open, onClose }: { open: boolean; onClose: ()
 
   const create = async () => {
     const trimmed = name.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || !sizeOk) return;
     setBusy(true);
     setError(null);
     try {
       const doc =
-        choice === BLANK
-          ? createDocument({ name: trimmed, kind })
-          : createFromTemplate(choice, { name: trimmed });
+        choice !== BLANK
+          ? createFromTemplate(choice, { name: trimmed })
+          : graphic
+            ? createGraphic(trimmed, { width: size.width, height: size.height })
+            : createDocument({ name: trimmed, kind });
       await getPlatform().projects.put(doc);
       navigate({ name: "editor", id: doc.id });
     } catch (e) {
@@ -123,6 +133,37 @@ export function NewProjectDialog({ open, onClose }: { open: boolean; onClose: ()
             </div>
           </RadioGroup>
         ) : null}
+        {graphic ? (
+          <div className="row artboard-size">
+            <label className="field">
+              <span className="field-label">Size</span>
+              <select className="input" value={preset} onChange={(e) => setPreset(e.target.value)}>
+                {ARTBOARD_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label} ({p.width} × {p.height})
+                  </option>
+                ))}
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            {preset === "custom"
+              ? (["width", "height"] as const).map((key) => (
+                  <TextField
+                    key={key}
+                    label={key === "width" ? "Width (px)" : "Height (px)"}
+                    value={custom[key]}
+                    inputMode="numeric"
+                    error={
+                      validSize(Number(custom[key]))
+                        ? null
+                        : `A whole number from 1 to ${MAX_ARTBOARD}.`
+                    }
+                    onChange={(value) => setCustom((c) => ({ ...c, [key]: value }))}
+                  />
+                ))
+              : null}
+          </div>
+        ) : null}
         {error ? (
           <div className="notice" role="alert">
             {error}
@@ -130,7 +171,7 @@ export function NewProjectDialog({ open, onClose }: { open: boolean; onClose: ()
         ) : null}
         <div className="dialog-actions">
           <Button onPress={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" isDisabled={!name.trim() || busy}>
+          <Button variant="primary" type="submit" isDisabled={!name.trim() || busy || !sizeOk}>
             Create project
           </Button>
         </div>

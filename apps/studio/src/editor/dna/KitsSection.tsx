@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type BrandKit, getPlatform, type PlatformAdapter } from "../../platform/index.ts";
 import { Button, Dialog, IconButton } from "../../ui/primitives.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { portableFonts } from "./dna-model.ts";
 import { ErrorLine, NameInput } from "./inputs.tsx";
 import { createKit, kitFileName, parseKitFile, serializeKit, validKitDna } from "./kit-file.ts";
 import { useDna } from "./use-dna.ts";
@@ -49,7 +50,8 @@ function ApplyDialog({
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
   const [error, setError] = useState<string | null>(null);
-  const plan = useMemo(() => applyDnaOperations(doc, dna), [doc, dna]);
+  const portable = useMemo(() => portableFonts(dna, doc.assets), [doc.assets, dna]);
+  const plan = useMemo(() => applyDnaOperations(doc, portable.dna), [doc, portable.dna]);
   const meaningful = plan.diff;
 
   const confirm = () => {
@@ -60,6 +62,12 @@ function ApplyDialog({
 
   return (
     <Dialog title={`Apply “${kit.name}”?`} isOpen onOpenChange={(o) => !o && onClose()} wide>
+      {portable.missing.length > 0 ? (
+        <p className="hint">
+          This project does not have the font file for {portable.missing.join(", ")}. It will use an
+          installed font with that name; upload the file under Fonts to fix this.
+        </p>
+      ) : null}
       {meaningful.length === 0 ? (
         <p>This project already matches the kit. Nothing would change.</p>
       ) : (

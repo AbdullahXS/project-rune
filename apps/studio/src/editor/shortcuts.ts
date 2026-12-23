@@ -13,6 +13,7 @@ import {
   ungroup,
   type ZOrder,
 } from "./commands.ts";
+import { placeArmedTool } from "./insert.ts";
 import { viewRootId } from "./selection.ts";
 
 const EDITABLE = "[contenteditable]:not([contenteditable='false'])";
@@ -174,7 +175,8 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
       break;
     }
     case "selectFirstChild":
-      if (!selectFirstChild(store)) return false;
+      // Enter places an armed insert tool; otherwise it steps into the selection.
+      if (!placeArmedTool(store) && !selectFirstChild(store)) return false;
       break;
     default: {
       if (!id) return false;

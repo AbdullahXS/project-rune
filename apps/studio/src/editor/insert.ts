@@ -1,5 +1,6 @@
 import { type Asset, createId, type NodeSpec, type Operation } from "@rune/document";
-import { importImage } from "../features/assets/import.ts";
+import { IMAGE_ACCEPT, importImage } from "../features/assets/import.ts";
+import { getPlatform } from "../platform/index.ts";
 import type { EditorStore, Tool } from "../store/editor-store.ts";
 import { getBridge } from "./bridge.ts";
 import { run, styleOp } from "./commands.ts";
@@ -218,4 +219,23 @@ export function centrePlacement(store: EditorStore, kind: InsertKind, rect?: Rec
     : (getBridge(store)?.viewCentre() ?? { x: 0, y: 0 });
   const size = DEFAULT_SIZE[kind];
   return { containerId: null, at: { x: centre.x - size.w / 2, y: centre.y - size.h / 2 } };
+}
+
+/** The keyboard way to use an armed tool: places it in the middle of the view. */
+export function placeArmedTool(store: EditorStore): boolean {
+  const { tool } = store.getState();
+  if (tool === "select") return false;
+  const place = centrePlacement(store, tool);
+  if (tool !== "image") {
+    insertNode(store, tool, place);
+    store.getState().setTool("select");
+  } else {
+    void getPlatform()
+      .files.open(IMAGE_ACCEPT)
+      .then(async (file) => {
+        if (file) await insertImageFiles(store, [file], place);
+        store.getState().setTool("select");
+      });
+  }
+  return true;
 }

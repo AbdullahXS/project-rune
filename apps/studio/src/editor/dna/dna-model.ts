@@ -121,3 +121,22 @@ export const GROUP_LABEL: Record<TokenGroup, string> = {
 
 export const sortedByValue = (table: Record<string, number>): string[] =>
   Object.keys(table).sort((a, b) => (table[a] ?? 0) - (table[b] ?? 0));
+
+/**
+ * A kit can name an uploaded font this project does not hold. Those fonts fall back to an
+ * installed font of the same name instead of failing the whole kit.
+ */
+export function portableFonts(dna: VisualDNA, assets: RuneDocument["assets"]) {
+  const missing: string[] = [];
+  const font = Object.fromEntries(
+    Object.entries(dna.font).map(([key, value]) => {
+      if (value.source !== "asset" || (value.assetId && assets[value.assetId]?.kind === "font")) {
+        return [key, value];
+      }
+      missing.push(value.family);
+      const { assetId: _assetId, ...rest } = value;
+      return [key, { ...rest, source: "system" as const }];
+    }),
+  );
+  return { dna: { ...dna, font }, missing };
+}

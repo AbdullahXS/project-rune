@@ -1369,3 +1369,31 @@ select.input {
   padding: 0;
   font-weight: 600;
 }
+
+.home-filter {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.home-filter input {
+  flex: 1;
+  min-width: 0;
+}
+.home-filter select {
+  width: auto;
+}
+.storage-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.artboard-size {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.toolbar-wrap {
+  display: contents;
+}

@@ -1,6 +1,6 @@
-import { commit, createId, loadDocument, type RuneDocument } from "@rune/document";
-import { CloudUpload, FileUp, Moon, Pencil, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { commit, createId, loadDocument } from "@rune/document";
+import { CloudUpload, Copy, FileUp, Moon, Pencil, Plus, Trash2 } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Form } from "react-aria-components";
 import { api, type RemoteProjectSummary } from "../../api/client.ts";
 import { navigate } from "../../app/router.ts";
@@ -15,7 +15,12 @@ import { importProject } from "../project-files.ts";
 import { ConflictDialog } from "../sync/ConflictDialog.tsx";
 import { SyncBadge } from "../sync/SyncBadge.tsx";
 import { KIND_LABEL, timeAgo } from "./format.ts";
-import { NewProjectDialog } from "./NewProjectDialog.tsx";
+import { StorageNote } from "./StorageNote.tsx";
+
+// Templates and their previews are only needed once someone starts a project.
+const NewProjectDialog = lazy(() =>
+  import("./NewProjectDialog.tsx").then((m) => ({ default: m.NewProjectDialog })),
+);
 
 function RenameDialog({
   project,
@@ -76,6 +81,8 @@ export function ProjectsHome() {
   const [cloudNote, setCloudNote] = useState<string | null>(null);
   const [resolving, setResolving] = useState<ProjectSummary | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"edited" | "name">("edited");
   const session = useSession();
   const signedIn = session.status === "signedIn";
 
@@ -116,6 +123,28 @@ export function ProjectsHome() {
   useEffect(() => getSyncEngine().subscribe(() => void refresh()), [refresh]);
 
   const rows = useMemo(() => mergeProjects(projects ?? [], remote), [projects, remote]);
+  const shown = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    const found = rows.filter((r) => r.name.toLocaleLowerCase().includes(needle));
+    return sort === "name"
+      ? found.sort((a, b) => a.name.localeCompare(b.name))
+      : found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }, [rows, query, sort]);
+
+  /** A copy under a new id. Assets are content-addressed, so the files are shared. */
+  const duplicate = async (p: ProjectSummary) => {
+    setNotice(null);
+    const platform = getPlatform();
+    const loaded = loadDocument(await platform.projects.get(p.id));
+    if (!loaded.ok) return setNotice(`Could not duplicate "${p.name}". ${loaded.message}`);
+    const name = `${loaded.doc.meta.name.slice(0, 195)} copy`;
+    await platform.projects.put({
+      ...loaded.doc,
+      id: createId("d"),
+      meta: { ...loaded.doc.meta, name },
+    });
+    await refresh();
+  };
 
   const openRow = async (row: ProjectRow) => {
     setNotice(null);
@@ -188,56 +217,89 @@ export function ProjectsHome() {
             </Button>
           </div>
         ) : (
-          <ul className="project-list">
-            {rows.map((row) => (
-              <li key={row.key} className="project-row">
-                <button
-                  type="button"
-                  className="project-open"
-                  disabled={busyKey === row.key}
-                  onClick={() => void openRow(row)}
-                >
-                  <span className="project-name">{row.name}</span>
-                  <span className="project-meta">
-                    {KIND_LABEL[row.kind as keyof typeof KIND_LABEL] ?? row.kind}
-                    {row.local
-                      ? ` · ${row.local.pageCount} ${row.local.pageCount === 1 ? "page" : "pages"}`
-                      : ""}{" "}
-                    · {busyKey === row.key && !row.local ? "Downloading…" : timeAgo(row.updatedAt)}
-                  </span>
-                </button>
-                {signedIn || row.badge !== "local" ? <SyncBadge badge={row.badge} /> : null}
-                {row.local && row.badge === "conflict" ? (
-                  <Button onPress={() => setResolving(row.local ?? null)}>Resolve</Button>
-                ) : null}
-                {row.local && row.badge === "local" && signedIn ? (
-                  <IconButton
-                    icon={CloudUpload}
-                    label={`Upload ${row.name} to cloud`}
-                    isDisabled={busyKey === row.key}
-                    onPress={() => row.local && void upload(row.local)}
-                  />
-                ) : null}
-                {row.local ? (
-                  <>
+          <>
+            <div className="home-filter">
+              <input
+                type="search"
+                className="input"
+                aria-label="Search projects"
+                placeholder="Search projects"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <select
+                className="input"
+                aria-label="Sort projects"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as "edited" | "name")}
+              >
+                <option value="edited">Last edited</option>
+                <option value="name">Name</option>
+              </select>
+            </div>
+            {shown.length === 0 ? <p className="hint">No project matches "{query}".</p> : null}
+            <ul className="project-list">
+              {shown.map((row) => (
+                <li key={row.key} className="project-row">
+                  <button
+                    type="button"
+                    className="project-open"
+                    disabled={busyKey === row.key}
+                    onClick={() => void openRow(row)}
+                  >
+                    <span className="project-name">{row.name}</span>
+                    <span className="project-meta">
+                      {KIND_LABEL[row.kind as keyof typeof KIND_LABEL] ?? row.kind}
+                      {row.local
+                        ? ` · ${row.local.pageCount} ${row.local.pageCount === 1 ? "page" : "pages"}`
+                        : ""}{" "}
+                      ·{" "}
+                      {busyKey === row.key && !row.local ? "Downloading…" : timeAgo(row.updatedAt)}
+                    </span>
+                  </button>
+                  {signedIn || row.badge !== "local" ? <SyncBadge badge={row.badge} /> : null}
+                  {row.local && row.badge === "conflict" ? (
+                    <Button onPress={() => setResolving(row.local ?? null)}>Resolve</Button>
+                  ) : null}
+                  {row.local && row.badge === "local" && signedIn ? (
                     <IconButton
-                      icon={Pencil}
-                      label={`Rename ${row.name}`}
-                      onPress={() => setRenaming(row.local ?? null)}
+                      icon={CloudUpload}
+                      label={`Upload ${row.name} to cloud`}
+                      isDisabled={busyKey === row.key}
+                      onPress={() => row.local && void upload(row.local)}
                     />
-                    <IconButton
-                      icon={Trash2}
-                      label={`Delete ${row.name}`}
-                      onPress={() => setDeleting(row.local ?? null)}
-                    />
-                  </>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+                  ) : null}
+                  {row.local ? (
+                    <>
+                      <IconButton
+                        icon={Pencil}
+                        label={`Rename ${row.name}`}
+                        onPress={() => setRenaming(row.local ?? null)}
+                      />
+                      <IconButton
+                        icon={Copy}
+                        label={`Duplicate ${row.name}`}
+                        onPress={() => row.local && void duplicate(row.local)}
+                      />
+                      <IconButton
+                        icon={Trash2}
+                        label={`Delete ${row.name}`}
+                        onPress={() => setDeleting(row.local ?? null)}
+                      />
+                    </>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
+        {projects === null ? null : <StorageNote revision={projects.length} />}
       </div>
-      <NewProjectDialog open={creating} onClose={() => setCreating(false)} />
+      {creating ? (
+        <Suspense fallback={null}>
+          <NewProjectDialog open onClose={() => setCreating(false)} />
+        </Suspense>
+      ) : null}
       <RenameDialog
         project={renaming}
         onClose={() => setRenaming(null)}
