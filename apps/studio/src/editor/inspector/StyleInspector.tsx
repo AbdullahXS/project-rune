@@ -581,13 +581,6 @@ export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes
             Hover
           </button>
         </fieldset>
-        {viewport === "desktop" && !hover ? null : (
-          <p className="si-hint si-hint-block">
-            {hover
-              ? "Hover styles apply on top of this size."
-              : `Values not set here are inherited from a wider size.`}
-          </p>
-        )}
         {has("typography") ? <TypographySection /> : null}
         {has("layout") ? <LayoutSection /> : null}
         {has("size") ? <SizeSection node={node} /> : null}

@@ -1,4 +1,5 @@
 import { createId, type Operation, type RuneDocument } from "@rune/document";
+import { reportError } from "../engine/errors.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { getBridge, type LayoutBox } from "./bridge.ts";
 import { type AlignMode, align, distribute } from "./geometry/align.ts";
@@ -14,7 +15,7 @@ const nodeOf = (store: EditorStore, id: string) => store.getState().doc.nodes[id
 export function run(store: EditorStore, ops: Operation[], label: string, coalesceKey?: string) {
   if (ops.length === 0) return true;
   const r = store.getState().dispatch(ops, { label, ...(coalesceKey && { coalesceKey }) });
-  if (!r.ok) console.error(`${label} failed: ${r.error.message}`);
+  if (!r.ok) reportError(new Error(r.error.message), label);
   return r.ok;
 }
 

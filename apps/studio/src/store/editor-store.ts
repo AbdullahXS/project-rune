@@ -11,7 +11,9 @@ import {
   redo as redoHistory,
   undo as undoHistory,
 } from "@rune/document";
+import type { Problem } from "@rune/engine/errors";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { reportError } from "../engine/errors.ts";
 
 export type Viewport = "desktop" | "tablet" | "mobile";
 export type EditorMode = "guided" | "advanced";
@@ -27,6 +29,9 @@ export type Tool =
   | "image"
   | "button"
   | "divider";
+
+/** Below this the side panels are drawers. Matches ui/styles.css. */
+export const NARROW = "(max-width: 899px)";
 
 export const VIEWPORT_WIDTH: Record<Viewport, number> = { desktop: 1440, tablet: 834, mobile: 390 };
 
@@ -49,11 +54,17 @@ export interface EditorState {
   frames: string[];
   /** One page at a time (websites), or every frame on one canvas. */
   canvasView: "page" | "all";
+  /** Side panels hidden on wide screens. */
+  hidden: { left: boolean; right: boolean };
+  /** The side panel opened as a drawer on narrow screens. */
+  drawer: "left" | "right" | null;
   /** Device preset the frame tool places on a click. */
   device: string;
   viewport: Viewport;
   mode: EditorMode;
   saveState: SaveState;
+  /** Why the last save failed, while `saveState` is "error". */
+  saveProblem: Problem | null;
   dispatch(ops: Operation[], meta: { label: string; coalesceKey?: string }): CommitResult;
   undo(): void;
   redo(): void;
@@ -67,6 +78,9 @@ export interface EditorState {
   selectFrames(ids: readonly string[]): void;
   setCanvasView(view: "page" | "all"): void;
   setDevice(id: string): void;
+  /** Shows or hides a side panel: a drawer on narrow screens, a column on wide ones. */
+  togglePanel(side: "left" | "right" | "both"): void;
+  closeDrawer(): void;
   setViewport(v: Viewport): void;
   setMode(m: EditorMode): void;
   setActivePage(id: string): void;
@@ -106,9 +120,9 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
             if (!dirty) set({ saveState: "saved" });
           },
           (error: unknown) => {
-            console.error("Autosave failed", error);
+            const problem = reportError(error, "Autosave");
             dirty = true;
-            set({ saveState: "error" });
+            set({ saveProblem: problem, saveState: "error" });
           },
         );
       return inflight;
@@ -149,9 +163,12 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       frames: [],
       canvasView: options.doc.meta.kind === "website" ? "page" : "all",
       device: "phone",
+      hidden: { left: false, right: false },
+      drawer: null,
       viewport: "desktop",
       mode: options.mode ?? "guided",
       saveState: "saved",
+      saveProblem: null,
 
       dispatch(ops, meta) {
         const result = commit(get().doc, ops, { actor: "user" });
@@ -211,6 +228,17 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       },
       setCanvasView: (canvasView) => set({ canvasView }),
       setDevice: (device) => set({ device }),
+      togglePanel: (side) => {
+        const { hidden, drawer } = get();
+        if (globalThis.matchMedia?.(NARROW).matches) {
+          const next = side === "both" ? "left" : side;
+          return set({ drawer: drawer === next ? null : next });
+        }
+        if (side !== "both") return set({ hidden: { ...hidden, [side]: !hidden[side] } });
+        const hide = !(hidden.left && hidden.right);
+        set({ hidden: { left: hide, right: hide } });
+      },
+      closeDrawer: () => set({ drawer: null }),
       setViewport: (viewport) => set({ viewport }),
       setMode: (mode) => set({ mode }),
       setActivePage: (id) => {

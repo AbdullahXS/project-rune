@@ -8,7 +8,7 @@ test("frames: many frames on one canvas, edited directly, moved, renamed and rem
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Screens");
   await page.getByText("UI design", { exact: true }).click();
-  await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Create" }).click();
 
   const boxes = page.locator(".canvas-frame-box");
   const iframes = page.locator(".canvas-frame-box iframe");
@@ -106,6 +106,7 @@ test("frames: many frames on one canvas, edited directly, moved, renamed and rem
   });
   for (const at of landed) expect(Math.abs(at - 0.5)).toBeLessThan(0.1);
   await page.screenshot({ path: testInfo.outputPath("frames.png") });
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   await page.reload();
   await expect(boxes).toHaveCount(3);
   await expect(page.locator('.canvas-frame-box[data-frame="Home"]')).toBeVisible();
@@ -115,7 +116,7 @@ test("frames: a website can show all its pages at once", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Site");
-  await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Create" }).click();
   await page.getByRole("button", { name: "Add page" }).click();
   await page.getByRole("menuitem", { name: "Responsive page" }).click();
 

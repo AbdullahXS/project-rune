@@ -1,5 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect } from "react";
+import { Region } from "../engine/Region.tsx";
+import { useEnabled } from "../engine/settings.ts";
 import { IconButton } from "../ui/primitives.tsx";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { editorExtensions } from "./extensions.ts";
@@ -24,23 +26,54 @@ export function Editor() {
   const vectorAssetId = useEditor((s) => s.vectorAssetId);
   const panelId = useEditor((s) => s.panel);
   const VectorEditor = editorExtensions.vectorEditor;
-  const panel = editorExtensions.panels.find((p) => p.id === panelId);
+  const panel = useEnabled(editorExtensions.panels).find((p) => p.id === panelId);
+  // A panel switched off in Settings closes rather than waiting to come back.
+  useEffect(() => {
+    if (panelId && !panel) store.getState().openPanel(null);
+  }, [panelId, panel, store]);
+  const drawer = useEditor((s) => s.drawer);
+  const hidden = useEditor((s) => s.hidden);
   const closePanel = () => store.getState().openPanel(null);
   return (
     <div className="editor">
-      <TopBar />
-      <div className="workspace">
-        <LeftPanel />
-        {VectorEditor && vectorAssetId ? (
-          <VectorEditor
-            key={vectorAssetId}
-            assetId={vectorAssetId}
-            onDone={() => store.getState().editVector(null)}
+      <Region name="Toolbar">
+        <TopBar />
+      </Region>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the drawer from anywhere inside it */}
+      <div
+        className="workspace"
+        data-drawer={drawer ?? undefined}
+        data-hide-left={hidden.left ? "" : undefined}
+        data-hide-right={hidden.right ? "" : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && drawer && !e.defaultPrevented) store.getState().closeDrawer();
+        }}
+      >
+        <Region name="Layers">
+          <LeftPanel />
+        </Region>
+        <Region name="Canvas" key={vectorAssetId ?? "canvas"}>
+          {VectorEditor && vectorAssetId ? (
+            <VectorEditor
+              key={vectorAssetId}
+              assetId={vectorAssetId}
+              onDone={() => store.getState().editVector(null)}
+            />
+          ) : (
+            <Canvas />
+          )}
+        </Region>
+        <Region name="Inspector">
+          <Inspector />
+        </Region>
+        {drawer ? (
+          <button
+            type="button"
+            className="drawer-shade"
+            aria-label="Close panel"
+            onClick={() => store.getState().closeDrawer()}
           />
-        ) : (
-          <Canvas />
-        )}
-        <Inspector />
+        ) : null}
         {panel ? (
           <aside
             className="extension-panel"
@@ -53,7 +86,9 @@ export function Editor() {
               <h2>{panel.title}</h2>
               <IconButton icon={X} label={`Close ${panel.title}`} autoFocus onPress={closePanel} />
             </header>
-            <panel.Component onClose={closePanel} />
+            <Region key={panel.id} name={panel.title}>
+              <panel.Component onClose={closePanel} />
+            </Region>
           </aside>
         ) : null}
       </div>

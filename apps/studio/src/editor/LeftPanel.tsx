@@ -1,6 +1,7 @@
 import { Palette } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { Region } from "../engine/Region.tsx";
 import { Button } from "../ui/primitives.tsx";
 import { LayerTree } from "./layers/LayerTree.tsx";
 import { PagesPanel } from "./pages/PagesPanel.tsx";
@@ -23,12 +24,19 @@ export function LeftPanel() {
   return (
     <aside className="panel panel-left" aria-label="Pages and layers">
       <section className="panel-section">
-        <Button onPress={() => setDnaOpen((v) => !v)} aria-expanded={dnaOpen}>
-          <Palette size={14} aria-hidden /> Design system
-        </Button>
+        <button
+          type="button"
+          className="list-item"
+          onClick={() => setDnaOpen((v) => !v)}
+          aria-expanded={dnaOpen}
+        >
+          <Palette size={14} className="tree-icon" aria-hidden /> Design system
+        </button>
         {dnaOpen ? (
           <Suspense fallback={<p className="hint">Loading…</p>}>
-            <DnaDrawer onClose={() => setDnaOpen(false)} />
+            <Region name="Design system">
+              <DnaDrawer onClose={() => setDnaOpen(false)} />
+            </Region>
           </Suspense>
         ) : null}
       </section>
@@ -55,20 +63,20 @@ export function LeftPanel() {
               {showLayers ? "Hide layers" : "Show layers"}
             </Button>
           ) : null}
-          {layersVisible ? (
-            <LayerTree />
-          ) : (
-            <p className="hint">Click anything on the page to edit it.</p>
-          )}
+          {layersVisible ? <LayerTree /> : null}
         </TabPanel>
         <TabPanel id="assets" className="panel-section tab-panel">
           <Suspense fallback={<p className="hint">Loading…</p>}>
-            <AssetsPanel />
+            <Region name="Assets">
+              <AssetsPanel />
+            </Region>
           </Suspense>
         </TabPanel>
         <TabPanel id="components" className="panel-section tab-panel">
           <Suspense fallback={<p className="hint">Loading…</p>}>
-            <ComponentsPanel />
+            <Region name="Components">
+              <ComponentsPanel />
+            </Region>
           </Suspense>
         </TabPanel>
       </Tabs>

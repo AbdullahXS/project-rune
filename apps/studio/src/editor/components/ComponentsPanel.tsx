@@ -74,9 +74,7 @@ export function ComponentsPanel() {
       >
         <Plus size={14} aria-hidden /> Create from selection
       </Button>
-      {components.length === 0 ? (
-        <p className="hint">Select something on the page, then create a component to reuse it.</p>
-      ) : null}
+      {components.length === 0 ? <p className="hint">No components</p> : null}
       {message ? (
         <p className="field-error" role="alert">
           {message}

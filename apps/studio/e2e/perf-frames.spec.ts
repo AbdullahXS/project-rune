@@ -63,7 +63,7 @@ test("panning and zooming a canvas of 40 frames stays smooth", async ({ page }) 
 
   const pan = await measure("pan");
   const zoom = await measure("zoom");
-  await page.getByRole("button", { name: "Zoom to 100%" }).click();
+  await page.getByRole("button", { name: /zoom to 100%/i }).click();
   await page.waitForTimeout(1500);
   const close = await measure("zoomed-pan");
   const report =

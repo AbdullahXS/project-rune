@@ -1,5 +1,6 @@
 import type { Operation, RuneNode } from "@rune/document";
 import { Label, ListBox, ListBoxItem, Popover, Select, SelectValue } from "react-aria-components";
+import { Region } from "../engine/Region.tsx";
 import { Button } from "../ui/primitives.tsx";
 import { editorExtensions } from "./extensions.ts";
 import { FrameInspector } from "./frames/FrameInspector.tsx";
@@ -51,12 +52,12 @@ export function Inspector() {
                   )
                 }
               />
-              {doc.meta.kind === "graphic" ? null : (
+              {doc.meta.kind !== "website" ? null : (
                 <DraftField
                   key={`${page.id}slug${page.slug}`}
                   label="Slug"
                   value={page.slug}
-                  hint="Leave empty for the home page."
+                  placeholder="Home"
                   apply={(v) =>
                     run(
                       [{ type: "page.update", params: { pageId: page.id, slug: v } }],
@@ -68,7 +69,6 @@ export function Inspector() {
               )}
             </>
           ) : null}
-          <p className="hint">Select something on the page to edit it.</p>
         </section>
       </aside>
     );
@@ -80,7 +80,6 @@ export function Inspector() {
       <aside className="panel panel-right" aria-label="Inspector">
         <section className="panel-section">
           <h2 className="panel-title">{nodes.length} elements selected</h2>
-          <p className="hint">A change here applies to every one of them.</p>
         </section>
         <StyleInspector key={selected.join()} node={node} nodes={nodes} />
       </aside>
@@ -92,7 +91,7 @@ export function Inspector() {
   return (
     <aside className="panel panel-right" aria-label="Inspector">
       <section className="panel-section">
-        <h2 className="panel-title">{typeLabel(node.type, mode)}</h2>
+        <h2 className="panel-title">{typeLabel(node.type, "guided")}</h2>
         <DraftField
           key={`${node.id}-name`}
           label="Name"
@@ -195,21 +194,10 @@ export function Inspector() {
       {editorExtensions.inspector
         .filter((extension) => extension.applies(node))
         .map(({ id, Component }) => (
-          <Component key={id} node={node} />
+          <Region key={`${id}:${node.id}`} name={id}>
+            <Component node={node} />
+          </Region>
         ))}
-      {mode === "advanced" ? (
-        <section className="panel-section">
-          <h2 className="panel-title">Details</h2>
-          <dl className="kv">
-            <dt>Type</dt>
-            <dd>{node.type}</dd>
-            <dt>Id</dt>
-            <dd title={node.id}>{node.id}</dd>
-            <dt>Children</dt>
-            <dd>{node.children.length}</dd>
-          </dl>
-        </section>
-      ) : null}
     </aside>
   );
 }

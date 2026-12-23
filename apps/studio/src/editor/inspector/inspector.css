@@ -84,14 +84,15 @@
 }
 
 .si-row {
+  position: relative;
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) 20px;
+  grid-template-columns: 84px minmax(0, 1fr);
   align-items: center;
   column-gap: 8px;
   row-gap: 2px;
 }
 .si-row[data-wide] {
-  grid-template-columns: 84px minmax(0, 1fr) 20px;
+  grid-template-columns: 84px minmax(0, 1fr);
   align-items: start;
 }
 .si-label {
@@ -288,4 +289,20 @@ fieldset.si-swatches {
 }
 .si-group {
   display: contents;
+}
+
+/* Reset sits at the end of the label column, so every control reaches the panel edge. */
+.si-reset {
+  position: absolute;
+  left: 64px;
+  top: 4px;
+}
+.si-reset-slot {
+  display: none;
+}
+.si-row[data-state="set"] .si-label {
+  padding-right: 22px;
+}
+.si-error {
+  grid-column: 1 / -1;
 }

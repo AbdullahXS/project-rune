@@ -305,7 +305,7 @@ export function LayerTree() {
   const top = inComponent ? [root] : (rootNode?.children ?? []);
 
   if (!rootNode || top.length === 0) {
-    return <p className="hint">This page is empty. Use Insert to add a section.</p>;
+    return <p className="hint">Empty page</p>;
   }
   return (
     // Capture phase so Alt+Arrow / Enter reach the editor before the tree's own arrow navigation.

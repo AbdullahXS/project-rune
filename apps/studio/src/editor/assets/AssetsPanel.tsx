@@ -18,6 +18,7 @@ import {
   Button as RacButton,
   Menu as RacMenu,
 } from "react-aria-components";
+import { Region } from "../../engine/Region.tsx";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { FONT_ACCEPT, IMAGE_ACCEPT } from "../../features/assets/import.ts";
 import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
@@ -143,7 +144,9 @@ export function AssetsPanel() {
         </Button>
       </div>
       {editorExtensions.assets.map(({ id, Component }) => (
-        <Component key={id} />
+        <Region key={id} name={id}>
+          <Component />
+        </Region>
       ))}
       <input
         className="input"
@@ -160,11 +163,7 @@ export function AssetsPanel() {
           ))}
         </div>
       ) : null}
-      {Object.keys(assets).length === 0 ? (
-        <p className="hint">
-          No assets yet. Upload images and fonts, or drop an image onto the canvas.
-        </p>
-      ) : null}
+      {Object.keys(assets).length === 0 ? <p className="hint">No assets</p> : null}
       {GROUPS.map(({ kind, label }) => {
         const items = list.filter((a) => a.kind === kind);
         if (items.length === 0) return null;

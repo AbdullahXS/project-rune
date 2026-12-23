@@ -25,6 +25,7 @@ import { addPage, deletePage, duplicatePage, movePage, resizeArtboard } from "./
 
 function PageSettings({ page, onClose }: { page: Page; onClose: () => void }) {
   const store = useEditorStore();
+  const web = useEditor((s) => s.doc.meta.kind === "website");
   const [name, setName] = useState(page.name);
   const [slug, setSlug] = useState(page.slug);
   const [title, setTitle] = useState(page.seo?.title ?? "");
@@ -75,20 +76,19 @@ function PageSettings({ page, onClose }: { page: Page; onClose: () => void }) {
         }}
       >
         <TextField label="Page name" value={name} onChange={setName} autoFocus maxLength={120} />
-        <TextField
-          label="Slug"
-          value={slug}
-          onChange={setSlug}
-          hint="Lowercase words with dashes. Empty means the home page."
-        />
-        <TextField label="Search title" value={title} onChange={setTitle} maxLength={120} />
-        <TextField
-          label="Search description"
-          value={description}
-          onChange={setDescription}
-          multiline
-          maxLength={320}
-        />
+        {web ? (
+          <>
+            <TextField label="Slug" value={slug} onChange={setSlug} />
+            <TextField label="Search title" value={title} onChange={setTitle} maxLength={120} />
+            <TextField
+              label="Search description"
+              value={description}
+              onChange={setDescription}
+              multiline
+              maxLength={320}
+            />
+          </>
+        ) : null}
         {page.artboard ? (
           <div className="row">
             <TextField label="Width (px)" value={width} onChange={setWidth} inputMode="numeric" />
@@ -120,6 +120,7 @@ export function PagesPanel() {
   const store = useEditorStore();
   const pageOrder = useEditor((s) => s.doc.pageOrder);
   const pages = useEditor((s) => s.doc.pages);
+  const web = useEditor((s) => s.doc.meta.kind === "website");
   const activeId = useEditor((s) => s.activePageId);
   const [settings, setSettings] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -192,7 +193,9 @@ export function PagesPanel() {
                   <FileText size={14} strokeWidth={1.75} className="tree-icon" aria-hidden />
                 )}
                 <span className="tree-label">{page.name}</span>
-                <span className="muted page-slug">/{page.slug}</span>
+                {web && pageOrder.length > 1 ? (
+                  <span className="muted page-slug">/{page.slug}</span>
+                ) : null}
               </button>
               <MenuTrigger>
                 <RacButton className="tree-more" aria-label={`Page actions for ${page.name}`}>

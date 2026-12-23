@@ -8,12 +8,14 @@ export function DraftField({
   apply,
   multiline,
   hint,
+  placeholder,
 }: {
   label: string;
   value: string;
   apply: (next: string) => string | null;
   multiline?: boolean;
   hint?: string;
+  placeholder?: string;
 }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +29,7 @@ export function DraftField({
       value={draft}
       multiline={multiline}
       error={error}
+      {...(placeholder ? { placeholder } : {})}
       {...(hint ? { hint } : {})}
       onChange={(next) => {
         setDraft(next);

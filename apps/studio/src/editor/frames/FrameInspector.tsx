@@ -45,9 +45,6 @@ export function FrameInspector() {
         <h2 className="panel-title">
           {placing ? "New frame" : frames.length > 1 ? `${frames.length} frames` : "Frame"}
         </h2>
-        {placing ? (
-          <p className="hint">Drag on the canvas to draw a frame, or click to place a device.</p>
-        ) : null}
         {page && id && rect ? (
           <>
             <DraftField

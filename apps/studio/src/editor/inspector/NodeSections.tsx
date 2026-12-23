@@ -113,7 +113,6 @@ export function ImageFields({ node }: { node: Of<"image"> }) {
           key={`${node.id}-alt`}
           label="Alt text"
           multiline
-          hint="Describe what the image shows."
           value={node.a11y?.alt ?? ""}
           apply={(alt) => a11y({ alt }, "Edit alt text")}
         />
@@ -131,7 +130,6 @@ export function NamingFields({ node }: { node: RuneNode }) {
         <DraftField
           key={`${node.id}-anchor`}
           label="Anchor"
-          hint="Link to this part of the page with #anchor."
           value={node.anchor ?? ""}
           apply={(v) =>
             run(
@@ -198,7 +196,7 @@ export function InstanceFields({ node }: { node: Of<"instance"> }) {
 
   return (
     <>
-      <p className="hint">Instance of {component.name}. Changes here affect only this one.</p>
+      <p className="hint">Instance of {component.name}</p>
       <div className="row">
         <Button onPress={() => store.getState().editComponent(component.id)}>Edit component</Button>
         <Button onPress={() => detach(store, node.id)}>Detach</Button>

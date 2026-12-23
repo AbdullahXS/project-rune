@@ -3,8 +3,11 @@
  * Panning is native scrolling; zoom scales the surface. Frames on screen are live iframes, so any
  * element in any of them can be edited directly; frames off screen are placeholders.
  */
+
 import { ArrowLeft, Grid2x2, Maximize, Minus, Plus, ScanSearch, SquarePlus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Region } from "../../engine/Region.tsx";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
 import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
@@ -42,6 +45,8 @@ const ZOOM_PADDING = 48;
 const ALL_PADDING = 96;
 /** Frames kept alive once seen. */
 const MAX_LIVE = 60;
+/** Quiet time after the last wheel event before the zoom is painted sharp. */
+const ZOOM_SETTLE = 120;
 
 interface FrameDrag {
   ids: readonly string[];
@@ -206,7 +211,6 @@ export function Canvas() {
     updateVisible.current();
   }, [bounds.x, bounds.y, bounds.w, bounds.h, scale, available, all]);
 
-  const settle = useRef(0);
   const zoomAt = useCallback(
     (next: number | "fit", client?: Point) => {
       const scroll = scrollRef.current;
@@ -219,17 +223,51 @@ export function Canvas() {
         const at = client ?? centre();
         pending.current = { point: toWorld(at), client: at };
       }
-      // While zooming, let the GPU stretch what is already painted; repaint sharp when it stops.
-      const wrap = wrapRef.current;
-      if (wrap) {
-        wrap.dataset.zooming = "";
-        clearTimeout(settle.current);
-        settle.current = window.setTimeout(() => delete wrap.dataset.zooming, 200);
-      }
       setZoom(clampZoom(next));
     },
     [centre, toWorld],
   );
+
+  // While the wheel turns, only one transform changes: no React render, no layout, no repaint.
+  // The frames are stretched by the compositor and painted sharp once the wheel rests.
+  const fitRef = useRef<HTMLDivElement>(null);
+  const gesture = useRef<{ k: number; client: Point; point: Point; timer: number } | null>(null);
+  const settleZoom = useCallback(() => {
+    const g = gesture.current;
+    const fit = fitRef.current;
+    if (!g || !fit) return;
+    gesture.current = null;
+    clearTimeout(g.timer);
+    fit.style.transform = fit.style.transformOrigin = fit.style.willChange = "";
+    pending.current = { point: g.point, client: g.client };
+    flushSync(() => setZoom(clampZoom(latest.current.scale * g.k)));
+  }, []);
+  const zoomGesture = (factor: number, client: Point) => {
+    const fit = fitRef.current;
+    if (!fit) return;
+    autoFit.current = false;
+    if (!gesture.current) {
+      const r = fit.getBoundingClientRect();
+      fit.style.transformOrigin = `${client.x - r.left}px ${client.y - r.top}px`;
+      fit.style.willChange = "transform";
+      gesture.current = { k: 1, client, point: toWorld(client), timer: 0 };
+    }
+    const g = gesture.current;
+    const { scale } = latest.current;
+    g.k = clampZoom(scale * g.k * factor) / scale;
+    fit.style.transform = `scale(${g.k})`;
+    if (percent.current) percent.current.textContent = `${Math.round(scale * g.k * 100)}%`;
+    clearTimeout(g.timer);
+    g.timer = window.setTimeout(settleZoom, ZOOM_SETTLE);
+  };
+  const percent = useRef<HTMLSpanElement>(null);
+  useEffect(() => () => clearTimeout(gesture.current?.timer), []);
+  // A press during the gesture must hit what is under the pointer.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    wrap?.addEventListener("pointerdown", settleZoom, true);
+    return () => wrap?.removeEventListener("pointerdown", settleZoom, true);
+  }, [settleZoom]);
 
   /** Shows `rect` (canvas coordinates) as large as fits, up to 100%. */
   const zoomTo = useCallback(
@@ -425,8 +463,7 @@ export function Canvas() {
     openMenu: setMenu,
     report: setErrors,
     zoomKey,
-    zoomWheel: (deltaY, client) =>
-      zoomAt(latest.current.scale * Math.exp(-deltaY * 0.0015), client),
+    zoomWheel: (deltaY, client) => zoomGesture(Math.exp(-deltaY * 0.0015), client),
   });
 
   useEffect(
@@ -679,6 +716,7 @@ export function Canvas() {
               }
             >
               <div
+                ref={fitRef}
                 className="canvas-fit"
                 style={{ width: bounds.w * scale, height: bounds.h * scale }}
               >
@@ -731,19 +769,21 @@ export function Canvas() {
                           />
                         ) : null}
                         {live ? (
-                          <FrameView
-                            pageId={id}
-                            rootId={component ? component.rootId : (doc.pages[id]?.rootId ?? "")}
-                            component={Boolean(component)}
-                            title={current ? "Page preview" : `Frame ${name}`}
-                            width={rect.w}
-                            height={rect.h}
-                            urls={urls}
-                            bind={ui.bind}
-                            onHandle={onHandle}
-                            onHeight={onHeight}
-                            onLayout={onLayout}
-                          />
+                          <Region name={name || "Component"}>
+                            <FrameView
+                              pageId={id}
+                              rootId={component ? component.rootId : (doc.pages[id]?.rootId ?? "")}
+                              component={Boolean(component)}
+                              title={current ? "Page preview" : `Frame ${name}`}
+                              width={rect.w}
+                              height={rect.h}
+                              urls={urls}
+                              bind={ui.bind}
+                              onHandle={onHandle}
+                              onHeight={onHeight}
+                              onLayout={onLayout}
+                            />
+                          </Region>
                         ) : null}
                         {current && !chosen ? (
                           <Overlay
@@ -810,20 +850,21 @@ export function Canvas() {
               onClearGuides={() => writeGuides(NO_GUIDES)}
             />
           ) : null}
-          <div className="canvas-views">
-            {doc.meta.kind === "website" && !component ? (
-              <Segmented
-                label="Canvas view"
-                value={canvasView}
-                onChange={(v) => store.getState().setCanvasView(v as "page" | "all")}
-                options={[
-                  { id: "page", label: "Page" },
-                  { id: "all", label: "All pages" },
-                ]}
-              />
-            ) : null}
-          </div>
           <div className="canvas-zoom">
+            {doc.meta.kind === "website" && !component ? (
+              <>
+                <Segmented
+                  label="Canvas view"
+                  value={canvasView}
+                  onChange={(v) => store.getState().setCanvasView(v as "page" | "all")}
+                  options={[
+                    { id: "page", label: "Page" },
+                    { id: "all", label: "All pages" },
+                  ]}
+                />
+                <span className="zoom-sep" aria-hidden />
+              </>
+            ) : null}
             {all ? (
               <>
                 <IconButton
@@ -849,8 +890,14 @@ export function Canvas() {
               </>
             ) : null}
             <IconButton icon={Minus} label="Zoom out" onPress={() => zoomAt(zoomStep(scale, -1))} />
-            <Button variant="ghost" aria-label="Zoom to 100%" onPress={() => zoomAt(1)}>
-              <span aria-live="polite">{Math.round(scale * 100)}%</span>
+            <Button
+              variant="ghost"
+              aria-label={`${Math.round(scale * 100)}%, zoom to 100%`}
+              onPress={() => zoomAt(1)}
+            >
+              <span ref={percent} aria-live="polite">
+                {Math.round(scale * 100)}%
+              </span>
             </Button>
             <IconButton icon={Plus} label="Zoom in" onPress={() => zoomAt(zoomStep(scale, 1))} />
             <IconButton

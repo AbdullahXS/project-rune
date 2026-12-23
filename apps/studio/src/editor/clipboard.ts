@@ -13,6 +13,7 @@ import {
   resolveToken,
 } from "@rune/document";
 import { z } from "zod";
+import { reportError } from "../engine/errors.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { deleteNodes, run, targetsOf } from "./commands.ts";
 import { isFree, viewArtboard, viewRootId } from "./selection.ts";
@@ -120,7 +121,7 @@ export function copySelection(store: EditorStore): string | null {
   try {
     localStorage.setItem(STORAGE_KEY, text);
   } catch (error) {
-    console.error("Clipboard is full", error);
+    reportError(error, "Clipboard");
   }
   return text;
 }

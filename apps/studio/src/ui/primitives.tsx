@@ -71,17 +71,23 @@ export function TextField({
   hint,
   error,
   multiline,
+  placeholder,
   ...props
 }: Omit<RacTextFieldProps, "children"> & {
   label: string;
   hint?: string;
   error?: string | null | undefined;
   multiline?: boolean;
+  placeholder?: string;
 }) {
   return (
     <RacTextField {...props} className="field" isInvalid={props.isInvalid || Boolean(error)}>
       <Label className="field-label">{label}</Label>
-      {multiline ? <TextArea className="input" rows={3} /> : <Input className="input" />}
+      {multiline ? (
+        <TextArea className="input" rows={3} placeholder={placeholder} />
+      ) : (
+        <Input className="input" placeholder={placeholder} />
+      )}
       {hint && !error ? (
         <Text slot="description" className="field-hint">
           {hint}

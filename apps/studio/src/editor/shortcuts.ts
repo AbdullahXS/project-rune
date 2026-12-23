@@ -156,6 +156,11 @@ function frameKey(store: EditorStore, action: string): boolean {
 
 /** Shared by the app window and the canvas iframe document. Returns true when handled. */
 export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
+  if ((e.ctrlKey || e.metaKey) && e.code === "Backslash") {
+    store.getState().togglePanel("both");
+    e.preventDefault();
+    return true;
+  }
   if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target)) return false;
   const action = resolveShortcut(e);
   if (!action) return false;

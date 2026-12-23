@@ -328,7 +328,7 @@ export function EnumRow({
               ? "Mixed"
               : r.state === "inherited"
                 ? `Inherited (${text(r.value)})`
-                : "Not set"}
+                : ""}
           </option>
           {options.map((o) => (
             <option key={o.value} value={o.value}>
@@ -379,9 +379,7 @@ export function TokenRow({
             h.run(one(prop, literal ? v : { token: v }));
           }}
         >
-          <option value="">
-            {r.state === "inherited" ? `Inherited (${name(r.value)})` : "Not set"}
-          </option>
+          <option value="">{r.state === "inherited" ? `Inherited (${name(r.value)})` : ""}</option>
           {extra?.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -476,9 +474,6 @@ export function ColorPicker({
           onCommit={(v) => v !== undefined && onPick(v)}
           onError={onError}
         />
-        <span className="si-valuename" title="Current value">
-          {display}
-        </span>
       </div>
     </div>
   );

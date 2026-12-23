@@ -1,4 +1,5 @@
 /** One page (or the edited component) rendered live in its own locked-down iframe. */
+
 import { compilePageCss, googleFontsHref, nodeClass } from "@rune/compiler";
 import {
   memo,
@@ -10,6 +11,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { reportError } from "../../engine/errors.ts";
 import type { AssetUrls } from "../../features/assets/asset-urls.ts";
 import { useEditor } from "../store-context.tsx";
 import { CanvasEnvContext } from "./env.ts";
@@ -115,7 +117,7 @@ export const FrameView = memo(function FrameView({
         { mode: "canvas", assetUrl: (id) => urls.get(id) },
       );
     } catch (error) {
-      console.error("Canvas CSS failed", error);
+      reportError(error, "Canvas styles");
       return "";
     }
   }, [dna, settings, assets, page, pageRoot, pageId, component, urls]);

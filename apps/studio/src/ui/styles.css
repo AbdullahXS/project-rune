@@ -1469,9 +1469,6 @@ select.input {
   position: relative;
   transform-origin: 0 0;
 }
-.canvas-wrap[data-zooming] .canvas-world {
-  will-change: transform;
-}
 .canvas-world .canvas-frame-box {
   position: absolute;
   transform-origin: 0 0;
@@ -1556,25 +1553,11 @@ input.frame-title-input {
   top: 100%;
   cursor: nwse-resize;
 }
-.canvas-views {
-  position: absolute;
-  right: 12px;
-  bottom: 48px;
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-.canvas-views:empty {
-  display: none;
-}
 .zoom-sep {
   width: 1px;
   align-self: stretch;
   margin: 2px 4px;
   background: var(--border);
-}
-.canvas-views > * {
-  background: var(--bg-panel);
 }
 .frame-fields {
   display: grid;
@@ -1611,4 +1594,106 @@ input.frame-title-input {
 .device[aria-pressed="true"] {
   background: var(--accent-bg);
   color: var(--accent);
+}
+
+/* ── side panels: columns that can be hidden, drawers on narrow screens ───── */
+.topbar-wide,
+.topbar-narrow {
+  display: contents;
+}
+.topbar-narrow {
+  display: none;
+}
+.drawer-shade {
+  display: none;
+}
+@media (min-width: 900px) {
+  .workspace[data-hide-left] {
+    grid-template-columns: minmax(0, 1fr) clamp(256px, 18vw, 360px);
+  }
+  .workspace[data-hide-right] {
+    grid-template-columns: clamp(220px, 16vw, 320px) minmax(0, 1fr);
+  }
+  .workspace[data-hide-left][data-hide-right] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace[data-hide-left] > .panel-left,
+  .workspace[data-hide-right] > .panel-right {
+    display: none;
+  }
+}
+@media (max-width: 899px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .workspace > .panel {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: min(320px, 86vw);
+    z-index: 30;
+    box-shadow: var(--shadow);
+  }
+  .workspace > .panel-left {
+    left: 0;
+  }
+  .workspace > .panel-right {
+    right: 0;
+  }
+  .workspace[data-drawer="left"] > .panel-left,
+  .workspace[data-drawer="right"] > .panel-right {
+    display: block;
+  }
+  .drawer-shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    border: 0;
+    background: rgb(0 0 0 / 0.35);
+  }
+  .topbar {
+    gap: 2px;
+    padding: 0 4px;
+  }
+  .project-title {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .topbar-wide {
+    display: none;
+  }
+  .topbar-narrow {
+    display: contents;
+  }
+  .canvas-size,
+  .sync-status {
+    font-size: 0;
+  }
+  .canvas-size {
+    display: none;
+  }
+}
+/* Phones: labelled toolbar buttons keep their names but show only the icon. */
+@media (max-width: 640px) {
+  .topbar .btn:not(.btn-icon) {
+    font-size: 0;
+    gap: 0;
+    padding: 0 7px;
+  }
+}
+
+/* Inspector: one label column, controls to the panel edge. */
+.panel-right .field:not(.frame-fields .field) {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+}
+.panel-right .field:not(.frame-fields .field) > .field-error,
+.panel-right .field:not(.frame-fields .field) > .field-hint {
+  grid-column: 2;
 }
