@@ -9,7 +9,8 @@ def test_short_secret_rejected():
         Settings(app_env="prod", jwt_secret="short", _env_file=None)
 
 
-def test_prod_requires_secret():
+def test_prod_requires_secret(monkeypatch):
+    monkeypatch.delenv("JWT_SECRET", raising=False)
     with pytest.raises(ValidationError):
         Settings(app_env="prod", _env_file=None)
 

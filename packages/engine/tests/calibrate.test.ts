@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { type RuneDocument, type RuneNode, sequentialIds } from "@rune/document";
 import { TEMPLATES } from "@rune/patterns";
 import { catalogFor } from "@rune/patterns/catalog";
@@ -77,8 +77,10 @@ describe("scores against our own templates", () => {
   });
 
   it("writes the table", () => {
+    const sheets = new URL("../../../.tmp/sheets/", import.meta.url);
+    mkdirSync(sheets, { recursive: true });
     writeFileSync(
-      new URL("../../../.tmp/sheets/engine-scores.txt", import.meta.url),
+      new URL("engine-scores.txt", sheets),
       [
         `template | overall good/broken | ${METRICS.join(" ")}`,
         ...rows.map((r) => `${r.name} | ${r.good.toFixed(2)}/${r.bad.toFixed(2)} | ${r.parts}`),

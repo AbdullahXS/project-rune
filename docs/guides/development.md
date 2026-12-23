@@ -91,7 +91,7 @@ pnpm --filter @rune/marketing e2e   # the landing page and routing to /studio; b
 
 ## Regenerating schemas
 
-The JSON Schema for the document model is generated from the Zod schema in `@rune/document` (ADR-0013). After changing the schema, regenerate and commit the output:
+The JSON Schema for the document model is generated from the Zod schema in `@rune/document`. After changing the schema, regenerate and commit the output:
 
 ```bash
 pnpm schemas
@@ -108,7 +108,7 @@ pnpm build                 # packages, the studio and the public page
 
 ### Windows app
 
-`pnpm --filter @rune/desktop desktop:build` writes `apps/desktop/src-tauri/target/release/rune.exe` and the installer to `target/release/bundle/nsis`. The installer brings everything (ADR-0021), so the first build needs `uv` and the internet: it fetches Python, the backend's packages and WebView2.
+`pnpm --filter @rune/desktop desktop:build` writes `apps/desktop/src-tauri/target/release/rune.exe` and the installer to `target/release/bundle/nsis`. The installer brings everything, so the first build needs `uv` and the internet: it fetches Python, the backend's packages and WebView2.
 
 | Command (`pnpm --filter @rune/desktop …`) | What it does |
 |---|---|

@@ -79,4 +79,4 @@ THE SOFTWARE.
 
 ## GSAP (landing page only)
 
-GSAP is used by `apps/marketing` under its standard "no charge" licence: https://gsap.com/standard-license. It is not open source and may not be used inside tools that build animations without code, so it stays out of Studio, the packages and exports (ADR-0019).
+GSAP is used by `apps/marketing` under its standard "no charge" licence: https://gsap.com/standard-license. It is not open source and may not be used inside tools that build animations without code, so it stays out of Studio, the packages and exports.

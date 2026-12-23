@@ -227,6 +227,11 @@ jobs:
       - name: Put the workspace service together
         run: pnpm --filter @rune/desktop build:service
 
+      # Skipped in the Linux job: this service is only part of the Windows app.
+      - name: Test the workspace service
+        working-directory: backend
+        run: uv run pytest -q tests/integration/test_local_service.py
+
       - name: Rust checks
         working-directory: apps/desktop/src-tauri
         run: |

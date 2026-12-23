@@ -32,6 +32,9 @@ async def database_opens(port: int, password: str | None) -> bool:
     return True
 
 
+# It is part of the Windows app only. Elsewhere pgserver listens on a socket, not a port, and cannot
+# start in a folder with a space or an apostrophe in its name. CI runs this in the Windows job.
+@pytest.mark.skipif(os.name != "nt", reason="part of the Windows app only")
 @pytest.mark.integration
 def test_starts_serves_its_owner_and_stops_with_the_app(tmp_path):
     folder, port = tmp_path / "Örjan's folder", free_port()
