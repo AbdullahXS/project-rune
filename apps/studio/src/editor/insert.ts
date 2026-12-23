@@ -8,7 +8,7 @@ import type { Point, Rect } from "./geometry/rect.ts";
 import { viewArtboard, viewRootId } from "./selection.ts";
 import { shapeAsset } from "./shapes.ts";
 
-export type InsertKind = Exclude<Tool, "select" | "image"> | "image";
+export type InsertKind = Exclude<Tool, "select" | "hand">;
 
 export const DEFAULT_SIZE: Record<InsertKind, { w: number; h: number }> = {
   text: { w: 240, h: 32 },
@@ -233,7 +233,7 @@ export function centrePlacement(store: EditorStore, kind: InsertKind, rect?: Rec
 /** The keyboard way to use an armed tool: places it in the middle of the view. */
 export function placeArmedTool(store: EditorStore): boolean {
   const { tool } = store.getState();
-  if (tool === "select") return false;
+  if (tool === "select" || tool === "hand") return false;
   const place = centrePlacement(store, tool);
   if (tool !== "image") {
     insertNode(store, tool, place);

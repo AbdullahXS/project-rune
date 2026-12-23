@@ -17,7 +17,16 @@ export type Viewport = "desktop" | "tablet" | "mobile";
 export type EditorMode = "guided" | "advanced";
 export type SaveState = "saved" | "saving" | "error";
 export type Tool =
-  "select" | "text" | "frame" | "rectangle" | "ellipse" | "line" | "image" | "button" | "divider";
+  | "select"
+  | "hand"
+  | "text"
+  | "frame"
+  | "rectangle"
+  | "ellipse"
+  | "line"
+  | "image"
+  | "button"
+  | "divider";
 
 export const VIEWPORT_WIDTH: Record<Viewport, number> = { desktop: 1440, tablet: 834, mobile: 390 };
 
@@ -36,6 +45,12 @@ export interface EditorState {
   /** Open extension drawer (see `editor/extensions.ts`), or `null`. */
   panel: string | null;
   activePageId: string;
+  /** Selected frames (pages). Never non-empty together with `selected`. */
+  frames: string[];
+  /** One page at a time (websites), or every frame on one canvas. */
+  canvasView: "page" | "all";
+  /** Device preset the frame tool places on a click. */
+  device: string;
   viewport: Viewport;
   mode: EditorMode;
   saveState: SaveState;
@@ -49,6 +64,9 @@ export interface EditorState {
   setTool(tool: Tool): void;
   editVector(assetId: string | null): void;
   openPanel(id: string | null): void;
+  selectFrames(ids: readonly string[]): void;
+  setCanvasView(view: "page" | "all"): void;
+  setDevice(id: string): void;
   setViewport(v: Viewport): void;
   setMode(m: EditorMode): void;
   setActivePage(id: string): void;
@@ -102,16 +120,18 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       timer = setTimeout(() => void writeNow(), delay);
     };
     const pick = (ids: readonly string[]) => ({
+      frames: [] as string[],
       selected: [...ids],
       selection: ids.at(-1) ?? null,
     });
     const reconcile = (doc: RuneDocument) => {
-      const { selected, componentId, activePageId, vectorAssetId } = get();
+      const { selected, componentId, activePageId, vectorAssetId, frames } = get();
       const kept = selected.filter((id) => doc.nodes[id]);
       return {
         ...(kept.length === selected.length ? {} : pick(kept)),
         componentId: componentId && doc.components?.[componentId] ? componentId : null,
         vectorAssetId: vectorAssetId && doc.assets[vectorAssetId] ? vectorAssetId : null,
+        frames: frames.filter((id) => doc.pages[id]),
         activePageId: doc.pages[activePageId] ? activePageId : (doc.pageOrder[0] ?? activePageId),
       };
     };
@@ -126,6 +146,9 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       vectorAssetId: null,
       panel: null,
       activePageId: options.doc.pageOrder[0] ?? "",
+      frames: [],
+      canvasView: options.doc.meta.kind === "website" ? "page" : "all",
+      device: "phone",
       viewport: "desktop",
       mode: options.mode ?? "guided",
       saveState: "saved",
@@ -175,6 +198,19 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       editVector: (id) =>
         set({ vectorAssetId: id && get().doc.assets[id]?.kind === "vector" ? id : null }),
       openPanel: (panel) => set({ panel }),
+      selectFrames: (ids) => {
+        const frames = ids.filter((id) => get().doc.pages[id]);
+        const last = frames.at(-1);
+        set({
+          ...pick([]),
+          frames,
+          componentId: null,
+          vectorAssetId: null,
+          ...(last && { activePageId: last }),
+        });
+      },
+      setCanvasView: (canvasView) => set({ canvasView }),
+      setDevice: (device) => set({ device }),
       setViewport: (viewport) => set({ viewport }),
       setMode: (mode) => set({ mode }),
       setActivePage: (id) => {

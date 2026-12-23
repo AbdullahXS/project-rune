@@ -15,6 +15,25 @@ test("artboard: draw, move with snapping, nudge, cancel, duplicate and undo", as
   const board = frame.locator("section");
   await expect(board).toHaveCSS("width", "1080px");
   const shapes = frame.locator(".rv");
+  // A new project opens with its frame centred inside the visible canvas, also after resizes.
+  const fitted = async () => {
+    const view = (await page.locator(".canvas-scroll").boundingBox())!;
+    const box = (await page.locator('iframe[title="Page preview"]').boundingBox())!;
+    return (
+      box.x >= view.x - 1 &&
+      box.y >= view.y - 1 &&
+      box.x + box.width <= view.x + view.width + 1 &&
+      box.y + box.height <= view.y + view.height + 1 &&
+      Math.abs(box.x + box.width / 2 - view.x - view.width / 2) < 4
+    );
+  };
+  await expect.poll(fitted).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect.poll(fitted).toBe(true);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect.poll(fitted).toBe(true);
+  await page.reload();
+  await expect.poll(fitted).toBe(true);
   const b = (await board.boundingBox())!;
   const s = b.width / 1080;
   const at = (x: number, y: number) => [b.x + x * s, b.y + y * s] as const;

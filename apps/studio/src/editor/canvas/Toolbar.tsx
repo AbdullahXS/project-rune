@@ -1,6 +1,7 @@
 import {
   Circle,
   Frame,
+  Hand,
   Image as ImageIcon,
   type LucideIcon,
   Minus,
@@ -17,6 +18,7 @@ import { useEditor, useEditorStore } from "../store-context.tsx";
 
 export const TOOLS: { id: Tool; label: string; key: string; icon: LucideIcon }[] = [
   { id: "select", label: "Select", key: "V", icon: MousePointer2 },
+  { id: "hand", label: "Hand", key: "H", icon: Hand },
   { id: "text", label: "Text", key: "T", icon: Type },
   { id: "frame", label: "Frame", key: "F", icon: Frame },
   { id: "rectangle", label: "Rectangle", key: "R", icon: Square },

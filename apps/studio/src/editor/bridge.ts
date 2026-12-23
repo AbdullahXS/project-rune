@@ -17,6 +17,8 @@ export interface CanvasBridge {
   pageRect(): Rect;
   /** Centre of the visible part of the page, for keyboard insertion and paste. */
   viewCentre(): { x: number; y: number };
+  /** Where every frame on the canvas sits. */
+  frames(): ReadonlyMap<string, Rect>;
 }
 
 const bridges = new WeakMap<EditorStore, CanvasBridge>();

@@ -130,12 +130,16 @@ export function AssetsPanel() {
     <div className="stack">
       <div className="row">
         <Button
+          aria-label="Upload images"
           onPress={async () => setErrors(await addFiles(store, await pickMany(IMAGE_ACCEPT)))}
         >
-          <ImagePlus size={14} aria-hidden /> Upload images
+          <ImagePlus size={14} aria-hidden /> Images
         </Button>
-        <Button onPress={async () => setErrors(await addFiles(store, await pickMany(FONT_ACCEPT)))}>
-          <Type size={14} aria-hidden /> Upload fonts
+        <Button
+          aria-label="Upload fonts"
+          onPress={async () => setErrors(await addFiles(store, await pickMany(FONT_ACCEPT)))}
+        >
+          <Type size={14} aria-hidden /> Fonts
         </Button>
       </div>
       {editorExtensions.assets.map(({ id, Component }) => (

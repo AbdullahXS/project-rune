@@ -1,0 +1,125 @@
+/** The selected frame's size, position and device — or the device the frame tool will place. */
+import { Copy, Laptop, Monitor, Smartphone, Tablet, Trash2, Watch } from "lucide-react";
+import { Button } from "../../ui/primitives.tsx";
+import { getBridge } from "../bridge.ts";
+import { DraftField } from "../inspector/DraftField.tsx";
+import { useEditor, useEditorStore } from "../store-context.tsx";
+import {
+  deleteFrames,
+  duplicateFrames,
+  moveFrames,
+  renameFrame,
+  resizeFrame,
+} from "./frame-commands.ts";
+import { DEVICES } from "./layout.ts";
+
+const ICONS = { phone: Smartphone, tablet: Tablet, laptop: Laptop, desktop: Monitor, watch: Watch };
+
+export function FrameInspector() {
+  const store = useEditorStore();
+  const doc = useEditor((s) => s.doc);
+  const frames = useEditor((s) => s.frames);
+  const tool = useEditor((s) => s.tool);
+  const device = useEditor((s) => s.device);
+  const id = frames.length === 1 ? frames[0]! : null;
+  const page = id ? doc.pages[id] : undefined;
+  const layout = () => getBridge(store)?.frames() ?? new Map();
+  const rect = id ? layout().get(id) : undefined;
+  const placing = tool === "frame" && frames.length === 0;
+
+  const number = (label: string, value: number, apply: (n: number) => boolean | void) => (
+    <DraftField
+      key={`${id}-${label}-${value}`}
+      label={label}
+      value={String(Math.round(value))}
+      apply={(text) => {
+        if (!/^-?\d+$/.test(text.trim())) return "Whole numbers only.";
+        return apply(Number(text)) === false ? "That value is out of range." : null;
+      }}
+    />
+  );
+
+  return (
+    <aside className="panel panel-right" aria-label="Inspector">
+      <section className="panel-section">
+        <h2 className="panel-title">
+          {placing ? "New frame" : frames.length > 1 ? `${frames.length} frames` : "Frame"}
+        </h2>
+        {placing ? (
+          <p className="hint">Drag on the canvas to draw a frame, or click to place a device.</p>
+        ) : null}
+        {page && id && rect ? (
+          <>
+            <DraftField
+              key={`${id}-name`}
+              label="Name"
+              value={page.name}
+              apply={(v) => {
+                if (!v.trim()) return "A frame needs a name.";
+                renameFrame(store, id, v);
+                return null;
+              }}
+            />
+            <div className="frame-fields">
+              {number("X", rect.x, (x) =>
+                moveFrames(store, layout(), new Map([[id, { x, y: rect.y }]]), `frame-x:${id}`),
+              )}
+              {number("Y", rect.y, (y) =>
+                moveFrames(store, layout(), new Map([[id, { x: rect.x, y }]]), `frame-y:${id}`),
+              )}
+              {page.artboard
+                ? number("Width", rect.w, (w) =>
+                    resizeFrame(store, id, { w, h: rect.h }, `frame-w:${id}`),
+                  )
+                : null}
+              {page.artboard
+                ? number("Height", rect.h, (h) =>
+                    resizeFrame(store, id, { w: rect.w, h }, `frame-h:${id}`),
+                  )
+                : null}
+            </div>
+          </>
+        ) : null}
+        {placing || page?.artboard ? (
+          <fieldset className="device-grid">
+            <legend className="field-label">Device size</legend>
+            {DEVICES.map((d) => {
+              const Icon = ICONS[d.id];
+              const current = placing
+                ? device === d.id
+                : rect?.w === d.width && rect?.h === d.height;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  className="device"
+                  aria-pressed={current}
+                  onClick={() => {
+                    store.getState().setDevice(d.id);
+                    if (!placing && id) resizeFrame(store, id, { w: d.width, h: d.height });
+                  }}
+                >
+                  <Icon size={16} strokeWidth={1.75} aria-hidden />
+                  <span>{d.label}</span>
+                  <span className="muted">
+                    {d.width} × {d.height}
+                  </span>
+                </button>
+              );
+            })}
+          </fieldset>
+        ) : null}
+        {frames.length > 0 ? (
+          <div className="row">
+            <Button onPress={() => duplicateFrames(store, layout(), frames)}>
+              <Copy size={14} aria-hidden /> Duplicate
+            </Button>
+            <Button onPress={() => deleteFrames(store, layout(), frames)}>
+              <Trash2 size={14} aria-hidden /> Delete
+            </Button>
+          </div>
+        ) : null}
+      </section>
+    </aside>
+  );
+}

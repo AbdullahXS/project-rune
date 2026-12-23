@@ -1,4 +1,10 @@
-import { buttonIconClass, compileMotion, compileNodeCss, nodeClass } from "@rune/compiler";
+import {
+  buttonIconClass,
+  compileMotion,
+  compileNodeCss,
+  nodeClass,
+  pictureGeometry,
+} from "@rune/compiler";
 import { applyOverride, type InstanceOverride, type RuneNode } from "@rune/document";
 import {
   type ElementType,
@@ -67,6 +73,10 @@ function useNodeCss(node: RuneNode | undefined) {
     const css = compileNodeCss(shown as RuneNode, {
       breakpoints,
       assetUrl: (a) => env.urls.get(a),
+      assetSize: (a) => {
+        const asset = store.getState().doc.assets[a];
+        return asset?.kind === "image" ? asset.storage : undefined;
+      },
     });
     // The canvas has no scripts, so this is hover motion only.
     const motion = node.motion
@@ -209,9 +219,10 @@ function ImageView({
       </div>
     );
   }
-  return (
+  const picture = pictureGeometry(node.props, asset.storage);
+  const image = (
     <img
-      {...attrs}
+      {...(picture ? {} : attrs)}
       src={url}
       alt={alt}
       width={asset.storage.width}
@@ -219,6 +230,15 @@ function ImageView({
       decoding="async"
       draggable={false}
     />
+  );
+  if (!picture) return image;
+  // Mirrors the compiler: the class goes on a frame around the cropped or turned picture.
+  return (
+    <span {...attrs}>
+      <span className="rp-v">
+        <span className="rp-t">{image}</span>
+      </span>
+    </span>
   );
 }
 

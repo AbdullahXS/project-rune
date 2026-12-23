@@ -1,4 +1,5 @@
 import type { EditorStore, Tool } from "../store/editor-store.ts";
+import { getBridge } from "./bridge.ts";
 import {
   deleteNode,
   duplicateNode,
@@ -13,6 +14,7 @@ import {
   ungroup,
   type ZOrder,
 } from "./commands.ts";
+import { deleteFrames, duplicateFrames, moveFrames } from "./frames/frame-commands.ts";
 import { placeArmedTool } from "./insert.ts";
 import { viewRootId } from "./selection.ts";
 
@@ -59,6 +61,7 @@ export type ShortcutAction =
 
 const TOOL_KEYS: Record<string, Tool> = {
   v: "select",
+  h: "hand",
   t: "text",
   f: "frame",
   r: "rectangle",
@@ -127,6 +130,30 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
   return null;
 }
 
+/** Keys that act on selected frames. */
+function frameKey(store: EditorStore, action: string): boolean {
+  const { frames, selectFrames } = store.getState();
+  const layout = getBridge(store)?.frames();
+  if (action === "selectParent") {
+    selectFrames([]);
+    return true;
+  }
+  if (!layout) return false;
+  if (action === "delete") deleteFrames(store, layout, frames);
+  else if (action === "duplicate") duplicateFrames(store, layout, frames);
+  else if (action.startsWith("nudge:")) {
+    const [, dx = 0, dy = 0] = action.split(":").map(Number);
+    const moved = new Map(
+      frames.flatMap((f) => {
+        const r = layout.get(f);
+        return r ? [[f, { x: r.x + dx, y: r.y + dy }] as const] : [];
+      }),
+    );
+    moveFrames(store, layout, moved, `frames:${frames.join()}`);
+  } else return false;
+  return true;
+}
+
 /** Shared by the app window and the canvas iframe document. Returns true when handled. */
 export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
   if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target)) return false;
@@ -135,6 +162,10 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
   if (action === "selectFirstChild" && usesEnter(e.target)) return false;
   const s = store.getState();
   const id = s.selection;
+  if (s.frames.length > 0 && !ownsKeys(e.target) && frameKey(store, action)) {
+    e.preventDefault();
+    return true;
+  }
   if ((action.startsWith("tool-") || action.startsWith("nudge:")) && ownsKeys(e.target)) {
     return false;
   }

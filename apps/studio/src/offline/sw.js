@@ -3,6 +3,19 @@
 const VERSION = "__VERSION__";
 const FILES = self.__FILES__;
 const CACHE = `rune-app-${VERSION}`;
+/** Google Fonts used by designs. Shared with the exporters; kept across app updates. */
+const FONT_CACHE = "rune-fonts-v1";
+const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
+
+async function font(url) {
+  const cache = await caches.open(FONT_CACHE);
+  const hit = await cache.match(url, { ignoreVary: true });
+  if (hit) return hit;
+  // A CORS request, so the status is readable and failures are never cached.
+  const response = await fetch(url, { mode: "cors", credentials: "omit" });
+  if (response.ok) await cache.put(url, response.clone());
+  return response;
+}
 
 self.addEventListener("install", (event) => {
   // No skipWaiting: an open editor keeps the version it started with.
@@ -32,6 +45,10 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (FONT_HOSTS.includes(url.hostname)) {
+    event.respondWith(font(request.url));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
 

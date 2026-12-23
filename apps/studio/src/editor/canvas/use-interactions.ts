@@ -33,8 +33,15 @@ import { beginInlineEdit, editableText, type InlineEditHandle } from "./inline-e
 const DRAG_THRESHOLD = 3;
 
 interface Options {
-  frame: Document | null;
-  generation: number;
+  /** Page shown by a frame document. */
+  keyOf: (doc: Document) => string | undefined;
+  /** Moves dragged nodes into the frame under the release point, if it is another one. */
+  transfer: (
+    ids: readonly string[],
+    point: Point,
+    start: Point,
+    cancelPreview: () => void,
+  ) => boolean;
   iframeRef: RefObject<HTMLIFrameElement | null>;
   scrollRef: RefObject<HTMLElement | null>;
   scale: number;
@@ -215,303 +222,335 @@ export function useInteractions(options: Options) {
   );
 
   // Window-level keys: Escape cancels a gesture, space pans, zoom shortcuts; clipboard events.
-  const { frame, generation } = options;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: generation re-runs this after the shell is rewritten
+  const keyHandlers = useCallback(
+    (docs: Document[]) => {
+      const onKeyDown = (event: Event) => {
+        const e = event as KeyboardEvent;
+        if (e.key === "Escape" && cancel()) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        if (isTypingTarget(e.target)) return;
+        if (latest.current.zoomKey(e)) return e.preventDefault();
+        const el = e.target as Element | null;
+        if (e.key === " " && !el?.closest?.("button, a, [role], input, select")) {
+          e.preventDefault();
+          space.current = true;
+          setPanning(true);
+        }
+      };
+      const onKeyUp = (event: Event) => {
+        if ((event as KeyboardEvent).key !== " ") return;
+        space.current = false;
+        setPanning(false);
+      };
+      const onCopy = (event: Event) => {
+        const e = event as ClipboardEvent;
+        if (isTypingTarget(e.target) || document.querySelector("[role='dialog']")) return;
+        // Selected page text (in the inspector, say) keeps the normal behaviour.
+        if ((e.target as Node).ownerDocument?.getSelection()?.toString()) return;
+        const text = e.type === "cut" ? cutSelection(store) : copySelection(store);
+        if (text === null) return;
+        e.clipboardData?.setData("text/plain", text);
+        e.preventDefault();
+      };
+      const onPaste = (event: Event) => {
+        const e = event as ClipboardEvent;
+        if (isTypingTarget(e.target) || document.querySelector("[role='dialog']")) return;
+        const files = [...(e.clipboardData?.files ?? [])];
+        e.preventDefault();
+        if (files.length > 0) return void dropFiles(files, null);
+        paste(store, parseClipboard(e.clipboardData?.getData("text/plain")) ?? readClipboard());
+      };
+      const listeners: [string, (e: Event) => void, boolean][] = [
+        ["keydown", onKeyDown, true],
+        ["keyup", onKeyUp, true],
+        ["copy", onCopy, false],
+        ["cut", onCopy, false],
+        ["paste", onPaste, false],
+      ];
+      for (const d of docs)
+        for (const [type, fn, capture] of listeners) d.addEventListener(type, fn, capture);
+      return () => {
+        for (const d of docs)
+          for (const [type, fn, capture] of listeners) d.removeEventListener(type, fn, capture);
+      };
+    },
+    [store, cancel, dropFiles],
+  );
+
   useEffect(() => {
-    const docs = [document, ...(frame ? [frame] : [])];
-    const onKeyDown = (event: Event) => {
-      const e = event as KeyboardEvent;
-      if (e.key === "Escape" && cancel()) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
-      if (isTypingTarget(e.target)) return;
-      if (latest.current.zoomKey(e)) return e.preventDefault();
-      const el = e.target as Element | null;
-      if (e.key === " " && !el?.closest?.("button, a, [role], input, select")) {
-        e.preventDefault();
-        space.current = true;
-        setPanning(true);
-      }
-    };
-    const onKeyUp = (event: Event) => {
-      if ((event as KeyboardEvent).key !== " ") return;
-      space.current = false;
-      setPanning(false);
-    };
     const onBlur = () => {
       space.current = false;
       setPanning(false);
     };
-    const onCopy = (event: Event) => {
-      const e = event as ClipboardEvent;
-      if (isTypingTarget(e.target) || document.querySelector("[role='dialog']")) return;
-      // Selected page text (in the inspector, say) keeps the normal behaviour.
-      if ((e.target as Node).ownerDocument?.getSelection()?.toString()) return;
-      const text = e.type === "cut" ? cutSelection(store) : copySelection(store);
-      if (text === null) return;
-      e.clipboardData?.setData("text/plain", text);
-      e.preventDefault();
-    };
-    const onPaste = (event: Event) => {
-      const e = event as ClipboardEvent;
-      if (isTypingTarget(e.target) || document.querySelector("[role='dialog']")) return;
-      const files = [...(e.clipboardData?.files ?? [])];
-      e.preventDefault();
-      if (files.length > 0) return void dropFiles(files, null);
-      paste(store, parseClipboard(e.clipboardData?.getData("text/plain")) ?? readClipboard());
-    };
-    for (const d of docs) {
-      d.addEventListener("keydown", onKeyDown, true);
-      d.addEventListener("keyup", onKeyUp, true);
-      d.addEventListener("copy", onCopy);
-      d.addEventListener("cut", onCopy);
-      d.addEventListener("paste", onPaste);
-    }
-    window.addEventListener("blur", onBlur);
-    return () => {
-      for (const d of docs) {
-        d.removeEventListener("keydown", onKeyDown, true);
-        d.removeEventListener("keyup", onKeyUp, true);
-        d.removeEventListener("copy", onCopy);
-        d.removeEventListener("cut", onCopy);
-        d.removeEventListener("paste", onPaste);
-      }
-      window.removeEventListener("blur", onBlur);
-    };
-  }, [frame, generation, store, cancel, dropFiles]);
-
-  // Ctrl+wheel zoom, over the frame and around it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: generation re-runs this after the shell is rewritten
-  useEffect(() => {
-    const scroll = latest.current.scrollRef.current;
-    const onWheel = (event: Event) => {
-      const e = event as WheelEvent;
+    const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      const frameEl = latest.current.iframeRef.current;
-      let client = { x: e.clientX, y: e.clientY };
-      if (frameEl && (e.target as Node).ownerDocument === frameEl.contentDocument) {
-        const r = frameEl.getBoundingClientRect();
-        client = {
-          x: r.left + e.clientX * latest.current.scale,
-          y: r.top + e.clientY * latest.current.scale,
-        };
-      }
-      latest.current.zoomWheel(e.deltaY, client);
+      latest.current.zoomWheel(e.deltaY, { x: e.clientX, y: e.clientY });
     };
+    const scroll = latest.current.scrollRef.current;
+    const unbind = keyHandlers([document]);
+    window.addEventListener("blur", onBlur);
     scroll?.addEventListener("wheel", onWheel, { passive: false });
-    frame?.addEventListener("wheel", onWheel, { passive: false });
     return () => {
+      unbind();
+      window.removeEventListener("blur", onBlur);
       scroll?.removeEventListener("wheel", onWheel);
-      frame?.removeEventListener("wheel", onWheel);
     };
-  }, [frame, generation]);
+  }, [keyHandlers]);
 
   // The frame document: selection, direct manipulation, inline text, context menu and drops.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: generation re-runs this after the shell is rewritten
-  useEffect(() => {
-    if (!frame) return;
-    const nodeEl = (target: EventTarget | null) =>
-      (target as Element | null)?.closest?.<HTMLElement>("[data-rune-id]") ?? null;
-    const idOf = (target: EventTarget | null) =>
-      nodeEl(target)?.getAttribute("data-rune-id") ?? null;
-    const editing = (target: EventTarget | null) =>
-      Boolean(editRef.current && (target as Element | null)?.closest?.("[data-rune-editing]"));
+  /** Attaches the editor to one frame document; returns the matching detach. */
+  const bind = useCallback(
+    (frame: Document) => {
+      const nodeEl = (target: EventTarget | null) =>
+        (target as Element | null)?.closest?.<HTMLElement>("[data-rune-id]") ?? null;
+      const idOf = (target: EventTarget | null) =>
+        nodeEl(target)?.getAttribute("data-rune-id") ?? null;
+      const editing = (target: EventTarget | null) =>
+        Boolean(editRef.current && (target as Element | null)?.closest?.("[data-rune-editing]"));
 
-    const onPointerDown = (e: PointerEvent) => {
-      if (editing(e.target)) return;
-      const root = frame.documentElement;
-      if (e.button === 1 || (e.button === 0 && space.current)) {
-        e.preventDefault();
-        return pan(root, e);
-      }
-      if (e.button !== 0) return;
-      // Give the keyboard back to the canvas.
-      if (isTypingTarget(document.activeElement)) (document.activeElement as HTMLElement).blur();
-      const env = latest.current.env();
-      if (!env) return;
-      const point = { x: e.clientX, y: e.clientY };
-      const state = store.getState();
-      const { tool, doc, selected } = state;
-      if (tool === "image") {
-        const containerId = containerAt(env, point, ["image"]);
-        const freeform = Boolean(viewArtboard(state));
-        return void pickImage({
-          containerId,
-          at: point,
-          ...(containerId && !freeform && { index: flowPlace(env, containerId, point).index }),
-        });
-      }
-      if (tool !== "select") {
-        e.preventDefault();
-        const gesture = drawGesture(env, tool, point);
-        return follow(
+      /** The frame the pointer is in becomes the page being edited. */
+      const activate = () => {
+        const key = latest.current.keyOf(frame);
+        const state = store.getState();
+        if (key && (key !== state.activePageId || state.frames.length > 0)) {
+          if (key === state.activePageId) state.selectFrames([]);
+          else state.setActivePage(key);
+        }
+      };
+
+      const onPointerDown = (e: PointerEvent) => {
+        if (editing(e.target)) return;
+        const root = frame.documentElement;
+        if (
+          e.button === 1 ||
+          (e.button === 0 && (space.current || store.getState().tool === "hand"))
+        ) {
+          e.preventDefault();
+          return pan(root, e);
+        }
+        if (e.button !== 0) return;
+        // Give the keyboard back to the canvas.
+        if (isTypingTarget(document.activeElement)) (document.activeElement as HTMLElement).blur();
+        activate();
+        const env = latest.current.env();
+        if (!env) return;
+        const point = { x: e.clientX, y: e.clientY };
+        const state = store.getState();
+        const { tool, doc, selected } = state;
+        if (tool === "image") {
+          const containerId = containerAt(env, point, ["image"]);
+          const freeform = Boolean(viewArtboard(state));
+          return void pickImage({
+            containerId,
+            at: point,
+            ...(containerId && !freeform && { index: flowPlace(env, containerId, point).index }),
+          });
+        }
+        if (tool !== "select" && tool !== "hand") {
+          e.preventDefault();
+          const gesture = drawGesture(env, tool, point);
+          return follow(
+            root,
+            e,
+            () => gesture,
+            () => gesture.end(point, e),
+          );
+        }
+
+        const id = idOf(e.target);
+        const node = id ? doc.nodes[id] : undefined;
+        const artboardBackground =
+          Boolean(viewArtboard(state)) &&
+          (!node || (node.type === "section" && node.parentId === viewRootId(state)));
+        if (artboardBackground) {
+          return follow(
+            root,
+            e,
+            () => marqueeGesture(env, point, e.shiftKey, id),
+            () => (e.shiftKey && id ? state.toggleSelect(id) : state.select(id)),
+          );
+        }
+        if (e.shiftKey) {
+          e.preventDefault();
+          if (id) state.toggleSelect(id);
+          return;
+        }
+        if (!id) return state.select(null);
+        const wasSelected = selected.includes(id);
+        if (!wasSelected) state.select(id);
+        follow(
           root,
           e,
-          () => gesture,
-          () => gesture.end(point, e),
+          () => {
+            const ids = selectedTopLevel(store);
+            const nodes = store.getState().doc.nodes;
+            const inner =
+              ids.length > 0 && ids.every((i) => isFree(nodes[i]))
+                ? moveGesture(env, ids, point)
+                : ids.length === 1
+                  ? reorderGesture(env, ids[0]!)
+                  : null;
+            if (!inner) return null;
+            return {
+              ...inner,
+              end(p, mods) {
+                // Over another frame: drop the preview and move the elements there instead.
+                if (!latest.current.transfer(ids, p, point, () => inner.cancel()))
+                  inner.end(p, mods);
+              },
+            };
+          },
+          // A plain click on one of several selected nodes narrows the selection to it.
+          () => wasSelected && selected.length > 1 && store.getState().select(id),
         );
-      }
-
-      const id = idOf(e.target);
-      const node = id ? doc.nodes[id] : undefined;
-      const artboardBackground =
-        Boolean(viewArtboard(state)) &&
-        (!node || (node.type === "section" && node.parentId === viewRootId(state)));
-      if (artboardBackground) {
-        return follow(
-          root,
-          e,
-          () => marqueeGesture(env, point, e.shiftKey, id),
-          () => (e.shiftKey && id ? state.toggleSelect(id) : state.select(id)),
-        );
-      }
-      if (e.shiftKey) {
+      };
+      const onClick = (e: MouseEvent) => {
+        // Links never navigate inside the canvas; clicks in edited text belong to the caret.
+        if (!editing(e.target)) e.preventDefault();
+      };
+      const onDblClick = (e: MouseEvent) => {
+        if (editRef.current) return;
+        activate();
+        const id = idOf(e.target);
+        const { doc, editComponent, select } = store.getState();
+        const node = id ? doc.nodes[id] : undefined;
+        if (!id || !node) return;
         e.preventDefault();
-        if (id) state.toggleSelect(id);
-        return;
-      }
-      if (!id) return state.select(null);
-      const wasSelected = selected.includes(id);
-      if (!wasSelected) state.select(id);
-      follow(
-        root,
-        e,
-        () => {
-          const ids = selectedTopLevel(store);
-          const nodes = store.getState().doc.nodes;
-          if (ids.length > 0 && ids.every((i) => isFree(nodes[i]))) {
-            return moveGesture(env, ids, point);
-          }
-          return ids.length === 1 ? reorderGesture(env, ids[0]!) : null;
-        },
-        // A plain click on one of several selected nodes narrows the selection to it.
-        () => wasSelected && selected.length > 1 && store.getState().select(id),
-      );
-    };
-    const onClick = (e: MouseEvent) => {
-      // Links never navigate inside the canvas; clicks in edited text belong to the caret.
-      if (!editing(e.target)) e.preventDefault();
-    };
-    const onDblClick = (e: MouseEvent) => {
-      if (editRef.current) return;
-      const id = idOf(e.target);
-      const { doc, editComponent, select } = store.getState();
-      const node = id ? doc.nodes[id] : undefined;
-      if (!id || !node) return;
-      e.preventDefault();
-      if ((node.type === "vector" || node.type === "icon") && editorExtensions.vectorEditor) {
-        if (node.props.assetId) store.getState().editVector(node.props.assetId);
-        return;
-      }
-      if (node.type === "instance") {
-        const inner = (e.target as Element).closest<HTMLElement>(
-          "[data-rune-part], [data-rune-inner]",
-        );
-        const innerId =
-          inner?.getAttribute("data-rune-part") ?? inner?.getAttribute("data-rune-inner") ?? "";
-        const original = doc.nodes[innerId];
-        const shown = original && applyOverride(original, node.props.overrides?.[innerId]);
-        if (!inner || !shown || !editableText(shown)) return editComponent(node.props.componentId);
-        return startEdit(inner, shown.type, (text) => {
+        if ((node.type === "vector" || node.type === "icon") && editorExtensions.vectorEditor) {
+          if (node.props.assetId) store.getState().editVector(node.props.assetId);
+          return;
+        }
+        if (node.type === "instance") {
+          const inner = (e.target as Element).closest<HTMLElement>(
+            "[data-rune-part], [data-rune-inner]",
+          );
+          const innerId =
+            inner?.getAttribute("data-rune-part") ?? inner?.getAttribute("data-rune-inner") ?? "";
+          const original = doc.nodes[innerId];
+          const shown = original && applyOverride(original, node.props.overrides?.[innerId]);
+          if (!inner || !shown || !editableText(shown))
+            return editComponent(node.props.componentId);
+          return startEdit(inner, shown.type, (text) => {
+            const current = store.getState().doc.nodes[id];
+            if (current?.type !== "instance" || text === editableText(shown)?.value) return;
+            const overrides = { ...current.props.overrides };
+            overrides[innerId] = { ...overrides[innerId], text };
+            run(
+              store,
+              [{ type: "node.updateProps", params: { nodeId: id, props: { overrides } } }],
+              "Edit text",
+              `text:${id}:${innerId}`,
+            );
+          });
+        }
+        if (!editableText(node)) return;
+        select(id);
+        startEdit(nodeEl(e.target)!, node.type, (text) => {
           const current = store.getState().doc.nodes[id];
-          if (current?.type !== "instance" || text === editableText(shown)?.value) return;
-          const overrides = { ...current.props.overrides };
-          overrides[innerId] = { ...overrides[innerId], text };
+          const info = current && editableText(current);
+          if (!info || text === info.value) return;
           run(
             store,
-            [{ type: "node.updateProps", params: { nodeId: id, props: { overrides } } }],
+            [{ type: "node.updateProps", params: { nodeId: id, props: { [info.key]: text } } }],
             "Edit text",
-            `text:${id}:${innerId}`,
+            `text:${id}`,
           );
         });
-      }
-      if (!editableText(node)) return;
-      select(id);
-      startEdit(nodeEl(e.target)!, node.type, (text) => {
-        const current = store.getState().doc.nodes[id];
-        const info = current && editableText(current);
-        if (!info || text === info.value) return;
-        run(
-          store,
-          [{ type: "node.updateProps", params: { nodeId: id, props: { [info.key]: text } } }],
-          "Edit text",
-          `text:${id}`,
-        );
-      });
-    };
-    const startEdit = (
-      el: HTMLElement,
-      type: Parameters<typeof beginInlineEdit>[0]["type"],
-      onCommit: (text: string) => void,
-    ) => {
-      latest.current.setHover(null);
-      editRef.current = beginInlineEdit({
-        el,
-        type,
-        onCommit,
-        onEnd() {
-          editRef.current = null;
-        },
-      });
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!editRef.current && !active.current) latest.current.setHover(idOf(e.target));
-    };
-    const onOut = (e: MouseEvent) => {
-      if (!e.relatedTarget) latest.current.setHover(null);
-    };
-    const onKey = (e: KeyboardEvent) => void handleEditorKey(store, e);
-    const prevent = (e: Event) => e.preventDefault();
-    const onContext = (e: MouseEvent) => {
-      if (editing(e.target)) return;
-      e.preventDefault();
-      const { select, selected, selection } = store.getState();
-      const keyboard = e.button !== 2 && e.clientX === 0 && e.clientY === 0;
-      const id = keyboard ? selection : idOf(e.target);
-      if (id && !selected.includes(id)) select(id);
-      const { iframeRef, scale } = latest.current;
-      const r = iframeRef.current!.getBoundingClientRect();
-      const box = keyboard && id ? nodeEl(e.target)?.getBoundingClientRect() : null;
-      latest.current.openMenu({
-        x: r.left + (box?.left ?? e.clientX) * scale,
-        y: r.top + (box?.top ?? e.clientY) * scale,
-      });
-    };
-    const onDragOver = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
-    };
-    const onDrop = (e: DragEvent) => {
-      e.preventDefault();
-      void dropFiles([...(e.dataTransfer?.files ?? [])], { x: e.clientX, y: e.clientY });
-    };
+      };
+      const startEdit = (
+        el: HTMLElement,
+        type: Parameters<typeof beginInlineEdit>[0]["type"],
+        onCommit: (text: string) => void,
+      ) => {
+        latest.current.setHover(null);
+        editRef.current = beginInlineEdit({
+          el,
+          type,
+          onCommit,
+          onEnd() {
+            editRef.current = null;
+          },
+        });
+      };
+      const onMove = (e: PointerEvent) => {
+        if (!editRef.current && !active.current) latest.current.setHover(idOf(e.target));
+      };
+      const onOut = (e: MouseEvent) => {
+        if (!e.relatedTarget) latest.current.setHover(null);
+      };
+      const onKey = (e: KeyboardEvent) => void handleEditorKey(store, e);
+      // Ctrl+wheel over a frame zooms about the pointer.
+      const onWheel = (e: WheelEvent) => {
+        const el = frame.defaultView?.frameElement;
+        if ((!e.ctrlKey && !e.metaKey) || !el) return;
+        e.preventDefault();
+        const r = el.getBoundingClientRect();
+        const { scale } = latest.current;
+        latest.current.zoomWheel(e.deltaY, {
+          x: r.left + e.clientX * scale,
+          y: r.top + e.clientY * scale,
+        });
+      };
+      const prevent = (e: Event) => e.preventDefault();
+      const onContext = (e: MouseEvent) => {
+        if (editing(e.target)) return;
+        e.preventDefault();
+        activate();
+        const { select, selected, selection } = store.getState();
+        const keyboard = e.button !== 2 && e.clientX === 0 && e.clientY === 0;
+        const id = keyboard ? selection : idOf(e.target);
+        if (id && !selected.includes(id)) select(id);
+        const { iframeRef, scale } = latest.current;
+        const r = iframeRef.current!.getBoundingClientRect();
+        const box = keyboard && id ? nodeEl(e.target)?.getBoundingClientRect() : null;
+        latest.current.openMenu({
+          x: r.left + (box?.left ?? e.clientX) * scale,
+          y: r.top + (box?.top ?? e.clientY) * scale,
+        });
+      };
+      const onDragOver = (e: DragEvent) => {
+        if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+      };
+      const onDrop = (e: DragEvent) => {
+        e.preventDefault();
+        activate();
+        void dropFiles([...(e.dataTransfer?.files ?? [])], { x: e.clientX, y: e.clientY });
+      };
 
-    const listeners: [string, (e: never) => void, boolean?][] = [
-      ["pointerdown", onPointerDown],
-      ["click", onClick, true],
-      ["dblclick", onDblClick, true],
-      ["pointermove", onMove],
-      ["mouseout", onOut],
-      ["keydown", onKey],
-      ["submit", prevent, true],
-      ["dragstart", prevent, true],
-      ["contextmenu", onContext],
-      ["dragover", onDragOver],
-      ["drop", onDrop],
-    ];
-    for (const [type, fn, capture] of listeners) {
-      frame.addEventListener(type, fn as EventListener, capture);
-    }
-    return () => {
-      editRef.current?.end(false);
-      cancel();
+      const listeners: [string, (e: never) => void, boolean?][] = [
+        ["pointerdown", onPointerDown],
+        ["click", onClick, true],
+        ["dblclick", onDblClick, true],
+        ["pointermove", onMove],
+        ["mouseout", onOut],
+        ["keydown", onKey],
+        ["submit", prevent, true],
+        ["dragstart", prevent, true],
+        ["contextmenu", onContext],
+        ["dragover", onDragOver],
+        ["drop", onDrop],
+      ];
       for (const [type, fn, capture] of listeners) {
-        frame.removeEventListener(type, fn as EventListener, capture);
+        frame.addEventListener(type, fn as EventListener, capture);
       }
-    };
-  }, [frame, generation, store, follow, pan, cancel, pickImage, dropFiles]);
+      frame.addEventListener("wheel", onWheel, { passive: false });
+      const unbindKeys = keyHandlers([frame]);
+      return () => {
+        if (editRef.current && frame.querySelector("[data-rune-editing]"))
+          editRef.current.end(false);
+        unbindKeys();
+        frame.removeEventListener("wheel", onWheel);
+        for (const [type, fn, capture] of listeners) {
+          frame.removeEventListener(type, fn as EventListener, capture);
+        }
+      };
+    },
+    [store, follow, pan, pickImage, keyHandlers, dropFiles],
+  );
 
   return {
     preview,
@@ -524,5 +563,6 @@ export function useInteractions(options: Options) {
     dropFiles,
     pickImage,
     pointOf,
+    bind,
   };
 }

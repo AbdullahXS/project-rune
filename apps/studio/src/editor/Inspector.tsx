@@ -2,6 +2,7 @@ import type { Operation, RuneNode } from "@rune/document";
 import { Label, ListBox, ListBoxItem, Popover, Select, SelectValue } from "react-aria-components";
 import { Button } from "../ui/primitives.tsx";
 import { editorExtensions } from "./extensions.ts";
+import { FrameInspector } from "./frames/FrameInspector.tsx";
 import { DraftField } from "./inspector/DraftField.tsx";
 import { LinkField } from "./inspector/LinkField.tsx";
 import { ImageFields, InstanceFields, NamingFields } from "./inspector/NodeSections.tsx";
@@ -16,6 +17,8 @@ export function Inspector() {
   const mode = useEditor((s) => s.mode);
   const pageId = useEditor((s) => s.activePageId);
   const selected = useEditor((s) => s.selected);
+  const frames = useEditor((s) => s.frames);
+  const tool = useEditor((s) => s.tool);
   const node = selection ? doc.nodes[selection] : undefined;
 
   const editVector = (assetId: string | null) => store.getState().editVector(assetId);
@@ -23,6 +26,10 @@ export function Inspector() {
     const r = store.getState().dispatch(ops, { label, ...(coalesceKey && { coalesceKey }) });
     return r.ok ? null : r.error.message;
   };
+
+  if (frames.length > 0 || (!node && tool === "frame")) {
+    return <FrameInspector />;
+  }
 
   if (!node) {
     const page = doc.pages[pageId];
@@ -44,19 +51,21 @@ export function Inspector() {
                   )
                 }
               />
-              <DraftField
-                key={`${page.id}slug${page.slug}`}
-                label="Slug"
-                value={page.slug}
-                hint="Leave empty for the home page."
-                apply={(v) =>
-                  run(
-                    [{ type: "page.update", params: { pageId: page.id, slug: v } }],
-                    "Change slug",
-                    `slug:${page.id}`,
-                  )
-                }
-              />
+              {doc.meta.kind === "graphic" ? null : (
+                <DraftField
+                  key={`${page.id}slug${page.slug}`}
+                  label="Slug"
+                  value={page.slug}
+                  hint="Leave empty for the home page."
+                  apply={(v) =>
+                    run(
+                      [{ type: "page.update", params: { pageId: page.id, slug: v } }],
+                      "Change slug",
+                      `slug:${page.id}`,
+                    )
+                  }
+                />
+              )}
             </>
           ) : null}
           <p className="hint">Select something on the page to edit it.</p>
