@@ -53,6 +53,28 @@ const options = {
 };
 
 describe("exportPageSvg", () => {
+  it("paints an element's own shadow layers, the first on top", () => {
+    const own = apply(doc, [
+      {
+        type: "node.updateStyle",
+        params: {
+          nodeId: "n_card00000001",
+          target: "base",
+          set: {
+            boxShadow: [
+              { x: 0, y: 2, blur: 0, spread: 0, color: "#112233" },
+              { x: 0, y: 9, blur: 8, spread: 0, color: "#445566" },
+            ],
+          },
+        },
+      },
+    ]);
+    const made = exportPageSvg(own, home, options);
+    const text = made.ok ? made.svg : "";
+    expect(text.indexOf("#445566")).toBeGreaterThan(-1);
+    expect(text.indexOf("#112233")).toBeGreaterThan(text.indexOf("#445566"));
+  });
+
   const result = exportPageSvg(doc, home, options);
   const svg = result.ok ? result.svg : "";
 

@@ -317,3 +317,40 @@ fieldset.si-swatches {
   grid-template-columns: minmax(0, 1fr);
   row-gap: 6px;
 }
+
+/* An element's own shadow: four numbers with captions, then colour. */
+.si-row:has(.si-layer) {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 6px;
+}
+.si-shadow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.si-layer {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.si-side {
+  display: grid;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
+}
+.si-layer-paint {
+  grid-column: 1 / -1;
+}
+.si-layer-paint > .si-check {
+  flex: none;
+}
+.si-row:has(.si-color, .si-layer) .si-reset {
+  left: 76px;
+  top: -3px;
+}

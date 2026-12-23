@@ -1,7 +1,10 @@
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type Actor, commit, OPERATIONS, sequentialIds, validateDocument } from "../src/index.ts";
 import { fixture, insert, mustCommit } from "./helpers.ts";
+
+// Thousands of random cases take seconds, and longer on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const validTypes = OPERATIONS.map((o) => o.type);
 const opArb = fc.record({

@@ -314,10 +314,11 @@ export function exportPageSvg(
     return element("rect", { ...rectAttrs(box, rx), fill });
   };
 
-  const shadows = (token: StyleProps["boxShadow"], box: Box, rx: number): ElementNode[] => {
-    if (!isTokenRef(token)) return [];
+  const shadows = (value: StyleProps["boxShadow"], box: Box, rx: number): ElementNode[] => {
+    const layers = isTokenRef(value) ? doc.dna.shadow[key(value)] : value;
+    if (!Array.isArray(layers)) return [];
     // The first CSS layer is on top, so it is painted last.
-    return [...(doc.dna.shadow[key(token)] ?? [])].reverse().flatMap((layer) => {
+    return [...layers].reverse().flatMap((layer) => {
       if (layer.inset) {
         warnings.add("Inset shadows are not exported");
         return [];

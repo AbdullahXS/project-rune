@@ -33,6 +33,7 @@ import {
   TokenRow,
 } from "./fields.tsx";
 import { type Gradient, GradientEditor } from "./GradientEditor.tsx";
+import { ShadowField } from "./ShadowField.tsx";
 import "./inspector.css";
 import { Button } from "../../ui/primitives.tsx";
 import { AutoLayout, SizingRow } from "./AutoLayout.tsx";
@@ -453,12 +454,7 @@ function BorderSection() {
 function EffectsSection() {
   return (
     <Section id="effects">
-      <TokenRow
-        label="Shadow"
-        prop="boxShadow"
-        group="shadow"
-        extra={[{ value: "none", label: "none" }]}
-      />
+      <ShadowField />
       <NumberRow label="Opacity" prop="opacity" rules={{ min: 0, max: 100 }} scale={100} unit="%" />
       <RareRows id="effects">
         <EffectRows />

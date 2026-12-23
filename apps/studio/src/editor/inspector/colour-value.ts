@@ -23,7 +23,7 @@ function collect(value: unknown, into: string[]): void {
   const colour = splitAlpha(value);
   if (colour) into.push(withAlpha(colour.base, colour.opacity));
   else if (value && typeof value === "object")
-    for (const v of Object.values(value)) collect(v, into);
+    for (const [k, v] of Object.entries(value)) if (k !== "boxShadow") collect(v, into);
 }
 
 /** The design's own colours that are not in its design system, most used first. */

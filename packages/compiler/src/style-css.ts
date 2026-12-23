@@ -417,7 +417,14 @@ export function compileStyleProps(props: StyleProps, ctx: StyleContext = {}): st
     out.push(`object-position:${props.objectPosition.x}% ${props.objectPosition.y}%`);
   }
   if (props.boxShadow === "none") out.push("box-shadow:none");
-  else {
+  else if (Array.isArray(props.boxShadow)) {
+    const layers = props.boxShadow.flatMap((l) => {
+      const paint = color(l.color);
+      if (paint === null || ![l.x, l.y, l.blur, l.spread].every(finite)) return [];
+      return `${l.inset ? "inset " : ""}${l.x}px ${l.y}px ${l.blur}px ${l.spread}px ${paint}`;
+    });
+    if (layers.length) out.push(`box-shadow:${layers.join(",")}`);
+  } else {
     const shadow = tokenOf(props.boxShadow, "shadow");
     if (shadow !== null) out.push(`box-shadow:${shadow}`);
   }

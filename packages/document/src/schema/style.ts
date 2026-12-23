@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ShadowTokenSchema } from "./dna.ts";
 import {
   AssetIdSchema,
   ColorValueSchema,
@@ -235,7 +236,8 @@ export const StylePropsSchema = z
     borderTopRightRadius: RadiusValueSchema,
     borderBottomRightRadius: RadiusValueSchema,
     borderBottomLeftRadius: RadiusValueSchema,
-    boxShadow: z.union([tokenRef("shadow"), z.literal("none")]),
+    /** A brand shadow, none, or layers of the element's own. */
+    boxShadow: z.union([tokenRef("shadow"), z.literal("none"), ShadowTokenSchema]),
     opacity: z.number().min(0).max(1),
     /** Static transitions (max 4). The page stylesheet disables them under prefers-reduced-motion. */
     transition: z.array(TransitionSchema).min(1).max(4),

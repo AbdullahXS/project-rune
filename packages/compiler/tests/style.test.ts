@@ -60,6 +60,13 @@ describe("compileStyleProps", () => {
   it("box shadow", () => {
     expect(c({ boxShadow: { token: "shadow.md" } })).toEqual(["box-shadow:var(--shadow-md)"]);
     expect(c({ boxShadow: "none" })).toEqual(["box-shadow:none"]);
+    const near = { x: 0, y: 1, blur: 2, spread: 0, color: "#00000033" };
+    expect(c({ boxShadow: [near, { ...near, y: -4, inset: true }] })).toEqual([
+      "box-shadow:0px 1px 2px 0px #00000033,inset 0px -4px 2px 0px #00000033",
+    ]);
+    const hostile = { ...near, color: "red;}body{display:none" };
+    expect(c({ boxShadow: [hostile, near] })).toEqual(["box-shadow:0px 1px 2px 0px #00000033"]);
+    expect(c({ boxShadow: [hostile] })).toEqual([]);
   });
   it("colors and plain numbers", () => {
     expect(

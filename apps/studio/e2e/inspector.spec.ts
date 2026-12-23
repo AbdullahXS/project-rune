@@ -50,3 +50,35 @@ test("rarely used settings wait behind More, and stay in view once used", async 
   await expect(wrap).toHaveValue("pretty");
   await expect(type.getByRole("combobox", { name: "Word break" })).toHaveCount(0);
 });
+
+test("an element can have several shadows of its own", async ({ page }) => {
+  test.setTimeout(60_000);
+  await createProject(page, "Shadows");
+  await advancedMode(page);
+  await insertSection(page, PATTERNS.hero);
+  const button = canvas(page).getByText("Get started");
+  await button.click();
+  const effects = page.getByRole("region", { name: "Effects" });
+  const heading = effects.getByRole("button", { name: "Effects" });
+  if ((await heading.getAttribute("aria-expanded")) === "false") await heading.click();
+  await effects.getByRole("combobox", { name: "Shadow", exact: true }).selectOption("own");
+  await effects.getByRole("button", { name: "Add shadow" }).click();
+  // "Custom" starts from the brand shadow the button already had.
+  const y = effects.getByRole("textbox", { name: "Shadow 2 y" });
+  await y.fill("-6");
+  await y.press("Tab");
+  await effects.getByRole("checkbox", { name: "Shadow 2 inside" }).check();
+  await expect(button).toHaveCSS(
+    "box-shadow",
+    "rgba(16, 18, 23, 0.06) 0px 1px 2px 0px, rgba(0, 0, 0, 0.2) 0px -6px 12px 0px inset",
+  );
+  await y.scrollIntoViewIfNeeded();
+  expect(await look(page, "shadows", { widths: [1440] })).toEqual([]);
+
+  await page.waitForTimeout(900);
+  await effects.getByRole("button", { name: "Remove shadow 1" }).click();
+  await effects.getByRole("button", { name: "Remove shadow 1" }).click();
+  await expect(button).toHaveCSS("box-shadow", "none");
+  await undo(page);
+  await expect(button).toHaveCSS("box-shadow", /inset$/);
+});
