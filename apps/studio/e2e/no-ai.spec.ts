@@ -24,8 +24,9 @@ test("the editor works with AI absent and talks only to the dev server and Googl
 
   expect(traffic.urls.length).toBeGreaterThan(0);
   expect(traffic.foreign(baseURL ?? "")).toEqual([]);
+  const own = new URL(page.url()).hostname;
   for (const u of traffic.urls) {
     const { hostname } = new URL(u);
-    expect(["127.0.0.1", "fonts.googleapis.com", "fonts.gstatic.com"]).toContain(hostname);
+    expect([own, "fonts.googleapis.com", "fonts.gstatic.com"]).toContain(hostname);
   }
 });
