@@ -604,6 +604,8 @@ export function createSyncEngine(options: SyncEngineOptions) {
     refreshIfNewer,
     refreshClean,
     deleteCloudCopy,
+    /** The server already holds this file for `tenant` (it came from that library). */
+    knowFile: (tenant: string, sha256: string) => ledger.know(tenant, sha256),
     adoptCloudVersion,
     keepBoth,
     resumeAll,

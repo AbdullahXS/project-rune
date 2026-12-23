@@ -1,0 +1,33 @@
+.token-screen {
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  box-sizing: border-box;
+}
+.token-screen > div {
+  width: min(420px, 100%);
+}
+.token-screen h1 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.token-screen a {
+  color: var(--accent);
+}
+.token-screen [role="alert"] {
+  color: var(--danger);
+}
+.token-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.token-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

@@ -1,4 +1,4 @@
-import { Cloud, LogOut, User } from "lucide-react";
+import { Building2, Cloud, LogOut, Settings, User } from "lucide-react";
 import { api } from "../../api/client.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { Button, Menu, MenuItem } from "../../ui/primitives.tsx";
@@ -27,6 +27,16 @@ export function AccountMenu() {
     >
       <MenuItem id="who" isDisabled hint={undefined}>
         {session.user.email}
+      </MenuItem>
+      <MenuItem id="orgs" icon={Building2} onAction={() => (window.location.hash = "#/b/")}>
+        Organisations
+      </MenuItem>
+      <MenuItem
+        id="account"
+        icon={Settings}
+        onAction={() => (window.location.hash = "#/b/account/profile")}
+      >
+        Account settings
       </MenuItem>
       <MenuItem id="out" icon={LogOut} onAction={() => void api.logout()}>
         Sign out
