@@ -2,6 +2,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { installErrorHandlers, reportError } from "../engine/errors.ts";
+import { startPerformance } from "../engine/performance.ts";
 import { registerServiceWorker } from "../offline/register.ts";
 import { getPlatform } from "../platform/index.ts";
 import "../ui/fonts.ts";
@@ -10,6 +11,7 @@ import { App } from "./App.tsx";
 
 export function start(container: HTMLElement) {
   installErrorHandlers();
+  startPerformance();
   registerServiceWorker();
 
   // Once, on arriving at the projects list: no editor has unsaved references at this point.

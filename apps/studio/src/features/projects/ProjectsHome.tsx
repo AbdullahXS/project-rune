@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   ScrollText,
+  Settings as SettingsIcon,
   Trash2,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -35,6 +36,9 @@ import { StorageNote } from "./StorageNote.tsx";
 import "./projects.css";
 
 // Templates and their previews are only needed once someone starts a project.
+const Settings = lazy(() =>
+  import("../../engine/Settings.tsx").then((m) => ({ default: m.Settings })),
+);
 const ErrorLog = lazy(() =>
   import("../../engine/ErrorLog.tsx").then((m) => ({ default: m.ErrorLog })),
 );
@@ -146,6 +150,7 @@ export function ProjectsHome() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -363,6 +368,9 @@ export function ProjectsHome() {
           <MenuItem icon={Building2} onAction={() => (window.location.hash = "#/b/")}>
             Organisations
           </MenuItem>
+          <MenuItem icon={SettingsIcon} onAction={() => setSettingsOpen(true)}>
+            Settings
+          </MenuItem>
           <MenuItem icon={ScrollText} onAction={() => setLogOpen(true)}>
             Error log
           </MenuItem>
@@ -463,6 +471,11 @@ export function ProjectsHome() {
           </>
         )}
       </div>
+      {settingsOpen ? (
+        <Suspense fallback={null}>
+          <Settings onClose={() => setSettingsOpen(false)} />
+        </Suspense>
+      ) : null}
       {logOpen ? (
         <Suspense fallback={null}>
           <ErrorLog onClose={() => setLogOpen(false)} />

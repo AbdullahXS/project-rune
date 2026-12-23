@@ -144,6 +144,16 @@ button {
   white-space: nowrap;
 }
 
+/* For devices that struggle, or on request (engine/performance.ts). */
+:root[data-effects="reduced"] {
+  --material: var(--bg-raised);
+  --dur: 0ms;
+}
+:root[data-effects="reduced"] :is(.menu, .tooltip, .canvas-zoom, .overlay, .dialog) {
+  backdrop-filter: none;
+  animation: none;
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;

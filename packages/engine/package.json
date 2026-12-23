@@ -7,6 +7,7 @@
   "description": "The local engine's pure part: error handling, design generation, styles, asset index and scoring. No DOM, network or storage.",
   "exports": {
     "./errors": "./src/errors.ts",
+    "./load": "./src/load.ts",
     "./assets": "./src/assets.ts",
     "./score": "./src/score.ts",
     "./styles": "./src/styles.ts",
