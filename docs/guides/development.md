@@ -109,6 +109,8 @@ pnpm build                 # packages, the studio and the public page
 ### Windows app
 
 `pnpm --filter @rune/desktop desktop:build` writes the app to `apps/desktop/src-tauri/target/release/rune-desktop.exe` and the installer to `target/release/bundle/nsis`.
+
+`check:sign-in` signs in from the built app. It needs a throwaway server on port 8000; the command is at the top of `apps/desktop/scripts/check-sign-in.mjs`.
 `check:app` starts that app and fails if it is blank, shows errors or loses a project; `check:app --look` only opens it.
 A debug executable (`cargo build`, `desktop:dev`) shows an empty window unless the Studio dev server is running: it loads the page from there.
 

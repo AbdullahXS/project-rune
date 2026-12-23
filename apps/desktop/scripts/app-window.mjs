@@ -1,0 +1,64 @@
+/** Starts the built Windows app and hands its window to Playwright. Shared by the check scripts. */
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const root = fileURLToPath(new URL("../../../", import.meta.url));
+const require = createRequire(join(root, "apps/studio/package.json"));
+const { chromium, expect } = require("@playwright/test");
+
+export { expect };
+
+/** `--exe <path>` checks another copy, such as an installed one. */
+const at = process.argv.indexOf("--exe");
+export const exe =
+  at > 0
+    ? process.argv[at + 1]
+    : join(root, "apps/desktop/src-tauri/target/release/rune-desktop.exe");
+export const data = join(process.env.LOCALAPPDATA, "dev.rune.desktop");
+const PORT = 9334;
+
+export function createApp(exe, work) {
+  const errors = [];
+  const environment = {
+    ...process.env,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+    WEBVIEW2_USER_DATA_FOLDER: join(work, "webview"),
+  };
+  async function open(...args) {
+    const app = spawn(exe, args, {
+      env: environment,
+    });
+    const started = Date.now();
+    let browser;
+    try {
+      while (!browser) {
+        if (app.exitCode !== null) throw new Error("The app closed. Is Rune already open?");
+        browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch((error) => {
+          if (Date.now() - started > 30_000) throw error;
+        });
+        await new Promise((ok) => setTimeout(ok, 200));
+      }
+      const page = browser.contexts()[0].pages()[0];
+      page.setDefaultTimeout(15_000);
+      page.on("pageerror", (error) => errors.push(String(error)));
+      page.on(
+        "console",
+        (m) => m.type() === "error" && errors.push(`${m.text()} ${m.location().url}`),
+      );
+      await expect(page.locator("#root")).not.toBeEmpty({ timeout: 20_000 });
+      console.log(`shown after ${Date.now() - started} ms at ${page.url()}`);
+      const close = async () => {
+        await browser.close().catch(() => {});
+        app.kill();
+        await new Promise((ok) => setTimeout(ok, 1500));
+      };
+      return { page, close };
+    } catch (error) {
+      app.kill();
+      throw error;
+    }
+  }
+  return { open, errors, environment };
+}

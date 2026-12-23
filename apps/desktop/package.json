@@ -8,6 +8,7 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "check:app": "node scripts/check-app.mjs",
+    "check:sign-in": "node scripts/check-sign-in.mjs",
     "check:extensions": "node scripts/check-extension-frame.mjs"
   },
   "devDependencies": {

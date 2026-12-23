@@ -9,27 +9,14 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { createApp, data, exe, expect, root } from "./app-window.mjs";
 
-const root = fileURLToPath(new URL("../../../", import.meta.url));
 const { createDocument } = await import("../../../packages/document/src/index.ts");
 const { packRune } = await import("../../studio/src/features/rune-file.ts");
-const { chromium, expect } = createRequire(join(root, "apps/studio/package.json"))(
-  "@playwright/test",
-);
-/** `--exe <path>` checks another copy, such as an installed one. */
-const at = process.argv.indexOf("--exe");
-const exe =
-  at > 0
-    ? process.argv[at + 1]
-    : join(root, "apps/desktop/src-tauri/target/release/rune-desktop.exe");
 const work = join(root, ".tmp/desktop-check");
-const data = join(process.env.LOCALAPPDATA, "dev.rune.desktop");
 const library = join(data, "library");
 const look = process.argv.includes("--look");
-const PORT = 9334;
 
 if (!look && existsSync(library)) {
   console.error(`${library} exists. This check only runs where Rune has no projects; use --look.`);
@@ -39,43 +26,7 @@ const hadData = existsSync(data);
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 
-const errors = [];
-const environment = {
-  ...process.env,
-  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
-  WEBVIEW2_USER_DATA_FOLDER: join(work, "webview"),
-};
-async function open(...args) {
-  const app = spawn(exe, args, {
-    env: environment,
-  });
-  const started = Date.now();
-  let browser;
-  try {
-    while (!browser) {
-      if (app.exitCode !== null) throw new Error("The app closed. Is Rune already open?");
-      browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch((error) => {
-        if (Date.now() - started > 30_000) throw error;
-      });
-      await new Promise((ok) => setTimeout(ok, 200));
-    }
-    const page = browser.contexts()[0].pages()[0];
-    page.setDefaultTimeout(15_000);
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-    await expect(page.locator("#root")).not.toBeEmpty({ timeout: 20_000 });
-    console.log(`shown after ${Date.now() - started} ms at ${page.url()}`);
-    const close = async () => {
-      await browser.close().catch(() => {});
-      app.kill();
-      await new Promise((ok) => setTimeout(ok, 1500));
-    };
-    return { page, close };
-  } catch (error) {
-    app.kill();
-    throw error;
-  }
-}
+const { open, errors, environment } = createApp(exe, work);
 
 let current;
 try {
