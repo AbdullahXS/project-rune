@@ -17,6 +17,8 @@ export interface StyleCtx {
   resolve(key: StyleKey): ValueState;
   /** The selected nodes do not agree on this property. */
   mixed(key: StyleKey): boolean;
+  /** The value the element has on the canvas, as its field writes it; "Mixed" when they differ. */
+  effective(key: StyleKey): string | undefined;
   /** Dispatches `node.updateStyle`; returns an error message or null. */
   apply(change: StyleChange, label: string, group: string): string | null;
 }

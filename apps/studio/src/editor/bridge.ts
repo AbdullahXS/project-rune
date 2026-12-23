@@ -14,6 +14,8 @@ export interface CanvasBridge {
   /** Bounding box in page pixels. */
   rect(id: string): Rect | null;
   box(id: string): LayoutBox | null;
+  /** What the browser computed for the element. Live: read it right away. */
+  style(id: string): CSSStyleDeclaration | null;
   pageRect(): Rect;
   /** Centre of the visible part of the page, for keyboard insertion and paste. */
   viewCentre(): { x: number; y: number };

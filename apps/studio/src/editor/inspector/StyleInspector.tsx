@@ -1,502 +1,28 @@
-import {
-  type Operation,
-  type RuneNode,
-  type StyleKey,
-  type StyleProps,
-  StylePropsSchema,
-} from "@rune/document";
-import { ChevronDown, ChevronRight, Link2, Unlink2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { Operation, RuneNode, StyleKey } from "@rune/document";
+import { useState } from "react";
 import { useEditor, useEditorStore } from "../store-context.tsx";
-import { DraftInput } from "./DraftInput.tsx";
-import {
-  BackgroundImageRow,
-  EffectRows,
-  FlowAlignRows,
-  FocalPointRows,
-  PerSideRows,
-  TextFlowRows,
-  TransformRows,
-} from "./extra-rows.tsx";
-import {
-  ColorRow,
-  EnumRow,
-  LengthInput,
-  LengthRow,
-  NumberRow,
-  opts,
-  PropRow,
-  RADIUS_RULES,
-  RareRows,
-  SIZE_RULES,
-  SPACE_RULES,
-  TokenRow,
-} from "./fields.tsx";
-import { type Gradient, GradientEditor } from "./GradientEditor.tsx";
-import { ShadowField } from "./ShadowField.tsx";
 import "./inspector.css";
-import { Button } from "../../ui/primitives.tsx";
-import { AutoLayout, SizingRow } from "./AutoLayout.tsx";
-import { SimpleSections } from "./SimpleSections.tsx";
+import { useEffective } from "./effective.ts";
+import {
+  LayoutPanel,
+  PositionPanel,
+  SizeGuided,
+  SizePanel,
+  SpacingGuided,
+  SpacingPanel,
+} from "./panels/LayoutPanel.tsx";
+import {
+  BorderGuided,
+  BorderPanel,
+  EffectsGuided,
+  EffectsPanel,
+  FillGuided,
+  FillPanel,
+} from "./panels/PaintPanel.tsx";
+import { TextGuided, TextPanel } from "./panels/TextPanel.tsx";
 import { type SectionId, sectionsFor } from "./sections.ts";
-import { type StyleChange, StyleContext, type StyleCtx, useStyleCtx } from "./style-context.tsx";
+import { type StyleChange, StyleContext, type StyleCtx } from "./style-context.tsx";
 import { resolveStyleValue, resolveTarget, TARGET_LABEL } from "./style-target.ts";
-import type { LengthRules, LengthValue } from "./units.ts";
-
-// ── session-scoped open state ─────────────────────────────────────────────────
-
-const DEFAULT_OPEN: Record<SectionId, boolean> = {
-  layout: true,
-  size: true,
-  spacing: true,
-  typography: true,
-  fill: true,
-  border: false,
-  effects: false,
-  position: false,
-};
-const openState = new Map<SectionId, boolean>();
-
-const SECTION_TITLE: Record<SectionId, string> = {
-  layout: "Layout",
-  size: "Size",
-  spacing: "Spacing",
-  typography: "Typography",
-  fill: "Fill",
-  border: "Border",
-  effects: "Effects",
-  position: "Position",
-};
-
-function Section({ id, children }: { id: SectionId; children: ReactNode }) {
-  const [open, setOpen] = useState(openState.get(id) ?? DEFAULT_OPEN[id]);
-  const toggle = () => {
-    openState.set(id, !open);
-    setOpen(!open);
-  };
-  const Chevron = open ? ChevronDown : ChevronRight;
-  return (
-    <section className="si-section" aria-label={SECTION_TITLE[id]}>
-      <h3 className="si-heading">
-        <button
-          type="button"
-          className="si-toggle"
-          aria-expanded={open}
-          aria-controls={`si-body-${id}`}
-          onClick={toggle}
-        >
-          <Chevron size={14} strokeWidth={1.75} aria-hidden />
-          {SECTION_TITLE[id]}
-        </button>
-      </h3>
-      {open ? (
-        <div className="si-body" id={`si-body-${id}`}>
-          {children}
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-// ── sections ──────────────────────────────────────────────────────────────────
-
-const DISPLAY = opts(["block", "flex", "grid", "inline", "inline-block", "inline-flex", "none"]);
-
-function LayoutSection() {
-  const ctx = useStyleCtx();
-  const display = ctx.resolve("display").value;
-  const isFlex = display === "flex" || display === "inline-flex";
-  const advanced = ctx.mode === "advanced";
-  return (
-    <Section id="layout">
-      <AutoLayout />
-      <EnumRow label="Display" prop="display" options={DISPLAY} />
-      {display === "grid" ? (
-        <NumberRow label="Columns" prop="gridColumns" rules={{ min: 1, max: 24, int: true }} />
-      ) : null}
-      {isFlex || display === "grid" ? (
-        <LengthRow label="Gap" prop="gap" rules={SPACE_RULES} tokenGroup="space" />
-      ) : null}
-      <RareRows id="layout">
-        {isFlex ? (
-          <>
-            <EnumRow
-              label="Direction"
-              prop="flexDirection"
-              options={opts(["row", "column", "row-reverse", "column-reverse"])}
-            />
-            <EnumRow label="Wrap" prop="flexWrap" options={opts(["nowrap", "wrap"])} />
-            <EnumRow
-              label="Justify"
-              prop="justifyContent"
-              options={opts([
-                "flex-start",
-                "center",
-                "flex-end",
-                "space-between",
-                "space-around",
-                "space-evenly",
-              ])}
-            />
-            <EnumRow
-              label="Align"
-              prop="alignItems"
-              options={opts(["stretch", "flex-start", "center", "flex-end", "baseline"])}
-            />
-          </>
-        ) : null}
-        {advanced && (isFlex || display === "grid") ? (
-          <>
-            <LengthRow label="Row gap" prop="rowGap" rules={SPACE_RULES} tokenGroup="space" />
-            <LengthRow label="Column gap" prop="columnGap" rules={SPACE_RULES} tokenGroup="space" />
-          </>
-        ) : null}
-        {advanced ? (
-          <>
-            <EnumRow
-              label="Align self"
-              prop="alignSelf"
-              options={opts(["auto", "stretch", "flex-start", "center", "flex-end"])}
-            />
-            <NumberRow label="Flex grow" prop="flexGrow" rules={{ min: 0, max: 100 }} />
-            <NumberRow label="Flex shrink" prop="flexShrink" rules={{ min: 0, max: 100 }} />
-            <NumberRow
-              label="Column span"
-              prop="gridColumnSpan"
-              rules={{ min: 1, max: 24, int: true }}
-            />
-            <FlowAlignRows />
-          </>
-        ) : null}
-      </RareRows>
-    </Section>
-  );
-}
-
-const AUTO_RULES: LengthRules = { ...SIZE_RULES, allowAuto: true };
-
-const ASPECT_RE = /^(\d{1,4})\s*[/:]\s*(\d{1,4})$/;
-function parseAspect(text: string) {
-  const t = text.trim().toLowerCase();
-  const m = ASPECT_RE.exec(t);
-  const value = t === "auto" ? "auto" : m ? `${m[1]}/${m[2]}` : "";
-  const ok = StylePropsSchema.shape.aspectRatio.safeParse(value).success;
-  return ok
-    ? ({ ok: true, value } as const)
-    : ({ ok: false, error: "Use a ratio such as 16/9, or auto." } as const);
-}
-
-function SizeSection({ node }: { node: RuneNode }) {
-  const ctx = useStyleCtx();
-  const r = ctx.resolve("aspectRatio");
-  return (
-    <Section id="size">
-      <SizingRow axis="width" />
-      <SizingRow axis="height" />
-      <LengthRow label="Width" prop="width" rules={AUTO_RULES} />
-      <LengthRow label="Height" prop="height" rules={AUTO_RULES} />
-      <RareRows id="size">
-        <LengthRow label="Min width" prop="minWidth" rules={AUTO_RULES} />
-        <LengthRow label="Max width" prop="maxWidth" rules={SIZE_RULES} />
-        <LengthRow label="Min height" prop="minHeight" rules={AUTO_RULES} />
-        <LengthRow label="Max height" prop="maxHeight" rules={SIZE_RULES} />
-        <PropRow label="Aspect ratio" keys={["aspectRatio"]}>
-          {(h) => (
-            <DraftAspect
-              value={r.state === "set" ? (r.value as string) : undefined}
-              inherited={r.state === "inherited" ? String(r.value) : ""}
-              onCommit={(v) =>
-                h.run(v === undefined ? { unset: ["aspectRatio"] } : { set: { aspectRatio: v } })
-              }
-              onError={h.setError}
-            />
-          )}
-        </PropRow>
-      </RareRows>
-      {node.type === "image" ? (
-        <>
-          <EnumRow
-            label="Image fit"
-            prop="objectFit"
-            options={opts(["cover", "contain", "fill", "none"])}
-          />
-          <FocalPointRows />
-        </>
-      ) : null}
-    </Section>
-  );
-}
-
-function DraftAspect(p: {
-  value: string | undefined;
-  inherited: string;
-  onCommit: (v: string | undefined) => void;
-  onError: (m: string | null) => void;
-}) {
-  return (
-    <DraftInput<string>
-      label="Aspect ratio"
-      value={p.value}
-      placeholder={p.inherited}
-      toText={(v) => v}
-      parse={parseAspect}
-      onCommit={p.onCommit}
-      onError={p.onError}
-    />
-  );
-}
-
-const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
-
-function SpacingBox({ kind }: { kind: "padding" | "margin" }) {
-  const ctx = useStyleCtx();
-  const keys = SIDES.map((s) => `${kind}${s}` as StyleKey);
-  const states = keys.map((k) => ctx.resolve(k));
-  const same = states.every((s) => JSON.stringify(s.value) === JSON.stringify(states[0]?.value));
-  const [linked, setLinked] = useState(same);
-  const rules: LengthRules =
-    kind === "margin" ? { ...SPACE_RULES, allowAuto: true, allowNegative: true } : SPACE_RULES;
-  const Title = kind === "padding" ? "Padding" : "Margin";
-  const Icon = linked ? Link2 : Unlink2;
-  return (
-    <div className="si-group">
-      <div className="si-subhead">
-        <span>{Title}</span>
-        <button
-          type="button"
-          className="si-iconbtn"
-          aria-pressed={linked}
-          aria-label={`Link ${kind} sides`}
-          title={linked ? "Sides are linked" : "Sides are independent"}
-          onClick={() => setLinked(!linked)}
-        >
-          <Icon size={13} strokeWidth={1.75} aria-hidden />
-        </button>
-      </div>
-      {linked ? (
-        <PropRow label={Title} short="All sides" keys={keys}>
-          {(h) => {
-            const first = states[0];
-            const anySet = states.some((s) => s.state === "set");
-            return (
-              <LengthInput
-                label={Title}
-                value={same && anySet ? (first?.value as LengthValue) : undefined}
-                inherited={same && !anySet ? first?.value : undefined}
-                placeholder={same ? undefined : "Mixed"}
-                rules={rules}
-                tokenGroup="space"
-                onCommit={(v) =>
-                  h.run(
-                    v === undefined
-                      ? { unset: keys }
-                      : { set: Object.fromEntries(keys.map((k) => [k, v])) as StyleProps },
-                  )
-                }
-                onError={h.setError}
-              />
-            );
-          }}
-        </PropRow>
-      ) : (
-        SIDES.map((side, i) => (
-          <LengthRow
-            key={side}
-            label={`${Title} ${side.toLowerCase()}`}
-            short={side}
-            prop={keys[i] as StyleKey}
-            rules={rules}
-            tokenGroup="space"
-          />
-        ))
-      )}
-    </div>
-  );
-}
-
-function SpacingSection() {
-  return (
-    <Section id="spacing">
-      <SpacingBox kind="padding" />
-      <SpacingBox kind="margin" />
-    </Section>
-  );
-}
-
-const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900].map((w) => ({
-  value: String(w),
-  label: String(w),
-}));
-
-function TypographySection() {
-  const ctx = useStyleCtx();
-  return (
-    <Section id="typography">
-      <TokenRow label="Text style" prop="textStyle" group="text" />
-      <TokenRow label="Font" prop="fontFamily" group="font" />
-      <NumberRow label="Size" prop="fontSize" rules={{ min: 6, max: 400 }} unit="px" />
-      <EnumRow label="Weight" prop="fontWeight" options={WEIGHTS} />
-      <NumberRow label="Line height" prop="lineHeight" rules={{ min: 0.5, max: 4 }} step={0.1} />
-      <NumberRow
-        label="Letter spacing"
-        prop="letterSpacing"
-        rules={{ min: -0.2, max: 1 }}
-        step={0.01}
-        unit="em"
-      />
-      <EnumRow
-        label="Align"
-        prop="textAlign"
-        options={opts(["left", "center", "right", "justify"])}
-      />
-      <EnumRow
-        label="Transform"
-        prop="textTransform"
-        options={opts(["none", "uppercase", "lowercase", "capitalize"])}
-      />
-      <EnumRow
-        label="Decoration"
-        prop="textDecoration"
-        options={opts(["none", "underline", "line-through"])}
-      />
-      <EnumRow label="Style" prop="fontStyle" options={opts(["normal", "italic"])} />
-      <ColorRow label="Colour" prop="color" />
-      {ctx.mode === "advanced" ? (
-        <RareRows id="typography">
-          <TextFlowRows />
-        </RareRows>
-      ) : null}
-    </Section>
-  );
-}
-
-function GradientRow() {
-  const ctx = useStyleCtx();
-  const r = ctx.resolve("backgroundGradient");
-  return (
-    <PropRow label="Gradient" keys={["backgroundGradient"]} wide>
-      {(h) => (
-        <GradientEditor
-          value={r.state === "unset" ? undefined : (r.value as Gradient)}
-          onChange={(next) => h.run({ set: { backgroundGradient: next } as StyleProps })}
-        />
-      )}
-    </PropRow>
-  );
-}
-
-function FillSection() {
-  return (
-    <Section id="fill">
-      <ColorRow label="Background" prop="backgroundColor" />
-      <GradientRow />
-      <BackgroundImageRow />
-    </Section>
-  );
-}
-
-const CORNERS = [
-  ["Top left", "borderTopLeftRadius"],
-  ["Top right", "borderTopRightRadius"],
-  ["Bottom right", "borderBottomRightRadius"],
-  ["Bottom left", "borderBottomLeftRadius"],
-] as const;
-
-function Corners() {
-  const ctx = useStyleCtx();
-  const [open, setOpen] = useState(() =>
-    CORNERS.some(([, prop]) => ctx.resolve(prop).state === "set"),
-  );
-  return (
-    <>
-      <Button variant="ghost" aria-expanded={open} onPress={() => setOpen(!open)}>
-        Each corner
-      </Button>
-      {open
-        ? CORNERS.map(([label, prop]) => (
-            <LengthRow
-              key={prop}
-              label={label}
-              prop={prop}
-              rules={RADIUS_RULES}
-              tokenGroup="radius"
-            />
-          ))
-        : null}
-    </>
-  );
-}
-
-function BorderSection() {
-  return (
-    <Section id="border">
-      <NumberRow
-        label="Border width"
-        short="Width"
-        prop="borderWidth"
-        rules={{ min: 0, max: 64 }}
-        unit="px"
-      />
-      <EnumRow
-        label="Border style"
-        short="Style"
-        prop="borderStyle"
-        options={opts(["none", "solid", "dashed", "dotted"])}
-      />
-      <ColorRow label="Border colour" short="Colour" prop="borderColor" />
-      <LengthRow label="Radius" prop="borderRadius" rules={RADIUS_RULES} tokenGroup="radius" />
-      <Corners />
-      <PerSideRows />
-    </Section>
-  );
-}
-
-function EffectsSection() {
-  return (
-    <Section id="effects">
-      <ShadowField />
-      <NumberRow label="Opacity" prop="opacity" rules={{ min: 0, max: 100 }} scale={100} unit="%" />
-      <RareRows id="effects">
-        <EffectRows />
-      </RareRows>
-    </Section>
-  );
-}
-
-function PositionSection() {
-  const ctx = useStyleCtx();
-  const pos = ctx.resolve("position").value;
-  const offsets = pos !== undefined && pos !== "static";
-  const off: LengthRules = { ...AUTO_RULES, allowNegative: true };
-  return (
-    <Section id="position">
-      <EnumRow
-        label="Position"
-        prop="position"
-        options={opts(["static", "relative", "absolute", "sticky"])}
-      />
-      {offsets ? (
-        <>
-          <LengthRow label="Top" prop="top" rules={off} />
-          <LengthRow label="Right" prop="right" rules={off} />
-          <LengthRow label="Bottom" prop="bottom" rules={off} />
-          <LengthRow label="Left" prop="left" rules={off} />
-          <NumberRow label="Z-index" prop="zIndex" rules={{ min: -100, max: 1000, int: true }} />
-        </>
-      ) : null}
-      <EnumRow
-        label="Overflow"
-        prop="overflow"
-        options={opts(["visible", "hidden", "auto", "clip"])}
-      />
-      <RareRows id="position">
-        <TransformRows />
-      </RareRows>
-    </Section>
-  );
-}
-
-// ── root ──────────────────────────────────────────────────────────────────────
 
 /** `nodes` holds every selected node when several are edited together; `node` is the primary. */
 export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes?: RuneNode[] }) {
@@ -507,6 +33,7 @@ export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes
   const [hover, setHover] = useState(false);
   const target = resolveTarget(viewport, hover);
 
+  const effective = useEffective(node.id);
   const states = (key: StyleKey) =>
     nodes.map((n) => resolveStyleValue(n.style, key, target, viewport));
   const mixed = (key: StyleKey) => {
@@ -521,6 +48,7 @@ export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes
     target,
     viewport,
     mode,
+    effective: (key) => (mixed(key) ? "Mixed" : effective(key)),
     resolve: (key) =>
       mixed(key)
         ? { state: "set", value: undefined, source: target }
@@ -566,17 +94,24 @@ export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes
           </button>
         </fieldset>
         {mode === "guided" ? (
-          <SimpleSections has={has} />
+          <section className="panel-section" aria-label="Look">
+            {has("typography") ? <TextGuided /> : null}
+            {has("fill") ? <FillGuided /> : null}
+            {has("spacing") ? <SpacingGuided /> : null}
+            {has("border") ? <BorderGuided /> : null}
+            {has("effects") ? <EffectsGuided /> : null}
+            {has("size") ? <SizeGuided /> : null}
+          </section>
         ) : (
           <>
-            {has("typography") ? <TypographySection /> : null}
-            {has("layout") ? <LayoutSection /> : null}
-            {has("size") ? <SizeSection node={node} /> : null}
-            {has("spacing") ? <SpacingSection /> : null}
-            {has("fill") ? <FillSection /> : null}
-            {has("border") ? <BorderSection /> : null}
-            {has("effects") ? <EffectsSection /> : null}
-            {has("position") ? <PositionSection /> : null}
+            {has("typography") ? <TextPanel /> : null}
+            {has("layout") ? <LayoutPanel /> : null}
+            {has("size") ? <SizePanel node={node} /> : null}
+            {has("spacing") ? <SpacingPanel /> : null}
+            {has("fill") ? <FillPanel /> : null}
+            {has("border") ? <BorderPanel /> : null}
+            {has("effects") ? <EffectsPanel /> : null}
+            {has("position") ? <PositionPanel /> : null}
           </>
         )}
       </div>

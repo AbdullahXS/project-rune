@@ -155,6 +155,7 @@ export function LengthInput({
   rules,
   tokenGroup,
   placeholder,
+  effective,
   onCommit,
   onError,
 }: {
@@ -166,6 +167,8 @@ export function LengthInput({
   rules: LengthRules;
   tokenGroup?: Extract<TokenGroup, "space" | "radius">;
   placeholder?: string;
+  /** The value on the canvas, shown while nothing is set. */
+  effective?: string | undefined;
   onCommit: (v: LengthValue | TokenRef | undefined) => void;
   onError: (m: string | null) => void;
 }) {
@@ -192,12 +195,12 @@ export function LengthInput({
         <DraftInput<LengthValue>
           label={label}
           value={isTokenRef(value) ? undefined : value}
-          placeholder={placeholder ?? inheritedText}
+          placeholder={placeholder ?? (inheritedText || effective || "")}
           inputRef={inputRef}
           inputMode="text"
           toText={formatLength}
           parse={(t) => parseLength(t, rules)}
-          step={(t, d, s) => stepLength(t || inheritedText, d, s, rules)}
+          step={(t, d, s) => stepLength(t || inheritedText || effective || "", d, s, rules)}
           onCommit={(v) => onCommit(v)}
           onError={onError}
         />
@@ -256,6 +259,7 @@ export function LengthRow({
           inherited={r.state === "inherited" ? r.value : undefined}
           rules={rules}
           {...(tokenGroup ? { tokenGroup } : {})}
+          effective={ctx.effective(prop)}
           onCommit={(v) => h.run(v === undefined ? clear(prop) : one(prop, v))}
           onError={h.setError}
         />
@@ -287,6 +291,13 @@ export function NumberRow({
   const ctx = useStyleCtx();
   const r = ctx.resolve(prop);
   const show = (n: number) => String(Number((n * scale).toFixed(4)));
+  const live = ctx.effective(prop);
+  const seen =
+    r.state === "inherited"
+      ? show(r.value as number)
+      : live && Number.isFinite(Number(live))
+        ? show(Number(live))
+        : (live ?? "");
   return (
     <PropRow label={label} {...(short ? { short } : {})} keys={[prop]}>
       {(h) => (
@@ -294,7 +305,7 @@ export function NumberRow({
           <DraftInput<number>
             label={label}
             value={r.state === "set" ? (r.value as number) : undefined}
-            placeholder={r.state === "inherited" ? show(r.value as number) : ""}
+            placeholder={seen}
             inputMode="decimal"
             toText={show}
             parse={(t) => {
@@ -302,13 +313,7 @@ export function NumberRow({
               return p.ok ? { ok: true, value: Number((p.value / scale).toFixed(4)) } : p;
             }}
             step={(t, d, s) => {
-              const p = stepNumber(
-                t || (r.state === "inherited" ? show(r.value as number) : ""),
-                d,
-                s,
-                step,
-                rules,
-              );
+              const p = stepNumber(t || seen, d, s, step, rules);
               return p.ok ? { ok: true, value: Number((p.value / scale).toFixed(4)) } : p;
             }}
             onCommit={(v) => h.run(v === undefined ? clear(prop) : one(prop, v))}
@@ -361,7 +366,7 @@ export function EnumRow({
               ? "Mixed"
               : r.state === "inherited"
                 ? `Inherited (${text(r.value)})`
-                : ""}
+                : text(ctx.effective(prop) ?? "")}
           </option>
           {options.map((o) => (
             <option key={o.value} value={o.value}>

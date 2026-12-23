@@ -491,6 +491,10 @@ export function Canvas() {
           const el = activeHandle() && nodeElement(activeHandle()!.doc, id);
           return el ? layoutBox(el) : null;
         },
+        style: (id) => {
+          const el = activeHandle() && nodeElement(activeHandle()!.doc, id);
+          return el ? (el.ownerDocument.defaultView?.getComputedStyle(el) ?? null) : null;
+        },
         pageRect: () => {
           const rect = latest.current.frames.get(store.getState().activePageId);
           return { x: 0, y: 0, w: rect?.w ?? 0, h: rect?.h ?? 0 };

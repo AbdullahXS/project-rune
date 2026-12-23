@@ -1,0 +1,274 @@
+/* Editor controls. Filled fields, one hairline between groups, no boxes inside boxes. */
+.ct-section {
+  border-top: 1px solid var(--border);
+}
+.ct-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 8px 0 12px;
+}
+.ct-head h3 {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+.ct-head h3 button {
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.ct-section:not([data-open]) .ct-head h3 button {
+  color: var(--text-muted);
+}
+.ct-summary {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+.ct-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 14px;
+}
+.ct-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ct-caption {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.ct-cells {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.ct-cells > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ct-field {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 2px 0 8px;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text-muted);
+}
+.ct-field:hover {
+  background: var(--bg-hover);
+}
+.ct-field:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.ct-field > svg,
+.ct-prefix,
+.ct-unit {
+  flex: none;
+  pointer-events: none;
+}
+.ct-prefix {
+  min-width: 10px;
+  font-size: 11px;
+}
+.ct-unit {
+  padding-right: 4px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.ct-field .si-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 24px;
+  height: 28px;
+  padding: 0 4px 0 6px;
+  border: 0;
+  background: none;
+  outline: none;
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+.ct-field .si-input[data-scrub]:not(:focus) {
+  cursor: ew-resize;
+}
+/* The value the element has is a value, not a hint: it reads like one, only quieter. */
+.ct-field .si-input::placeholder,
+.si-row .si-input::placeholder {
+  color: var(--text-muted);
+  font-style: normal;
+  opacity: 1;
+}
+.ct-drop {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.ct-drop[data-hovered] {
+  color: var(--text);
+}
+.ct-error {
+  flex: 1 0 100%;
+  margin: 0 0 4px;
+  color: var(--danger);
+  font-size: 11px;
+}
+.ct-icons {
+  display: flex;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+.ct-icons > .ct-icon {
+  flex: 1;
+  height: 24px;
+}
+.ct-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.ct-icon[data-hovered] {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.ct-icon[data-on] {
+  color: var(--text);
+  background: var(--bg-active, var(--bg-hover));
+}
+.ct-icon[data-disabled] {
+  opacity: 0.35;
+}
+.ct-icon[data-focus-visible],
+.ct-drop[data-focus-visible],
+.ct-open[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.ct-slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 2px;
+  font-size: 12px;
+}
+.ct-slider-name {
+  color: var(--text-muted);
+}
+.ct-slider-value {
+  font-variant-numeric: tabular-nums;
+}
+.ct-track {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 18px;
+  cursor: pointer;
+}
+.ct-track::before,
+.ct-track-fill {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+}
+.ct-track::before {
+  right: 0;
+  background: var(--fill);
+}
+.ct-track[style]::before {
+  display: none;
+}
+.ct-track[style] {
+  height: 12px;
+  margin: 3px 0;
+  border-radius: 6px;
+}
+.ct-track-fill {
+  background: var(--accent);
+}
+.ct-thumb {
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.3),
+    0 1px 3px rgb(0 0 0 / 0.35);
+}
+.ct-thumb[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ct-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.ct-popover {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop, 0 12px 40px rgb(0 0 0 / 0.35));
+}
+.ct-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(640px, 90vh);
+  padding: 12px;
+  overflow: auto;
+  outline: none;
+}
+@media (pointer: coarse) {
+  .ct-field,
+  .ct-open {
+    min-height: 40px;
+  }
+  .ct-icon {
+    width: 40px;
+    height: 40px;
+  }
+}
