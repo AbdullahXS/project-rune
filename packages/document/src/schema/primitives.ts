@@ -63,6 +63,17 @@ export const EasingValueSchema = z.union([
   tokenRef("easing"),
 ]);
 
+/** A colour gradient: page backgrounds and vector fills share this shape. */
+export const GradientSchema = z.strictObject({
+  type: z.enum(["linear", "radial"]),
+  angle: z.number().min(0).max(360).optional(),
+  stops: z
+    .array(z.strictObject({ color: ColorValueSchema, at: z.number().min(0).max(100) }))
+    .min(2)
+    .max(8),
+});
+export type Gradient = z.infer<typeof GradientSchema>;
+
 /**
  * Link targets. Allow-list of schemes: http(s), mailto, tel, in-page anchors and site-relative paths.
  * `javascript:`, `data:` and everything else are rejected.

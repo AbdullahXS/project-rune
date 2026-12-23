@@ -1,6 +1,7 @@
 import { tokenVar } from "@rune/compiler";
 import type { VectorAsset, VectorNode } from "@rune/document";
-import type { ReactNode } from "react";
+import { gradientElement, localBox } from "@rune/graphics";
+import { createElement, type ReactNode, useId } from "react";
 
 function paint(value: VectorNode["fill"]): string | undefined {
   if (value === undefined) return undefined;
@@ -8,12 +9,53 @@ function paint(value: VectorNode["fill"]): string | undefined {
   return tokenVar(value.token) ?? undefined;
 }
 
-function Shape({ asset, id }: { asset: VectorAsset; id: string }): ReactNode {
+/** One gradient definition; `paintOf` says how a stop colour is written in this context. */
+export function GradientDef({
+  asset,
+  id,
+  gradientId,
+  paintOf,
+}: {
+  asset: VectorAsset;
+  id: string;
+  gradientId: string;
+  paintOf: (color: NonNullable<VectorNode["fill"]>) => string;
+}) {
+  const node = asset.nodes[id];
+  if (!node?.fillGradient) return null;
+  const tree = gradientElement(node.fillGradient, localBox(node, asset), gradientId, (color) => ({
+    "stop-color": paintOf(color),
+  }));
+  return createElement(
+    tree.tag,
+    tree.attrs,
+    tree.children.map((stop, i) =>
+      typeof stop === "string"
+        ? null
+        : createElement("stop", {
+            // Stops have no identity of their own; their order is their identity.
+            key: i,
+            offset: stop.attrs.offset,
+            style: { stopColor: stop.attrs["stop-color"] },
+          }),
+    ),
+  );
+}
+
+function Shape({
+  asset,
+  id,
+  prefix,
+}: {
+  asset: VectorAsset;
+  id: string;
+  prefix: string;
+}): ReactNode {
   const v = asset.nodes[id];
   if (!v || v.hidden) return null;
   const t = v.transform;
   const common = {
-    fill: paint(v.fill),
+    fill: v.fillGradient ? `url(#${prefix}${id})` : paint(v.fill),
     stroke: paint(v.stroke),
     strokeWidth: v.strokeWidth,
     opacity: v.opacity,
@@ -31,7 +73,7 @@ function Shape({ asset, id }: { asset: VectorAsset; id: string }): ReactNode {
       return (
         <g {...common}>
           {v.children.map((c) => (
-            <Shape key={c} asset={asset} id={c} />
+            <Shape key={c} asset={asset} id={c} prefix={prefix} />
           ))}
         </g>
       );
@@ -48,6 +90,9 @@ function Shape({ asset, id }: { asset: VectorAsset; id: string }): ReactNode {
 
 /** Inline SVG built from the asset's structure; no markup from the asset is ever parsed. */
 export function VectorSvg({ asset }: { asset: VectorAsset }) {
+  // Every copy on the page needs its own gradient ids.
+  const prefix = `rg-${useId().replace(/\W/g, "")}-`;
+  const graded = Object.values(asset.nodes).filter((n) => n.fillGradient && !n.hidden);
   return (
     <svg
       viewBox={asset.viewBox.join(" ")}
@@ -64,8 +109,21 @@ export function VectorSvg({ asset }: { asset: VectorAsset }) {
       aria-hidden
       focusable="false"
     >
+      {graded.length > 0 ? (
+        <defs>
+          {graded.map((n) => (
+            <GradientDef
+              key={n.id}
+              asset={asset}
+              id={n.id}
+              gradientId={`${prefix}${n.id}`}
+              paintOf={(color) => paint(color) ?? "currentColor"}
+            />
+          ))}
+        </defs>
+      ) : null}
       {asset.rootIds.map((id) => (
-        <Shape key={id} asset={asset} id={id} />
+        <Shape key={id} asset={asset} id={id} prefix={prefix} />
       ))}
     </svg>
   );

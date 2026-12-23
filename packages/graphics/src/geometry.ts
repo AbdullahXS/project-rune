@@ -87,6 +87,7 @@ export function toPathNode(node: Leaf): Extract<VectorNode, { type: "path" }> {
     "name",
     "hidden",
     "fill",
+    "fillGradient",
     "stroke",
     "strokeWidth",
     "strokeLinecap",

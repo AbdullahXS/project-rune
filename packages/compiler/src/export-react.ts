@@ -169,6 +169,8 @@ interface Emitter {
   classes: Map<string, string[]>;
   assetUrl: (id: string) => string | undefined;
   href: (href: string) => string;
+  /** How many vectors were inlined at call sites, to keep their ids apart. */
+  inlined: number;
 }
 
 /** `<Card className="r-…" titleText={…} />` for one instance node. */
@@ -217,7 +219,9 @@ function inlineVector(emit: Emitter, nodeId: string, assetId: string): string {
   const svg = renderNode(doc, nodeId, { mode: "export" })?.children[0];
   if (!svg || typeof svg === "string") return "null";
   const convert = (el: ElementNode): Jsx => toJsx(el, convert);
-  return `(\n${print(convert(svg), "  ")}\n)`;
+  // Each call site is its own copy, so its gradient ids must differ from the others.
+  const call = emit.inlined++;
+  return `(\n${print(convert(svg), "  ").replace(/rg-/g, `rg-c${call}-`)}\n)`;
 }
 
 /** Render a tree to JSX, turning nested instances into component calls. */
@@ -299,13 +303,22 @@ function hoistDynamicTags(jsx: Jsx, declarations: string[]): void {
 function moduleSource(imports: string[], declaration: string, roots: Jsx[]): string {
   const declarations: string[] = [];
   for (const root of roots) hoistDynamicTags(root, declarations);
-  const body = roots.map((r) => print(r, "      ")).join("\n");
+  let body = roots.map((r) => print(r, "      ")).join("\n");
+  // Gradient ids must be unique for every rendered copy of a component.
+  const gradients = body.includes('{"rg-');
+  if (gradients) {
+    body = body
+      .replace(/\{"(rg-[\w-]+)"\}/g, "{`$1-${uid}`}")
+      .replace(/\{"url\(#(rg-[\w-]+)\)"\}/g, "{`url(#$1-${uid})`}");
+    declarations.push('  const uid = useId().replace(/\\W/g, "");');
+  }
   const types = [
     ...(declaration.includes("ReactNode") ? ["ReactNode"] : []),
-    ...(declarations.length > 0 ? ["ElementType"] : []),
+    ...(declarations.some((d) => d.includes("ElementType")) ? ["ElementType"] : []),
   ];
   const lines = [
     ...(body.includes("<Fragment") ? ['import { Fragment } from "react";'] : []),
+    ...(gradients ? ['import { useId } from "react";'] : []),
     ...(types.length > 0 ? [`import type { ${types.join(", ")} } from "react";`] : []),
     ...imports,
   ];
@@ -398,6 +411,7 @@ export function exportReact(doc: RuneDocument, options: ExportReactOptions = {})
     return file === "index" ? "#/" : `#/${file}`;
   };
   const emit: Emitter = {
+    inlined: 0,
     doc,
     components: describeComponents(doc),
     classes: motion.classes,

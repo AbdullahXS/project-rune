@@ -277,4 +277,26 @@ describe("icon-only buttons", () => {
     expect(of(analyze(withButton("", "Next")), "icon-button-name")).toEqual([]);
     expect(of(analyze(withButton("Next")), "icon-button-name")).toEqual([]);
   });
+
+  it("warns when a lone icon hardly differs from its button", () => {
+    const doc = apply(withButton("", "Close"), [
+      {
+        type: "node.updateStyle",
+        params: {
+          nodeId: "n_button000001",
+          target: "base",
+          set: { backgroundColor: "#000000", color: "#ffffff" },
+        },
+      },
+    ]);
+    const faint = structuredClone(doc);
+    const icon = faint.assets.a_icon00000001;
+    if (icon?.kind !== "vector") throw new Error("setup");
+    for (const shape of Object.values(icon.nodes)) shape.stroke = "#222222";
+    expect(of(analyze(faint), "contrast").map((f) => f.message)).toEqual([
+      expect.stringContaining("icon contrast"),
+    ]);
+    for (const shape of Object.values(icon.nodes)) shape.stroke = "#ffffff";
+    expect(of(analyze(faint), "contrast")).toEqual([]);
+  });
 });

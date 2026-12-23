@@ -4,20 +4,12 @@ import {
   ColorValueSchema,
   DurationValueSchema,
   EasingValueSchema,
+  GradientSchema,
   LengthSchema,
   RadiusValueSchema,
   SpaceValueSchema,
   tokenRef,
 } from "./primitives.ts";
-
-const GradientSchema = z.strictObject({
-  type: z.enum(["linear", "radial"]),
-  angle: z.number().min(0).max(360).optional(),
-  stops: z
-    .array(z.strictObject({ color: ColorValueSchema, at: z.number().min(0).max(100) }))
-    .min(2)
-    .max(8),
-});
 
 const BackgroundAssetSchema = z.strictObject({
   assetId: AssetIdSchema,

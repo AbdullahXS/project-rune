@@ -35,6 +35,7 @@ import "../inspector/inspector.css";
 import { multiply, rotation, scaling, translation } from "@rune/graphics";
 import { useEditor } from "../store-context.tsx";
 import { colorOf } from "./Artwork.tsx";
+import { FillControls } from "./FillControls.tsx";
 import {
   addPointAfter,
   alignNodes,
@@ -111,6 +112,7 @@ function NumberField({
 }
 
 function Properties({ asset, selected, commit, onEditPoints }: Props) {
+  const dna = useEditor((s) => s.doc.dna);
   const [error, setError] = useState<string | null>(null);
   const leaves = selected.flatMap((id) => leavesOf(asset, id));
   const first = leaves[0];
@@ -265,7 +267,7 @@ function Properties({ asset, selected, commit, onEditPoints }: Props) {
         <h3>
           <Palette size={14} aria-hidden /> Fill and outline
         </h3>
-        {paint("fill", "Fill")}
+        <FillControls node={first} dna={dna} onChange={style} onError={setError} />
         {paint("stroke", "Outline")}
         {error ? (
           <p className="field-error" role="alert">
@@ -354,7 +356,7 @@ function BrandColours({ asset, commit }: Props) {
       <ul className="ve-colours">
         {uses.map((use) => {
           const current = typeof use.paint === "string" ? use.paint : use.paint.token;
-          const count = use.fills.length + use.strokes.length;
+          const count = use.fills.length + use.strokes.length + use.stops.length;
           return (
             <li key={current}>
               <span

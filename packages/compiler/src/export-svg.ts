@@ -107,6 +107,7 @@ export function exportPageSvg(
   const { width, height } = page.artboard;
   const warnings = new Set<string>();
   const defs: ElementNode[] = [];
+  let drawings = 0;
   let nextId = 0;
   const define = (tag: string, attrs: Record<string, string>, children: ElementNode[]) => {
     const id = `d${nextId++}`;
@@ -322,6 +323,7 @@ export function exportPageSvg(
     if (!place) return null;
     const own = color(text.color) ?? roleColor("text") ?? "#000000";
     const svg = vectorToElement(asset, {
+      idPrefix: `s${drawings++}-`,
       resolveColor: (path) => color({ token: path }) ?? undefined,
     });
     Object.assign(svg.attrs, rectAttrs(place, 0), { color: own });
@@ -523,6 +525,7 @@ export function exportPageSvg(
       const asset = node.props.assetId ? doc.assets[node.props.assetId] : undefined;
       if (asset?.kind === "vector") {
         const svg = vectorToElement(asset, {
+          idPrefix: `s${drawings++}-`,
           resolveColor: (path) => color({ token: path }) ?? undefined,
         });
         Object.assign(svg.attrs, rectAttrs(box, 0));

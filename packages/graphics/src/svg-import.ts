@@ -7,7 +7,7 @@ import {
   type VectorNode,
 } from "@rune/document";
 import { parseColor, type Rgba, toHex } from "./color.ts";
-import { assetBounds, shapeSegments } from "./geometry.ts";
+import { assetBounds, bounds, type Rect, shapeSegments } from "./geometry.ts";
 import {
   applyMatrix,
   IDENTITY,
@@ -19,6 +19,7 @@ import {
   translation,
 } from "./matrix.ts";
 import { parsePath, serializePath, transformSegments } from "./path.ts";
+import { type SvgGradient, type SvgStop, toCssGradient } from "./svg-gradient.ts";
 import { parseXml, type XmlElement } from "./xml.ts";
 
 export interface ImportSvgOptions {
@@ -251,15 +252,21 @@ function convert(root: XmlElement, options: ImportSvgOptions): ImportSvgResult {
     return node;
   };
 
-  const firstStop = (el: XmlElement, depth = 0): { color: string; opacity: string } | null => {
-    const stop = el.children.find((c) => local(c) === "stop");
-    if (stop) {
-      const d = declarations(stop);
-      return { color: d["stop-color"] ?? "#000000", opacity: d["stop-opacity"] ?? "1" };
+  /** A gradient element followed by the ones it borrows attributes and stops from. */
+  const chainOf = (el: XmlElement): XmlElement[] => {
+    const chain = [el];
+    for (let next: XmlElement | undefined = el; chain.length < MAX_USE_DEPTH; ) {
+      const href: string | undefined = next.attrs.href ?? next.attrs["xlink:href"];
+      next = href?.startsWith("#") ? byId.get(href.slice(1)) : undefined;
+      if (!next || chain.includes(next)) break;
+      chain.push(next);
     }
-    const href = el.attrs.href ?? el.attrs["xlink:href"];
-    const next = href?.startsWith("#") ? byId.get(href.slice(1)) : undefined;
-    return next && depth < MAX_USE_DEPTH ? firstStop(next, depth + 1) : null;
+    return chain;
+  };
+  const gradientTarget = (value: string): XmlElement | null => {
+    const ref = /^url\(\s*["']?#([^"')\s]+)/i.exec(value.trim());
+    const target = ref ? byId.get(ref[1] as string) : undefined;
+    return target && /gradient$/.test(local(target)) ? target : null;
   };
 
   const withAlpha = (color: Rgba, opacity: number): string =>
@@ -277,11 +284,10 @@ function convert(root: XmlElement, options: ImportSvgOptions): ImportSvgResult {
     if (/^url\(/i.test(text)) {
       const ref = /^url\(\s*["']?#([^"')\s]+)["']?\s*\)\s*(.*)$/i.exec(text);
       const target = ref ? byId.get(ref[1] as string) : undefined;
-      const stop = target && /gradient$/.test(local(target)) ? firstStop(target) : null;
+      const stop = target && gradientTarget(text) ? stopsOf(target)[0] : undefined;
       if (stop) {
-        warn("Gradients are approximated by their first colour");
-        opacity *= opacityOf(stop.opacity);
-        text = stop.color;
+        warn("Gradients on outlines are approximated by their first colour");
+        text = toHex(stop.color);
       } else {
         warn(
           ref
@@ -308,6 +314,88 @@ function convert(root: XmlElement, options: ImportSvgOptions): ImportSvgResult {
     }
     return color.a === 0 ? "transparent" : withAlpha(color, opacity);
   };
+
+  const stopsOf = (el: XmlElement): SvgStop[] => {
+    const owner = chainOf(el).find((g) => g.children.some((c) => local(c) === "stop"));
+    let last = 0;
+    return (owner?.children ?? []).flatMap((child) => {
+      if (local(child) !== "stop") return [];
+      const d = declarations(child);
+      const raw = (child.attrs.offset ?? "0").trim();
+      const n = Number.parseFloat(raw);
+      last = Math.max(last, Math.min(1, raw.endsWith("%") ? n / 100 : n) || 0);
+      let text = d["stop-color"] ?? "#000000";
+      if (/^currentcolor$/i.test(text)) {
+        const own = d.color ?? options.currentColor;
+        text = typeof own === "string" ? own : "#000000";
+      }
+      const color = parseColor(text) ?? { r: 0, g: 0, b: 0, a: 1 };
+      return [{ offset: last, color: { ...color, a: color.a * opacityOf(d["stop-opacity"]) } }];
+    });
+  };
+
+  /**
+   * The gradient a fill points at, converted for this shape. `shape` is the geometry before the
+   * matrix and `placed` the node that is kept.
+   */
+  const fillGradient = (
+    value: string,
+    shape: Leaf,
+    placed: Leaf,
+    matrix: Matrix,
+    opacity: number,
+  ): { gradient: VectorNode["fillGradient"] | null; first: Paint } | null => {
+    const target = gradientTarget(value);
+    if (!target) return null;
+    const stops = stopsOf(target).map((s) => ({
+      offset: s.offset,
+      color: { ...s.color, a: s.color.a * opacity },
+    }));
+    const head = stops[0];
+    if (!head) return null;
+    const chain = chainOf(target);
+    const attr = (name: string) => chain.find((g) => g.attrs[name] !== undefined)?.attrs[name];
+    const userSpace = attr("gradientUnits") === "userSpaceOnUse";
+    const box = numbers(root.attrs.viewBox);
+    const vw = box[2] ?? length(root.attrs.width, 100);
+    const vh = box[3] ?? length(root.attrs.height, 100);
+    const coordinate = (name: string, fallback: string, whole: number) => {
+      const text = (attr(name) ?? fallback).trim();
+      if (text.endsWith("%")) {
+        return ((Number.parseFloat(text) || 0) / 100) * (userSpace ? whole : 1);
+      }
+      return length(text, 0);
+    };
+    const inner: Rect | null = bounds(shape, empty);
+    const kept = bounds(placed, empty);
+    if (!inner || !kept) return null;
+    let space = matrix;
+    if (!userSpace) {
+      space = multiply(
+        space,
+        multiply(translation(inner.x, inner.y), scaling(inner.width, inner.height)),
+      );
+    }
+    space = multiply(space, parseTransform(attr("gradientTransform")));
+    const source: SvgGradient = {
+      type: local(target) === "radialgradient" ? "radial" : "linear",
+      stops,
+      x1: coordinate("x1", "0%", vw),
+      y1: coordinate("y1", "0%", vh),
+      x2: coordinate("x2", "100%", vw),
+      y2: coordinate("y2", "0%", vh),
+      cx: coordinate("cx", "50%", vw),
+      cy: coordinate("cy", "50%", vh),
+      r: coordinate("r", "50%", Math.hypot(vw, vh) / Math.SQRT2),
+    };
+    if (attr("spreadMethod") && attr("spreadMethod") !== "pad") {
+      warn("Repeating gradients are drawn once");
+    }
+    return { gradient: toCssGradient(source, space, kept, warn), first: toHex(head.color) };
+  };
+
+  /** `bounds` only needs an asset for groups. */
+  const empty = { nodes: {} } as VectorAsset;
 
   /** A rect/ellipse/line/path node in local coordinates, before transforms and paint. */
   const geometry = (el: XmlElement, id: string): Leaf | null => {
@@ -458,7 +546,12 @@ function convert(root: XmlElement, options: ImportSvgOptions): ImportSvgResult {
       warn("A path was too long or invalid and was dropped");
       return [];
     }
-    node.fill = paint(style.fill ?? "#000000", style, opacityOf(style["fill-opacity"]));
+    const fillOpacity = opacityOf(style["fill-opacity"]);
+    const graded = fillGradient(style.fill ?? "", shape, node, matrix, fillOpacity);
+    if (graded) {
+      node.fill = graded.first;
+      if (graded.gradient) node.fillGradient = graded.gradient;
+    } else node.fill = paint(style.fill ?? "#000000", style, fillOpacity);
     const stroke = paint(style.stroke ?? "none", style, opacityOf(style["stroke-opacity"]));
     if (stroke !== "none") {
       node.stroke = stroke;

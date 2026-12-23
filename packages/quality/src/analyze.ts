@@ -199,6 +199,37 @@ const label = (node: RuneNode) => {
 
 type Report = (finding: Omit<Finding, "id"> & { key?: string }) => void;
 
+/** An icon that carries a button on its own needs 3:1 against what is behind it (WCAG 1.4.11). */
+function checkIconContrast(doc: RuneDocument, visit: Visit, report: Report) {
+  const { node, pageId } = visit;
+  if (node.type !== "button" || !node.props.icon || node.props.label.trim()) return;
+  const asset = doc.assets[node.props.icon.assetId];
+  const behind = backgrounds(doc, visit, "desktop", false);
+  if (asset?.kind !== "vector" || !behind) return;
+  const paints = Object.values(asset.nodes).flatMap((shape) =>
+    shape.hidden
+      ? []
+      : [
+          ...(shape.fillGradient ? shape.fillGradient.stops.map((s) => s.color) : [shape.fill]),
+          shape.stroke,
+        ],
+  );
+  const ratios = paints.flatMap((paint) => {
+    const color = paint === "none" ? null : colorOf(doc, paint);
+    return color && color.a > 0 ? [worst(color, behind)] : [];
+  });
+  // The strongest colour of the drawing is what makes the icon recognisable.
+  if (ratios.length === 0 || Math.max(...ratios) >= 3) return;
+  report({
+    key: "icon",
+    rule: "contrast",
+    severity: "warning",
+    nodeId: node.id,
+    pageId,
+    message: `${label(node)}: the icon contrast is ${Math.max(...ratios).toFixed(1)} to 1, below 3 to 1`,
+  });
+}
+
 function checkContrast(doc: RuneDocument, visit: Visit, report: Report) {
   const { node, pageId } = visit;
   if (!textOf(node)?.trim()) return;
@@ -673,6 +704,7 @@ export function analyze(doc: RuneDocument, options: AnalyzeOptions = {}): Findin
     for (const visit of visits) {
       checkNode(doc, visit, layouts, pages, report);
       checkContrast(doc, visit, report);
+      checkIconContrast(doc, visit, report);
       if (!seen.has(visit.node.id)) checkDrift(doc, visit, report);
       seen.add(visit.node.id);
       const node = visit.node;

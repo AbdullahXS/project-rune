@@ -1,6 +1,7 @@
 export * from "./anchors.ts";
 export * from "./color.ts";
 export * from "./geometry.ts";
+export * from "./gradient.ts";
 export * from "./icons.ts";
 export * from "./layout.ts";
 export * from "./matrix.ts";

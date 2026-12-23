@@ -366,3 +366,58 @@
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+
+.ve-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.ve-kinds button {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.ve-kinds button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.ve-gradient {
+  display: grid;
+  gap: 8px;
+}
+.ve-gradient-bar {
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+.ve-gradient input[type="range"] {
+  width: 100%;
+}
+.ve-stops {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ve-stops li {
+  display: grid;
+  grid-template-columns: 1fr 64px auto;
+  gap: 6px;
+  align-items: start;
+}
+.ve-stops summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  cursor: pointer;
+}

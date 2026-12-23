@@ -1,5 +1,7 @@
 /** The artwork as React SVG elements, with a wider invisible outline behind thin strokes. */
 import { isTokenRef, type VectorAsset, type VectorNode, type VisualDNA } from "@rune/document";
+import { useId } from "react";
+import { GradientDef } from "../canvas/VectorSvg.tsx";
 
 export function colorOf(dna: VisualDNA, paint: VectorNode["fill"], fallback: string): string {
   if (paint === undefined) return fallback;
@@ -38,11 +40,16 @@ export function Artwork({
   /** Width of the invisible outline that makes thin shapes easy to click, in screen pixels. */
   hitWidth: number;
 }) {
+  const prefix = `rg-${useId().replace(/\W/g, "")}-`;
   const draw = (id: string): React.ReactNode => {
     const node = asset.nodes[id];
     if (!node || node.hidden) return null;
     const attrs: React.SVGProps<SVGElement> = {
-      fill: node.fill === undefined ? undefined : colorOf(dna, node.fill, "none"),
+      fill: node.fillGradient
+        ? `url(#${prefix}${id})`
+        : node.fill === undefined
+          ? undefined
+          : colorOf(dna, node.fill, "none"),
       stroke: node.stroke === undefined ? undefined : colorOf(dna, node.stroke, "none"),
       strokeWidth: node.strokeWidth,
       strokeLinecap: node.strokeLinecap,
@@ -76,6 +83,19 @@ export function Artwork({
   const rounded = asset.origin !== "imported" ? "round" : undefined;
   return (
     <g strokeLinecap={rounded} strokeLinejoin={rounded}>
+      <defs>
+        {Object.values(asset.nodes)
+          .filter((n) => n.fillGradient && !n.hidden)
+          .map((n) => (
+            <GradientDef
+              key={n.id}
+              asset={asset}
+              id={n.id}
+              gradientId={`${prefix}${n.id}`}
+              paintOf={(color) => colorOf(dna, color, "transparent")}
+            />
+          ))}
+      </defs>
       {asset.rootIds.map(draw)}
     </g>
   );

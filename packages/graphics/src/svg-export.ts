@@ -1,4 +1,5 @@
 import { isTokenRef, parseTokenPath, type VectorAsset, type VectorNode } from "@rune/document";
+import { gradientElement, localBox } from "./gradient.ts";
 import { formatNumber as f } from "./path.ts";
 import { type ElementNode, element, serializeElement } from "./tree.ts";
 
@@ -7,6 +8,7 @@ export interface VectorSvgOptions {
   resolveColor?: ((tokenPath: string) => string | undefined) | undefined;
   /** Accessible name. Without one the drawing is hidden from assistive technology. */
   title?: string | undefined;
+  /** Makes ids unique. Pass a different one for every copy of an asset on the same page. */
   idPrefix?: string | undefined;
   className?: string | undefined;
   /** A self-contained file: xmlns, width/height and literal colours instead of CSS variables. */
@@ -125,16 +127,40 @@ export function vectorToElement(asset: VectorAsset, options: VectorSvgOptions = 
     attrs["aria-hidden"] = "true";
     attrs.focusable = "false";
   }
+  const prefix = (options.idPrefix ?? `${asset.id}-`).replace(/[^A-Za-z0-9_-]/g, "");
+  const gradients: ElementNode[] = [];
   const seen = new Set<string>();
   const visit = (id: string, into: ElementNode) => {
     const node = asset.nodes[id];
     if (!node || node.hidden || seen.has(id)) return;
     seen.add(id);
     const el = toElement(node, options);
+    if (node.fillGradient) {
+      // `rg-` marks gradient ids; the React export makes them unique per component instance.
+      const gradientId = `rg-${prefix}${gradients.length}`;
+      gradients.push(
+        gradientElement(node.fillGradient, localBox(node, asset), gradientId, (color) => {
+          const p = paint(color, options);
+          const attrs: Record<string, string> = {};
+          if (p.css) attrs.style = `stop-color:${p.value}`;
+          else attrs["stop-color"] = p.value;
+          return attrs;
+        }),
+      );
+      el.attrs.fill = `url(#${gradientId})`;
+      if (el.attrs.style) {
+        const rest = el.attrs.style.split(";").filter((part) => !part.startsWith("fill:"));
+        if (rest.length > 0) el.attrs.style = rest.join(";");
+        else delete el.attrs.style;
+      }
+    }
     into.children.push(el);
     if (node.type === "group") for (const child of node.children) visit(child, el);
   };
   for (const id of asset.rootIds) visit(id, root);
+  if (gradients.length > 0) {
+    root.children.splice(options.title ? 1 : 0, 0, element("defs", {}, gradients));
+  }
   return root;
 }
 

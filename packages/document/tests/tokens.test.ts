@@ -198,3 +198,45 @@ describe("token.upsert", () => {
     ]);
   });
 });
+
+describe("vector gradients", () => {
+  it("counts colour tokens inside stops as uses", () => {
+    const { doc } = fixture();
+    const shape = {
+      id: "v_shape001",
+      type: "rect" as const,
+      x: 0,
+      y: 0,
+      width: 5,
+      height: 5,
+      fillGradient: {
+        type: "linear" as const,
+        stops: [
+          { color: { token: "color.accent" }, at: 0 },
+          { color: "#000000", at: 100 },
+        ],
+      },
+    };
+    const next = mustCommit(doc, [
+      {
+        type: "asset.add",
+        params: {
+          asset: {
+            id: "a_vector01",
+            kind: "vector",
+            name: "V",
+            viewBox: [0, 0, 10, 10],
+            nodes: { [shape.id]: shape },
+            rootIds: [shape.id],
+            origin: "drawn",
+          },
+        },
+      },
+    ]);
+    const uses: string[] = [];
+    forEachTokenRef(next, (ref, where) => {
+      if (where.kind === "vector") uses.push(ref.token);
+    });
+    expect(uses).toEqual(["color.accent"]);
+  });
+});

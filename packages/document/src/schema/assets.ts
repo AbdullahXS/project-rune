@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { AssetIdSchema, ColorValueSchema, VectorNodeIdSchema } from "./primitives.ts";
+import {
+  AssetIdSchema,
+  ColorValueSchema,
+  GradientSchema,
+  VectorNodeIdSchema,
+} from "./primitives.ts";
 
 const NameSchema = z.string().min(1).max(120);
 
@@ -57,6 +62,8 @@ const vectorBase = {
   name: z.string().max(120).optional(),
   hidden: z.boolean().optional(),
   fill: Paint.optional(),
+  /** Wins over `fill`, which stays as the solid fallback. */
+  fillGradient: GradientSchema.optional(),
   stroke: Paint.optional(),
   strokeWidth: z.number().min(0).max(1000).optional(),
   strokeLinecap: z.enum(["butt", "round", "square"]).optional(),

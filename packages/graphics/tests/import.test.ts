@@ -124,7 +124,7 @@ describe("importSvg conversion", () => {
     expect(bounds?.height).toBeCloseTo(10, 1);
   });
 
-  it("approximates gradients with the first stop and warns", () => {
+  it("keeps gradients, with the first stop as the solid fallback", () => {
     const result = ok(
       svg(`<defs><linearGradient id="g"><stop stop-color="gold" stop-opacity="0.5"/><stop stop-color="red"/></linearGradient></defs>
         <polygon points="0,0 10,0 10,10" fill="url(#g)"/><polyline points="0 0 5 5"/><line x2="5" y2="5" stroke="red"/>`),
@@ -133,7 +133,11 @@ describe("importSvg conversion", () => {
       fill: "#FFD70080",
       d: "M0 0L10 0L10 10Z",
     });
-    expect(result.warnings.join()).toMatch(/Gradients/);
+    expect(Object.values(result.asset.nodes)[0]?.fillGradient?.stops.map((s) => s.color)).toEqual([
+      "#FFD70080",
+      "#FF0000",
+    ]);
+    expect(result.warnings).toEqual([]);
   });
 
   it("derives a viewBox", () => {

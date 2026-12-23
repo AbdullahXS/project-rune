@@ -44,6 +44,8 @@ const PLACEHOLDER =
 
 interface Instance {
   overrides: Readonly<Record<string, InstanceOverride>>;
+  /** The instance ids leading here, which tells copies of the same component apart. */
+  path?: string;
 }
 
 const MAX_DEPTH = 40;
@@ -80,7 +82,8 @@ export function renderNode(
       const component = doc.components?.[node.props.componentId];
       if (!component) return null;
       const overrides = node.props.overrides ?? {};
-      const el = visit(component.rootId, { overrides }, node, depth + 1);
+      const path = `${scope?.path ?? ""}${node.id}-`;
+      const el = visit(component.rootId, { overrides, path }, node, depth + 1);
       if (!el) return null;
       if (!scope && node.anchor && options.anchors !== false) el.attrs.id = node.anchor;
       // An instance inside an instance also carries the outer host's classes.
@@ -129,10 +132,10 @@ export function renderNode(
         aria();
         if (node.props.href) {
           attrs.href = href(node.props.href);
-          return finish("a", buttonContent(doc, node));
+          return finish("a", buttonContent(doc, node, scope?.path ?? ""));
         }
         attrs.type = "button";
-        return finish("button", buttonContent(doc, node));
+        return finish("button", buttonContent(doc, node, scope?.path ?? ""));
       case "link":
         aria();
         attrs.href = href(node.props.href);
@@ -166,7 +169,11 @@ export function renderNode(
           attrs.role = "img";
           attrs["aria-label"] = label;
         }
-        if (asset?.kind === "vector") return finish("div", [vectorToElement(asset)]);
+        if (asset?.kind === "vector") {
+          return finish("div", [
+            vectorToElement(asset, { idPrefix: `${scope?.path ?? ""}${node.id}-` }),
+          ]);
+        }
         if (placeholders) attrs.style = `${PLACEHOLDER};min-height:48px;min-width:48px`;
         return finish("div", placeholders ? [node.type] : []);
       }
@@ -181,13 +188,14 @@ export function renderNode(
 
 function buttonContent(
   doc: RuneDocument,
-  { props }: Extract<RuneNode, { type: "button" }>,
+  { id, props }: Extract<RuneNode, { type: "button" }>,
+  path: string,
 ): (RenderElement | string)[] {
   const asset = props.icon && doc.assets[props.icon.assetId];
   if (asset?.kind !== "vector") return [props.label];
   const side = props.icon?.side ?? "start";
   const icon = element("span", { class: buttonIconClass(props), "aria-hidden": "true" }, [
-    vectorToElement(asset),
+    vectorToElement(asset, { idPrefix: `${path}${id}-i-` }),
   ]);
   return side === "end" ? [props.label, icon] : [icon, props.label];
 }

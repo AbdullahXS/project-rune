@@ -316,6 +316,7 @@ export function convertToPath(asset: VectorAsset, ids: readonly string[]): Vecto
 export type StylePatch = {
   [K in
     | "fill"
+    | "fillGradient"
     | "stroke"
     | "strokeWidth"
     | "strokeLinecap"
