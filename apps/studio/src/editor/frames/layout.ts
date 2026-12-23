@@ -1,5 +1,6 @@
 /** Where frames (pages) sit on the shared canvas. Pure geometry, in canvas pixels. */
 import type { RuneDocument } from "@rune/document";
+import { getSize, type SizePreset } from "@rune/patterns/sizes";
 import type { Point, Rect } from "../geometry/rect.ts";
 
 export const FRAME_GAP = 120;
@@ -13,6 +14,10 @@ export const DEVICES = [
   { id: "desktop", label: "Desktop", width: 1920, height: 1080 },
   { id: "watch", label: "Watch", width: 198, height: 242 },
 ] as const;
+
+/** The size the frame tool places: a device, or one of the social, slide, print and ad sizes. */
+export const sizeNamed = (id: string): SizePreset =>
+  DEVICES.find((d) => d.id === id) ?? getSize(id) ?? DEVICES[0];
 
 export interface Size {
   w: number;

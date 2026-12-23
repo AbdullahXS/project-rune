@@ -31,7 +31,7 @@ import {
   resizeFrame,
   tidyFrames,
 } from "../frames/frame-commands.ts";
-import { DEFAULT_HEIGHT, DEVICES, layoutFrames } from "../frames/layout.ts";
+import { DEFAULT_HEIGHT, layoutFrames, sizeNamed } from "../frames/layout.ts";
 import { transferNodes } from "../frames/transfer.ts";
 import { intersects, type Point, type Rect, rectFromPoints, union } from "../geometry/rect.ts";
 import { HANDLES, type Handle } from "../geometry/resize.ts";
@@ -659,7 +659,7 @@ export function Canvas() {
       end() {
         setDraft(null);
         if (!drawing) return;
-        const device = DEVICES.find((d) => d.id === store.getState().device) ?? DEVICES[0];
+        const device = sizeNamed(store.getState().device);
         const dragged = rect && rect.w > 16 && rect.h > 16;
         addFrame(
           store,
@@ -895,7 +895,7 @@ export function Canvas() {
                   icon={SquarePlus}
                   label="New frame"
                   onPress={() => {
-                    const d = DEVICES.find((x) => x.id === store.getState().device) ?? DEVICES[0];
+                    const d = sizeNamed(store.getState().device);
                     addFrame(
                       store,
                       latest.current.frames,

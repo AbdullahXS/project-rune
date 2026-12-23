@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { redo, undo } from "./helpers.ts";
+import { look } from "./look.ts";
 
 test("frames: many frames on one canvas, edited directly, moved, renamed and removed", async ({
   page,
@@ -126,4 +127,32 @@ test("frames: a website can show all its pages at once", async ({ page }) => {
   await expect(boxes).toHaveCount(2);
   await page.getByRole("radio", { name: "Page", exact: true }).click();
   await expect(boxes).toHaveCount(1);
+});
+
+test("the frame tool offers social, print and ad sizes, and undo takes a new size back", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).first().click();
+  await page.getByText("UI design", { exact: true }).click();
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.locator(".canvas-frame-box")).toHaveCount(1);
+
+  await page.keyboard.press("f");
+  const more = page.getByRole("combobox", { name: "More sizes" });
+  await more.selectOption("card");
+  await page.getByRole("button", { name: "New frame" }).click();
+  await expect(page.locator(".canvas-frame-box")).toHaveCount(2);
+  const width = page.getByRole("textbox", { name: "Width" });
+  const height = page.getByRole("textbox", { name: "Height" });
+  await expect(width).toHaveValue("336");
+  await expect(height).toHaveValue("192");
+  await expect(more).toHaveValue("card");
+
+  await more.selectOption("a4");
+  await expect(width).toHaveValue("794");
+  await expect(height).toHaveValue("1123");
+  await undo(page);
+  await expect(width).toHaveValue("336");
+  expect(await look(page, "frame-sizes", { widths: [390, 1440] })).toEqual([]);
 });

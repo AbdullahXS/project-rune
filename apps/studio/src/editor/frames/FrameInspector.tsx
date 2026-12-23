@@ -1,4 +1,5 @@
 /** The selected frame's size, position and device — or the device the frame tool will place. */
+import { getSize, SIZE_GROUPS, SIZE_PRESETS } from "@rune/patterns/sizes";
 import {
   Copy,
   Laptop,
@@ -23,7 +24,7 @@ import {
   renameFrame,
   resizeFrame,
 } from "./frame-commands.ts";
-import { DEVICES } from "./layout.ts";
+import { DEVICES, sizeNamed } from "./layout.ts";
 
 const ICONS = { phone: Smartphone, tablet: Tablet, laptop: Laptop, desktop: Monitor, watch: Watch };
 
@@ -117,6 +118,34 @@ export function FrameInspector() {
                 </button>
               );
             })}
+            <select
+              className="input device-more"
+              aria-label="More sizes"
+              value={
+                (placing
+                  ? getSize(device)
+                  : SIZE_PRESETS.find((s) => s.width === rect?.w && s.height === rect?.h)
+                )?.id ?? ""
+              }
+              onChange={(e) => {
+                const size = sizeNamed(e.target.value);
+                store.getState().setDevice(size.id);
+                if (!placing && id) resizeFrame(store, id, { w: size.width, h: size.height });
+              }}
+            >
+              <option value="" disabled>
+                More sizes
+              </option>
+              {SIZE_GROUPS.map((g) => (
+                <optgroup key={g.id} label={g.label}>
+                  {g.presets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label} ({s.width} × {s.height})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
           </fieldset>
         ) : null}
         {designing && id && page ? (
