@@ -12,5 +12,6 @@ RUN useradd --system --uid 10001 rune && mkdir -p /data && chown rune /data
 USER rune
 ENV APP_ENV=prod VAR_DIR=/data
 EXPOSE 8000
+# No access log: it would record share tokens and signed URLs. The app logs each request without them.
 # The API is reachable only through the proxy container, so its forwarded headers are trusted.
-CMD ["uvicorn", "app.main:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header"]
+CMD ["uvicorn", "app.main:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header", "--no-access-log"]
