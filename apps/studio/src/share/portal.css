@@ -176,3 +176,8 @@ body:has(.sp) {
     flex: 1;
   }
 }
+.sp-badge {
+  padding: 12px var(--gutter);
+  color: var(--text-muted);
+  font-size: 12px;
+}

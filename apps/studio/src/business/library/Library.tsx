@@ -206,7 +206,6 @@ export default function Library({ org, id }: SectionProps) {
   return (
     <Page
       title="Resources"
-      context={canUpload ? `To ${targetName}` : null}
       actions={
         canUpload ? (
           <Button variant="primary" onPress={() => picker.current?.click()}>
@@ -363,8 +362,6 @@ export default function Library({ org, id }: SectionProps) {
               ]}
             />
           </Tools>
-          {collection ? <p className="hint">Collection: {collection.name}</p> : null}
-
           {items.length > 0 ? (
             <div className="bz-uploads">
               <div className="bz-shelf-head">

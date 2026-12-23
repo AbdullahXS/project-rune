@@ -66,7 +66,6 @@ const section = async (page: Page, orgUrl: string, id: string) => {
 
 async function uploadToLibrary(page: Page, workspace: string, file: string, colour: string) {
   await page.getByRole("combobox", { name: "Workspace" }).selectOption({ label: workspace });
-  await expect(page.getByText(`To ${workspace}`)).toBeVisible();
   await page.getByTestId("library-upload").setInputFiles({
     name: file,
     mimeType: "image/png",

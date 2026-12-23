@@ -778,7 +778,7 @@ a.btn:hover {
   font-weight: 500;
 }
 .bz-files[data-view="grid"] .bz-file {
-  height: 100%;
+  height: fit-content;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -864,8 +864,9 @@ a.btn:hover {
   background: var(--bg-canvas);
 }
 .bz-preview img {
-  max-width: 100%;
-  max-height: 240px;
+  width: 100%;
+  height: 240px;
+  object-fit: contain;
 }
 .bz-preview .bz-thumb {
   width: 100%;
@@ -1196,5 +1197,33 @@ a.btn:hover {
   width: 100%;
   margin-top: 16px;
   border: 0;
-  border-top: 1px solid var(--border);
+}
+.bz-advanced > summary {
+  cursor: default;
+  color: var(--text-muted);
+}
+.bz-advanced[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bz-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bz-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control);
+}
+.bz-checklist svg {
+  color: var(--text-muted);
+}
+.bz-checklist li[data-done] {
+  color: var(--text-muted);
+}
+.bz-capital {
+  text-transform: capitalize;
 }

@@ -2,6 +2,7 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.ts";
+import { Region } from "../engine/Region.tsx";
 import { useAuthDialog } from "../features/auth/auth-dialog-store.ts";
 import { useSession } from "../sync/hooks.ts";
 import { Button } from "../ui/primitives.tsx";
@@ -102,13 +103,17 @@ function Area({ path }: { path: string }) {
   if (route.view === "new")
     return (
       <Shell orgs={list} org={undefined} section="new">
-        <CreateOrg first={list.length === 0} />
+        <Region name="New organisation">
+          <CreateOrg first={list.length === 0} />
+        </Region>
       </Shell>
     );
   if (route.view === "account")
     return (
       <Shell orgs={list} org={undefined} section="account">
-        <Account tab={route.tab} />
+        <Region name="Account">
+          <Account tab={route.tab} />
+        </Region>
       </Shell>
     );
 
@@ -116,7 +121,9 @@ function Area({ path }: { path: string }) {
   return (
     <Shell orgs={list} org={org} section={route.section}>
       {org && section ? (
-        <section.Component key={`${org.id}/${section.id}`} org={org} id={route.id} />
+        <Region key={`${org.id}/${section.id}`} name={section.label}>
+          <section.Component org={org} id={route.id} />
+        </Region>
       ) : (
         <Page title="No access">
           <Empty

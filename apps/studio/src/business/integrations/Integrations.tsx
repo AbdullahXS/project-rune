@@ -8,10 +8,11 @@ import { Loading, Page } from "../ui.tsx";
 const Extensions = lazy(() => import("./Extensions.tsx"));
 const ApiKeys = lazy(() => import("./ApiKeys.tsx"));
 const Webhooks = lazy(() => import("./Webhooks.tsx"));
+const Connections = lazy(() => import("./Connections.tsx"));
 
 export default function Integrations({ org, id }: SectionProps) {
   const admin = atLeast(org.role, "admin");
-  const tab = admin && (id === "keys" || id === "webhooks") ? id : "extensions";
+  const tab = admin && ["keys", "webhooks", "connections"].includes(id ?? "") ? id : "extensions";
   return (
     <Page
       title="Integrations"
@@ -20,6 +21,7 @@ export default function Integrations({ org, id }: SectionProps) {
           <nav className="bz-tabs" aria-label="Integration views">
             {[
               ["extensions", "Extensions"],
+              ["connections", "Connections"],
               ["keys", "API keys"],
               ["webhooks", "Webhooks"],
             ].map(([key, label]) => (
@@ -37,6 +39,7 @@ export default function Integrations({ org, id }: SectionProps) {
     >
       <Suspense fallback={<Loading />}>
         {tab === "extensions" ? <Extensions org={org} /> : null}
+        {tab === "connections" ? <Connections org={org} /> : null}
         {tab === "keys" ? <ApiKeys org={org} /> : null}
         {tab === "webhooks" ? <Webhooks org={org} /> : null}
       </Suspense>

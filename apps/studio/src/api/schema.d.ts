@@ -250,10 +250,14 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Start */
-    get: operations["single sign-on_start"];
+    get?: never;
     put?: never;
-    post?: never;
+    /**
+     * Start
+     * @description The sign-in page calls this and sends the browser to `url`. The CSRF header means no
+     *     other site can begin a sign-in in somebody's browser.
+     */
+    post: operations["single sign-on_start"];
     delete?: never;
     options?: never;
     head?: never;
@@ -7600,11 +7604,13 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Successful Response */
-      307: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["UrlOut"];
+        };
       };
       /** @description Not authenticated */
       401: {

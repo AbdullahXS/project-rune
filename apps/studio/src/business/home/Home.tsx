@@ -10,13 +10,13 @@ import {
   unwrap,
   useCapabilities,
   useClients,
-  useMembers,
   useOrgProjects,
   useWorkspaces,
 } from "../query.ts";
 import { href } from "../route.ts";
 import { Empty, Load, Page, Section } from "../ui.tsx";
 import { ActivityList } from "./activity.tsx";
+import { Setup } from "./Setup.tsx";
 import { Work } from "./Work.tsx";
 
 interface Step {
@@ -30,25 +30,17 @@ interface Step {
 /** What is actually waiting on this person. Every entry comes from real data. */
 function useAttention({ org }: SectionProps): Step[] {
   const manager = atLeast(org.role, "manager");
-  const admin = atLeast(org.role, "admin");
   const session = useSession();
   const capabilities = useCapabilities();
   const local = useLocalProjects();
   const projects = useOrgProjects(org.id);
   const clients = useClients(org.id, manager);
   const workspaces = useWorkspaces(org.id);
-  const members = useMembers(org.id, admin);
   const invitations = useQuery({
     queryKey: keys.of(org.id, "invitations"),
     queryFn: () => unwrap(endpoints.invitations.list(org.id)),
     enabled: manager,
   });
-  const mfa = useQuery({
-    queryKey: ["mfa"],
-    queryFn: () => unwrap(endpoints.account.mfa()),
-    enabled: admin,
-  });
-
   const steps: Step[] = [];
   const ids = new Set(projects.data?.map((p) => p.id));
   for (const p of local.projects) {
@@ -61,29 +53,14 @@ function useAttention({ org }: SectionProps): Step[] {
         action: "Resolve",
       });
   }
-  if (manager && workspaces.data?.length === 0)
+  // First client, first teammate and two-step sign-in are in the setup checklist.
+  if (manager && clients.data?.length && workspaces.data?.length === 0)
     steps.push({
       id: "workspace",
       title: "Create a workspace",
       detail: "Projects and shared files live in workspaces.",
       link: href(org.id, "clients"),
-      action: clients.data?.length ? "Open clients" : "Add a client",
-    });
-  else if (manager && clients.data?.length === 0)
-    steps.push({
-      id: "client",
-      title: "Add your first client",
-      detail: "Give them a workspace to keep their work apart.",
-      link: href(org.id, "clients"),
       action: "Open clients",
-    });
-  if (admin && members.data?.length === 1 && invitations.data?.length === 0)
-    steps.push({
-      id: "invite",
-      title: "Invite your team",
-      detail: "You're the only person here.",
-      link: href(org.id, "team"),
-      action: "Open team",
     });
   const pending = invitations.data?.filter((i) => i.status === "pending").length ?? 0;
   if (pending > 0)
@@ -102,14 +79,6 @@ function useAttention({ org }: SectionProps): Step[] {
       link: href("account", "profile"),
       action: "Verify",
     });
-  if (mfa.data && !mfa.data.enabled)
-    steps.push({
-      id: "mfa",
-      title: "Turn on two-factor sign-in",
-      detail: "Your account can change who gets into this organisation.",
-      link: href("account", "security"),
-      action: "Set up",
-    });
   return steps;
 }
 
@@ -120,6 +89,7 @@ export default function Home({ org, id }: SectionProps) {
   return (
     <Page title={org.name}>
       <div className="bz-tiles">
+        {atLeast(org.role, "manager") ? <Setup org={org} /> : null}
         {steps.length > 0 ? (
           <Section title="Needs attention">
             <ul className="bz-steps">

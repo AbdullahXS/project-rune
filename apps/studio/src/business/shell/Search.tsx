@@ -76,7 +76,7 @@ function Results({ org, onClose }: { org: Org; onClose: () => void }) {
           </div>
         ))}
       </div>
-      <p className="hint" role="status">
+      <p className={hits.length ? "bz-sr" : "hint"} role="status">
         {q.length < 2
           ? "Type at least two letters."
           : query.isFetching

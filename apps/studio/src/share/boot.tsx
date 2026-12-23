@@ -1,6 +1,7 @@
 /** Entry of the client portal. Loaded instead of the app, never alongside it. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { Region } from "../engine/Region.tsx";
 import { createShareApi } from "./api.ts";
 import { Portal } from "./Portal.tsx";
 import { takeToken } from "./token.ts";
@@ -22,7 +23,9 @@ export function boot(container: HTMLElement) {
   });
   createRoot(container).render(
     <StrictMode>
-      <Portal api={api} />
+      <Region name="This page">
+        <Portal api={api} />
+      </Region>
     </StrictMode>,
   );
 }

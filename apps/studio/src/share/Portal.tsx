@@ -26,13 +26,23 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-function Shell({ from, children }: { from?: string | undefined; children: ReactNode }) {
+function Shell({
+  from,
+  badge,
+  children,
+}: {
+  from?: string | undefined;
+  /** The plan decides whether the client sees what made the page. */
+  badge?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className="sp">
       <header className="sp-head">
         <span className="sp-from">{from ?? "Shared with you"}</span>
       </header>
       <main>{children}</main>
+      {badge ? <footer className="sp-badge">Made with Rune</footer> : null}
     </div>
   );
 }
@@ -428,7 +438,7 @@ export function Portal({ api }: { api: ShareApi | null }) {
       </Shell>
     );
   return (
-    <Shell from={shared.organisation_name}>
+    <Shell from={shared.organisation_name} badge={shared.show_platform_badge}>
       {shared.kind === "review" ? (
         <ReviewView api={api} shared={shared} who={who} setWho={setWho} reload={load} />
       ) : (

@@ -59,6 +59,7 @@ function Consent({
 }
 
 function describe(scope: string) {
+  if (scope === "workspaces:read") return "See workspace names and their clients";
   const [area, verb] = scope.split(":");
   return `${verb === "write" ? "Change" : "Read"} ${area}`;
 }

@@ -135,7 +135,7 @@
   border: 0;
   border-radius: 4px;
   background: none;
-  color: var(--accent);
+  color: var(--text-muted);
   font: inherit;
 }
 .th .th-number {

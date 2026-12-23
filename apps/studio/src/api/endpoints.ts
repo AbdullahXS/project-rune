@@ -348,7 +348,72 @@ export function createEndpoints(api: Api) {
     storageUsage: (id: string) =>
       call(() => client.GET("/orgs/{org_id}/storage-usage", { params: org(id) })),
 
+    onboarding: (id: string) =>
+      call(() => client.GET("/orgs/{org_id}/onboarding", { params: org(id) })),
+
+    billing: {
+      plan: (id: string) => call(() => client.GET("/orgs/{org_id}/plan", { params: org(id) })),
+      portal: (id: string) =>
+        call(() => client.POST("/orgs/{org_id}/billing/portal", { params: org(id) })),
+      checkout: (id: string, plan: S["CheckoutIn"]["plan"]) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/billing/checkout", { params: org(id), body: { plan } }),
+        ),
+    },
+
+    sso: {
+      /** POST, so the CSRF header applies and no other site can begin a sign-in. */
+      start: (id: string) =>
+        call(() => client.POST("/auth/oidc/{org_id}/start", { params: org(id) })),
+      link: (id: string) => call(() => client.POST("/orgs/{org_id}/sso/link", { params: org(id) })),
+    },
+
     integrations: {
+      connections: (id: string) =>
+        call(() => client.GET("/orgs/{org_id}/integrations", { params: org(id) })),
+      saveChat: (
+        org_id: string,
+        kind: "slack" | "teams" | "discord",
+        body: Body<S["ChatIn"], "events">,
+      ) =>
+        call(() =>
+          client.PUT("/orgs/{org_id}/integrations/chat/{kind}", {
+            params: { path: { org_id, kind } },
+            body: body as S["ChatIn"],
+          }),
+        ),
+      saveS3: (id: string, body: Body<S["S3In"], "endpoint" | "bucket" | "access_key_id">) =>
+        call(() =>
+          client.PUT("/orgs/{org_id}/integrations/s3_export", {
+            params: org(id),
+            body: body as S["S3In"],
+          }),
+        ),
+      saveSso: (id: string, body: Body<S["OidcIn"], "issuer" | "client_id" | "domains">) =>
+        call(() =>
+          client.PUT("/orgs/{org_id}/integrations/oidc", {
+            params: org(id),
+            body: body as S["OidcIn"],
+          }),
+        ),
+      testConnection: (org_id: string, kind: S["IntegrationOut"]["kind"]) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/integrations/{kind}/test", {
+            params: { path: { org_id, kind } },
+          }),
+        ),
+      removeConnection: (org_id: string, kind: S["IntegrationOut"]["kind"]) =>
+        call(() =>
+          client.DELETE("/orgs/{org_id}/integrations/{kind}", {
+            params: { path: { org_id, kind } },
+          }),
+        ),
+      exportDelivery: (org_id: string, delivery_id: string) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/integrations/s3_export/deliveries/{delivery_id}", {
+            params: { path: { org_id, delivery_id } },
+          }),
+        ),
       keys: (id: string) => call(() => client.GET("/orgs/{org_id}/api-keys", { params: org(id) })),
       scopes: (id: string) =>
         call(() => client.GET("/orgs/{org_id}/api-keys/scopes", { params: org(id) })),

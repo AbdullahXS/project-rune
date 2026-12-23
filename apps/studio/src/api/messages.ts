@@ -13,6 +13,11 @@ const BY_CODE: Record<string, string> = {
   not_sent: "This delivery hasn't been sent yet.",
   project_exists: "This job already has a project.",
   consent_required: "Review and accept the permissions first.",
+  already_subscribed: "Change the plan from Manage billing.",
+  blocked_address: "That address isn't allowed.",
+  no_subscription: "There is no subscription to manage.",
+  not_configured: "That isn't set up yet.",
+  secret_required: "Enter the secret. It is needed the first time and when the address changes.",
   request_closed: "This request has already been dealt with.",
   review_closed: "This review is closed.",
   review_mismatch: "That review is of another project.",
@@ -76,10 +81,14 @@ const BY_CODE: Record<string, string> = {
 function planLimit(details: unknown): string {
   const d = (details ?? {}) as { plan?: unknown; limit?: unknown; used?: unknown; max?: unknown };
   const what = typeof d.limit === "string" ? d.limit.replaceAll("_", " ") : "resources";
-  const count = typeof d.used === "number" && typeof d.max === "number";
-  return `Plan limit reached${count ? `: ${d.used} of ${d.max} ${what}` : ` for ${what}`}${
-    typeof d.plan === "string" ? ` on the ${d.plan} plan` : ""
-  }.`;
+  const plan = typeof d.plan === "string" ? `the ${d.plan} plan` : "your plan";
+  if (typeof d.used !== "number" || typeof d.max !== "number")
+    return `That isn't included in ${plan}.`;
+  const show = (n: number) =>
+    d.limit === "storage_bytes" ? `${Math.round(n / 1024 ** 2)} MB` : String(n);
+  return `Plan limit reached: ${show(d.used)} of ${show(d.max)} ${
+    d.limit === "storage_bytes" ? "storage" : what
+  } on ${plan}.`;
 }
 
 export function errorMessage(error: ApiError): string {

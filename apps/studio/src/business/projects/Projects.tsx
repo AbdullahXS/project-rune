@@ -13,7 +13,7 @@ import type { SectionProps } from "../nav.ts";
 import { atLeast, editableWorkspaces } from "../permissions.ts";
 import { unwrap, useAction, useOrgProjects, useWorkspaces } from "../query.ts";
 import { go } from "../route.ts";
-import { ConfirmDialog, Empty, Load, Notice, Page, Select, Tools } from "../ui.tsx";
+import { ConfirmDialog, Empty, Load, More, Notice, Page, Select, Tools } from "../ui.tsx";
 import { type Movable, MoveDialog, NewOrgProject, useWorkspaceOptions } from "./dialogs.tsx";
 import { ProjectLinks } from "./Links.tsx";
 import { prepareProject } from "./open.ts";
@@ -191,18 +191,17 @@ export default function Projects({ org, id }: SectionProps) {
   return (
     <Page
       title="Projects"
-      context={
-        tab === "org"
-          ? `Shared work in ${org.name}.`
-          : "Yours alone: in this browser and your personal cloud."
-      }
       actions={
         canCreate ? (
           <>
-            <Button onPress={() => setDialog("add")}>Add from this device</Button>
             <Button variant="primary" onPress={() => setDialog("new")}>
               New project
             </Button>
+            <More label="More">
+              <MenuItem id="add" onAction={() => setDialog("add")}>
+                Add from this device
+              </MenuItem>
+            </More>
           </>
         ) : null
       }

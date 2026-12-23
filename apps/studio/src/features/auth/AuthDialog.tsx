@@ -7,6 +7,7 @@ import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
 import { useAuthDialog } from "./auth-dialog-store.ts";
 import { type AuthFeedback, authFeedback } from "./messages.ts";
 import { ServerSetting } from "./ServerSetting.tsx";
+import { SsoDialog } from "./SsoDialog.tsx";
 
 const EMPTY: AuthFeedback = { fields: {} };
 
@@ -70,7 +71,9 @@ export function AuthDialog() {
     } else setFeedback(authFeedback(result.error, mode));
   };
 
-  if (mfaToken && open)
+  if (!open) return <SsoDialog />;
+
+  if (mfaToken)
     return (
       <Dialog title="Two-factor sign-in" isOpen onOpenChange={(o) => !o && close()}>
         <Form
@@ -106,7 +109,7 @@ export function AuthDialog() {
   return (
     <Dialog
       title={register ? "Create your account" : "Sign in"}
-      isOpen={open}
+      isOpen
       onOpenChange={(o) => !o && close()}
     >
       <Form
@@ -117,11 +120,6 @@ export function AuthDialog() {
         validationBehavior="aria"
         style={{ display: "flex", flexDirection: "column", gap: 16 }}
       >
-        <p className="hint" style={{ margin: 0 }}>
-          {register
-            ? "An account lets you back up projects to the cloud and open them on other devices."
-            : "Sign in to sync your projects. Everything still works without an account."}
-        </p>
         {isTauri() ? <ServerSetting /> : null}
         {feedback.form ? (
           <div className="notice" role="alert" style={{ marginBottom: 0 }}>

@@ -98,15 +98,18 @@ function Form({ org, job, onClose }: { org: Org; job?: Job; onClose: () => void 
           ]}
         />
       ) : null}
-      <TextField label="File names" value={pattern} onChange={setPattern} maxLength={200} />
-      <TextField label="Folders" value={folder} onChange={setFolder} maxLength={200} />
-      {bad ? (
-        <p className="field-error">{bad}</p>
-      ) : (
+      {bad ? null : (
         <p className="hint" data-testid="naming-preview">
-          Example: <code>{example}</code>
+          Files will be named like <code>{example}</code>
         </p>
       )}
+      {/* Open while the pattern is wrong, so the reason can be seen and fixed. */}
+      <details className="bz-advanced" open={bad ? true : undefined}>
+        <summary>Advanced</summary>
+        <TextField label="File names" value={pattern} onChange={setPattern} maxLength={200} />
+        <TextField label="Folders" value={folder} onChange={setFolder} maxLength={200} />
+        {bad ? <p className="field-error">{bad}</p> : null}
+      </details>
     </FormDialog>
   );
 }

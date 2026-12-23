@@ -5,9 +5,9 @@
  */
 import { createHost, type Grant } from "@rune/extension-sdk/host";
 import { useEffect, useRef, useState } from "react";
-import { api } from "../../api/client.ts";
 import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
+import { apiBase } from "../../api/server.ts";
 import { reportError } from "../../engine/errors.ts";
 import { Region } from "../../engine/Region.tsx";
 import { getPlatform } from "../../platform/index.ts";
@@ -38,7 +38,7 @@ function Sandbox({ org, id, name }: { org: Org; id: string; name: string }) {
       disconnect = createHost({
         iframe: node,
         package: r.data,
-        apiBase: api.baseUrl,
+        apiBase: apiBase() ?? "",
         getGrant: () => unwrap(endpoints.integrations.grant(org.id, id)) as Promise<Grant>,
         onToast: setToast,
         onResize: setHeight,

@@ -8,6 +8,7 @@ import { endpoints, keys, useAction } from "../query.ts";
 import { go } from "../route.ts";
 import { ConfirmDialog, Notice, Page, Section, Select } from "../ui.tsx";
 import { KIND_OPTIONS } from "./CreateOrg.tsx";
+import Plan from "./Plan.tsx";
 
 const PROFILE_FIELDS = [
   { key: "website", label: "Website", max: 500 },
@@ -108,32 +109,35 @@ export default function Settings({ org }: SectionProps) {
 
   return (
     <Page title="Settings">
-      <Section title="Profile">
-        <Profile org={org} />
-      </Section>
-      <Section title="Leave or delete">
-        {leave.error ? <Notice tone="error">{leave.error}</Notice> : null}
-        <div className="bz-danger">
-          <p>
-            Leaving removes your access to everything in {org.name}. Projects and files you made
-            stay with the organisation.
-          </p>
-          <Button variant="danger" onPress={() => setDialog("leave")}>
-            Leave organisation
-          </Button>
-        </div>
-        {org.role === "owner" ? (
+      <div className="bz-tiles">
+        <Section title="Profile">
+          <Profile org={org} />
+        </Section>
+        <Plan org={org} />
+        <Section title="Leave or delete">
+          {leave.error ? <Notice tone="error">{leave.error}</Notice> : null}
           <div className="bz-danger">
             <p>
-              Deleting removes the organisation for everyone in it, with its clients, workspaces and
-              library.
+              Leaving removes your access to everything in {org.name}. Projects and files you made
+              stay with the organisation.
             </p>
-            <Button variant="danger" onPress={() => setDialog("delete")}>
-              Delete organisation
+            <Button variant="danger" onPress={() => setDialog("leave")}>
+              Leave organisation
             </Button>
           </div>
-        ) : null}
-      </Section>
+          {org.role === "owner" ? (
+            <div className="bz-danger">
+              <p>
+                Deleting removes the organisation for everyone in it, with its clients, workspaces
+                and library.
+              </p>
+              <Button variant="danger" onPress={() => setDialog("delete")}>
+                Delete organisation
+              </Button>
+            </div>
+          ) : null}
+        </Section>
+      </div>
       {dialog ? (
         <ConfirmDialog
           title={dialog === "leave" ? `Leave ${org.name}?` : `Delete ${org.name}?`}

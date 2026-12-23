@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { reportError } from "../../engine/errors.ts";
 import { getPlatform, type ProjectSummary } from "../../platform/index.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 
@@ -9,7 +10,7 @@ export function useLocalProjects() {
     try {
       setProjects(await getPlatform().projects.list());
     } catch (error) {
-      console.error("Could not list local projects", error);
+      reportError(error, "local projects");
     }
   }, []);
   useEffect(() => {

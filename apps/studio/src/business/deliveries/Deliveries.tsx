@@ -1,14 +1,24 @@
 /** Deliveries: assemble approved files, send them, and see what the recipient did. */
+
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { DeliveryDetail } from "../../api/production.ts";
 import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
+import { useIntegrations } from "../integrations/Connections.tsx";
 import type { SectionProps } from "../nav.ts";
 import { IssuedLinks, saveBlob } from "../parts.tsx";
 import { atLeast, editableWorkspaces } from "../permissions.ts";
-import { keys, production, unwrap, useAction, useMembers, useWorkspaces } from "../query.ts";
+import {
+  endpoints,
+  keys,
+  production,
+  unwrap,
+  useAction,
+  useMembers,
+  useWorkspaces,
+} from "../query.ts";
 import { go, href } from "../route.ts";
 import {
   ConfirmDialog,
@@ -195,6 +205,9 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
   const action = useAction(key, keys.of(org.id, "deliveries"));
   const [sending, setSending] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [exported, setExported] = useState(false);
+  const connections = useIntegrations(org.id, atLeast(org.role, "admin"));
+  const s3 = connections.data?.some((c) => c.kind === "s3_export" && c.enabled);
   const [links, setLinks] = useState<{ who: string; token: string; emailed: boolean }[] | null>(
     null,
   );
@@ -247,6 +260,19 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
                     ) : null}
                   </>
                 ) : null}
+                {sent && s3 ? (
+                  <Button
+                    isDisabled={action.busy || !d.archive_ready}
+                    onPress={async () => {
+                      const queued = await action.run(() =>
+                        endpoints.integrations.exportDelivery(org.id, d.id),
+                      );
+                      if (queued) setExported(true);
+                    }}
+                  >
+                    Copy to S3
+                  </Button>
+                ) : null}
                 {sent ? (
                   <Button
                     isDisabled={!d.archive_ready}
@@ -265,6 +291,7 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
             <div className="bz-cols">
               <div>
                 {action.error ? <Notice tone="error">{action.error}</Notice> : null}
+                {exported ? <Notice>Queued for S3.</Notice> : null}
                 {d.override_reason ? (
                   <Notice tone="error">Sent without full approval: {d.override_reason}</Notice>
                 ) : null}
