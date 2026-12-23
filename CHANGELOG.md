@@ -22,7 +22,7 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - `@rune/presets`: curated palettes, type pairings, scales, brand-colour palettes, DNA diff.
 - Design system drawer and brand kits (`.runekit`).
 - Playwright end-to-end suite and CI job.
-- Public landing page at `/` (`apps/marketing`); Studio is now at `/studio` and every earlier link still works. It has a 3D scene, designs to try and films of the real Studio.
+- Studio is now at `/studio`, and every earlier link still works.
 
 ### Changed
 - AI is optional and scheduled last; CI guards that nothing depends on an AI SDK.

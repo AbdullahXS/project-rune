@@ -50,7 +50,7 @@
 		file_server
 	}
 
-	# The public page (apps/marketing, ADR-0018). Everything else is Studio's, "/studio" included.
+	# The page at "/" (see web.Dockerfile). Everything else is Studio's, "/studio" included.
 	# Studio's service worker and files stay at the root, so these paths must not overlap them.
 	@landing path / /site/* /robots.txt
 	handle @landing {

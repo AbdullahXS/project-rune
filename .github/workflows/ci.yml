@@ -45,9 +45,6 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Build the landing page
-        run: pnpm --filter @rune/marketing build
-
       - name: Schema drift check
         run: pnpm schemas && test -z "$(git status --porcelain -- packages/document/schemas)"
 
@@ -96,12 +93,6 @@ jobs:
       - name: Run end-to-end tests
         run: pnpm --filter @rune/studio e2e
 
-      # Builds the landing page and Studio, lays them out as the Caddyfile does, and checks that
-      # "/" and "/studio" each serve the right one. No backend is needed.
-      - name: Run landing page routing tests
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @rune/marketing e2e
-
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -110,8 +101,6 @@ jobs:
           path: |
             apps/studio/playwright-report/
             apps/studio/test-results/
-            apps/marketing/playwright-report/
-            apps/marketing/test-results/
           retention-days: 7
 
   backend:
@@ -185,7 +174,7 @@ jobs:
 
       - name: Smoke test
         run: |
-          curl -fsS http://localhost/ | grep -q 'data-page="landing"'
+          curl -fsS http://localhost/ | grep -q '/site/forward.js'
           curl -fsS http://localhost/studio | grep -q 'id="root"'
           # Emailed links point at "/"; this script carries them to /studio.
           curl -fsS -D site-headers.txt http://localhost/site/forward.js | grep -q '/studio'
