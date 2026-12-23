@@ -49,7 +49,10 @@ export function safeCssUrl(raw: string): string | null {
   const lower = raw.toLowerCase();
   const hasScheme = /^[a-z][a-z0-9+.-]*:/.test(lower);
   const allowed = hasScheme
-    ? lower.startsWith("https:") || lower.startsWith("blob:") || lower.startsWith("data:image/")
+    ? lower.startsWith("https:") ||
+      lower.startsWith("blob:") ||
+      lower.startsWith("data:image/") ||
+      lower.startsWith("data:font/")
     : !raw.startsWith("//");
   if (!allowed) return null;
   return raw.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("<", "\\3c ");

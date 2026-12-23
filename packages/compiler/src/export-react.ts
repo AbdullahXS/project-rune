@@ -1,0 +1,550 @@
+import type { Page, RuneComponent, RuneDocument, RuneNode } from "@rune/document";
+import { type ElementNode, element, serializeElement } from "@rune/graphics";
+import { compileStylesheet, nodeClass, pageNodeIds } from "./document-css.ts";
+import { collectAssets, type ExportAsset, type ExportFiles, slugify } from "./export-assets.ts";
+import { type ExportResult, fontLinks, pageFileNames, pageTitle, siteHref } from "./export-site.ts";
+import { compileMotion } from "./motion.ts";
+import { type RenderHooks, renderNode, renderPage } from "./render.ts";
+
+export interface ExportReactOptions {
+  assets?: ReadonlyMap<string, ExportAsset> | undefined;
+  googleFonts?: boolean | undefined;
+}
+
+// ── JSX printing ─────────────────────────────────────────────────────────────
+
+/** Source code to splice in, as opposed to data that must be quoted. */
+interface Code {
+  code: string;
+}
+type Jsx = {
+  tag: string;
+  attrs: Record<string, string | Code>;
+  children: (Jsx | string | Code)[];
+  /** Render only when this expression is true. */
+  when?: string;
+};
+
+const literal = (s: string) => JSON.stringify(s);
+
+function attrName(name: string): string {
+  if (name === "class") return "className";
+  if (name === "crossorigin") return "crossOrigin";
+  if (name.startsWith("aria-") || name.startsWith("data-")) return name;
+  return name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+}
+
+function styleObject(css: string): string {
+  const entries = css.split(";").flatMap((part) => {
+    const colon = part.indexOf(":");
+    if (colon < 0) return [];
+    const key = part
+      .slice(0, colon)
+      .trim()
+      .replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+    return [`${literal(key)}: ${literal(part.slice(colon + 1).trim())}`];
+  });
+  return `{ ${entries.join(", ")} }`;
+}
+
+function print(node: Jsx | string | Code, indent: string): string {
+  if (typeof node === "string") return `${indent}{${literal(node)}}`;
+  if ("code" in node) return `${indent}{${node.code}}`;
+  const attrs = Object.entries(node.attrs)
+    .map(([name, value]) => {
+      if (typeof value !== "string") return ` ${attrName(name)}={${value.code}}`;
+      if (name === "style") return ` style={${styleObject(value)}}`;
+      return ` ${attrName(name)}={${literal(value)}}`;
+    })
+    .join("");
+  const inner = node.when ? `${indent}  ` : indent;
+  const body =
+    node.children.length === 0
+      ? `${inner}<${node.tag}${attrs} />`
+      : `${inner}<${node.tag}${attrs}>\n${node.children
+          .map((c) => print(c, `${inner}  `))
+          .join("\n")}\n${inner}</${node.tag}>`;
+  return node.when ? `${indent}{${node.when} && (\n${body}\n${indent})}` : body;
+}
+
+const toJsx = (el: ElementNode, convert: (child: ElementNode) => Jsx): Jsx => ({
+  tag: el.tag,
+  attrs: { ...el.attrs },
+  children: el.children.map((c) => (typeof c === "string" ? c : convert(c))),
+});
+
+// ── names ────────────────────────────────────────────────────────────────────
+
+const words = (s: string) => s.normalize("NFKD").match(/[A-Za-z0-9]+/g) ?? [];
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function unique(candidate: string, used: Set<string>): string {
+  let name = candidate;
+  for (let i = 2; used.has(name.toLowerCase()); i++) name = `${candidate}${i}`;
+  used.add(name.toLowerCase());
+  return name;
+}
+
+const pascal = (s: string, fallback: string) => {
+  const out = words(s).map(cap).join("").slice(0, 40);
+  return /^[A-Z]/.test(out) ? out : `${fallback}${out}`;
+};
+
+// ── components ───────────────────────────────────────────────────────────────
+
+interface Prop {
+  name: string;
+  type: string;
+}
+
+interface NodeProps {
+  text?: string;
+  href?: string;
+  src?: string;
+  alt?: string;
+  content?: string;
+  hidden?: string;
+}
+
+interface ComponentInfo {
+  component: RuneComponent;
+  name: string;
+  props: Prop[];
+  byNode: Map<string, NodeProps>;
+}
+
+function componentNodes(doc: RuneDocument, rootId: string): RuneNode[] {
+  const node = doc.nodes[rootId];
+  if (!node) return [];
+  return [node, ...node.children.flatMap((id) => componentNodes(doc, id))];
+}
+
+function describeComponents(doc: RuneDocument): Map<string, ComponentInfo> {
+  const out = new Map<string, ComponentInfo>();
+  // Names that would shadow React or a page import.
+  const names = new Set(["app", "react", "fragment"]);
+  for (const component of Object.values(doc.components ?? {})) {
+    const info: ComponentInfo = {
+      component,
+      name: unique(pascal(component.name, "Component"), names),
+      props: [],
+      byNode: new Map(),
+    };
+    const used = new Set<string>();
+    for (const node of componentNodes(doc, component.rootId)) {
+      const parts = words(node.name ?? node.type);
+      let stem = parts.map((w, i) => (i === 0 ? w.toLowerCase() : cap(w))).join("");
+      if (!/^[a-z]/.test(stem)) stem = `${node.type}${cap(stem)}`;
+      stem = unique(stem.slice(0, 40), used);
+      const entry: NodeProps = {};
+      const add = (key: keyof NodeProps, suffix: string, type: string) => {
+        entry[key] = `${stem}${suffix}`;
+        info.props.push({ name: `${stem}${suffix}`, type });
+      };
+      if (["text", "heading", "link"].includes(node.type)) add("text", "Text", "string");
+      if (node.type === "button") add("text", "Label", "string");
+      if (node.type === "link" || node.type === "button") add("href", "Href", "string");
+      if (node.type === "image") {
+        add("src", "Src", "string");
+        add("alt", "Alt", "string");
+      }
+      if (node.type === "vector" || node.type === "icon") add("content", "Content", "ReactNode");
+      if (node.id !== component.rootId) add("hidden", "Hidden", "boolean");
+      info.byNode.set(node.id, entry);
+    }
+    out.set(component.id, info);
+  }
+  return out;
+}
+
+interface Emitter {
+  doc: RuneDocument;
+  components: Map<string, ComponentInfo>;
+  classes: Map<string, string[]>;
+  assetUrl: (id: string) => string | undefined;
+  href: (href: string) => string;
+}
+
+/** `<Card className="r-…" titleText={…} />` for one instance node. */
+function componentCall(
+  emit: Emitter,
+  node: Extract<RuneNode, { type: "instance" }>,
+  imports: Set<string>,
+): Jsx | null {
+  const info = emit.components.get(node.props.componentId);
+  if (!info || node.props.overrides?.[info.component.rootId]?.hidden) return null;
+  imports.add(info.name);
+  const host = [nodeClass(node.id), ...(emit.classes.get(node.id) ?? [])].join(" ");
+  const attrs: Record<string, string | Code> = { class: host };
+  for (const [target, o] of Object.entries(node.props.overrides ?? {})) {
+    const props = info.byNode.get(target);
+    if (!props) continue;
+    if (o.text !== undefined && props.text) attrs[props.text] = o.text;
+    if (o.href !== undefined && props.href) attrs[props.href] = emit.href(o.href);
+    if (o.hidden !== undefined && props.hidden) attrs[props.hidden] = { code: String(o.hidden) };
+    if (o.assetId !== undefined) {
+      if (props.src) {
+        const url = emit.assetUrl(o.assetId);
+        if (url) attrs[props.src] = url;
+      }
+      const asset = emit.doc.assets[o.assetId];
+      if (props.content && asset?.kind === "vector") {
+        attrs[props.content] = { code: inlineVector(emit, target, o.assetId) };
+      }
+    }
+  }
+  return { tag: info.name, attrs, children: [] };
+}
+
+function inlineVector(emit: Emitter, nodeId: string, assetId: string): string {
+  const node = emit.doc.nodes[nodeId] as RuneNode;
+  const doc = {
+    ...emit.doc,
+    nodes: {
+      ...emit.doc.nodes,
+      [nodeId]: { ...node, props: { assetId }, hidden: false } as RuneNode,
+    },
+  };
+  const svg = renderNode(doc, nodeId, { mode: "export" })?.children[0];
+  if (!svg || typeof svg === "string") return "null";
+  const convert = (el: ElementNode): Jsx => toJsx(el, convert);
+  return `(\n${print(convert(svg), "  ")}\n)`;
+}
+
+/** Render a tree to JSX, turning nested instances into component calls. */
+function emitTree(
+  emit: Emitter,
+  render: (hooks: RenderHooks) => ElementNode[],
+  imports: Set<string>,
+  info: ComponentInfo | null,
+): Jsx[] {
+  const origin = new Map<ElementNode, RuneNode>();
+  const calls = new Map<ElementNode, Jsx>();
+  const roots = render({
+    includeHidden: info !== null,
+    replace: (node) => {
+      if (node.type !== "instance") return undefined;
+      const call = componentCall(emit, node, imports);
+      if (!call) return undefined;
+      const placeholder = element("div");
+      calls.set(placeholder, call);
+      return placeholder;
+    },
+    onElement: (node, el) => origin.set(el, node),
+  });
+  const convert = (el: ElementNode): Jsx => {
+    const node = origin.get(el);
+    const jsx = calls.get(el) ?? toJsx(el, convert);
+    const props = node && info?.byNode.get(node.id);
+    if (!node || !props) return jsx;
+    if (props.hidden) jsx.when = `!(${props.hidden} ?? ${node.hidden === true})`;
+    if (calls.has(el)) return jsx;
+    const fallback = (name: string, value: string) => ({ code: `${name} ?? ${literal(value)}` });
+    const text = el.children[0];
+    if (props.text && typeof text === "string") jsx.children = [fallback(props.text, text)];
+    if (props.href) {
+      const current = el.attrs.href;
+      if (current !== undefined) jsx.attrs.href = fallback(props.href, current);
+      else {
+        // A button without a link becomes one when an instance provides an address.
+        jsx.tag = `${props.href} ? "a" : "button"`;
+        jsx.attrs.href = { code: props.href };
+      }
+    }
+    if (props.src && props.alt) {
+      if (el.tag === "img") {
+        jsx.attrs.src = fallback(props.src, el.attrs.src ?? "");
+        jsx.attrs.alt = fallback(props.alt, el.attrs.alt ?? "");
+      } else {
+        const image = `<img className={${literal(el.attrs.class ?? "")}} src={${props.src}} alt={${props.alt} ?? ""} />`;
+        const { when: _when, ...rest } = jsx;
+        const empty = print({ ...rest, attrs: { ...jsx.attrs } }, "").trim();
+        jsx.tag = "Fragment";
+        jsx.attrs = {};
+        jsx.children = [{ code: `${props.src} ? ${image} : ${empty}` }];
+      }
+    }
+    if (props.content) {
+      const inner = jsx.children.map((c) => print(c, "  ")).join("\n");
+      jsx.children = [{ code: `${props.content} ?? (<>\n${inner}\n</>)` }];
+    }
+    return jsx;
+  };
+  return roots.map(convert);
+}
+
+/** A button that may become a link needs a capitalised tag variable. */
+function hoistDynamicTags(jsx: Jsx, declarations: string[]): void {
+  if (jsx.tag.includes(" ? ")) {
+    const name = `Tag${declarations.length}`;
+    declarations.push(`  const ${name} = (${jsx.tag}) as ElementType;`);
+    jsx.tag = name;
+  }
+  for (const child of jsx.children) {
+    if (typeof child !== "string" && !("code" in child)) hoistDynamicTags(child, declarations);
+  }
+}
+
+function moduleSource(imports: string[], declaration: string, roots: Jsx[]): string {
+  const declarations: string[] = [];
+  for (const root of roots) hoistDynamicTags(root, declarations);
+  const body = roots.map((r) => print(r, "      ")).join("\n");
+  const types = [
+    ...(declaration.includes("ReactNode") ? ["ReactNode"] : []),
+    ...(declarations.length > 0 ? ["ElementType"] : []),
+  ];
+  const lines = [
+    ...(body.includes("<Fragment") ? ['import { Fragment } from "react";'] : []),
+    ...(types.length > 0 ? [`import type { ${types.join(", ")} } from "react";`] : []),
+    ...imports,
+  ];
+  return `${lines.join("\n")}${lines.length ? "\n\n" : ""}${declaration.replace(
+    "__BODY__",
+    `${declarations.length ? `${declarations.join("\n")}\n` : ""}  return (\n    <>\n${body}\n    </>\n  );`,
+  )}`;
+}
+
+function componentModule(emit: Emitter, info: ComponentInfo): string {
+  const imports = new Set<string>();
+  const rootId = info.component.rootId;
+  const roots = emitTree(
+    emit,
+    (hooks) => {
+      const el = renderNode(
+        emit.doc,
+        rootId,
+        { mode: "export", assetUrl: emit.assetUrl, href: emit.href, classes: emit.classes },
+        hooks,
+      );
+      return el ? [el] : [];
+    },
+    imports,
+    info,
+  );
+  const root = roots[0];
+  if (root) {
+    const own = typeof root.attrs.class === "string" ? root.attrs.class : "";
+    root.attrs.class = { code: `className ? \`${own} \${className}\` : ${literal(own)}` };
+  }
+  const names = ["className", ...info.props.map((p) => p.name)];
+  const type = [
+    `export interface ${info.name}Props {`,
+    "  className?: string | undefined;",
+    ...info.props.map((p) => `  ${p.name}?: ${p.type} | undefined;`),
+    "}",
+  ].join("\n");
+  const declaration = `${type}\n\nexport function ${info.name}({\n  ${names.join(",\n  ")},\n}: ${info.name}Props) {\n__BODY__\n}\n`;
+  imports.delete(info.name);
+  return moduleSource(
+    [...imports].sort().map((n) => `import { ${n} } from "./${n}.tsx";`),
+    declaration,
+    roots,
+  );
+}
+
+const MOTION_HOOK = `import { useLayoutEffect } from "react";
+
+/** Plays entrance animations as elements scroll into view. Content stays visible without it. */
+export function useReveal(key: string): void {
+  useLayoutEffect(() => {
+    if (!("IntersectionObserver" in window)) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    document.documentElement.classList.add("rm");
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("rm-in");
+        observer.unobserve(entry.target);
+      }
+    });
+    for (const el of document.querySelectorAll(".rm-e")) observer.observe(el);
+    return () => observer.disconnect();
+  }, [key]);
+}
+`;
+
+const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+
+export function exportReact(doc: RuneDocument, options: ExportReactOptions = {}): ExportResult {
+  const files: ExportFiles = new Map();
+  const warnings: string[] = [];
+  const nodeIds = pageNodeIds(doc, doc.pageOrder);
+  const paths = collectAssets(doc, nodeIds, options.assets, "public/", files, warnings);
+  const motion = compileMotion(doc, nodeIds, { mode: "export" });
+  const slugs = pageFileNames(doc);
+  const route = (id: string) => {
+    const file = (slugs.get(id) as string).replace(/\.html$/, "");
+    return file === "index" ? "#/" : `#/${file}`;
+  };
+  const emit: Emitter = {
+    doc,
+    components: describeComponents(doc),
+    classes: motion.classes,
+    assetUrl: (id) => (paths.has(id) ? `./${paths.get(id)}` : undefined),
+    href: siteHref(doc, (id) => route(id), warnings),
+  };
+
+  files.set(
+    "public/styles.css",
+    compileStylesheet(doc, doc.pageOrder, {
+      mode: "export",
+      assetUrl: (id) => paths.get(id),
+      // A component's hidden parts can be switched on through props.
+      shown: new Set([...emit.components.values()].flatMap((c) => [...c.byNode.keys()])),
+      bodySelector: (rootId) => `body.${nodeClass(rootId)}`,
+    }),
+  );
+  for (const info of emit.components.values()) {
+    files.set(`src/components/${info.name}.tsx`, componentModule(emit, info));
+  }
+
+  const pageNames = new Set(["app", "react", "fragment"]);
+  const routes: { name: string; path: string; rootClass: string; title: string }[] = [];
+  for (const pageId of doc.pageOrder) {
+    const page = doc.pages[pageId] as Page;
+    const name = unique(`${pascal(page.name, "Page")}Page`, pageNames);
+    const imports = new Set<string>();
+    const roots = emitTree(
+      emit,
+      (hooks) =>
+        renderPage(
+          doc,
+          pageId,
+          { mode: "export", assetUrl: emit.assetUrl, href: emit.href, classes: emit.classes },
+          hooks,
+        ).children,
+      imports,
+      null,
+    );
+    files.set(
+      `src/pages/${name}.tsx`,
+      moduleSource(
+        [...imports].sort().map((n) => `import { ${n} } from "../components/${n}.tsx";`),
+        `export function ${name}() {\n__BODY__\n}\n`,
+        roots,
+      ),
+    );
+    routes.push({
+      name,
+      path: route(pageId),
+      rootClass: nodeClass(page.rootId),
+      title: pageTitle(doc, page),
+    });
+  }
+
+  const reveal = motion.needsScript;
+  if (reveal) files.set("src/motion.ts", MOTION_HOOK);
+  files.set(
+    "src/App.tsx",
+    `import { useEffect, useState } from "react";
+${reveal ? 'import { useReveal } from "./motion.ts";\n' : ""}${routes
+  .map((r) => `import { ${r.name} } from "./pages/${r.name}.tsx";`)
+  .join("\n")}
+
+const PAGES = [
+${routes
+  .map(
+    (r) =>
+      `  { path: ${literal(r.path)}, title: ${literal(r.title)}, rootClass: ${literal(r.rootClass)}, Page: ${r.name} },`,
+  )
+  .join("\n")}
+] as const;
+
+export function App() {
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  const current = PAGES.find((p) => p.path === hash) ?? PAGES[0];
+  useEffect(() => {
+    document.title = current.title;
+    document.body.className = current.rootClass;
+    window.scrollTo(0, 0);
+  }, [current]);
+${reveal ? "  useReveal(current.path);\n" : ""}  const { Page } = current;
+  return <Page />;
+}
+`,
+  );
+  files.set(
+    "src/main.tsx",
+    `import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "./App.tsx";
+
+const root = document.getElementById("root");
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
+`,
+  );
+
+  const head = fontLinks(doc, options.googleFonts !== false)
+    .map((el) => `    ${serializeElement(el)}\n`)
+    .join("");
+  const title = serializeElement(element("title", {}, [doc.meta.name]));
+  files.set(
+    "index.html",
+    `<!doctype html>
+<html lang="${doc.meta.lang}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    ${title}
+${head}    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div id="root" style="display:contents"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+`,
+  );
+  files.set(
+    "package.json",
+    json({
+      name: slugify(doc.meta.name, "rune-site"),
+      private: true,
+      type: "module",
+      scripts: { dev: "vite", build: "tsc --noEmit && vite build", preview: "vite preview" },
+      dependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+      devDependencies: {
+        "@types/react": "^19.0.0",
+        "@types/react-dom": "^19.0.0",
+        typescript: "^5.9.0",
+        vite: "^8.0.0",
+      },
+    }),
+  );
+  files.set(
+    "tsconfig.json",
+    json({
+      compilerOptions: {
+        target: "es2023",
+        lib: ["es2023", "dom", "dom.iterable"],
+        module: "esnext",
+        moduleResolution: "bundler",
+        jsx: "react-jsx",
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        allowImportingTsExtensions: true,
+      },
+      include: ["src"],
+    }),
+  );
+  files.set(
+    "vite.config.ts",
+    `import { defineConfig } from "vite";
+
+export default defineConfig({ base: "./" });
+`,
+  );
+  return { files, warnings: [...new Set(warnings)] };
+}

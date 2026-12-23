@@ -1,0 +1,207 @@
+import {
+  applyOverride,
+  type InstanceOverride,
+  type RuneDocument,
+  type RuneNode,
+} from "@rune/document";
+import { type ElementNode, element, serializeElement, vectorToElement } from "@rune/graphics";
+import { nodeClass, pageNodeIds } from "./document-css.ts";
+import { compileMotion } from "./motion.ts";
+
+/** The semantic element tree of a page: the one description of its markup. */
+export type RenderElement = ElementNode;
+
+export interface RenderOptions {
+  mode: "canvas" | "export";
+  /** URL of an image asset. */
+  assetUrl?: ((assetId: string) => string | undefined) | undefined;
+  /** Add `data-rune-id` / `data-rune-part` for selection. Default: canvas mode only. */
+  runeIds?: boolean | undefined;
+  /** Draw a visible box for images and vectors with nothing to show. Default: canvas mode only. */
+  placeholders?: boolean | undefined;
+  /** Rewrite link targets (export turns site paths into file names). */
+  href?: ((href: string) => string) | undefined;
+  /** Extra classes by node id (motion). `renderPage` fills this in export mode. */
+  classes?: ReadonlyMap<string, readonly string[]> | undefined;
+}
+
+/** Hooks for exporters that need to know which node produced which element. */
+export interface RenderHooks {
+  /** Replace a node's markup entirely (React export emits a component call). */
+  replace?: (node: RuneNode) => RenderElement | undefined;
+  onElement?: (node: RuneNode, el: RenderElement) => void;
+  /** Render nodes that are hidden, so that a template can make them optional. */
+  includeHidden?: boolean;
+}
+
+const PLACEHOLDER =
+  "display:grid;place-items:center;min-height:96px;background:#e9ebef;color:#7a808c;font:12px system-ui, sans-serif;border:1px dashed #b7bcc6";
+
+interface Instance {
+  overrides: Readonly<Record<string, InstanceOverride>>;
+}
+
+const MAX_DEPTH = 40;
+
+export function renderNode(
+  doc: RuneDocument,
+  id: string,
+  options: RenderOptions,
+  hooks: RenderHooks = {},
+): RenderElement | null {
+  const canvas = options.mode === "canvas";
+  const runeIds = options.runeIds ?? canvas;
+  const placeholders = options.placeholders ?? canvas;
+  const href = options.href ?? ((value: string) => value);
+
+  const visit = (
+    nodeId: string,
+    scope: Instance | null,
+    /** Set on a component root: the instance node whose class it also carries. */
+    host: RuneNode | null,
+    depth: number,
+  ): RenderElement | null => {
+    const source = doc.nodes[nodeId];
+    if (!source || depth > MAX_DEPTH) return null;
+    const node = scope ? applyOverride(source, scope.overrides[nodeId]) : source;
+    if (node.hidden && !hooks.includeHidden) return null;
+    const replaced = hooks.replace?.(node);
+    if (replaced) {
+      hooks.onElement?.(node, replaced);
+      return replaced;
+    }
+
+    if (node.type === "instance") {
+      const component = doc.components?.[node.props.componentId];
+      if (!component) return null;
+      const overrides = node.props.overrides ?? {};
+      const el = visit(component.rootId, { overrides }, node, depth + 1);
+      if (!el) return null;
+      // An instance inside an instance also carries the outer host's classes.
+      if (host) el.attrs.class = `${el.attrs.class} ${nodeClass(host.id)}`;
+      if (runeIds && scope === null) {
+        el.attrs["data-rune-id"] = node.id;
+        delete el.attrs["data-rune-part"];
+      }
+      hooks.onElement?.(node, el);
+      return el;
+    }
+
+    const classes = [nodeClass(node.id), ...(options.classes?.get(node.id) ?? [])];
+    const attrs: Record<string, string> = {};
+    if (host) classes.push(nodeClass(host.id), ...(options.classes?.get(host.id) ?? []));
+    const label = host?.a11y?.label ?? node.a11y?.label;
+    const finish = (tag: string, children: (RenderElement | string)[] = []): RenderElement => {
+      const merged: Record<string, string> = { class: classes.join(" "), ...attrs };
+      if (runeIds) merged[scope ? "data-rune-part" : "data-rune-id"] = node.id;
+      const el = element(tag, merged, children);
+      hooks.onElement?.(node, el);
+      return el;
+    };
+    const aria = () => {
+      if (label) attrs["aria-label"] = label;
+    };
+    const kids = () => node.children.flatMap((child) => visit(child, scope, null, depth + 1) ?? []);
+
+    switch (node.type) {
+      case "root":
+        return null;
+      case "section":
+        aria();
+        return finish(node.props.tag ?? "section", kids());
+      case "frame":
+        aria();
+        return finish(node.props.tag ?? "div", kids());
+      case "heading":
+        aria();
+        return finish(`h${node.props.level}`, [node.props.text]);
+      case "text":
+        aria();
+        return finish(node.props.tag ?? "p", [node.props.text]);
+      case "button":
+        aria();
+        if (node.props.href) {
+          attrs.href = href(node.props.href);
+          return finish("a", [node.props.label]);
+        }
+        attrs.type = "button";
+        return finish("button", [node.props.label]);
+      case "link":
+        aria();
+        attrs.href = href(node.props.href);
+        attrs.rel = "noopener noreferrer";
+        if (node.props.newTab) attrs.target = "_blank";
+        return finish("a", [node.props.text]);
+      case "image": {
+        const asset = node.props.assetId ? doc.assets[node.props.assetId] : undefined;
+        const alt = node.a11y?.decorative ? "" : (node.a11y?.alt ?? "");
+        const url = asset?.kind === "image" ? options.assetUrl?.(asset.id) : undefined;
+        if (asset?.kind === "image" && url !== undefined) {
+          attrs.src = url;
+          attrs.alt = alt;
+          attrs.width = String(asset.storage.width);
+          attrs.height = String(asset.storage.height);
+          attrs.loading = "lazy";
+          attrs.decoding = "async";
+          return finish("img");
+        }
+        attrs.role = "img";
+        attrs["aria-label"] = alt;
+        if (placeholders) attrs.style = PLACEHOLDER;
+        return finish("div", placeholders ? [node.props.assetId ? "Image" : "No image"] : []);
+      }
+      case "vector":
+      case "icon": {
+        const asset = node.props.assetId ? doc.assets[node.props.assetId] : undefined;
+        classes.push("rv");
+        if (node.type === "icon") classes.push("ri");
+        if (label && !node.a11y?.decorative) {
+          attrs.role = "img";
+          attrs["aria-label"] = label;
+        }
+        if (asset?.kind === "vector") return finish("div", [vectorToElement(asset)]);
+        if (placeholders) attrs.style = `${PLACEHOLDER};min-height:48px;min-width:48px`;
+        return finish("div", placeholders ? [node.type] : []);
+      }
+      case "divider":
+        return finish("hr");
+    }
+    return null;
+  };
+
+  return visit(id, null, null, 0);
+}
+
+export interface RenderedPage {
+  /** The page root is not an element: its class belongs on `<body>`. */
+  rootId: string;
+  className: string;
+  children: RenderElement[];
+}
+
+export function renderPage(
+  doc: RuneDocument,
+  pageId: string,
+  options: RenderOptions,
+  hooks: RenderHooks = {},
+): RenderedPage {
+  const page = doc.pages[pageId];
+  if (!page) throw new Error(`Unknown page: ${pageId}`);
+  const classes =
+    options.classes ??
+    (options.mode === "export"
+      ? compileMotion(doc, pageNodeIds(doc, [pageId]), { mode: "export" }).classes
+      : undefined);
+  const root = doc.nodes[page.rootId];
+  return {
+    rootId: page.rootId,
+    className: nodeClass(page.rootId),
+    children: (root?.children ?? []).flatMap(
+      (id) => renderNode(doc, id, { ...options, classes }, hooks) ?? [],
+    ),
+  };
+}
+
+/** Escaped HTML with no added whitespace, so it lays out exactly like the canvas DOM. */
+export const toHtml = (tree: RenderElement | readonly RenderElement[]): string =>
+  (Array.isArray(tree) ? tree : [tree as RenderElement]).map(serializeElement).join("");

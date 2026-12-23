@@ -12,11 +12,18 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@rune/document": "workspace:*"
+    "@rune/document": "workspace:*",
+    "@rune/graphics": "workspace:*"
   },
   "devDependencies": {
+    "@rune/patterns": "workspace:*",
     "@types/node": "catalog:",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "catalog:",
+    "vite": "8.4.5",
     "vitest": "catalog:"
   }
 }

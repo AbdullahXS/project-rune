@@ -1,13 +1,18 @@
 import type { RuneDocument, RuneNode, StyleProps, VisualDNA } from "@rune/document";
+import { fontFaceCss } from "./fonts.ts";
+import { compileMotion } from "./motion.ts";
 import { compileStyleProps, type StyleContext } from "./style-css.ts";
 import { compileTokens } from "./tokens-css.ts";
 
 export interface CompileOptions {
   assetUrl?: ((assetId: string) => string | undefined) | undefined;
   /**
-   * Reserved for future canvas/export differences. v0 output is byte-identical in both modes.
+   * Both modes share every rule. They differ only in motion: the canvas has no scripts, so it
+   * gets hover effects only (see `compileMotion`).
    */
   mode: "canvas" | "export";
+  /** Set to false to leave all motion out. */
+  motion?: boolean | undefined;
 }
 
 export interface NodeCssContext extends StyleContext {
@@ -21,7 +26,11 @@ const PRELUDE = [
   "html{height:100%}",
   "body,h1,h2,h3,h4,h5,h6,p,figure,blockquote,ul,ol{margin:0}",
   "body{min-height:100%}",
-  "img{max-width:100%;display:block}",
+  "img{max-width:100%;height:auto;display:block}",
+  // Vector and icon wrappers. Single-class specificity, so node styles below win.
+  ".rv{display:block;line-height:0}",
+  ".rv>svg{display:block;width:100%;height:100%}",
+  ".ri{width:24px;height:24px}",
   "button,a{font:inherit;color:inherit}",
   // Static transitions are decoration: switch them all off for users who ask for reduced motion.
   "@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none !important}}",
@@ -53,7 +62,7 @@ export interface NodeCssParts {
 export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssParts {
   const sel = `.${nodeClass(node.id)}`;
   const set = node.style;
-  // NOTE: node.motion is intentionally NOT compiled in v0 (Phase 6).
+  // node.motion is compiled separately (motion.ts).
   const base: string[] = [];
   if (node.type === "root") base.push("min-height:100%");
   // Buttons with an href render as <a>; never inherit link underlines (user styles still win).
@@ -89,44 +98,118 @@ export function compileNodeCss(node: RuneNode, ctx: NodeCssContext): string {
   return lines.join("\n");
 }
 
-/** Full stylesheet for one page: tokens, reset, then node rules (mobile last so it wins). */
-export function compilePageCss(doc: RuneDocument, pageId: string, options: CompileOptions): string {
-  const page = doc.pages[pageId];
-  if (!page) throw new Error(`Unknown page: ${pageId}`);
-  const ctx: StyleContext = { assetUrl: options.assetUrl };
-  const base: string[] = [];
-  const hover: string[] = [];
-  const tablet: string[] = [];
-  const mobile: string[] = [];
+/** Ids of every node a page renders, in document order, component trees expanded once. */
+export function pageNodeIds(doc: RuneDocument, pageIds: readonly string[]): string[] {
+  const out: string[] = [];
   const seen = new Set<string>();
   const visit = (id: string) => {
     if (seen.has(id)) return;
     seen.add(id);
     const node = doc.nodes[id];
     if (!node) return;
+    for (const child of node.children) visit(child);
+    // The component comes before the instance, so the instance's placement styles win.
+    if (node.type === "instance") {
+      const component = doc.components?.[node.props.componentId];
+      if (component) visit(component.rootId);
+    }
+    out.push(id);
+  };
+  for (const pageId of pageIds) {
+    const page = doc.pages[pageId];
+    if (!page) throw new Error(`Unknown page: ${pageId}`);
+    visit(page.rootId);
+  }
+  // Parents before children, except that an instance follows the component it renders.
+  const ordered: string[] = [];
+  const emitted = new Set<string>();
+  const emit = (id: string) => {
+    const node = doc.nodes[id];
+    if (!node || emitted.has(id) || !seen.has(id)) return;
+    emitted.add(id);
+    if (node.type === "instance") {
+      const component = doc.components?.[node.props.componentId];
+      if (component) emit(component.rootId);
+    }
+    ordered.push(id);
+    for (const child of node.children) emit(child);
+  };
+  for (const pageId of pageIds) emit(doc.pages[pageId]?.rootId ?? "");
+  return ordered.length === out.length ? ordered : out;
+}
+
+/** Component nodes that are hidden by default but shown by at least one instance. */
+function unhiddenByOverride(doc: RuneDocument): Set<string> {
+  const out = new Set<string>();
+  for (const node of Object.values(doc.nodes)) {
+    if (node.type !== "instance") continue;
+    for (const [id, override] of Object.entries(node.props.overrides ?? {})) {
+      if (override.hidden === false) out.add(id);
+    }
+  }
+  return out;
+}
+
+/** One stylesheet for one or more pages: tokens, fonts, reset, then node rules (mobile last). */
+export function compileStylesheet(
+  doc: RuneDocument,
+  pageIds: readonly string[],
+  options: CompileOptions & {
+    bodySelector?: (rootId: string) => string;
+    /** Hidden nodes that markup may still show, so their class must not hide them. */
+    shown?: ReadonlySet<string>;
+  },
+): string {
+  const ids = pageNodeIds(doc, pageIds);
+  const ctx: StyleContext = { assetUrl: options.assetUrl };
+  const unhidden = unhiddenByOverride(doc);
+  const base: string[] = [];
+  const hover: string[] = [];
+  const tablet: string[] = [];
+  const mobile: string[] = [];
+  for (const id of ids) {
+    let node = doc.nodes[id] as RuneNode;
+    // The renderer leaves hidden elements out, so this class must not hide the shown ones.
+    if (node.hidden && (unhidden.has(id) || options.shown?.has(id)))
+      node = { ...node, hidden: false };
     const p = compileNodeParts(node, ctx);
     if (p.base) base.push(p.base);
     if (p.hover) hover.push(p.hover);
     if (p.tablet) tablet.push(p.tablet);
     if (p.mobile) mobile.push(p.mobile);
-    for (const child of node.children) visit(child);
-    // All instances of a component share its rules, so they are emitted once per page.
-    if (node.type === "instance") {
-      const component = doc.components?.[node.props.componentId];
-      if (component) visit(component.rootId);
-    }
-  };
-  visit(page.rootId);
+  }
 
+  const artboards = pageIds.flatMap((pageId) => {
+    const page = doc.pages[pageId];
+    if (!page?.artboard) return [];
+    const { width, height } = page.artboard;
+    const selector = options.bodySelector?.(page.rootId) ?? "body";
+    return [
+      `${selector}{width:${width}px;height:${height}px;min-height:0;overflow:hidden;position:relative;margin:0 auto;}`,
+    ];
+  });
+
+  const motion =
+    options.motion === false ? "" : compileMotion(doc, ids, { mode: options.mode }).css;
   const { tablet: tabletPx, mobile: mobilePx } = doc.settings.breakpoints;
   const sections = [
     compileTokens(doc.dna),
+    fontFaceCss(doc, options.assetUrl),
     PRELUDE,
     bodyDefaults(doc.dna),
     ...base,
+    ...artboards,
     ...hover,
     ...media(tabletPx, tablet),
     ...media(mobilePx, mobile),
+    motion,
   ];
   return `${sections.filter((s): s is string => s !== null && s !== "").join("\n")}\n`;
 }
+
+/** Full stylesheet for one page, as injected into the canvas. */
+export const compilePageCss = (
+  doc: RuneDocument,
+  pageId: string,
+  options: CompileOptions,
+): string => compileStylesheet(doc, [pageId], options);
