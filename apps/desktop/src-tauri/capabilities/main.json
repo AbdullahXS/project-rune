@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The editor window. No filesystem, shell or raw dialog access: Rust owns every path.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }, { "url": "mailto:*" }]
+    },
+    "allow-store-get",
+    "allow-store-put",
+    "allow-store-delete",
+    "allow-store-keys",
+    "allow-file-open",
+    "allow-file-save",
+    "allow-take-opened-files",
+    "allow-secret-get",
+    "allow-secret-set",
+    "allow-secret-delete"
+  ]
+}
