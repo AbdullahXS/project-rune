@@ -671,84 +671,188 @@ function checkPageMeta(doc: RuneDocument, pageIds: readonly string[], report: Re
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
+/** What one page's findings were worked out from; the same things mean the same findings. */
+interface PageEntry {
+  deps: readonly unknown[];
+  /** The measured layout used, kept while later runs bring none for this page. */
+  layout: AnalyzeOptions["layout"];
+  findings: Finding[];
+}
+
+interface NodeEntry {
+  deps: readonly unknown[];
+  findings: Parameters<Report>[0][];
+}
+
+const same = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((value, i) => value === b[i]);
+
+/** Pages between two pauses, so a newer edit can cancel a long check. */
+const SLICE = 200;
+
+export interface AnalyzerStats {
+  /** Pages walked through the checks in the last run, and nodes whose colours were recomputed. */
+  pages: number;
+  nodes: number;
+}
+
+/**
+ * Checks that remember their answers. A page whose nodes, styles and layout are the same objects as
+ * last time is not checked again, and within a changed page neither is the colour work of an
+ * unchanged node. `run` pauses now and then; dropping the generator cancels the check.
+ */
+export function createAnalyzer() {
+  const pageCache = new Map<string, PageEntry>();
+  const nodeCache = new WeakMap<RuneNode, NodeEntry>();
+  const stats: AnalyzerStats = { pages: 0, nodes: 0 };
+
+  function* run(doc: RuneDocument, options: AnalyzeOptions = {}): Generator<void, Finding[]> {
+    stats.pages = 0;
+    stats.nodes = 0;
+    const pageIds = (options.pageIds ?? doc.pageOrder).filter((id) => doc.pages[id]);
+    const found = new Map<string, Finding>();
+    const collect =
+      (into: Map<string, Finding>): Report =>
+      ({ key, ...finding }) => {
+        const id = [finding.rule, finding.nodeId ?? finding.pageId ?? "document", key]
+          .filter(Boolean)
+          .join(":");
+        if (!into.has(id)) into.set(id, { id, ...finding });
+      };
+    const report = collect(found);
+
+    checkIntegrity(doc).forEach((issue) => {
+      if (
+        !["unresolved-token", "missing-asset", "asset-kind", "missing-component"].includes(
+          issue.code,
+        )
+      ) {
+        return;
+      }
+      const nodeId = /^nodes\.(n_[A-Za-z0-9]+)/.exec(issue.path ?? "")?.[1];
+      report({
+        key: issue.message,
+        rule: "broken-reference",
+        severity: "error",
+        nodeId,
+        message: issue.message,
+      });
+    });
+
+    checkPageMeta(doc, pageIds, report);
+    yield;
+    const usedVectors = new Set<string>();
+    // Links may point at pages outside the requested set, so every page is walked.
+    const pages = new Map(doc.pageOrder.map((id) => [id, walk(doc, id)]));
+    // What a link on one page needs from the others.
+    const targets = JSON.stringify(
+      [...pages].map(([id, visits]) => [doc.pages[id]?.slug, anchorsOf(visits)]),
+    );
+    let since = 0;
+    for (const pageId of pageIds) {
+      const visits = pages.get(pageId) ?? [];
+      for (const { node } of visits) {
+        if ((node.type === "vector" || node.type === "icon") && node.props.assetId) {
+          usedVectors.add(node.props.assetId);
+        }
+        if (node.type === "button" && node.props.icon) usedVectors.add(node.props.icon.assetId);
+      }
+      const layout = options.layout
+        ? [options.layout].flat().filter((l) => !l.pageId || l.pageId === pageId)
+        : [];
+      const deps = [
+        doc.pages[pageId],
+        doc.dna,
+        doc.assets,
+        doc.meta,
+        targets,
+        // Component nodes with overrides are new objects each walk, so compare their source.
+        ...visits.map((v) => doc.nodes[v.node.id]),
+      ];
+      const cached = pageCache.get(pageId);
+      if (cached && same(cached.deps, deps)) {
+        if (layout.length === 0 || cached.layout === options.layout) {
+          for (const finding of cached.findings) found.set(finding.id, finding);
+          continue;
+        }
+      }
+      stats.pages++;
+      const mine = new Map<string, Finding>();
+      const local = collect(mine);
+      checkHeadings(doc, pageId, visits, local);
+      const drifted = new Set<string>();
+      for (const visit of visits) {
+        checkNode(doc, visit, layout, pages, local);
+        const first = !drifted.has(visit.node.id);
+        drifted.add(visit.node.id);
+        const colorDeps = [...visit.ancestors, doc.dna, doc.assets, pageId, visit.shared, first];
+        let entry = nodeCache.get(visit.node);
+        if (!entry || !same(entry.deps, colorDeps)) {
+          stats.nodes++;
+          const findings: NodeEntry["findings"] = [];
+          const keep: Report = (finding) => findings.push(finding);
+          checkContrast(doc, visit, keep);
+          checkIconContrast(doc, visit, keep);
+          if (first) checkDrift(doc, visit, keep);
+          entry = { deps: colorDeps, findings };
+          nodeCache.set(visit.node, entry);
+        }
+        for (const finding of entry.findings) local(finding);
+        if (++since >= SLICE) {
+          since = 0;
+          yield;
+        }
+      }
+      for (const measured of layout) {
+        const shown = new Set(visits.map((v) => v.node.id));
+        for (const nodeId of measured.overflow ?? []) {
+          if (!shown.has(nodeId)) continue;
+          local({
+            key: measured.viewport,
+            rule: "overflow",
+            severity: "error",
+            nodeId,
+            pageId,
+            message: `Content is wider than the page on ${measured.viewport}`,
+          });
+        }
+      }
+      const findings = [...mine.values()];
+      pageCache.set(pageId, {
+        deps,
+        layout: layout.length ? options.layout : undefined,
+        findings,
+      });
+      for (const finding of findings) found.set(finding.id, finding);
+    }
+    for (const id of pageCache.keys()) if (!doc.pages[id]) pageCache.delete(id);
+
+    for (const assetId of usedVectors) {
+      const asset = doc.assets[assetId];
+      if (asset?.kind !== "vector") continue;
+      const linked = mapPaintsToTokens(asset, doc.dna.color, SAME);
+      if (JSON.stringify(linked) === JSON.stringify(asset)) continue;
+      report({
+        key: assetId,
+        rule: "raw-color",
+        severity: "info",
+        message: `Drawing "${asset.name}" repeats brand colours as fixed values`,
+        fix: [{ type: "asset.replace", params: { asset: linked } }],
+      });
+    }
+
+    return [...found.values()].sort(
+      (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
+    );
+  }
+
+  return { run, stats };
+}
+
 /** Run every deterministic check. Pure and serialisable, so it can run in a Web Worker. */
 export function analyze(doc: RuneDocument, options: AnalyzeOptions = {}): Finding[] {
-  const pageIds = (options.pageIds ?? doc.pageOrder).filter((id) => doc.pages[id]);
-  const layouts = options.layout ? [options.layout].flat() : [];
-  const found = new Map<string, Finding>();
-  const report: Report = ({ key, ...finding }) => {
-    const id = [finding.rule, finding.nodeId ?? finding.pageId ?? "document", key]
-      .filter(Boolean)
-      .join(":");
-    if (!found.has(id)) found.set(id, { id, ...finding });
-  };
-
-  checkIntegrity(doc).forEach((issue) => {
-    if (
-      !["unresolved-token", "missing-asset", "asset-kind", "missing-component"].includes(issue.code)
-    ) {
-      return;
-    }
-    const nodeId = /^nodes\.(n_[A-Za-z0-9]+)/.exec(issue.path ?? "")?.[1];
-    report({
-      key: issue.message,
-      rule: "broken-reference",
-      severity: "error",
-      nodeId,
-      message: issue.message,
-    });
-  });
-
-  checkPageMeta(doc, pageIds, report);
-  const usedVectors = new Set<string>();
-  const seen = new Set<string>();
-  // Links may point at pages outside the requested set, so every page is walked.
-  const pages = new Map(doc.pageOrder.map((id) => [id, walk(doc, id)]));
-  for (const pageId of pageIds) {
-    const visits = pages.get(pageId) ?? [];
-    checkHeadings(doc, pageId, visits, report);
-    for (const visit of visits) {
-      checkNode(doc, visit, layouts, pages, report);
-      checkContrast(doc, visit, report);
-      checkIconContrast(doc, visit, report);
-      if (!seen.has(visit.node.id)) checkDrift(doc, visit, report);
-      seen.add(visit.node.id);
-      const node = visit.node;
-      if ((node.type === "vector" || node.type === "icon") && node.props.assetId) {
-        usedVectors.add(node.props.assetId);
-      }
-      if (node.type === "button" && node.props.icon) usedVectors.add(node.props.icon.assetId);
-    }
-    for (const layout of layouts) {
-      for (const nodeId of layout.overflow ?? []) {
-        if (!visits.some((v) => v.node.id === nodeId)) continue;
-        report({
-          key: layout.viewport,
-          rule: "overflow",
-          severity: "error",
-          nodeId,
-          pageId,
-          message: `Content is wider than the page on ${layout.viewport}`,
-        });
-      }
-    }
-  }
-
-  for (const assetId of usedVectors) {
-    const asset = doc.assets[assetId];
-    if (asset?.kind !== "vector") continue;
-    const linked = mapPaintsToTokens(asset, doc.dna.color, SAME);
-    if (JSON.stringify(linked) === JSON.stringify(asset)) continue;
-    report({
-      key: assetId,
-      rule: "raw-color",
-      severity: "info",
-      message: `Drawing "${asset.name}" repeats brand colours as fixed values`,
-      fix: [{ type: "asset.replace", params: { asset: linked } }],
-    });
-  }
-
-  return [...found.values()].sort(
-    (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
-  );
+  const steps = createAnalyzer().run(doc, options);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }

@@ -1,9 +1,9 @@
 import type { Finding, Severity } from "@rune/quality";
-import { CircleAlert, Info, TriangleAlert, Wrench } from "lucide-react";
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import { useStore } from "zustand";
 import { Button } from "../../ui/primitives.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
-import { combineFixes, componentOf, pageOf, RULE_LABEL, SEVERITY_LABEL } from "./model.ts";
+import { componentOf, pageOf, RULE_LABEL, SEVERITY_LABEL } from "./model.ts";
 import type { Monitor } from "./monitor.ts";
 import { useMonitor } from "./use-monitor.ts";
 import "./quality.css";
@@ -22,7 +22,6 @@ function Findings({ monitor }: { monitor: Monitor }) {
   const selection = useEditor((s) => s.selection);
   const { findings, checked, error, measured } = useStore(monitor.state);
   const stale = checked?.doc !== doc || checked.pageId !== activePageId;
-  const fixable = stale ? { ops: [], count: 0 } : combineFixes(doc, findings);
 
   const show = (finding: Finding) => {
     const state = store.getState();
@@ -47,15 +46,6 @@ function Findings({ monitor }: { monitor: Monitor }) {
         </p>
       ) : null}
       {!measured ? <p className="hint">Size checks did not run.</p> : null}
-      {fixable.count > 0 ? (
-        <Button
-          onPress={() =>
-            store.getState().dispatch(fixable.ops, { label: `Fix ${fixable.count} problems` })
-          }
-        >
-          <Wrench size={14} aria-hidden /> Fix all ({fixable.count})
-        </Button>
-      ) : null}
       <div className="qp-list" data-stale={stale || undefined}>
         {(["error", "warning", "info"] as Severity[]).map((severity) => {
           const items = findings.filter((f) => f.severity === severity);

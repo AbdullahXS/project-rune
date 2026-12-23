@@ -52,6 +52,8 @@ export interface LayoutBox {
 /** What the canvas measured at one viewport. */
 export interface LayoutInput {
   viewport: Viewport;
+  /** The page these boxes belong to; left out, they apply to every page checked. */
+  pageId?: string | undefined;
   /** Rendered boxes by node id. */
   boxes?: Readonly<Record<string, LayoutBox>> | undefined;
   /** Nodes that spill past the page width. */

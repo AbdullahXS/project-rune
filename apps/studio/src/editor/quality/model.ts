@@ -1,5 +1,5 @@
 /** Wording and fixing of findings. */
-import { commit, type Operation, type RuneDocument } from "@rune/document";
+import type { RuneDocument } from "@rune/document";
 import type { Finding, RuleId, Severity } from "@rune/quality";
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
@@ -32,28 +32,6 @@ export const RULE_LABEL: Record<RuleId, string> = {
   "raw-spacing": "Spacing outside the system",
   "motion-conflict": "Motion effects clash",
 };
-
-/**
- * One list of operations for every fixable finding. A fix that no longer applies after the ones
- * before it is left out rather than failing the whole step.
- */
-export function combineFixes(
-  doc: RuneDocument,
-  findings: readonly Finding[],
-): { ops: Operation[]; count: number } {
-  const ops: Operation[] = [];
-  let working = doc;
-  let count = 0;
-  for (const finding of findings) {
-    if (!finding.fix?.length) continue;
-    const result = commit(working, finding.fix, { actor: "user" });
-    if (!result.ok || result.patches.length === 0) continue;
-    working = result.doc;
-    ops.push(...finding.fix);
-    count++;
-  }
-  return { ops, count };
-}
 
 /** The component that contains a node, when it is not on a page. */
 export function componentOf(doc: RuneDocument, nodeId: string): string | null {

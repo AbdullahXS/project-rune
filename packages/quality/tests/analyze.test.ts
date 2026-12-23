@@ -8,7 +8,7 @@ import {
 } from "@rune/document";
 import { createFromTemplate, TEMPLATES } from "@rune/patterns";
 import { describe, expect, it } from "vitest";
-import { analyze, type Finding, RULES } from "../src/index.ts";
+import { analyze, createAnalyzer, type Finding, RULES } from "../src/index.ts";
 
 function apply(doc: RuneDocument, ops: Operation[]): RuneDocument {
   const result = commit(doc, ops, { actor: "user" });
@@ -298,5 +298,43 @@ describe("icon-only buttons", () => {
     ]);
     for (const shape of Object.values(icon.nodes)) shape.stroke = "#ffffff";
     expect(of(analyze(faint), "contrast")).toEqual([]);
+  });
+});
+
+describe("remembering", () => {
+  const drain = (analyzer: ReturnType<typeof createAnalyzer>, doc: RuneDocument) => {
+    const steps = analyzer.run(doc);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    return step.value;
+  };
+  const text = (id: string): NodeSpec => ({ id, type: "text", props: { text: "Hello" } });
+
+  it("answers the same as a fresh check, and only reworks what changed", () => {
+    const doc = page([text("n_one000000001"), text("n_two000000001")]);
+    const analyzer = createAnalyzer();
+    expect(drain(analyzer, doc)).toEqual(analyze(doc));
+    drain(analyzer, doc);
+    expect(analyzer.stats).toEqual({ pages: 0, nodes: 0 });
+    const next = apply(doc, [
+      {
+        type: "node.updateStyle",
+        params: { nodeId: "n_one000000001", target: "base", set: { color: "#eeeeee" } },
+      },
+    ]);
+    const found = drain(analyzer, next);
+    expect(analyzer.stats).toEqual({ pages: 1, nodes: 1 });
+    expect(found).toEqual(analyze(next));
+  });
+
+  it("keeps a page's measured findings while a later run brings no layout for it", () => {
+    const doc = page([text("n_one000000001")]);
+    const analyzer = createAnalyzer();
+    const layout = [
+      { viewport: "mobile" as const, pageId: doc.pageOrder[0], overflow: ["n_one000000001"] },
+    ];
+    const steps = analyzer.run(doc, { layout });
+    while (!steps.next().done);
+    expect(of(drain(analyzer, doc), "overflow")).toHaveLength(1);
   });
 });
