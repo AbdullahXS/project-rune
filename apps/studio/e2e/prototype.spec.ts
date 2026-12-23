@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { canvas } from "./helpers.ts";
+import { look } from "./look.ts";
 
 test("prototype: link a button to a frame, see the arrow and click through it", async ({
   page,
@@ -35,6 +36,7 @@ test("prototype: link a button to a frame, see the arrow and click through it", 
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const window_ = page.getByRole("dialog", { name: "Preview" });
   await expect(window_).toContainText(first!);
+  expect(await look(page, "editor-preview", { widths: [390, 1440] })).toEqual([]);
   await page.frameLocator('iframe[title="Preview screen"]').getByRole("link").click();
   await expect(window_).toContainText("Phone");
   await window_.getByRole("button", { name: "Previous screen" }).click();
