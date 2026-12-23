@@ -499,6 +499,8 @@ export function* generateSteps(request: GenerateRequest): Generator<number, Cand
   const sound = found.filter((c) => c.left === 0);
   const result = (sound.length >= Math.min(3, found.length) ? sound : found)
     .sort((a, b) => rank(b) - rank(a))
+    // One that scores far below the best is not worth showing once there are enough others.
+    .filter((c, i, all) => i < 4 || rank(c) >= rank(all[0]!) - 0.15)
     .slice(0, count)
     .map(({ left: _left, signature: _signature, ...candidate }) => candidate);
   cache.set(key, result);

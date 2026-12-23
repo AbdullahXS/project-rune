@@ -111,7 +111,9 @@ function words(ctx: Context, o: Words): NodeSpec[] {
   const { s, u } = g;
   const on = o.on ?? "bg";
   const align = o.align ?? "left";
-  const size = (hundredths: number) => Math.max(6, r(u * hundredths * ctx.k * 10) / 10);
+  // The short side of a wide canvas is small next to what is read on it.
+  const boost = g.W >= g.H * 1.5 && g.W < g.H * 3 ? 1.2 : 1;
+  const size = (hundredths: number) => Math.max(6, r(u * hundredths * ctx.k * boost * 10) / 10);
   const ink = s.readable(on, "text");
   const soft = s.readable(on, "muted");
   const out: NodeSpec[] = [];
@@ -133,19 +135,22 @@ function words(ctx: Context, o: Words): NodeSpec[] {
     const ideal = size((o.title ?? 11) * (title.length > 48 ? 0.66 : title.length > 24 ? 0.82 : 1));
     // The longest word sets the ceiling; a word too long even for small type breaks instead.
     const face = { family: s.theme.fonts.display.family, weight: 700, tracking: -0.02 };
-    const longest = Math.max(
-      ...title.split(/\s+/).map((word) =>
-        textWidth(word, {
-          ...face,
-          size: 100,
-          lineHeight: 1,
-          upper: false,
-          nowrap: true,
-          breaks: false,
-        }),
-      ),
+    const widthOf = (text: string) =>
+      textWidth(text, {
+        ...face,
+        size: 100,
+        lineHeight: 1,
+        upper: false,
+        nowrap: true,
+        breaks: false,
+      });
+    const longest = Math.max(...title.split(/\s+/).map(widthOf));
+    // A short title in a narrow column would otherwise stand one word to a line.
+    const inThree = Math.max(size(6), Math.floor((o.width * 220) / widthOf(title)));
+    const fitted = Math.max(
+      Math.min(ideal, size(5)),
+      Math.min(inThree, Math.floor((o.width * 96) / longest)),
     );
-    const fitted = Math.max(Math.min(ideal, size(5)), Math.floor((o.width * 96) / longest));
     const style = { size: Math.min(ideal, fitted), ink, align, lh: 1.05, style: BREAK };
     out.push(
       title.length <= 500 ? s.heading(title, 1, { ls: -0.02, ...style }) : s.text(title, style),
