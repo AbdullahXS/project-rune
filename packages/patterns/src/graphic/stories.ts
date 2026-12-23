@@ -15,7 +15,7 @@ export const storyDrink: Design = {
         [
           g.tag("Winter menu", u * 3),
           g.title("Cardamom oat latte", {
-            size: g.fit("Cardamom", W - m * 2, u * 18, 0.52),
+            size: g.fit("Cardamom", W - m * 2, u * 18, 0.62),
             weight: 400,
             lh: 0.98,
             align: "center",
@@ -67,7 +67,7 @@ export const storyCountdown: Design = {
     return [
       g.art(
         dots(12, 6, 24, "accent"),
-        { x: m, y: H * 0.68, w: W - m * 2, h: u * 40 },
+        { x: m, y: H * 0.67, w: W - m * 2, h: u * 18 },
         { opacity: 0.25 },
       ),
       g.art(concentric(600, 2), { x: (W - ring) / 2, y: top, w: ring, h: ring }, { opacity: 0.22 }),

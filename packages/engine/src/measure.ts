@@ -1,8 +1,9 @@
 /**
- * Where everything on a page lands, worked out from styles alone. Text widths are estimated from
- * character classes, so it needs no browser and gives the same answer every time.
+ * Where everything on a page lands, worked out from styles alone. Text widths come from each font's own
+ * advance widths (estimated by character class for other fonts), so it needs no browser and gives the same answer every time.
  */
 import type { RuneDocument, RuneNode, StyleProps } from "@rune/document";
+import { WIDTHS } from "./widths.ts";
 
 export interface Box {
   /** Node id; parts of a component carry the instance's id as a prefix. */
@@ -62,6 +63,15 @@ export const colorOf = (doc: RuneDocument, value: unknown): string | undefined =
     : undefined;
 };
 
+/** The colour words are drawn in: their own, else the nearest container's, else the text token. */
+export function inkColor(doc: RuneDocument, m: Measured, box: Box): string {
+  for (let at: Box | undefined = box; at; at = m.boxes[at.parent]) {
+    const own = colorOf(doc, at.style.color);
+    if (own) return own;
+  }
+  return colorOf(doc, { token: "color.text" }) ?? "#000000";
+}
+
 export interface TextMetrics {
   size: number;
   weight: number;
@@ -69,22 +79,8 @@ export interface TextMetrics {
   tracking: number;
   upper: boolean;
   nowrap: boolean;
-  /** How much wider than an ordinary sans the face runs. */
-  wide: number;
+  family: string;
 }
-
-const WIDTHS: Record<string, number> = {
-  Unbounded: 1.3,
-  "Archivo Black": 1.2,
-  Syne: 1.14,
-  Poppins: 1.08,
-  "Libre Baskerville": 1.08,
-  "Space Grotesk": 1.03,
-  Merriweather: 1.08,
-  Cormorant: 0.9,
-  "Cormorant Garamond": 0.9,
-  "Instrument Serif": 0.85,
-};
 
 function family(
   doc: RuneDocument,
@@ -119,7 +115,7 @@ export function textMetrics(doc: RuneDocument, node: RuneNode, style: StyleProps
     ),
     upper: pick(style.textTransform, ref?.transform, "none") === "uppercase",
     nowrap: style.whiteSpace === "nowrap",
-    wide: WIDTHS[family(doc, node, style, ref)] ?? 1,
+    family: family(doc, node, style, ref),
   };
 }
 
@@ -139,8 +135,18 @@ function ems(word: string, upper: boolean): number {
 }
 
 export function textWidth(content: string, m: TextMetrics): number {
-  const bold = m.weight >= 600 ? 1.05 : 1;
-  return ems(content, m.upper) * m.size * bold * m.wide + content.length * m.tracking * m.size;
+  const tracking = content.length * m.tracking * m.size;
+  const table = WIDTHS[m.family]?.[m.weight >= 550 ? 1 : 0];
+  if (!table) return ems(content, m.upper) * m.size * (m.weight >= 600 ? 1.05 : 1) + tracking;
+  let units = 0;
+  for (const ch of m.upper ? content.toUpperCase() : content) {
+    const own = table[ch.charCodeAt(0) - 32];
+    units +=
+      own ??
+      (/[\u2e80-\u9fff\uac00-\ud7af\uff00-\uff60]/.test(ch) ? 1000 : ch === "\u00a0" ? 270 : 600);
+  }
+  // A hair over, so rounding never makes a line look shorter than it is.
+  return (units / 1000) * m.size * 1.005 + tracking;
 }
 
 /** How many lines `content` takes in `width`, and whether a single word is too wide for it. */
@@ -348,7 +354,13 @@ function layout(doc: RuneDocument, item: Item, avail: number, stretch: boolean):
       // Too wide: the widest give way first, as browsers shrink long text before short labels.
       for (let guard = 0; total() > inner + 1 && guard < 4; guard++) {
         const excess = total() - inner;
-        const soft = line.filter((b) => (b.item.style.flexShrink ?? 1) > 0 && !b.item.style.width);
+        const soft = line.filter(
+          (b) =>
+            (b.item.style.flexShrink ?? 1) > 0 &&
+            !b.item.style.width &&
+            // Words that may not wrap cannot give way.
+            b.item.style.whiteSpace !== "nowrap",
+        );
         const sum = soft.reduce((a, b) => a + b.width, 0);
         if (sum <= 0) break;
         for (const b of soft) {

@@ -1,7 +1,8 @@
 /** Measurable design scores, each from 0 to 1 with the reason and the nodes concerned. */
 import type { RuneDocument } from "@rune/document";
 import { contrastRatio, hexToOklch } from "@rune/presets";
-import { type Box, colorOf, type Measured, measure } from "./measure.ts";
+import { crossings } from "./legibility.ts";
+import { type Box, colorOf, inkColor, type Measured, measure } from "./measure.ts";
 
 export const METRICS = [
   "alignment",
@@ -11,6 +12,7 @@ export const METRICS = [
   "harmony",
   "balance",
   "overflow",
+  "legibility",
 ] as const;
 export type Metric = (typeof METRICS)[number];
 
@@ -27,14 +29,18 @@ export interface Score {
 }
 
 const WEIGHTS: Record<Metric, number> = {
-  alignment: 0.18,
-  spacing: 0.12,
-  hierarchy: 0.16,
-  contrast: 0.2,
-  harmony: 0.12,
-  balance: 0.08,
-  overflow: 0.14,
+  alignment: 0.15,
+  spacing: 0.1,
+  hierarchy: 0.14,
+  contrast: 0.17,
+  harmony: 0.1,
+  balance: 0.07,
+  overflow: 0.12,
+  legibility: 0.15,
 };
+
+/** Faults that spoil a design whatever else is right: they cap the total hardest. */
+const HARD: readonly Metric[] = ["contrast", "overflow", "legibility"];
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 /** A node id without the instance it is shown through. */
@@ -177,7 +183,7 @@ export function contrastFailures(doc: RuneDocument, m: Measured) {
   m.boxes.forEach((box, i) => {
     if (!box.text?.content.trim()) return;
     checked++;
-    const ink = colorOf(doc, box.style.color) ?? colorOf(doc, { token: "color.text" }) ?? "#000000";
+    const ink = inkColor(doc, m, box);
     const background = backgroundOf(doc, m, i);
     const large = box.text.size >= 24 || (box.text.size >= 18.66 && box.text.weight >= 700);
     const needed = large ? 3 : 4.5;
@@ -208,7 +214,7 @@ function harmony(doc: RuneDocument, m: Measured): Finding {
     if (hex) used.set(hex, [...(used.get(hex) ?? []), box]);
   };
   for (const box of m.boxes) {
-    if (box.text) add(box.style.color, box);
+    if (box.text) add(inkColor(doc, m, box), box);
     add(box.style.backgroundColor, box);
     if (box.style.borderWidth) add(box.style.borderColor, box);
     const assetId = (box.node.props as { assetId?: string | null }).assetId;
@@ -292,6 +298,19 @@ export function overflowing(m: Measured, fixed: boolean): Box[] {
   return out;
 }
 
+function legibility(doc: RuneDocument, m: Measured): Finding {
+  const found = crossings(doc, m);
+  const texts = m.boxes.filter((b) => b.text?.content.trim()).length || 1;
+  const weight = found.reduce((sum, c) => sum + c.severity, 0);
+  return finding(
+    found.length ? 0.55 - weight / texts : 1,
+    found.length
+      ? `${found.length} of ${texts} texts run across a drawing or picture`
+      : "No words run across artwork",
+    found.map((c) => c.box),
+  );
+}
+
 export interface ScoreOptions {
   /** Boxes measured by the canvas, keyed by node id; they replace the estimate. */
   boxes?: Readonly<Record<string, { x: number; y: number; width: number; height: number }>>;
@@ -317,7 +336,13 @@ export function scorePage(doc: RuneDocument, pageId: string, options: ScoreOptio
       out.length ? `${out.length} texts collide, spill or leave the canvas` : "Everything fits",
       out,
     ),
+    legibility: legibility(doc, m),
   };
-  const overall = METRICS.reduce((sum, key) => sum + metrics[key].score * WEIGHTS[key], 0);
+  const average = METRICS.reduce((sum, key) => sum + metrics[key].score * WEIGHTS[key], 0);
+  // One bad measure is not averaged away: the worst sets a ceiling on the whole.
+  const overall = Math.min(
+    average,
+    ...METRICS.map((key) => metrics[key].score + (HARD.includes(key) ? 0.12 : 0.45)),
+  );
   return { overall: Math.round(overall * 1000) / 1000, metrics };
 }

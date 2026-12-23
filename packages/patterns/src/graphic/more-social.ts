@@ -154,7 +154,7 @@ export const thumbTalk: Design = {
         [
           g.text("Small shop talk · 14", { size: u * 4.2, weight: 700, upper: true, ls: 0.14 }),
           g.title("“We nearly closed”", {
-            size: g.fit("closed”", W * 0.52, u * 24, 0.68),
+            size: g.fit("closed”", W * 0.52, u * 24, 0.76),
             upper: true,
             lh: 0.95,
           }),

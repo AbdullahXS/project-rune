@@ -7,8 +7,8 @@ export const launch: Design = {
     const { W, H, u, s } = g;
     const m = u * 7;
     const head = H * (H > W * 1.5 ? 0.09 : 0.065);
-    const disc = Math.min(W * 0.72, H * 0.52);
-    const cy = H * 0.63;
+    const disc = Math.min(W * 0.72, H * 0.5);
+    const cy = H * 0.66;
     return [
       g.art(
         concentric(600, 2),
@@ -31,7 +31,7 @@ export const launch: Design = {
         [
           g.tag("New in the range", u * 2.4),
           g.title("Cold brew, bottled.", {
-            size: g.fit("bottled.", W * 0.8, u * 14, 0.6),
+            size: g.fit("bottled.", W * 0.8, u * 12.6, 0.6),
             weight: 800,
           }),
         ],

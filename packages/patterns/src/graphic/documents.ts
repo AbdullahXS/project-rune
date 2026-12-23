@@ -378,7 +378,7 @@ export const cafeMenu: Design = {
         [
           g.text("Kettle & Crumb", { size: u * 3, weight: 700, ink: on, upper: true, ls: 0.22 }),
           g.title("Today at the counter", {
-            size: g.fit("Today at the", W * 0.62, u * 10, 0.52),
+            size: g.fit("counter", W - u * 45, u * 8.6, 0.56),
             ink: on,
             lh: 1,
           }),
@@ -387,7 +387,12 @@ export const cafeMenu: Design = {
           justify: "center",
           gap: u * 2,
           name: "Masthead",
-          style: { backgroundColor: token("accent"), ...padding(Math.round(u * 8)) },
+          style: {
+            backgroundColor: token("accent"),
+            ...padding(Math.round(u * 8)),
+            // The words stop short of the cup.
+            paddingRight: Math.round(u * 37),
+          },
         },
       ),
       g.art(dot("bg"), { x: W - u * 34, y: H * 0.04, w: u * 30, h: H * 0.22 }),
