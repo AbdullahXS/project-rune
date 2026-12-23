@@ -71,3 +71,112 @@
 .qp > .btn {
   align-self: flex-start;
 }
+.qp-advice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.qp-score summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-muted);
+  cursor: default;
+}
+.qp-score strong {
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.qp-score dl {
+  margin: 8px 0 0;
+}
+.qp-score dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+}
+.qp-score dt {
+  color: var(--text-muted);
+}
+.qp-score dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.qp-score dd span {
+  width: 3ch;
+  text-align: right;
+}
+.qp-score meter {
+  width: 120px;
+  height: 6px;
+}
+.qp-advice h3 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.qp-advice li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.qp-advice li > span {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+.qp-advice li:hover,
+.qp-advice li:focus-within {
+  background: var(--bg-hover);
+}
+.qp-advice[data-stale] {
+  opacity: 0.6;
+}
+.dialog.dialog-wide:has(.qp-compare) {
+  width: min(1400px, calc(100vw - 24px));
+}
+.qp-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 12px;
+}
+.qp-compare figure {
+  margin: 0;
+  min-width: 0;
+}
+.qp-compare figcaption {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.qp-shot {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  border: 1px solid var(--border);
+}
+.qp-shot iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+/* One scroller for the whole panel. */
+.qp-list {
+  overflow: visible;
+}

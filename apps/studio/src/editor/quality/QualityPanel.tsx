@@ -1,8 +1,11 @@
+import type { Operation } from "@rune/document";
 import type { Finding, Severity } from "@rune/quality";
 import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { memo, useCallback } from "react";
 import { useStore } from "zustand";
 import { Button } from "../../ui/primitives.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { Advice } from "./Advice.tsx";
 import { componentOf, pageOf, RULE_LABEL, SEVERITY_LABEL } from "./model.ts";
 import type { Monitor } from "./monitor.ts";
 import { useMonitor } from "./use-monitor.ts";
@@ -23,20 +26,28 @@ function Findings({ monitor }: { monitor: Monitor }) {
   const { findings, checked, error, measured } = useStore(monitor.state);
   const stale = checked?.doc !== doc || checked.pageId !== activePageId;
 
-  const show = (finding: Finding) => {
-    const state = store.getState();
-    const nodeId = finding.nodeId;
-    const pageId = finding.pageId ?? (nodeId ? pageOf(state.doc, nodeId) : null);
-    const component = nodeId ? componentOf(state.doc, nodeId) : null;
-    if (component) state.editComponent(component);
-    else if (pageId && (pageId !== state.activePageId || state.componentId)) {
-      state.setActivePage(pageId);
-    }
-    store.getState().select(nodeId ?? null);
-  };
+  const show = useCallback(
+    (finding: Finding) => {
+      const state = store.getState();
+      const nodeId = finding.nodeId;
+      const pageId = finding.pageId ?? (nodeId ? pageOf(state.doc, nodeId) : null);
+      const component = nodeId ? componentOf(state.doc, nodeId) : null;
+      if (component) state.editComponent(component);
+      else if (pageId && (pageId !== state.activePageId || state.componentId)) {
+        state.setActivePage(pageId);
+      }
+      store.getState().select(nodeId ?? null);
+    },
+    [store],
+  );
+  const fix = useCallback(
+    (ops: Operation[], label: string) => store.getState().dispatch(ops, { label }),
+    [store],
+  );
 
   return (
     <div className="qp">
+      <Advice monitor={monitor} />
       <p className="qp-status" role="status">
         {stale ? "Checking…" : findings.length === 0 ? "No problems" : ""}
       </p>
@@ -46,7 +57,7 @@ function Findings({ monitor }: { monitor: Monitor }) {
         </p>
       ) : null}
       {!measured ? <p className="hint">Size checks did not run.</p> : null}
-      <div className="qp-list" data-stale={stale || undefined}>
+      <div className="qp-list" data-stale={stale || undefined} inert={stale}>
         {(["error", "warning", "info"] as Severity[]).map((severity) => {
           const items = findings.filter((f) => f.severity === severity);
           if (items.length === 0) return null;
@@ -58,30 +69,13 @@ function Findings({ monitor }: { monitor: Monitor }) {
               </h3>
               <ul>
                 {items.map((finding) => (
-                  <li key={finding.id} data-rule={finding.rule}>
-                    <button
-                      type="button"
-                      className="qp-item"
-                      aria-current={finding.nodeId === selection && selection ? true : undefined}
-                      onClick={() => show(finding)}
-                    >
-                      <strong>{RULE_LABEL[finding.rule]}</strong>
-                      <span>{finding.message}</span>
-                    </button>
-                    {finding.fix ? (
-                      <Button
-                        aria-label={`Fix: ${RULE_LABEL[finding.rule]}`}
-                        isDisabled={stale}
-                        onPress={() =>
-                          store.getState().dispatch(finding.fix!, {
-                            label: `Fix ${RULE_LABEL[finding.rule].toLowerCase()}`,
-                          })
-                        }
-                      >
-                        Fix
-                      </Button>
-                    ) : null}
-                  </li>
+                  <Row
+                    key={finding.id}
+                    finding={finding}
+                    current={Boolean(selection) && finding.nodeId === selection}
+                    onShow={show}
+                    onFix={fix}
+                  />
                 ))}
               </ul>
             </section>
@@ -91,3 +85,40 @@ function Findings({ monitor }: { monitor: Monitor }) {
     </div>
   );
 }
+
+interface RowProps {
+  finding: Finding;
+  current: boolean;
+  onShow: (finding: Finding) => void;
+  onFix: (ops: Operation[], label: string) => void;
+}
+
+/** Findings arrive from the worker as new objects, so rows are compared by what they say. */
+const Row = memo(
+  function Row({ finding, current, onShow, onFix }: RowProps) {
+    const label = RULE_LABEL[finding.rule];
+    const { fix } = finding;
+    return (
+      <li data-rule={finding.rule}>
+        <button
+          type="button"
+          className="qp-item"
+          aria-current={current || undefined}
+          onClick={() => onShow(finding)}
+        >
+          <strong>{label}</strong>
+          <span>{finding.message}</span>
+        </button>
+        {fix ? (
+          <Button
+            aria-label={`Fix: ${label}`}
+            onPress={() => onFix(fix, `Fix ${label.toLowerCase()}`)}
+          >
+            Fix
+          </Button>
+        ) : null}
+      </li>
+    );
+  },
+  (a, b) => a.current === b.current && JSON.stringify(a.finding) === JSON.stringify(b.finding),
+);

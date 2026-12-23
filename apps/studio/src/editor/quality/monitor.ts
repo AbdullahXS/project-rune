@@ -9,7 +9,7 @@ import type { EditorStore } from "../../store/editor-store.ts";
 import { documentDelta } from "./delta.ts";
 import { createMeasurer } from "./measure.ts";
 import { idle } from "./slices.ts";
-import type { CheckRequest, CheckResponse } from "./worker.ts";
+import type { Advice, AdviseRequest, CheckRequest, CheckResponse } from "./worker.ts";
 
 export interface QualityState {
   findings: Finding[];
@@ -20,6 +20,8 @@ export interface QualityState {
   measured: boolean;
   /** The open page's measured boxes, for scoring and for showing where things are. */
   layout: LayoutInput[] | null;
+  /** Score and suggestions for one version of a page, once someone has asked. */
+  advice: (Advice & { doc: RuneDocument; pageId: string }) | null;
 }
 
 const DEBOUNCE_MS = 500;
@@ -31,7 +33,9 @@ export function createMonitor(editor: EditorStore) {
     error: null,
     measured: true,
     layout: null,
+    advice: null,
   }));
+  let advising: { seq: number; doc: RuneDocument; pageId: string } | null = null;
   const measurer = createMeasurer();
   let worker: Worker | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -44,6 +48,13 @@ export function createMonitor(editor: EditorStore) {
 
   const onMessage = (event: MessageEvent<CheckResponse>) => {
     const response = event.data;
+    if ("advice" in response) {
+      if (advising?.seq !== response.seq || response.seq !== seq || !response.advice) return;
+      state.setState({
+        advice: { ...response.advice, doc: advising.doc, pageId: advising.pageId },
+      });
+      return;
+    }
     // Only the newest request counts; older answers describe a document that is gone.
     if (!pending || response.seq !== pending.seq || response.seq !== seq) return;
     const checked = { doc: pending.doc, pageId: pending.pageId };
@@ -107,6 +118,15 @@ export function createMonitor(editor: EditorStore) {
 
   return {
     state,
+    /** Works out the score and suggestions for what was last checked, if that is still current. */
+    advise() {
+      const { checked, advice } = state.getState();
+      if (!worker || !checked || checked.doc !== editor.getState().doc) return;
+      if (advice?.doc === checked.doc && advice.pageId === checked.pageId) return;
+      if (advising?.seq === seq) return;
+      advising = { seq, ...checked };
+      worker.postMessage({ seq, advise: checked.pageId } satisfies AdviseRequest);
+    },
     dispose() {
       clearTimeout(timer);
       running?.abort();
@@ -114,7 +134,7 @@ export function createMonitor(editor: EditorStore) {
       worker?.terminate();
       worker = null;
       measurer.dispose();
-      state.setState({ checked: null, findings: [], layout: null });
+      state.setState({ checked: null, findings: [], layout: null, advice: null });
     },
   };
 }

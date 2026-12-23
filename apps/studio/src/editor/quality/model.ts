@@ -1,6 +1,6 @@
 /** Wording and fixing of findings. */
 import type { RuneDocument } from "@rune/document";
-import type { Finding, RuleId, Severity } from "@rune/quality";
+import type { RuleId, Severity } from "@rune/quality";
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
   error: "Must fix",
