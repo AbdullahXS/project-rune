@@ -1,6 +1,6 @@
 # Deployment
 
-One server with Docker runs everything: Postgres, API, worker, the web app with automatic HTTPS, and a daily backup. The editor itself also works with no server at all.
+One server with Docker runs everything: Postgres, API, worker, the public page and the web app with automatic HTTPS, and a daily backup. The editor itself also works with no server at all.
 
 ## Install
 
@@ -16,7 +16,16 @@ One server with Docker runs everything: Postgres, API, worker, the web app with 
    docker compose up --build --detach
    docker compose ps          # api and db should be "healthy"
    ```
-4. Open `https://<your domain>` and create the first account. `https://<your domain>/api/health/ready` answers `{"status":"ok","db":"up"}`.
+4. `https://<your domain>` is the public page and `https://<your domain>/studio` is the app. Open the app and create the first account. `https://<your domain>/api/health/ready` answers `{"status":"ok","db":"up"}`.
+
+To give the public page a canonical link and a link preview, build it with its address:
+```bash
+docker compose build --build-arg SITE_URL=https://<your domain> web
+docker compose up --detach
+```
+Repeat this on every update; `up --build` alone builds without the address.
+
+In the Windows app, enter `https://<your domain>` as the server, without `/studio`.
 
 ## Optional services
 

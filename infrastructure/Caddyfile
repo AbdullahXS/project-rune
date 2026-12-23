@@ -30,6 +30,19 @@
 		file_server
 	}
 
+	# The public page (apps/marketing, ADR-0018). Everything else is Studio's, "/studio" included.
+	# Studio's service worker and files stay at the root, so these paths must not overlap them.
+	@landing path / /site/* /robots.txt
+	handle @landing {
+		root * {$SITE_ROOT:/srv-site}
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		@built path /site/assets/*
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		@page not path /site/assets/*
+		header @page Cache-Control "no-cache"
+		file_server
+	}
+
 	handle {
 		root * {$STUDIO_ROOT:/srv}
 		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' blob: data: https://fonts.gstatic.com; img-src 'self' blob: data: {$STORAGE_ORIGIN:}; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com {$STORAGE_ORIGIN:}; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
