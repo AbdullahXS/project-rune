@@ -41,6 +41,8 @@ pnpm test
 - [Product and technical plan](docs/planning/2026-12-22-product-and-technical-plan.md)
 - [Architecture decision records](docs/architecture/README.md)
 - [Development guide](docs/guides/development.md)
+- [Windows app](docs/guides/windows-app.md)
+- [Deployment](docs/guides/deployment.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)

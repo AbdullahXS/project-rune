@@ -216,8 +216,16 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
       - name: Build the studio
         run: pnpm --filter @rune/studio build
+
+      # The app does not compile without the files it brings along.
+      - name: Put the workspace service together
+        run: pnpm --filter @rune/desktop build:service
 
       - name: Rust checks
         working-directory: apps/desktop/src-tauri
@@ -233,9 +241,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: rune-windows
-          path: |
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+          path: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
 
   dependencies:
     name: Dependency security (npm, Python, Rust)

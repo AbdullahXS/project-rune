@@ -60,9 +60,16 @@ docker compose run --rm -e PGDATABASE=restored --entrypoint sh backup /scripts/r
 ```
 Check it, then rename `rune` out of the way and `restored` to `rune` with `ALTER DATABASE … RENAME TO …`, unpack the files archive into the `files` volume, and start `api` and `worker`.
 
+## Encryption
+
+- In transit: the web server gets and renews its certificate by itself. Rune refuses to send secrets to a server without HTTPS.
+- In the database: two-step sign-in secrets, integration credentials and webhook secrets are encrypted with `ENCRYPTION_KEY`; passwords, sessions and links are stored as hashes only.
+- On disk: **turn on encryption where the volumes live** (the provider's encrypted disks, or LUKS on your own server), and keep backups on encrypted storage. In S3, bucket encryption is on by default; leave it on.
+
 ## Monitoring
 
 - Point an uptime monitor at `/api/health/ready` (503 when the database is unreachable).
+- `/api/metrics` answers Prometheus once `METRICS_TOKEN` is set.
 - Logs are JSON lines with a request id: `docker compose logs -f api worker`. Watch for `unhandled_exception` and `worker_error`, and for `BACKUP FAILED` in the `backup` service.
 
 ## Limits

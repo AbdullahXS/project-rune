@@ -108,10 +108,17 @@ pnpm build                 # packages, the studio and the public page
 
 ### Windows app
 
-`pnpm --filter @rune/desktop desktop:build` writes the app to `apps/desktop/src-tauri/target/release/rune-desktop.exe` and the installer to `target/release/bundle/nsis`.
+`pnpm --filter @rune/desktop desktop:build` writes `apps/desktop/src-tauri/target/release/rune.exe` and the installer to `target/release/bundle/nsis`. The installer brings everything (ADR-0021), so the first build needs `uv` and the internet: it fetches Python, the backend's packages and WebView2.
 
-`check:sign-in` signs in from the built app. It needs a throwaway server on port 8000; the command is at the top of `apps/desktop/scripts/check-sign-in.mjs`.
-`check:app` starts that app and fails if it is blank, shows errors or loses a project; `check:app --look` only opens it.
+| Command (`pnpm --filter @rune/desktop …`) | What it does |
+|---|---|
+| `build:service` | Puts Python, the backend and PostgreSQL into `src-tauri/service`. Needed once before `cargo build`, and after a backend change |
+| `node scripts/fetch-fonts.mjs` | Fetches the fonts again after `packages/presets/src/typography.ts` gained a family |
+| `check:app` | Starts the built app: blank window, errors, saving, `.rune` files, repair, fonts, the workspace on this computer. `-- --look` only opens it, `-- --exe <path>` checks an installed copy |
+| `check:sign-in` | Signs in to a server from the built app. Needs a throwaway server on port 8000; the command is at the top of the script |
+
+The checks refuse to run where Rune already keeps projects.
+
 A debug executable (`cargo build`, `desktop:dev`) shows an empty window unless the Studio dev server is running: it loads the page from there.
 
 ## Troubleshooting (Windows)
