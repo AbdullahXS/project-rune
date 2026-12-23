@@ -106,12 +106,21 @@ export function insertNode(
   store: EditorStore,
   kind: InsertKind,
   place: Placement,
-  options: { assetId?: string | null; assetOps?: Operation[] } = {},
+  options: {
+    assetId?: string | null;
+    assetOps?: Operation[];
+    /** Artwork to place instead of the drawn shape; added to the project in the same step. */
+    vector?: Asset;
+  } = {},
 ): string | null {
   const state = store.getState();
   const freeform = Boolean(viewArtboard(state));
   const bridge = getBridge(store);
-  const { spec, asset } = specFor(store, kind, options.assetId ?? null);
+  const drawn = specFor(store, kind, options.assetId ?? null);
+  const asset = options.vector ?? drawn.asset;
+  const spec: NodeSpec = options.vector
+    ? { type: "vector", name: options.vector.name, props: { assetId: options.vector.id } }
+    : drawn.spec;
   const ops: Operation[] = [...(options.assetOps ?? [])];
   if (asset) ops.push({ type: "asset.add", params: { asset } });
 

@@ -15,8 +15,11 @@
   "dependencies": {
     "@rune/compiler": "workspace:*",
     "@rune/document": "workspace:*",
+    "@rune/graphics": "workspace:*",
     "@rune/patterns": "workspace:*",
     "@rune/presets": "workspace:*",
+    "@rune/quality": "workspace:*",
+    "@tanstack/react-query": "5.108.9",
     "@tauri-apps/api": "2.13.0",
     "fflate": "0.8.4",
     "idb": "8.0.4",
@@ -26,6 +29,7 @@
     "react": "19.3.1",
     "react-aria-components": "1.23.0",
     "react-dom": "19.3.1",
+    "uqr": "0.1.3",
     "zod": "catalog:",
     "zustand": "5.1.1"
   },
@@ -36,6 +40,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "6.4.0",
+    "axe-core": "4.14.1",
     "fake-indexeddb": "^6",
     "jsdom": "^27",
     "openapi-typescript": "catalog:",

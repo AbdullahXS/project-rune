@@ -1,0 +1,77 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { filePath, uniquePath } from "./formats.ts";
+import { loadPresets, parsePresets, removePreset, savePreset } from "./presets.ts";
+import { outputSize, unionBox } from "./raster.ts";
+
+const values = { project: "acme", page: "home", scale: "2", width: "800", height: "600" };
+
+describe("file names", () => {
+  it("fills the pattern and keeps folders", () => {
+    expect(filePath("{project}/{page}@{scale}x", values, "png")).toBe("acme/home@2x.png");
+    expect(filePath("", values, "png")).toBe("acme/home@2x.png");
+  });
+
+  it("cannot climb out of the archive or use reserved characters", () => {
+    expect(filePath("../../{page}:?", values, "png")).toBe("home--.png");
+    expect(filePath("/..//", values, "png")).toBe("export.png");
+  });
+
+  it("never overwrites a file of the same name", () => {
+    expect(uniquePath("a/b.png", new Set(["a/b.png", "a/b-2.png"]))).toBe("a/b-3.png");
+  });
+});
+
+describe("output size", () => {
+  const source = { width: 1440, height: 900 };
+  it("scales, or keeps the aspect ratio for one custom side", () => {
+    expect(outputSize(source, { scale: 3 })).toEqual({ width: 4320, height: 2700 });
+    expect(outputSize(source, { width: 720 })).toEqual({ width: 720, height: 450 });
+    expect(outputSize(source, { height: 90 })).toEqual({ width: 144, height: 90 });
+    expect(outputSize(source, { width: 100, height: 100 })).toEqual({ width: 100, height: 100 });
+  });
+
+  it("refuses sizes a canvas cannot hold", () => {
+    expect(() => outputSize(source, { width: 40_000 })).toThrow(/smaller size/);
+  });
+
+  it("joins the boxes of a selection", () => {
+    expect(
+      unionBox([
+        { x: 0, y: 0, width: 10, height: 10 },
+        { x: 20, y: 5, width: 10, height: 10 },
+      ]),
+    ).toEqual({ x: 0, y: 0, width: 30, height: 15 });
+    expect(unionBox([])).toBeNull();
+  });
+});
+
+describe("presets", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("saves, replaces by name and removes", () => {
+    const settings = {
+      format: "png" as const,
+      pageIds: ["p_1"],
+      scales: [1, 2],
+      viewportWidth: 390,
+      pattern: "{page}",
+      selectionOnly: true,
+    };
+    savePreset("Social", settings);
+    savePreset("Social", { ...settings, scales: [3] });
+    expect(loadPresets()).toHaveLength(1);
+    expect(loadPresets()[0]?.settings).toMatchObject({ scales: [3], viewportWidth: 390 });
+    expect(loadPresets()[0]?.settings).not.toHaveProperty("pageIds");
+    expect(removePreset("Social")).toEqual([]);
+  });
+
+  it("ignores damaged or unexpected stored data", () => {
+    expect(parsePresets("{oops")).toEqual([]);
+    expect(parsePresets('{"a":1}')).toEqual([]);
+    expect(parsePresets('[null,{"name":"x","settings":{"format":"exe"}}]')).toEqual([]);
+    expect(
+      parsePresets('[{"name":"x","settings":{"format":"png","scales":[9],"width":-1}}]')[0]
+        ?.settings,
+    ).toMatchObject({ scales: [1], width: undefined, viewportWidth: 1440 });
+  });
+});

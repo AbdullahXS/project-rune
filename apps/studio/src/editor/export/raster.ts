@@ -1,0 +1,138 @@
+/**
+ * Page to PNG, WebP or JPEG in the browser: the laid-out page is wrapped in an SVG foreignObject,
+ * loaded as a data URL (which does not taint the canvas) and drawn at the requested size.
+ */
+import type { RuneDocument } from "@rune/document";
+import { type Box, layoutPage, loadResources, measureBoxes, type Resources } from "./layout.ts";
+
+export type RasterFormat = "png" | "jpeg" | "webp";
+
+export interface RenderImageOptions {
+  format?: RasterFormat;
+  /** Pixel density when no custom size is given. */
+  scale?: number;
+  /** Output size in pixels. One side keeps the aspect ratio; two fit the content inside. */
+  width?: number;
+  height?: number;
+  /** Width of the browser window the page is laid out for (ignored by artboards). */
+  viewportWidth?: number;
+  /** Crop to the union of these nodes. */
+  selection?: readonly string[];
+  quality?: number;
+  resources?: Resources;
+  signal?: AbortSignal;
+}
+
+export interface RenderedImage {
+  blob: Blob;
+  width: number;
+  height: number;
+  warnings: string[];
+}
+
+const MAX_SIDE = 16_384;
+const MAX_AREA = 120_000_000;
+
+export function unionBox(boxes: readonly Box[]): Box | null {
+  if (boxes.length === 0) return null;
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return {
+    x,
+    y,
+    width: Math.max(...boxes.map((b) => b.x + b.width)) - x,
+    height: Math.max(...boxes.map((b) => b.y + b.height)) - y,
+  };
+}
+
+export function outputSize(
+  source: { width: number; height: number },
+  options: { scale?: number | undefined; width?: number | undefined; height?: number | undefined },
+) {
+  const fit = (w: number | undefined, h: number | undefined) => {
+    if (w && h) return { width: w, height: h };
+    const k = w ? w / source.width : h ? h / source.height : (options.scale ?? 1);
+    return { width: source.width * k, height: source.height * k };
+  };
+  const size = fit(options.width, options.height);
+  const width = Math.max(1, Math.round(size.width));
+  const height = Math.max(1, Math.round(size.height));
+  if (width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_AREA) {
+    throw new Error(
+      `${width} × ${height} pixels is larger than the browser can draw. Choose a smaller size.`,
+    );
+  }
+  return { width, height };
+}
+
+export function pageSvg(doc: Document, width: number, height: number): string {
+  const html = doc.documentElement.cloneNode(true) as Element;
+  // The page's own background has to reach the bottom edge.
+  const style = doc.createElement("style");
+  style.textContent = `html,body{min-height:${height}px}`;
+  html.querySelector("head")?.append(style);
+  const xhtml = new XMLSerializer().serializeToString(html);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}">${xhtml}</foreignObject></svg>`;
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("The browser could not draw this page."));
+    image.src = src;
+  });
+}
+
+export async function renderPageImage(
+  doc: RuneDocument,
+  pageId: string,
+  options: RenderImageOptions = {},
+): Promise<RenderedImage> {
+  const { signal, format = "png" } = options;
+  const resources = options.resources ?? (await loadResources(doc, [pageId], signal));
+  signal?.throwIfAborted();
+  const layout = await layoutPage(doc, pageId, resources, options.viewportWidth ?? 1440);
+  try {
+    let crop: Box = { x: 0, y: 0, width: layout.width, height: layout.height };
+    if (options.selection?.length) {
+      const boxes = measureBoxes(layout.document);
+      const union = unionBox(options.selection.flatMap((id) => boxes[id] ?? []));
+      if (!union || union.width < 1 || union.height < 1) {
+        throw new Error("The selection is not visible on this page.");
+      }
+      crop = union;
+    }
+    const size = outputSize(crop, options);
+    const svg = pageSvg(layout.document, layout.width, layout.height);
+    const image = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+    // Images and fonts inside the SVG may decode after `load`.
+    await image.decode().catch(() => undefined);
+    signal?.throwIfAborted();
+    const canvas = document.createElement("canvas");
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("The browser could not create a drawing surface.");
+    if (format === "jpeg") {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, size.width, size.height);
+    }
+    const k = Math.min(size.width / crop.width, size.height / crop.height);
+    const dx = (size.width - crop.width * k) / 2;
+    const dy = (size.height - crop.height * k) / 2;
+    ctx.beginPath();
+    ctx.rect(dx, dy, crop.width * k, crop.height * k);
+    ctx.clip();
+    // The destination is given in full so that the vector content is drawn at output resolution.
+    ctx.drawImage(image, dx - crop.x * k, dy - crop.y * k, layout.width * k, layout.height * k);
+    const type = `image/${format}`;
+    const blob = await new Promise<Blob | null>((done) =>
+      canvas.toBlob(done, type, options.quality ?? 0.92),
+    );
+    if (blob?.type !== type) throw new Error(`This browser cannot write ${format.toUpperCase()}.`);
+    return { blob, ...size, warnings: resources.warnings };
+  } finally {
+    layout.dispose();
+  }
+}

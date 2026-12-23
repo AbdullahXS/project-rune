@@ -3,7 +3,27 @@
  * panels, vector editing). Register by adding to these lists; empty lists render nothing.
  */
 import type { RuneNode } from "@rune/document";
-import type { ComponentType } from "react";
+import { type ComponentType, createElement, type LazyExoticComponent, lazy, Suspense } from "react";
+import { ExportButton } from "./export/ExportButton.tsx";
+import { QualityBadge } from "./quality/QualityBadge.tsx";
+import { AssetActions } from "./vector/AssetActions.tsx";
+
+// Only small triggers are imported directly; everything behind them loads on first use.
+const MotionSection = lazy(() => import("./motion/MotionSection.tsx"));
+const QualityPanel = lazy(() => import("./quality/QualityPanel.tsx"));
+const VectorEditor = lazy(() => import("./vector/VectorEditor.tsx"));
+
+/** A lazy component with its own placeholder, so the editor around it never suspends. */
+function lazily<P extends object>(
+  Component: LazyExoticComponent<ComponentType<P>>,
+): ComponentType<P> {
+  return (props: P) =>
+    createElement(
+      Suspense,
+      { fallback: createElement("p", { className: "hint" }, "Loading…") },
+      createElement(Component as unknown as ComponentType<P>, props),
+    );
+}
 
 export interface EditorExtensions {
   /** Buttons at the right of the top bar, e.g. an export dialog trigger. */
@@ -18,7 +38,13 @@ export interface EditorExtensions {
    * Page-level drawers (quality, …). Each gets a top bar button labelled `title`; Escape and the
    * close button dismiss it. Open one from code with `store.getState().openPanel(id)`.
    */
-  panels: { id: string; title: string; Component: ComponentType<{ onClose: () => void }> }[];
+  panels: {
+    id: string;
+    title: string;
+    Component: ComponentType<{ onClose: () => void }>;
+    /** Shown inside the panel's top bar button, e.g. a count. */
+    badge?: ComponentType | undefined;
+  }[];
   /** Controls above the asset list (Import SVG, shapes and icons…), with their own dialogs. */
   assets: { id: string; Component: ComponentType }[];
   /**
@@ -29,9 +55,14 @@ export interface EditorExtensions {
   vectorEditor?: ComponentType<{ assetId: string; onDone: () => void }> | undefined;
 }
 
+const applies = (node: RuneNode) => node.type !== "root";
+
 export const editorExtensions: EditorExtensions = {
-  topBar: [],
-  inspector: [],
-  panels: [],
-  assets: [],
+  topBar: [{ id: "export", Component: ExportButton }],
+  inspector: [{ id: "motion", applies, Component: lazily(MotionSection) }],
+  panels: [
+    { id: "quality", title: "Quality", Component: lazily(QualityPanel), badge: QualityBadge },
+  ],
+  assets: [{ id: "vector", Component: AssetActions }],
+  vectorEditor: lazily(VectorEditor),
 };

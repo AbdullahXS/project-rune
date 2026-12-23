@@ -163,6 +163,7 @@ export function TopBar() {
       {editorExtensions.panels.map((p) => (
         <Button key={p.id} onPress={() => store.getState().openPanel(p.id)}>
           {p.title}
+          {p.badge ? <p.badge /> : null}
         </Button>
       ))}
       {editorExtensions.topBar.map(({ id, Component }) => (

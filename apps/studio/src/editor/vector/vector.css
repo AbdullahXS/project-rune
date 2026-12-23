@@ -1,0 +1,266 @@
+.ve {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
+}
+.ve-bar,
+.ve-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+.ve-note {
+  background: var(--accent-bg);
+}
+.ve-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ve-spacer {
+  flex: 1;
+}
+.ve-zoom {
+  min-width: 44px;
+  text-align: center;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ve-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ve-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.ve-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.ve-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+.ve-svg:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.ve-svg[data-tool="pen"],
+.ve-svg[data-tool="rect"],
+.ve-svg[data-tool="ellipse"],
+.ve-svg[data-tool="line"] {
+  cursor: crosshair;
+}
+.ve-svg[data-tool="hand"] {
+  cursor: grab;
+}
+/* A neutral sheet behind the artwork, so that dark and light artwork both stay visible. */
+.ve-paper {
+  fill: #ffffff;
+}
+.ve-frame,
+.ve-outline,
+.ve-arm,
+.ve-snap,
+.ve-marquee,
+.ve-pen,
+.ve-handle,
+.ve-anchor,
+.ve-cursor {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1px;
+}
+.ve-frame {
+  fill: none;
+  stroke: var(--border-strong);
+  pointer-events: none;
+}
+.ve-outline,
+.ve-arm,
+.ve-pen {
+  fill: none;
+  stroke: #3556d8;
+  pointer-events: none;
+}
+.ve-snap {
+  stroke: #e0457b;
+  pointer-events: none;
+}
+.ve-marquee {
+  fill: rgb(53 86 216 / 0.12);
+  stroke: #3556d8;
+  pointer-events: none;
+}
+.ve-handle,
+.ve-anchor {
+  fill: #ffffff;
+  stroke: #3556d8;
+  cursor: pointer;
+}
+.ve-anchor[data-chosen],
+.ve-anchor:focus,
+.ve-handle:focus {
+  fill: #3556d8;
+  outline: none;
+}
+.ve-cursor {
+  fill: none;
+  stroke: #e0457b;
+}
+.ve-hint {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  right: 8px;
+  margin: 0;
+  color: #5b626e;
+  font-size: 12px;
+  pointer-events: none;
+}
+:root[data-theme="dark"] .ve-hint,
+:root:not([data-theme]) .ve-hint {
+  color: var(--text-muted);
+}
+.ve-panel {
+  width: 250px;
+  flex: none;
+  overflow: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+}
+.ve-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ve-section h3 {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.ve-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ve-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ve-field span {
+  color: var(--text-muted);
+}
+.ve-field .input {
+  width: 100%;
+  min-width: 0;
+}
+.ve-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.ve-wrap {
+  gap: 6px;
+}
+.ve-paint-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ve-colours li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.ve-colours .input {
+  flex: 1;
+  min-width: 0;
+}
+.ve-swatch {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+}
+.ve-count {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ve-layer {
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+}
+.ve-layer[data-chosen] {
+  background: var(--accent-bg);
+}
+.ve-layer-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding-block: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ve-library {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ve-library-scroll {
+  height: min(60vh, 520px);
+  overflow: auto;
+}
+.ve-library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.ve-library-grid button {
+  width: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text);
+}
+.ve-library-grid button:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
+.ve-thumb,
+.ve-thumb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
