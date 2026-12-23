@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str | None = Field(default=None, repr=False)
     stripe_price_team: str | None = None
     stripe_price_business: str | None = None
+    # The Windows app's own service has one account: only who holds its password can make it.
+    owner_password: str | None = Field(default=None, repr=False)
     # GET /metrics answers only when this is set.
     metrics_token: str | None = Field(default=None, repr=False, min_length=16)
     # Comma-separated extension identifiers switched off for everyone (kill switch).

@@ -1,5 +1,6 @@
 """Authentication logic (ADR-0008). Routes stay thin; all token/credential rules live here."""
 
+import hmac
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -67,6 +68,10 @@ async def register(
     display_name: str,
     user_agent: str | None,
 ) -> IssuedTokens:
+    if settings.owner_password is not None and not hmac.compare_digest(
+        password.encode(), settings.owner_password.encode()
+    ):
+        raise AppError(403, "registration_closed", "This workspace has one owner")
     if await user_repo.get_by_email(session, email):
         raise AppError(409, "email_taken", "An account with this email already exists")
     try:

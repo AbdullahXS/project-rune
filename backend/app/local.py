@@ -65,6 +65,7 @@ def main() -> int:
         os.environ.pop(name.upper(), None)
     os.environ.update(settings(folder, port))
     signin = owner(folder)
+    os.environ["OWNER_PASSWORD"] = signin["password"]
 
     password = create_with_password(folder / "pgdata")
     recover_if_unclean(folder / "pgdata")

@@ -58,6 +58,9 @@ def test_starts_serves_its_owner_and_stops_with_the_app(tmp_path):
             if run == 0:
                 made = httpx.post(base + "/auth/register", json=owner)
                 assert made.status_code == 201, made.text
+            stranger = {"email": "someone@example.com", "password": "a-long-enough-password"}
+            refused = httpx.post(base + "/auth/register", json=stranger)
+            assert refused.status_code == 403, refused.text
             answer = httpx.post(base + "/auth/login", json={**owner, "client": "desktop"})
             assert answer.status_code == 200, answer.text
             assert answer.json()["access_token"]
