@@ -1,0 +1,25 @@
+{
+  "name": "@rune/graphics",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vector assets: SVG export/import, path and geometry editing, shape and icon library, recolouring.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "icons": "node scripts/generate-icons.mjs"
+  },
+  "dependencies": {
+    "@rune/document": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "fast-check": "catalog:",
+    "lucide-static": "1.95.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
