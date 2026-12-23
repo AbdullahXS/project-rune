@@ -80,8 +80,19 @@ jobs:
       - name: Install Chromium
         run: pnpm --filter @rune/studio exec playwright install --with-deps chromium
 
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      # The business specs run against the real backend, which brings its own database.
+      - name: Install the backend
+        working-directory: backend
+        run: uv sync --locked
+
       # ADR-0015: no AI configuration exists in this job (none is set anywhere); the suite also
-      # asserts the app only talks to the dev server and Google Fonts. No backend is started.
+      # asserts the app only talks to the dev server and Google Fonts.
       - name: Run end-to-end tests
         run: pnpm --filter @rune/studio e2e
 
