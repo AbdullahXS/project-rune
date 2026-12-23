@@ -119,7 +119,7 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
         exclusive(async () => {
           if (holders > 0) return 0;
           const used = new Set<string>(keep);
-          for (const collection of ["documents", "kits"]) {
+          for (const collection of ["documents", "backups", "kits"]) {
             for (const key of await keys(collection)) {
               // Raw text, so even a record that no longer parses keeps its blobs.
               const bytes = await get(collection, key);
@@ -203,8 +203,15 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
       remove: (id) =>
         exclusive(async () => {
           await remove("documents", id);
+          await remove("backups", id);
           await remove("summaries", id);
         }),
+    },
+    backups: {
+      get: (id) => getJson<unknown>("backups", id),
+      async put(doc) {
+        await exclusive(() => putJson("backups", doc.id, doc));
+      },
     },
     kits: {
       async list() {

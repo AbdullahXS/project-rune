@@ -34,6 +34,20 @@ describe("blob store", () => {
     expect(await p.blobs.has(unused.sha256)).toBe(false);
   });
 
+  it("keeps an earlier version and its files until the project is deleted", async () => {
+    const p = createWebPlatform(fresh());
+    const old = await p.blobs.put(bytes(7), "image/png");
+    const doc = createDocument({ name: "x" });
+    const earlier = { ...doc, meta: { ...doc.meta, name: old.sha256 } };
+    await p.backups.put(earlier);
+    await p.projects.put(doc);
+    expect(await p.backups.get(doc.id)).toEqual(earlier);
+    expect(await p.blobs.collectGarbage()).toBe(0);
+    await p.projects.remove(doc.id);
+    expect(await p.backups.get(doc.id)).toBeUndefined();
+    expect(await p.blobs.collectGarbage()).toBe(1);
+  });
+
   it("collects nothing while an editor is open", async () => {
     const p = createWebPlatform(fresh());
     const blob = await p.blobs.put(bytes(9), "image/png");

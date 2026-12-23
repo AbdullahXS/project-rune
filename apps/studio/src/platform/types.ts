@@ -99,6 +99,11 @@ export interface PlatformAdapter {
     ): Promise<ProjectSummary | undefined>;
     remove(id: string): Promise<void>;
   };
+  /** One earlier version per project, the last that opened without problems. Goes with the project. */
+  backups: {
+    get(id: string): Promise<unknown | undefined>;
+    put(doc: RuneDocument): Promise<void>;
+  };
   kits: {
     /** Newest first. */
     list(): Promise<BrandKit[]>;

@@ -8,7 +8,14 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-pub const COLLECTIONS: [&str; 5] = ["documents", "summaries", "kits", "blobs", "settings"];
+pub const COLLECTIONS: [&str; 6] = [
+    "documents",
+    "summaries",
+    "kits",
+    "blobs",
+    "settings",
+    "backups",
+];
 pub const MAX_RECORD_BYTES: usize = 64 * 1024 * 1024;
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);

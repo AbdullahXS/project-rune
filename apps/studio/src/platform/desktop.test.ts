@@ -80,6 +80,18 @@ describe.each(adapters)("%s platform contract", (_name, create) => {
     expect(await p.projects.updateCloud("d_missing00", () => link)).toBeUndefined();
   });
 
+  it("keeps an earlier version and its files until the project is deleted", async () => {
+    const p = createDesktopPlatform(fakeRust().call);
+    const old = await p.blobs.put(new Uint8Array([7]), "image/png");
+    const doc = createDocument({ name: "x" });
+    await p.backups.put({ ...doc, meta: { ...doc.meta, name: old.sha256 } });
+    await p.projects.put(doc);
+    expect(await p.blobs.collectGarbage()).toBe(0);
+    await p.projects.remove(doc.id);
+    expect(await p.backups.get(doc.id)).toBeUndefined();
+    expect(await p.blobs.collectGarbage()).toBe(1);
+  });
+
   it("keeps kits and collects only unused blobs", async () => {
     const p = create();
     const used = await p.blobs.put(new Uint8Array([1, 2]), "image/png");

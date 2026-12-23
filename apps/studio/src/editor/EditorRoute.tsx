@@ -1,4 +1,4 @@
-import { type LoadResult, loadDocument } from "@rune/document";
+import { createId, type LoadResult, loadDocument, type RuneDocument } from "@rune/document";
 import { withRetry } from "@rune/engine/errors";
 import { useCallback, useEffect, useState } from "react";
 import { navigate } from "../app/router.ts";
@@ -16,17 +16,40 @@ type State =
   | { status: "missing" }
   | { status: "failed"; message: string }
   | { status: "ready"; store: EditorStore }
-  | { status: "recovery"; raw: unknown; failure: Extract<LoadResult, { ok: false }> };
+  | {
+      status: "recovery";
+      raw: unknown;
+      failure: Extract<LoadResult, { ok: false }>;
+      backup: RuneDocument | undefined;
+    };
 
 function Recovery({
   id,
   raw,
   failure,
+  backup,
 }: {
   id: string;
   raw: unknown;
   failure: { message: string };
+  backup: RuneDocument | undefined;
 }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  /** As a project of its own: the damaged data stays where it is. */
+  const restore = async (doc: RuneDocument) => {
+    setProblem(null);
+    const copy = {
+      ...doc,
+      id: createId("d"),
+      meta: { ...doc.meta, name: `${doc.meta.name.slice(0, 180)} (restored)` },
+    };
+    try {
+      await withRetry(() => getPlatform().projects.put(copy));
+      navigate({ name: "editor", id: copy.id });
+    } catch (error) {
+      setProblem(reportError(error, "restore project").message);
+    }
+  };
   const download = () => {
     const blob = new Blob([JSON.stringify(raw, null, 2)], { type: "application/json" });
     void getPlatform().files.save(blob, `${id}-recovered.json`);
@@ -36,9 +59,15 @@ function Recovery({
       <div className="screen-card">
         <h1>This project could not be opened</h1>
         <p>{failure.message}. Your stored data has not been changed or overwritten.</p>
+        {problem ? <p role="alert">{problem}</p> : null}
         <div className="row">
-          <Button variant="primary" onPress={download}>
-            Download raw data (.json)
+          {backup ? (
+            <Button variant="primary" onPress={() => void restore(backup)}>
+              Restore copy from {new Date(backup.meta.updatedAt).toLocaleString()}
+            </Button>
+          ) : null}
+          <Button variant={backup ? "default" : "primary"} onPress={download}>
+            Download raw data
           </Button>
           <Button onPress={() => navigate({ name: "home" })}>Back to projects</Button>
         </div>
@@ -67,7 +96,15 @@ export function EditorRoute({ id }: { id: string }) {
       if (cancelled) return;
       if (raw === undefined) return setState({ status: "missing" });
       const loaded = loadDocument(raw);
-      if (!loaded.ok) return setState({ status: "recovery", raw, failure: loaded });
+      if (!loaded.ok) {
+        reportError(new Error(`Project not readable: ${loaded.reason}`), "open project");
+        const kept = loadDocument(await platform.backups.get(id).catch(() => undefined));
+        if (cancelled) return;
+        const backup = kept.ok ? kept.doc : undefined;
+        return setState({ status: "recovery", raw, failure: loaded, backup });
+      }
+      // It opened, so this is the version to fall back on. A full disk must not stop the editor.
+      platform.backups.put(loaded.doc).catch((error) => reportError(error, "backup"));
       const sync = getSyncEngine();
       store = createEditorStore({
         doc: loaded.doc,
@@ -138,7 +175,7 @@ export function EditorRoute({ id }: { id: string }) {
         </div>
       );
     case "recovery":
-      return <Recovery id={id} raw={state.raw} failure={state.failure} />;
+      return <Recovery id={id} raw={state.raw} failure={state.failure} backup={state.backup} />;
     case "ready":
       return (
         <ReopenEditorContext.Provider value={reopen}>

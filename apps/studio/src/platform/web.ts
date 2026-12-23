@@ -8,6 +8,7 @@ interface RuneDB extends DBSchema {
   summaries: { key: string; value: ProjectSummary };
   kits: { key: string; value: BrandKit };
   blobs: { key: string; value: BlobRecord };
+  backups: { key: string; value: unknown };
 }
 
 export interface BlobRecord {
@@ -18,8 +19,8 @@ export interface BlobRecord {
   addedAt: number;
 }
 
-/** IndexedDB schema version. 1: documents + summaries. 2: `kits`. 3: `blobs`. */
-export const DB_VERSION = 3;
+/** IndexedDB schema version. 1: documents + summaries. 2: `kits`. 3: `blobs`. 4: `backups`. */
+export const DB_VERSION = 4;
 
 async function saveFile(blob: Blob, suggestedName: string): Promise<void> {
   const picker = (
@@ -77,6 +78,9 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
         }
         if (oldVersion < 3) {
           database.createObjectStore("blobs", { keyPath: "sha256" });
+        }
+        if (oldVersion < 4) {
+          database.createObjectStore("backups");
         }
       },
       // A newer tab wants to upgrade: let go so it is not blocked forever.
@@ -158,12 +162,21 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
         return result;
       },
       async remove(id) {
-        const tx = (await db()).transaction(["documents", "summaries"], "readwrite");
+        const tx = (await db()).transaction(["documents", "summaries", "backups"], "readwrite");
         await Promise.all([
+          tx.objectStore("backups").delete(id),
           tx.objectStore("documents").delete(id),
           tx.objectStore("summaries").delete(id),
           tx.done,
         ]);
+      },
+    },
+    backups: {
+      async get(id) {
+        return (await db()).get("backups", id);
+      },
+      async put(doc) {
+        await (await db()).put("backups", doc, doc.id);
       },
     },
     kits: {
