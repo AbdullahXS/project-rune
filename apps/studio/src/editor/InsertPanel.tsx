@@ -1,0 +1,191 @@
+/** The contents of the Insert picker: sections and parts that suit the page, searchable. */
+import { commit, createDocument, createId, type RuneDocument } from "@rune/document";
+import {
+  createAssetSink,
+  PATTERN_CATEGORIES,
+  PATTERNS,
+  type PatternDefinition,
+} from "@rune/patterns";
+import { BLOCKS, type BlockDefinition } from "@rune/patterns/blocks";
+import { type KeyboardEvent, useMemo, useState } from "react";
+import { FrameThumb } from "../features/projects/FrameThumb.tsx";
+import { blockPreview, insertBlock, insertPattern } from "./insert-pattern.ts";
+import { useEditor, useEditorStore } from "./store-context.tsx";
+import "./insert-picker.css";
+
+type Tab = "sections" | "ui" | "graphic";
+
+const TAB_LABEL: Record<Tab, string> = {
+  sections: "Sections",
+  ui: "UI kit",
+  graphic: "Graphics",
+};
+
+const CATEGORY_LABEL: Record<(typeof PATTERN_CATEGORIES)[number], string> = {
+  navigation: "Navigation",
+  hero: "Hero",
+  "social-proof": "Proof",
+  features: "Features",
+  gallery: "Gallery",
+  team: "Team",
+  pricing: "Pricing",
+  faq: "FAQ",
+  cta: "Call to action",
+  contact: "Contact",
+  footer: "Footer",
+};
+
+interface Entry {
+  id: string;
+  name: string;
+  category: string;
+  text: string;
+  preview(dna: RuneDocument["dna"]): RuneDocument;
+  insert(): { ok: boolean; message?: string };
+}
+
+/** A whole section shown at desktop width. */
+function sectionPreview(dna: RuneDocument["dna"], pattern: PatternDefinition): RuneDocument {
+  const doc = createDocument({ name: "Preview", dna });
+  const page = doc.pages[doc.pageOrder[0] as string]!;
+  const assets = createAssetSink(dna, createId);
+  const node = pattern.build({ dna, assets });
+  const result = commit(
+    doc,
+    [...assets.operations(), { type: "node.insert", params: { parentId: page.rootId, node } }],
+    { actor: "user", ids: createId },
+  );
+  return result.ok ? result.doc : doc;
+}
+
+const previews = new WeakMap<RuneDocument["dna"], Map<string, RuneDocument>>();
+
+function previewOf(dna: RuneDocument["dna"], entry: Entry) {
+  let cache = previews.get(dna);
+  if (!cache) {
+    cache = new Map();
+    previews.set(dna, cache);
+  }
+  let doc = cache.get(entry.id);
+  if (!doc) {
+    doc = entry.preview(dna);
+    cache.set(entry.id, doc);
+  }
+  return doc;
+}
+
+/** Arrow keys move between the cards, as they would in a menu. */
+function moveFocus(event: KeyboardEvent<HTMLElement>) {
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+  let next: number | undefined;
+  if (step !== undefined) next = (Math.max(at, 0) + step + items.length) % items.length;
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = items.length - 1;
+  if (next === undefined) return;
+  event.preventDefault();
+  items[next]?.focus();
+}
+
+export default function InsertPanel({ onDone }: { onDone: () => void }) {
+  const store = useEditorStore();
+  const dna = useEditor((s) => s.doc.dna);
+  const kind = useEditor((s) => s.doc.meta.kind);
+  const onArtboard = useEditor((s) => Boolean(s.doc.pages[s.activePageId]?.artboard));
+  const tabs: Tab[] = !onArtboard
+    ? ["sections", "ui", "graphic"]
+    : kind === "graphic"
+      ? ["graphic"]
+      : ["ui", "graphic"];
+  const [tab, setTab] = useState<Tab>(tabs[0] as Tab);
+  const [query, setQuery] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const entries = useMemo<Entry[]>(() => {
+    if (tab === "sections") {
+      return PATTERN_CATEGORIES.flatMap((category) =>
+        PATTERNS.filter((p) => p.category === category).map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: CATEGORY_LABEL[category],
+          text: `${p.name} ${p.description} ${p.keywords.join(" ")}`,
+          preview: (d: RuneDocument["dna"]) => sectionPreview(d, p),
+          insert: () => insertPattern(store, p.id),
+        })),
+      );
+    }
+    return BLOCKS.filter((b: BlockDefinition) => b.group === tab).map((b) => ({
+      id: b.id,
+      name: b.name,
+      category: b.category,
+      text: `${b.name} ${b.keywords}`,
+      preview: (d: RuneDocument["dna"]) => blockPreview(d, b),
+      insert: () => insertBlock(store, b),
+    }));
+  }, [tab, store]);
+
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = needle
+    ? entries.filter((e) => `${e.text} ${e.category}`.toLocaleLowerCase().includes(needle))
+    : entries;
+
+  return (
+    <div className="insert-panel">
+      <div className="insert-head">
+        <input
+          type="search"
+          className="insert-search"
+          aria-label="Search the insert library"
+          placeholder="Search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          // biome-ignore lint/a11y/noAutofocus: the picker was just opened to search it
+          autoFocus
+        />
+        {tabs.length > 1 ? (
+          <fieldset className="insert-tabs">
+            <legend className="insert-legend">Library</legend>
+            {tabs.map((t) => (
+              <button key={t} type="button" aria-pressed={t === tab} onClick={() => setTab(t)}>
+                {TAB_LABEL[t]}
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+      </div>
+      {problem ? (
+        <p className="field-error" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      {shown.length === 0 ? (
+        <p className="insert-empty">Nothing matches “{query}”.</p>
+      ) : (
+        <div className="insert-grid" role="menu" aria-label={TAB_LABEL[tab]} onKeyDown={moveFocus}>
+          {shown.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="menuitem"
+              className="insert-card"
+              onClick={() => {
+                const r = entry.insert();
+                if (r.ok) onDone();
+                else setProblem(r.message ?? "That could not be inserted.");
+              }}
+            >
+              <span className="insert-name">{entry.name}</span>
+              <span className="insert-category">{entry.category}</span>
+              <FrameThumb
+                doc={previewOf(dna, entry)}
+                pageId={previewOf(dna, entry).pageOrder[0] as string}
+                className="insert-thumb"
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

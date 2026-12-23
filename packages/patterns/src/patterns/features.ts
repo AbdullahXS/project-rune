@@ -12,12 +12,21 @@ export const featuresGrid: PatternDefinition = {
     const { dna, content: c = {} } = ctx;
     const k = createKit(dna);
     const items: readonly (readonly string[])[] = c.items ?? [
-      ["Plan together", "Keep every task, note and deadline in one shared place so nothing slips."],
+      [
+        "Plan together",
+        "Keep every task, note and deadline in one shared place so nothing slips.",
+        "layers",
+      ],
       [
         "Move faster",
         "Automate the repetitive steps and spend your time on the work that matters.",
+        "zap",
       ],
-      ["Stay in control", "See progress at a glance and adjust the plan as priorities change."],
+      [
+        "Stay in control",
+        "See progress at a glance and adjust the plan as priorities change.",
+        "chart-column",
+      ],
     ];
     return k.section({ name: "Features" }, [
       k.intro(

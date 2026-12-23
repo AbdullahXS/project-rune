@@ -10,7 +10,8 @@
     "./ui": "./src/ui/index.ts",
     "./graphic": "./src/graphic/index.ts",
     "./sizes": "./src/sizes.ts",
-    "./theme": "./src/theme.ts"
+    "./theme": "./src/theme.ts",
+    "./blocks": "./src/blocks.ts"
   },
   "scripts": {
     "test": "vitest run",

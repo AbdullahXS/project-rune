@@ -37,7 +37,7 @@ export interface SectionContent {
 /** Turns drawings and icon names into document assets the caller will add. */
 export interface AssetSink {
   art(art: Art): string;
-  icon(name: string): string;
+  icon(name: string, ink?: "text" | "muted" | "accent" | "onAccent"): string;
 }
 
 export interface PatternContext {

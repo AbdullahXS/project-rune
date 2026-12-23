@@ -42,11 +42,11 @@ export function createAssetSink(
   };
   return {
     art: (art: Art) => keep(`art:${JSON.stringify(art)}`, () => artAsset(art, ids)),
-    icon: (name) =>
-      keep(`icon:${name}`, () =>
+    icon: (name, ink = "text") =>
+      keep(`icon:${name}:${ink}`, () =>
         iconAsset(name, {
           ids,
-          stroke: { token: kit.color("text")?.token ?? "color.text" },
+          stroke: { token: kit.color(ink)?.token ?? "color.text" },
           strokeWidth: 1.75,
         }),
       ),
