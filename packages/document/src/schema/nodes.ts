@@ -47,6 +47,10 @@ export const NODE_PROPS_SCHEMAS = {
     label: z.string().max(200),
     href: SafeHrefSchema.optional(),
     variant: z.enum(["primary", "secondary", "ghost"]).optional(),
+    /** A vector shown beside the label. With an empty label, give the node an `a11y.label`. */
+    icon: z
+      .strictObject({ assetId: AssetIdSchema, side: z.enum(["start", "end"]).optional() })
+      .optional(),
   }),
   link: z.strictObject({
     text: z.string().max(500),

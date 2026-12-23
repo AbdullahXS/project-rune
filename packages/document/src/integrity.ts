@@ -57,6 +57,10 @@ export function nodeReferenceIssues(doc: RuneDocument, node: RuneNode): Issue[] 
     const issue = assetIssue(doc, node.props.assetId, "vector", `${path}.props.assetId`);
     if (issue) out.push(issue);
   }
+  if (node.type === "button" && node.props.icon) {
+    const issue = assetIssue(doc, node.props.icon.assetId, "vector", `${path}.props.icon.assetId`);
+    if (issue) out.push(issue);
+  }
   if (node.type === "instance") {
     if (!doc.components || !has(doc.components, node.props.componentId)) {
       out.push({

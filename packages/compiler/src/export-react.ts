@@ -249,8 +249,10 @@ function emitTree(
     if (props.hidden) jsx.when = `!(${props.hidden} ?? ${node.hidden === true})`;
     if (calls.has(el)) return jsx;
     const fallback = (name: string, value: string) => ({ code: `${name} ?? ${literal(value)}` });
-    const text = el.children[0];
-    if (props.text && typeof text === "string") jsx.children = [fallback(props.text, text)];
+    // A button's icon may come before its label.
+    const at = el.children.findIndex((child) => typeof child === "string");
+    const text = el.children[at];
+    if (props.text && typeof text === "string") jsx.children[at] = fallback(props.text, text);
     if (props.href) {
       const current = el.attrs.href;
       if (current !== undefined) jsx.attrs.href = fallback(props.href, current);

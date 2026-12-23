@@ -6,6 +6,7 @@ import {
   ArtboardSchema,
   DocumentMetaSchema,
   GuidesSchema,
+  PagePositionSchema,
   SeoSchema,
   SlugSchema,
 } from "../schema/document.ts";
@@ -191,6 +192,7 @@ export const pageAdd = defineOp({
     slug: SlugSchema,
     index: z.number().int().min(0).optional(),
     artboard: ArtboardSchema.optional(),
+    position: PagePositionSchema.optional(),
   }),
   actors: ALL_ACTORS,
   apply(draft, p, ctx) {
@@ -213,6 +215,7 @@ export const pageAdd = defineOp({
     draft.nodes[rootId] = root;
     draft.pages[pageId] = { id: pageId, name: p.name, slug: p.slug, rootId };
     if (p.artboard) draft.pages[pageId].artboard = { ...p.artboard };
+    if (p.position) draft.pages[pageId].position = { ...p.position };
     draft.pageOrder.splice(index, 0, pageId);
   },
 });
@@ -226,7 +229,7 @@ const getPage = (draft: DocDraft, id: string) => {
 export const pageUpdate = defineOp({
   type: "page.update",
   summary:
-    "Rename a page, change its slug, or set its SEO metadata, artboard size or guides (null clears).",
+    "Rename a page, change its slug, or set its SEO metadata, artboard size, canvas position or guides (null clears).",
   params: z.strictObject({
     pageId: PageIdSchema,
     name: z.string().min(1).max(120).optional(),
@@ -234,6 +237,7 @@ export const pageUpdate = defineOp({
     seo: SeoSchema.nullable().optional(),
     artboard: ArtboardSchema.nullable().optional(),
     guides: GuidesSchema.nullable().optional(),
+    position: PagePositionSchema.nullable().optional(),
   }),
   actors: ALL_ACTORS,
   apply(draft, p) {
@@ -245,6 +249,8 @@ export const pageUpdate = defineOp({
     if (p.name !== undefined) page.name = p.name;
     if (p.artboard === null) delete page.artboard;
     else if (p.artboard !== undefined) page.artboard = { ...p.artboard };
+    if (p.position === null) delete page.position;
+    else if (p.position !== undefined) page.position = { ...p.position };
     if (p.guides === null) delete page.guides;
     else if (p.guides !== undefined) page.guides = structuredClone(p.guides);
     if (p.seo === null) delete page.seo;
@@ -263,6 +269,7 @@ export const pageDuplicate = defineOp({
     newPageId: PageIdSchema.optional(),
     name: z.string().min(1).max(120),
     slug: SlugSchema,
+    position: PagePositionSchema.optional(),
   }),
   actors: ALL_ACTORS,
   apply(draft, p, ctx) {
@@ -273,6 +280,9 @@ export const pageDuplicate = defineOp({
     assertUniqueSlug(draft, p.slug);
     const rootId = cloneSubtree(draft, page.rootId, null, ctx, { keepAnchors: true });
     const copy = plainCopy(page);
+    // Two frames in the same place would hide one another; without a position the canvas picks one.
+    delete copy.position;
+    if (p.position) copy.position = { ...p.position };
     draft.pages[newId] = { ...copy, id: newId, name: p.name, slug: p.slug, rootId };
     draft.pageOrder.splice(draft.pageOrder.indexOf(page.id) + 1, 0, newId);
   },
@@ -365,6 +375,7 @@ function assetUses(draft: DocDraft, assetId: string): number {
   let uses = 0;
   for (const node of Object.values(draft.nodes)) {
     if ("assetId" in node.props && node.props.assetId === assetId) uses++;
+    if (node.type === "button" && node.props.icon?.assetId === assetId) uses++;
     if (node.type === "instance") {
       for (const o of Object.values(node.props.overrides ?? {})) if (o.assetId === assetId) uses++;
     }

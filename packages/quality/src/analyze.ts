@@ -192,7 +192,9 @@ const styleOp = (nodeId: string, target: StyleTarget, set: StyleProps): Operatio
 
 const label = (node: RuneNode) => {
   const name = node.name ?? textOf(node)?.trim().slice(0, 40);
-  return name ? `${node.type} "${name}"` : node.type;
+  const type = node.type === "vector" ? "drawing" : node.type;
+  const kind = type.charAt(0).toUpperCase() + type.slice(1);
+  return name ? `${kind} "${name}"` : kind;
 };
 
 type Report = (finding: Omit<Finding, "id"> & { key?: string }) => void;
@@ -227,7 +229,7 @@ function checkContrast(doc: RuneDocument, visit: Visit, report: Report) {
       severity: ratio < 3 ? "error" : "warning",
       nodeId: node.id,
       pageId,
-      message: `Contrast of ${label(node)} is ${ratio.toFixed(2)}:1${hover ? " on hover" : viewport === "desktop" ? "" : ` on ${viewport}`}; at least ${needed}:1 is needed`,
+      message: `${label(node)}: contrast is ${ratio.toFixed(2)}:1${hover ? " on hover" : viewport === "desktop" ? "" : ` on ${viewport}`}; at least ${needed}:1 is needed`,
       ...(token && {
         fix: [styleOp(node.id, targetOf(node, "color", viewport, hover), { color: { token } })],
       }),
@@ -313,7 +315,7 @@ function checkDrift(doc: RuneDocument, visit: Visit, report: Report) {
       severity: "info",
       nodeId: node.id,
       pageId,
-      message: `${label(node)} repeats ${spaces} spacing token value(s) as plain numbers`,
+      message: `${label(node)} has ${spaces} spacing value(s) typed by hand that match the brand spacing`,
       fix: spaceFix,
     });
   }
@@ -548,7 +550,7 @@ function checkHeadings(doc: RuneDocument, pageId: string, visits: Visit[], repor
       rule: "missing-h1",
       severity: "warning",
       pageId,
-      message: `Page "${page.name}" has no level-1 heading`,
+      message: `Page "${page.name}" has no main heading`,
     });
   }
   let previous = 0;
@@ -560,7 +562,7 @@ function checkHeadings(doc: RuneDocument, pageId: string, visits: Visit[], repor
         severity: "warning",
         nodeId: v.node.id,
         pageId,
-        message: `Page "${page.name}" has more than one level-1 heading`,
+        message: `Page "${page.name}" has more than one main heading`,
         ...setLevel(v, 2),
       });
       current = 2;
@@ -668,6 +670,7 @@ export function analyze(doc: RuneDocument, options: AnalyzeOptions = {}): Findin
       if ((node.type === "vector" || node.type === "icon") && node.props.assetId) {
         usedVectors.add(node.props.assetId);
       }
+      if (node.type === "button" && node.props.icon) usedVectors.add(node.props.icon.assetId);
     }
     for (const layout of layouts) {
       for (const nodeId of layout.overflow ?? []) {

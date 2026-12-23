@@ -517,6 +517,26 @@
               "y"
             ],
             "additionalProperties": false
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": -200000,
+                "maximum": 200000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -200000,
+                "maximum": 200000
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -987,6 +1007,25 @@
                       "secondary",
                       "ghost"
                     ]
+                  },
+                  "icon": {
+                    "type": "object",
+                    "properties": {
+                      "assetId": {
+                        "$ref": "#/$defs/__schema2"
+                      },
+                      "side": {
+                        "type": "string",
+                        "enum": [
+                          "start",
+                          "end"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "assetId"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [

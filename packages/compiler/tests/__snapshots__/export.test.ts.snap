@@ -116,6 +116,9 @@ img{max-width:100%;height:auto;display:block}
 .rv{display:block;line-height:0}
 .rv>svg{display:block;width:100%;height:100%}
 .ri{width:24px;height:24px}
+.rb{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;line-height:0}
+.rb-start{margin-inline-end:.5em}
+.rb-end{margin-inline-start:.5em}
 button,a{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none !important}}
 body{background:var(--color-bg);color:var(--color-text);font-family:var(--text-body-font);}

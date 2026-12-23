@@ -29,6 +29,13 @@ export const ArtboardSchema = z.strictObject({
 });
 export type Artboard = z.infer<typeof ArtboardSchema>;
 
+/** Top-left corner of the page's frame on the project's shared canvas. */
+export const PagePositionSchema = z.strictObject({
+  x: z.number().int().min(-200000).max(200000),
+  y: z.number().int().min(-200000).max(200000),
+});
+export type PagePosition = z.infer<typeof PagePositionSchema>;
+
 const GuideList = z.array(z.number().min(-10000).max(20000)).max(100);
 /** Ruler guides in page pixels: `x` are vertical lines, `y` horizontal ones. */
 export const GuidesSchema = z.strictObject({ x: GuideList, y: GuideList });
@@ -41,6 +48,7 @@ export const PageSchema = z.strictObject({
   seo: SeoSchema.optional(),
   artboard: ArtboardSchema.optional(),
   guides: GuidesSchema.optional(),
+  position: PagePositionSchema.optional(),
 });
 export type Page = z.infer<typeof PageSchema>;
 

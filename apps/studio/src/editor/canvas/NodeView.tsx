@@ -1,4 +1,4 @@
-import { compileMotion, compileNodeCss, nodeClass } from "@rune/compiler";
+import { buttonIconClass, compileMotion, compileNodeCss, nodeClass } from "@rune/compiler";
 import { applyOverride, type InstanceOverride, type RuneNode } from "@rune/document";
 import {
   type ElementType,
@@ -11,6 +11,29 @@ import {
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { CanvasEnvContext } from "./env.ts";
 import { VectorSvg } from "./VectorSvg.tsx";
+
+/** Mirrors the compiler's button: an optional icon before or after the label. */
+function ButtonContent({ node }: { node: Extract<RuneNode, { type: "button" }> }): ReactNode {
+  const { icon, label } = node.props;
+  const asset = useEditor((s) => (icon ? s.doc.assets[icon.assetId] : undefined));
+  if (asset?.kind !== "vector") return label;
+  const mark = (
+    <span className={buttonIconClass(node.props)} aria-hidden="true">
+      <VectorSvg asset={asset} />
+    </span>
+  );
+  return icon?.side === "end" ? (
+    <>
+      {label}
+      {mark}
+    </>
+  ) : (
+    <>
+      {mark}
+      {label}
+    </>
+  );
+}
 
 interface Instance {
   id: string;
@@ -137,11 +160,11 @@ function Element({
     case "button":
       return node.props.href ? (
         <a {...common} href={node.props.href}>
-          {node.props.label}
+          <ButtonContent node={node} />
         </a>
       ) : (
         <button {...common} type="button">
-          {node.props.label}
+          <ButtonContent node={node} />
         </button>
       );
     case "link":

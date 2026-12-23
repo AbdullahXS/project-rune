@@ -501,6 +501,7 @@ export function exportPageSvg(
       const content = node.type === "button" ? node.props.label : node.props.text;
       const drawn = drawText(node, content, box, s, text, measured);
       if (drawn) group.children.push(drawn);
+      if (node.type === "button" && node.props.icon) warnings.add("Button icons are not exported");
     }
 
     const children = node.children.flatMap(

@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { commit, createDocument, type RuneDocument, validateDocument } from "../src/index.ts";
+
+let next = 0;
+const ids = (prefix: string) => `${prefix}_frame${String(next++).padStart(4, "0")}`;
+const run = (doc: RuneDocument, ops: unknown[]) =>
+  commit(doc, ops as never, { actor: "user", ids });
+const must = (doc: RuneDocument, ops: unknown[]) => {
+  const result = run(doc, ops);
+  if (!result.ok) throw new Error(result.error.message);
+  return result.doc;
+};
+const svg = {
+  id: "a_icon0001",
+  kind: "vector",
+  name: "Arrow",
+  origin: "drawn",
+  viewBox: [0, 0, 24, 24],
+  rootIds: ["v_path0001"],
+  nodes: { v_path0001: { id: "v_path0001", type: "path", d: "M0 0L10 10" } },
+};
+
+describe("frames on a shared canvas", () => {
+  it("places, moves and clears a page position; a copy never lands on its original", () => {
+    let doc = createDocument({ name: "App", kind: "ui" });
+    doc = must(doc, [
+      {
+        type: "page.add",
+        params: {
+          pageId: "p_login001",
+          name: "Login",
+          slug: "login",
+          artboard: { width: 390, height: 844 },
+          position: { x: 500, y: -20 },
+        },
+      },
+      {
+        type: "page.duplicate",
+        params: { pageId: "p_login001", newPageId: "p_copy0001", name: "C", slug: "c" },
+      },
+      { type: "page.update", params: { pageId: "p_login001", position: { x: 40, y: 0 } } },
+    ]);
+    expect(doc.pages.p_login001?.position).toEqual({ x: 40, y: 0 });
+    expect(doc.pages.p_copy0001?.position).toBeUndefined();
+    expect(validateDocument(JSON.parse(JSON.stringify(doc))).ok).toBe(true);
+    doc = must(doc, [{ type: "page.update", params: { pageId: "p_login001", position: null } }]);
+    expect(doc.pages.p_login001).not.toHaveProperty("position");
+  });
+
+  it("button icons must exist and keep their asset in use", () => {
+    let doc = createDocument({ name: "App", kind: "ui" });
+    const root = doc.pages[doc.pageOrder[0] as string]?.rootId;
+    const button = (assetId: string) => ({
+      type: "node.insert",
+      params: {
+        parentId: root,
+        node: {
+          type: "section",
+          children: [{ type: "button", props: { label: "Go", icon: { assetId, side: "end" } } }],
+        },
+      },
+    });
+    expect(run(doc, [button("a_missing01")]).ok).toBe(false);
+    const added = run(doc, [{ type: "asset.add", params: { asset: svg } }, button("a_icon0001")]);
+    if (!added.ok) throw new Error(added.error.message);
+    doc = added.doc;
+    const removed = run(doc, [{ type: "asset.remove", params: { assetId: "a_icon0001" } }]);
+    expect(removed.ok ? null : removed.error.code).toBe("IN_USE");
+  });
+});

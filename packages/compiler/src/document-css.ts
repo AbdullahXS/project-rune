@@ -31,6 +31,10 @@ const PRELUDE = [
   ".rv{display:block;line-height:0}",
   ".rv>svg{display:block;width:100%;height:100%}",
   ".ri{width:24px;height:24px}",
+  // Icon beside a button's label; it scales with the text and takes its colour.
+  ".rb{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;line-height:0}",
+  ".rb-start{margin-inline-end:.5em}",
+  ".rb-end{margin-inline-start:.5em}",
   "button,a{font:inherit;color:inherit}",
   // Static transitions are decoration: switch them all off for users who ask for reduced motion.
   "@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none !important}}",

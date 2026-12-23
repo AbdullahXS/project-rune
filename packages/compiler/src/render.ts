@@ -129,10 +129,10 @@ export function renderNode(
         aria();
         if (node.props.href) {
           attrs.href = href(node.props.href);
-          return finish("a", [node.props.label]);
+          return finish("a", buttonContent(doc, node));
         }
         attrs.type = "button";
-        return finish("button", [node.props.label]);
+        return finish("button", buttonContent(doc, node));
       case "link":
         aria();
         attrs.href = href(node.props.href);
@@ -178,6 +178,23 @@ export function renderNode(
 
   return visit(id, null, null, 0);
 }
+
+function buttonContent(
+  doc: RuneDocument,
+  { props }: Extract<RuneNode, { type: "button" }>,
+): (RenderElement | string)[] {
+  const asset = props.icon && doc.assets[props.icon.assetId];
+  if (asset?.kind !== "vector") return [props.label];
+  const side = props.icon?.side ?? "start";
+  const icon = element("span", { class: buttonIconClass(props), "aria-hidden": "true" }, [
+    vectorToElement(asset),
+  ]);
+  return side === "end" ? [props.label, icon] : [icon, props.label];
+}
+
+/** No gap next to an empty label, so icon-only buttons stay centred. */
+export const buttonIconClass = (props: Extract<RuneNode, { type: "button" }>["props"]): string =>
+  props.label ? `rb rb-${props.icon?.side ?? "start"}` : "rb";
 
 export interface RenderedPage {
   /** The page root is not an element: its class belongs on `<body>`. */
