@@ -1,6 +1,8 @@
 /** What the organisation's plan allows and how much of it is used. No prices are shown here. */
+
 import { useQuery } from "@tanstack/react-query";
 import type { Org } from "../../api/endpoints.ts";
+import { visit } from "../../api/server.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { endpoints, keys, unwrap, useAction } from "../query.ts";
 import { formatBytes, formatDate, Load, Notice, Section } from "../ui.tsx";
@@ -25,7 +27,7 @@ export default function Plan({ org }: { org: Org }) {
 
   const go = async (send: () => ReturnType<typeof endpoints.billing.portal>) => {
     const r = await action.run(send);
-    if (r) window.location.assign(r.data.url);
+    if (r) await visit(r.data.url);
   };
 
   return (

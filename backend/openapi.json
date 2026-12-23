@@ -740,6 +740,10 @@
       },
       "Capabilities": {
         "properties": {
+          "app_url": {
+            "title": "App Url",
+            "type": "string"
+          },
           "billing": {
             "title": "Billing",
             "type": "boolean"
@@ -761,7 +765,8 @@
           "email",
           "billing",
           "storage",
-          "max_upload_bytes"
+          "max_upload_bytes",
+          "app_url"
         ],
         "title": "Capabilities",
         "type": "object"

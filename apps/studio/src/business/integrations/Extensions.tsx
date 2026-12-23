@@ -18,6 +18,7 @@ import {
   Select,
 } from "../ui.tsx";
 import { ExtensionFrame } from "./Frame.tsx";
+import { describeScope } from "./scopes.ts";
 
 type Installed = components["schemas"]["ExtensionOut"];
 
@@ -47,7 +48,7 @@ function Consent({
           <p>It will be able to:</p>
           <ul className="bz-plain" aria-label="Permissions">
             {permissions.map((s) => (
-              <li key={s}>{describe(s)}</li>
+              <li key={s}>{describeScope(s)}</li>
             ))}
           </ul>
         </>
@@ -56,12 +57,6 @@ function Consent({
       )}
     </FormDialog>
   );
-}
-
-function describe(scope: string) {
-  if (scope === "workspaces:read") return "See workspace names and their clients";
-  const [area, verb] = scope.split(":");
-  return `${verb === "write" ? "Change" : "Read"} ${area}`;
 }
 
 function Settings({ org, item, onClose }: { org: Org; item: Installed; onClose: () => void }) {

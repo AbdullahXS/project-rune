@@ -469,6 +469,9 @@ a.btn:hover {
   flex: 1;
   min-width: 0;
 }
+.bz-grants li > .bz-end {
+  flex: none;
+}
 .bz-chips {
   display: flex;
   flex-wrap: wrap;

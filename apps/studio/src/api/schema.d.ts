@@ -3376,6 +3376,8 @@ export interface components {
     };
     /** Capabilities */
     Capabilities: {
+      /** App Url */
+      app_url: string;
       /** Billing */
       billing: boolean;
       /** Email */

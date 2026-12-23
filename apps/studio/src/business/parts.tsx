@@ -1,9 +1,10 @@
 /** Small pieces used across production, reviews and deliveries. */
 import { useState } from "react";
 import { Button, Dialog } from "../ui/primitives.tsx";
+import { useSite } from "./query.ts";
 
-export const shareUrl = (token: string) =>
-  `${window.location.origin}${window.location.pathname}#/share?token=${encodeURIComponent(token)}`;
+export const shareUrl = (site: string, token: string) =>
+  `${site}#/share?token=${encodeURIComponent(token)}`;
 
 /** Share links are shown once: the server keeps only a hash. */
 export function IssuedLinks({
@@ -13,6 +14,7 @@ export function IssuedLinks({
   links: { who: string; token: string; emailed: boolean }[];
   onClose: () => void;
 }) {
+  const site = useSite();
   const [copied, setCopied] = useState<string | null>(null);
   return (
     <Dialog title="Share links" isOpen onOpenChange={(o) => !o && onClose()}>
@@ -28,12 +30,12 @@ export function IssuedLinks({
               className="input bz-link"
               readOnly
               aria-label={`Link for ${l.who}`}
-              value={shareUrl(l.token)}
+              value={shareUrl(site, l.token)}
               onFocus={(e) => e.target.select()}
             />
             <Button
               onPress={() =>
-                void navigator.clipboard.writeText(shareUrl(l.token)).then(
+                void navigator.clipboard.writeText(shareUrl(site, l.token)).then(
                   () => setCopied(l.token),
                   () => setCopied(null),
                 )

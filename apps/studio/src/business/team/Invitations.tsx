@@ -12,17 +12,26 @@ import {
   ROLE_LABEL,
   ROLE_RANK,
 } from "../permissions.ts";
-import { endpoints, keys, unwrap, useAction, useCapabilities, useWorkspaces } from "../query.ts";
+import {
+  endpoints,
+  keys,
+  unwrap,
+  useAction,
+  useCapabilities,
+  useSite,
+  useWorkspaces,
+} from "../query.ts";
 import { Check, Empty, FormDialog, formatDate, Load, Notice, Select } from "../ui.tsx";
 
 /** The link a person opens to accept; the token stays in the fragment, out of server logs. */
-export const invitationLink = (token: string) =>
-  `${window.location.origin}${window.location.pathname}#/invite?token=${encodeURIComponent(token)}`;
+export const invitationLink = (site: string, token: string) =>
+  `${site}#/invite?token=${encodeURIComponent(token)}`;
 
 /** Shown once: the server keeps only a hash of the token, so it cannot be shown again. */
 function CreatedDialog({ made, onClose }: { made: InvitationCreated; onClose: () => void }) {
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const link = made.token ? invitationLink(made.token) : null;
+  const site = useSite();
+  const link = made.token ? invitationLink(site, made.token) : null;
   return (
     <Dialog title="Invitation created" isOpen onOpenChange={(open) => !open && onClose()}>
       {link ? (

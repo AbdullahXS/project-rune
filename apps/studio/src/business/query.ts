@@ -5,6 +5,7 @@ import { createEndpoints } from "../api/endpoints.ts";
 import type { ApiError, ApiResult } from "../api/errors.ts";
 import { errorMessage } from "../api/messages.ts";
 import { createProductionEndpoints } from "../api/production.ts";
+import { siteUrl } from "../api/server.ts";
 
 export const endpoints = createEndpoints(api);
 export const production = createProductionEndpoints(api);
@@ -56,6 +57,9 @@ export const useCapabilities = () =>
     queryFn: () => unwrap(endpoints.capabilities()),
     staleTime: 5 * 60_000,
   });
+
+/** The start of every link made for someone else. */
+export const useSite = () => siteUrl(useCapabilities().data?.app_url);
 
 export const useMembers = (orgId: string, enabled = true) =>
   useQuery({

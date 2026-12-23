@@ -1,4 +1,4 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 
 const KEY = "rune.server";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -49,6 +49,21 @@ export function apiBase(): string | null {
     chosen = parseServer(localStorage.getItem(KEY) ?? "");
   } catch {}
   return chosen ?? fallback;
+}
+
+/**
+ * Where links for other people start. In the browser that is this page; the Windows app's own address
+ * means nothing elsewhere, so there it is the site the server names.
+ */
+export function siteUrl(named?: string): string {
+  if (!isTauri()) return `${window.location.origin}${window.location.pathname}`;
+  return `${(named ?? apiBase() ?? "").replace(/\/api$/, "").replace(/\/+$/, "")}/`;
+}
+
+/** Shows another site: in the Windows app in the person's browser, never in place of the app. */
+export async function visit(url: string): Promise<void> {
+  if (isTauri()) await invoke("plugin:opener|open_url", { url });
+  else window.location.assign(url);
 }
 
 export const saveServer = (base: string) => localStorage.setItem(KEY, base);

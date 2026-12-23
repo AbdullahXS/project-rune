@@ -180,6 +180,7 @@ export default function Webhooks({ org }: { org: Org }) {
                     <td>
                       <input
                         type="checkbox"
+                        // biome-ignore lint/a11y/useAriaPropsForRole: a checkbox tells its own state
                         role="switch"
                         className="bz-switchbox"
                         aria-label={`Send to ${h.url}`}

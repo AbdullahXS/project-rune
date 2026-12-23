@@ -17,6 +17,7 @@ import {
   Tools,
 } from "../ui.tsx";
 import { Secret } from "./Secret.tsx";
+import { describeScope } from "./scopes.ts";
 
 function NewKey({
   org,
@@ -151,7 +152,7 @@ export default function ApiKeys({ org }: { org: Org }) {
                         <code>{k.prefix}…</code>
                       </small>
                     </td>
-                    <td className="bz-wide">{k.scopes.join(", ")}</td>
+                    <td className="bz-wide">{k.scopes.map(describeScope).join(", ")}</td>
                     <td className="bz-wide">
                       {k.last_used_at ? formatDate(k.last_used_at) : null}
                     </td>

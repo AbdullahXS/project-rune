@@ -1,12 +1,14 @@
 /** Chat notifications, a copy of deliveries to S3, and single sign-on. Secrets are write-only. */
+
 import { useQuery } from "@tanstack/react-query";
+import { isTauri } from "@tauri-apps/api/core";
 import { useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { components } from "../../api/schema.d.ts";
 import { Button, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { atLeast } from "../permissions.ts";
-import { endpoints, keys, unwrap, useAction } from "../query.ts";
+import { endpoints, keys, unwrap, useAction, useSite } from "../query.ts";
 import { Check, ConfirmDialog, FormDialog, Load, More, Notice, Select } from "../ui.tsx";
 
 export type Kind = components["schemas"]["IntegrationOut"]["kind"];
@@ -196,8 +198,8 @@ const FORMS = {
   oidc: SsoForm,
 };
 
-const signInLink = (orgId: string) =>
-  `${window.location.origin}/login?org=${encodeURIComponent(orgId)}`;
+const signInLink = (site: string, orgId: string) =>
+  new URL(`/login?org=${encodeURIComponent(orgId)}`, site).href;
 
 export default function Connections({ org }: { org: Org }) {
   const query = useIntegrations(org.id);
@@ -206,6 +208,7 @@ export default function Connections({ org }: { org: Org }) {
   const [removing, setRemoving] = useState<Item | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const owner = atLeast(org.role, "owner");
+  const site = useSite();
 
   const test = async (item: Item) => {
     setNote(null);
@@ -238,7 +241,7 @@ export default function Connections({ org }: { org: Org }) {
                     {i.configured ? <small>{i.enabled ? "On" : "Off"}</small> : null}
                     {i.last_error ? <small className="field-error">{i.last_error}</small> : null}
                   </span>
-                  <span className="bz-row">
+                  <span className="bz-row bz-end">
                     <Button
                       aria-label={`${i.configured ? "Edit" : "Set up"} ${NAMES[i.kind]}`}
                       onPress={() => setEditing(i)}
@@ -255,17 +258,20 @@ export default function Connections({ org }: { org: Org }) {
                             <MenuItem
                               id="copy"
                               onAction={() =>
-                                void navigator.clipboard.writeText(signInLink(org.id)).then(
+                                void navigator.clipboard.writeText(signInLink(site, org.id)).then(
                                   () => setNote({ ok: true, text: "Sign-in link copied." }),
-                                  () => setNote({ ok: false, text: signInLink(org.id) }),
+                                  () => setNote({ ok: false, text: signInLink(site, org.id) }),
                                 )
                               }
                             >
                               Copy sign-in link
                             </MenuItem>
-                            <MenuItem id="link" onAction={() => void linkAccount()}>
-                              Link my account
-                            </MenuItem>
+                            {/* Linking is tied to the browser that starts it. */}
+                            {isTauri() ? null : (
+                              <MenuItem id="link" onAction={() => void linkAccount()}>
+                                Link my account
+                              </MenuItem>
+                            )}
                           </>
                         ) : null}
                         <MenuItem id="remove" onAction={() => setRemoving(i)}>

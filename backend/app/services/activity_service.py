@@ -102,7 +102,7 @@ async def notify(
     settings = session.info.get("settings")
     if settings is not None and by_email:
         for address in (await activity_repo.emails_of(session, by_email)).values():
-            text = f"{body or title}\n\n{settings.public_app_url}\n"
+            text = f"{body or title}\n\n{settings.public_app_url.rstrip('/')}/#/\n"
             await queue_email(session, settings, address, title[:200], text)
 
 
