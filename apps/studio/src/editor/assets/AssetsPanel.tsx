@@ -7,6 +7,7 @@ import {
   PenTool,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   Type,
 } from "lucide-react";
@@ -30,6 +31,7 @@ import { useEditor, useEditorStore } from "../store-context.tsx";
 import { dropOnPage, placedSize, useDragOntoPage } from "../vector/drag-place.ts";
 import { ArtPreview } from "../vector/Preview.tsx";
 import { addFiles, removeUnused, replaceAsset, usedAssets } from "./asset-commands.ts";
+import { UsesDialog } from "./UsesDialog.tsx";
 
 const GROUPS = [
   { kind: "image", label: "Images" },
@@ -86,6 +88,7 @@ export function AssetsPanel() {
   const [query, setQuery] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [renaming, setRenaming] = useState<Asset | null>(null);
+  const [uses, setUses] = useState<string | null>(null);
   const used = useMemo(() => usedAssets(doc), [doc]);
   const colors = Object.fromEntries(
     Object.entries(doc.dna.color).map(([key, c]) => [
@@ -204,6 +207,7 @@ export function AssetsPanel() {
                             if (key === "insert") insert(asset);
                             else if (key === "edit") store.getState().editVector(asset.id);
                             else if (key === "rename") setRenaming(asset);
+                            else if (key === "uses") setUses(asset.id);
                             else if (key === "replace") {
                               const message = await replaceAsset(store, asset);
                               setErrors(message ? [message] : []);
@@ -229,6 +233,11 @@ export function AssetsPanel() {
                           <MenuItem id="rename" icon={Pencil}>
                             Rename
                           </MenuItem>
+                          {used.has(asset.id) ? (
+                            <MenuItem id="uses" icon={Search}>
+                              {asset.kind === "font" ? "Where used" : "Where used, replace"}
+                            </MenuItem>
+                          ) : null}
                           {asset.kind === "vector" ? null : (
                             <MenuItem id="replace" icon={RefreshCw}>
                               Replace file
@@ -256,6 +265,7 @@ export function AssetsPanel() {
           <Trash2 size={14} aria-hidden /> Delete {unused} unused
         </Button>
       ) : null}
+      {uses ? <UsesDialog assetId={uses} onClose={() => setUses(null)} /> : null}
       {renaming ? <RenameAsset asset={renaming} onClose={() => setRenaming(null)} /> : null}
     </div>
   );

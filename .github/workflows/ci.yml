@@ -318,14 +318,19 @@ jobs:
       - name: Build installers
         run: pnpm --filter @rune/desktop desktop:build
 
-      # From alpha 2 on, whose installer was another one: people must get to the new version from there.
+      # From alpha 2, whose installer was another one, and from the newest released version.
       - name: Install, update and remove Rune
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          gh release download v0.1.0-alpha.2 -R "$GITHUB_REPOSITORY" -p '*_x64-setup.exe' -O "$RUNNER_TEMP/former.exe"
-          node apps/desktop/scripts/check-setup.mjs --former "$(cygpath -w "$RUNNER_TEMP/former.exe")"
+          newest="$(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("v"))] | sort_by(.createdAt) | last.tagName')"
+          for tag in v0.1.0-alpha.2 "$newest"; do
+            echo "from $tag"
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p '*_x64-setup.exe' -O "$RUNNER_TEMP/$tag.exe"
+            node apps/desktop/scripts/check-setup.mjs --former "$(cygpath -w "$RUNNER_TEMP/$tag.exe")"
+          done
           node apps/desktop/scripts/check-setup.mjs
 
       # Unsigned: Windows SmartScreen warns until a code-signing certificate is configured.

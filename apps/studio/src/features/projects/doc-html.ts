@@ -23,17 +23,19 @@ export function frameHtml(
   doc: RuneDocument,
   pageId: string,
   assetUrl?: (assetId: string) => string | undefined,
+  /** Names the elements, for previews that look for one of them. */
+  runeIds = false,
 ): string {
   let pages = cache.get(doc);
   if (!pages) {
     pages = new Map();
     cache.set(doc, pages);
   }
-  const hit = assetUrl ? undefined : pages.get(pageId);
+  const hit = assetUrl || runeIds ? undefined : pages.get(pageId);
   if (hit) return hit;
   const page = renderPage(doc, pageId, {
     mode: "canvas",
-    runeIds: false,
+    runeIds,
     placeholders: Boolean(assetUrl),
     assetUrl,
   });
@@ -46,6 +48,6 @@ export function frameHtml(
     "html{height:auto;overflow:hidden}body{min-height:0}</style></head>",
     `<body class="${page.className}">${toHtml(page.children)}</body></html>`,
   ].join("");
-  if (!assetUrl) pages.set(pageId, html);
+  if (!assetUrl && !runeIds) pages.set(pageId, html);
   return html;
 }

@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { vectorAssetIssues } from "../integrity.ts";
-import { sceneAssets } from "../scene.ts";
 import { AssetSchema } from "../schema/assets.ts";
 import { TOKEN_VALUE_SCHEMAS } from "../schema/dna.ts";
 import {
@@ -22,8 +21,9 @@ import {
   TokenPathSchema,
   type TokenRef,
 } from "../schema/primitives.ts";
-import { STYLE_TARGETS, styleAssetIds } from "../schema/style.ts";
+import { STYLE_TARGETS } from "../schema/style.ts";
 import { forEachTokenRef, parseTokenPath, resolveToken } from "../tokens.ts";
+import { assetUses, visitAssets } from "../uses.ts";
 import { cloneSubtree } from "./clone.ts";
 import {
   ALL_ACTORS,
@@ -377,39 +377,6 @@ function assertImageAsset(draft: DocDraft, id: string) {
   }
 }
 
-function assetUses(draft: DocDraft, assetId: string): number {
-  let uses = 0;
-  for (const node of Object.values(draft.nodes)) {
-    if ("assetId" in node.props && node.props.assetId === assetId) uses++;
-    if (node.type === "button" && node.props.icon?.assetId === assetId) uses++;
-    if (node.type === "instance") {
-      for (const o of Object.values(node.props.overrides ?? {})) if (o.assetId === assetId) uses++;
-    }
-    for (const target of STYLE_TARGETS) {
-      if (styleAssetIds(node.style[target]).includes(assetId)) uses++;
-    }
-  }
-  // An adjusted picture needs the one it was made from.
-  for (const asset of Object.values(draft.assets)) {
-    if (asset.kind === "image" && asset.edit?.source === assetId) uses++;
-  }
-  if (draft.meta.seo?.ogImage === assetId) uses++;
-  for (const page of Object.values(draft.pages)) if (page.seo?.ogImage === assetId) uses++;
-  for (const font of Object.values(draft.dna.font)) if (font.assetId === assetId) uses++;
-  for (const comp of Object.values(draft.compositions ?? {})) {
-    for (const layer of Object.values(comp.layers)) {
-      if ("assetId" in layer.props && layer.props.assetId === assetId) uses++;
-      if (layer.type === "particles" && layer.props.look.kind === "asset") {
-        uses += layer.props.look.assetIds.filter((id) => id === assetId).length;
-      }
-    }
-  }
-  for (const scene of Object.values(draft.scenes ?? {})) {
-    uses += sceneAssets(scene).filter((id) => id === assetId).length;
-  }
-  return uses;
-}
-
 export const assetAdd = defineOp({
   type: "asset.add",
   summary: "Register an image, vector or font asset in the project.",
@@ -448,6 +415,41 @@ export const assetReplace = defineOp({
   },
 });
 
+export const assetSwap = defineOp({
+  type: "asset.swap",
+  summary:
+    "Show another asset of the same kind where one is used now: everywhere, or only in the places named by `uses` (keys from assetUses).",
+  params: z.strictObject({
+    assetId: AssetIdSchema,
+    withId: AssetIdSchema,
+    uses: z.array(z.string().max(200)).min(1).max(5000).optional(),
+  }),
+  actors: ALL_ACTORS,
+  apply(draft, p) {
+    const [old, next] = [p.assetId, p.withId].map((id) => {
+      const asset = Object.hasOwn(draft.assets, id) ? draft.assets[id] : undefined;
+      if (!asset) throw new OpError("NOT_FOUND", `Asset ${id} does not exist`);
+      return asset;
+    });
+    if (old?.kind !== next?.kind) {
+      throw new OpError("INVALID_TARGET", `Asset ${p.withId} is ${next?.kind}`);
+    }
+    if (old?.kind === "font") {
+      // A font token also names the family, so the token itself has to change.
+      throw new OpError("INVALID_TARGET", "Change a font through its token");
+    }
+    const only = p.uses && new Set(p.uses);
+    let swapped = 0;
+    visitAssets(asDoc(draft), (use, id) => {
+      // What an adjusted picture is made from belongs to its adjustments.
+      if (id !== p.assetId || use.at === "source" || (only && !only.has(use.key))) return undefined;
+      swapped++;
+      return p.withId;
+    });
+    if (swapped === 0) throw new OpError("NOT_FOUND", `Asset ${p.assetId} is not used there`);
+  },
+});
+
 export const assetRename = defineOp({
   type: "asset.rename",
   summary: "Rename an asset.",
@@ -469,7 +471,7 @@ export const assetRemove = defineOp({
     if (!Object.hasOwn(draft.assets, p.assetId)) {
       throw new OpError("NOT_FOUND", `Asset ${p.assetId} does not exist`);
     }
-    const uses = assetUses(draft, p.assetId);
+    const uses = assetUses(asDoc(draft), p.assetId).length;
     if (uses > 0) throw new OpError("IN_USE", `Asset ${p.assetId} is used ${uses} time(s)`);
     delete draft.assets[p.assetId];
   },
@@ -488,6 +490,7 @@ export const DOC_OPS = [
   settingsUpdate,
   assetAdd,
   assetReplace,
+  assetSwap,
   assetRename,
   assetRemove,
 ] as const;

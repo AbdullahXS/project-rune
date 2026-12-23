@@ -22,7 +22,7 @@ export async function addFiles(store: EditorStore, files: readonly File[]): Prom
   return errors;
 }
 
-const ACCEPT: Record<Asset["kind"], string[]> = {
+export const ACCEPT: Record<Asset["kind"], string[]> = {
   image: IMAGE_ACCEPT,
   vector: IMAGE_ACCEPT,
   font: FONT_ACCEPT,

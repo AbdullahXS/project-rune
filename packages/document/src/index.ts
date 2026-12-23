@@ -29,4 +29,5 @@ export * from "./schema/type-animation.ts";
 export * from "./text-runs.ts";
 export * from "./tokens.ts";
 export * from "./transaction.ts";
+export * from "./uses.ts";
 export * from "./validate.ts";

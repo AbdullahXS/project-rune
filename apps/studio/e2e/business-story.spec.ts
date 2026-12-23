@@ -286,6 +286,8 @@ test("files are rendered, checked and sent with a manifest", async () => {
   await page.getByText("Save preset", { exact: true }).click();
   await page.getByRole("textbox", { name: "Preset name" }).fill("Sharp pictures");
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  // The first preset brings its menu, which moves the sizes down.
+  await expect(page.getByRole("combobox", { name: "Export preset" })).toBeVisible();
   await size("1x").check();
   await size("2x").uncheck();
   await page

@@ -2,7 +2,11 @@
 
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
-## [Unreleased]
+## [0.1.0-alpha.4]
+### Added
+- **Where used, replace** in the menu of a picture or drawing under Assets: every place it appears, drawn as it looks on its page. Choose another one, see it in each place first, and replace it in all of them or only some, in one step that can be undone. For fonts it lists the places.
+
+## [0.1.0-alpha.3] - 2026-12-23
 ### Added
 - Phase 0 planning document and architecture decision records.
 - `@rune/document` v1: document schema, operations, transactions, undo/redo, validation, migrations, JSON Schemas.
