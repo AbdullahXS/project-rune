@@ -1,5 +1,6 @@
 /**
- * Starts the built Windows app and proves it shows Rune, then makes a project, restarts and finds it again.
+ * Starts the built Windows app and proves it shows Rune, then makes a project, restarts and finds it again,
+ * opens a `.rune` file the way Explorer does (app closed, and app already open) and repairs a damaged project.
  *
  *   pnpm --filter @rune/desktop check:app            (after desktop:build)
  *
@@ -7,12 +8,14 @@
  * With --look it only opens the app and takes a picture, which is safe at any time.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
+const { createDocument } = await import("../../../packages/document/src/index.ts");
+const { packRune } = await import("../../studio/src/features/rune-file.ts");
 const { chromium, expect } = createRequire(join(root, "apps/studio/package.json"))(
   "@playwright/test",
 );
@@ -32,13 +35,14 @@ rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 
 const errors = [];
-async function open() {
-  const app = spawn(exe, [], {
-    env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
-      WEBVIEW2_USER_DATA_FOLDER: join(work, "webview"),
-    },
+const environment = {
+  ...process.env,
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+  WEBVIEW2_USER_DATA_FOLDER: join(work, "webview"),
+};
+async function open(...args) {
+  const app = spawn(exe, args, {
+    env: environment,
   });
   const started = Date.now();
   let browser;
@@ -97,9 +101,57 @@ try {
     }
     await expect(again.locator(".project-title")).toHaveText("Desktop check");
     await again.screenshot({ path: join(work, "4-reopened.png") });
+    await current.close();
+
+    const rune = (name) => {
+      const file = join(work, `${name}.rune`);
+      writeFileSync(file, packRune(createDocument({ name })));
+      return file;
+    };
+    current = await open(rune("From Explorer"));
+    const third = current.page;
+    await expect(third.locator(".project-title")).toHaveText("From Explorer");
+    spawn(exe, [rune("While open")], { env: environment }); // hands over to the running window
+    await expect(third.locator(".project-title")).toHaveText("While open");
+    console.log("opens .rune files");
+
+    writeFileSync(join(work, "text.rune"), "not a project");
+    spawn(exe, [join(work, "text.rune")], { env: environment });
+    await expect(third.getByRole("dialog", { name: "File not opened" })).toBeVisible();
+    await third.getByRole("button", { name: "Close" }).last().click();
+    console.log("refuses a file that is not a project");
+
+    await third.waitForTimeout(500);
+    const id = /#\/p\/([\w-]+)/.exec(third.url())[1];
+    await current.close();
+    const stored = join(
+      library,
+      "documents",
+      `r-${id.replace(/[A-Z]/g, (c) => `=${c.toLowerCase()}`)}.bin`,
+    );
+    if (!existsSync(stored))
+      throw new Error(`No ${stored} in ${readdirSync(join(library, "documents"))}`);
+    writeFileSync(stored, '{"half": "a docu');
+    current = await open();
+    const last = current.page;
+    await last.evaluate((p) => {
+      location.hash = `#/p/${p}`;
+    }, id);
+    await last
+      .getByRole("button", { name: /last good|Restore|Open/i })
+      .first()
+      .waitFor();
+    await last.screenshot({ path: join(work, "5-damaged.png") });
+    await last
+      .getByRole("button", { name: /last good|Restore/i })
+      .first()
+      .click();
+    await expect(last.locator(".project-title")).toContainText("While open");
+    await last.screenshot({ path: join(work, "6-restored.png") });
+    console.log("restores a damaged project");
   }
   if (errors.length) throw new Error(`Errors in the app:\n${errors.join("\n")}`);
-  console.log(look ? "PASSED: the app shows Rune" : "PASSED: shows, creates, restarts, reopens");
+  console.log(look ? "PASSED: the app shows Rune" : "PASSED");
 } catch (error) {
   await current?.page.screenshot({ path: join(work, "failed.png") }).catch(() => {});
   console.error("FAILED:", error.message, errors);
