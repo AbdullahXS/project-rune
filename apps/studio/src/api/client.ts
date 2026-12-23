@@ -1,7 +1,10 @@
+import { isTauri } from "@tauri-apps/api/core";
 import createClient from "openapi-fetch";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { createDesktopTokens } from "./desktop-tokens.ts";
 import { type ApiResult, networkError, toApiError } from "./errors.ts";
 import type { components, paths } from "./schema";
+import { apiBase } from "./server.ts";
 import { cookieTokens, type TokenStrategy } from "./tokens.ts";
 import { type SendForm, type UploadOptions, xhrSend } from "./upload.ts";
 
@@ -347,8 +350,16 @@ export function createApi(options: ApiOptions): Api {
   };
 }
 
-const rawBase = import.meta.env.VITE_API_URL;
-/** App-wide instance. Never holds a secret: auth lives in HttpOnly cookies the page cannot read. */
+const noServer: typeof fetch = async () => {
+  throw new TypeError("No server has been chosen");
+};
+const base = apiBase();
+/**
+ * App-wide instance. In the browser, auth lives in HttpOnly cookies the page cannot read; the
+ * desktop app keeps its refresh token in the system's credential store.
+ */
 export const api: Api = createApi({
-  baseUrl: typeof rawBase === "string" && rawBase ? rawBase : "/api",
+  baseUrl: base ?? "https://no-server.invalid",
+  ...(base === null && { fetch: noServer }),
+  ...(isTauri() && { tokens: createDesktopTokens() }),
 });

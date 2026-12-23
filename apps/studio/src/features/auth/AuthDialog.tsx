@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Form } from "react-aria-components";
 import { api } from "../../api/client.ts";
@@ -5,6 +6,7 @@ import { errorMessage } from "../../api/messages.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
 import { useAuthDialog } from "./auth-dialog-store.ts";
 import { type AuthFeedback, authFeedback } from "./messages.ts";
+import { ServerSetting } from "./ServerSetting.tsx";
 
 const EMPTY: AuthFeedback = { fields: {} };
 
@@ -120,6 +122,7 @@ export function AuthDialog() {
             ? "An account lets you back up projects to the cloud and open them on other devices."
             : "Sign in to sync your projects. Everything still works without an account."}
         </p>
+        {isTauri() ? <ServerSetting /> : null}
         {feedback.form ? (
           <div className="notice" role="alert" style={{ marginBottom: 0 }}>
             {feedback.form}

@@ -8,9 +8,7 @@ import { type Route, useRoute } from "./router.ts";
 import { EXTRA_ROUTES } from "./routes.ts";
 
 // The editor is the heaviest part of the app; the projects page does not need it.
-const EditorRoute = lazy(() =>
-  import("../editor/EditorRoute.tsx").then((m) => ({ default: m.EditorRoute })),
-);
+const EditorRoute = lazy(() => import("./studio-editor.tsx"));
 
 function Screen({ route }: { route: Route }) {
   if (route.name === "editor") return <EditorRoute key={route.id} id={route.id} />;
