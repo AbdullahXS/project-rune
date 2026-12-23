@@ -28,7 +28,8 @@ from app.storage import create_storage
 
 KINDS = ("slack", "teams", "discord", "s3_export", "oidc")
 CHAT = ("slack", "teams", "discord")
-UPLOAD_TIMEOUT = 300.0
+# Well inside the queue's five-minute lock, so a slow upload is never picked up a second time.
+UPLOAD_TIMEOUT = 240.0
 # The settings that decide who receives, or is authenticated with, the stored secret.
 DESTINATIONS = {"oidc": ("issuer",), "s3_export": ("endpoint",)}
 
