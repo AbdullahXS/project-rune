@@ -11,17 +11,17 @@ describe("prototype links", () => {
       [
         {
           type: "page.add",
-          params: { pageId: "p_two", rootId: "n_two", name: "Two", slug: "two" },
+          params: { pageId: "p_secondpage", rootId: "n_secondroot", name: "Two", slug: "two" },
         },
         {
           type: "node.insert",
-          params: { parentId: base.pages[home]!.rootId, node: { id: "n_s", type: "section" } },
+          params: { parentId: base.pages[home]!.rootId, node: { id: "n_section1", type: "section" } },
         },
         {
           type: "node.insert",
           params: {
-            parentId: "n_s",
-            node: { id: "n_b", type: "button", props: { label: "Go", href: "/two" } },
+            parentId: "n_section1",
+            node: { id: "n_button1", type: "button", props: { label: "Go", href: "/two" } },
           },
         },
       ],
@@ -29,10 +29,10 @@ describe("prototype links", () => {
     );
     if (!result.ok) throw new Error(result.error.message);
     const doc = result.doc;
-    expect(pageLinks(doc)).toEqual([{ nodeId: "n_b", from: home, to: "p_two" }]);
+    expect(pageLinks(doc)).toEqual([{ nodeId: "n_button1", from: home, to: "p_secondpage" }]);
     expect(hrefForPage(doc, home)).toBe("/");
     expect(pageForHref(doc, "/")).toBe(home);
-    expect(pageForHref(doc, "/two#part")).toBe("p_two");
+    expect(pageForHref(doc, "/two#part")).toBe("p_secondpage");
     for (const href of [undefined, "https://example.com", "//two", "#part", "/missing"]) {
       expect(pageForHref(doc, href)).toBeNull();
     }
