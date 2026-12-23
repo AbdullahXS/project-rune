@@ -83,7 +83,7 @@ describe("NewProjectDialog", () => {
   it("creates a website template with the name prefilled from it", async () => {
     await open();
     click(radio("saas-product"));
-    click(button("Create project"));
+    click(button("Create"));
     const doc = await created();
     expect(doc.meta.name).toBe("SaaS product");
     expect(doc.pageOrder).toHaveLength(3);
@@ -100,7 +100,7 @@ describe("NewProjectDialog", () => {
     );
     click(card?.querySelector("input"));
     typeName("Harbor");
-    click(button("Create project"));
+    click(button("Create"));
     const doc = await created();
     expect(doc.meta).toMatchObject({ name: "Harbor", kind: "ui" });
     expect(doc.pageOrder.map((p) => doc.pages[p]?.name)).toEqual([
@@ -114,7 +114,7 @@ describe("NewProjectDialog", () => {
   it("Blank still creates an empty one-page website", async () => {
     await open();
     typeName("Empty");
-    click(button("Create project"));
+    click(button("Create"));
     const doc = await created();
     expect(doc.pageOrder).toHaveLength(1);
     expect(doc.nodes[doc.pages[doc.pageOrder[0] as string]?.rootId as string]?.children).toEqual(

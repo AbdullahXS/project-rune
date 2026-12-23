@@ -55,13 +55,15 @@ test(".rune export, delete, import round-trips the project", async ({ page }, te
 
   // Delete the project
   await page.getByRole("button", { name: "Back to projects" }).click();
-  await page.getByRole("button", { name: "Delete Round trip" }).click();
+  await page.getByRole("button", { name: "Actions for Round trip" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByText("No projects yet")).toBeVisible();
+  await expect(page.getByText("No projects", { exact: true })).toBeVisible();
 
   // Import
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Import .rune" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import .rune" }).click();
   await (await chooser).setFiles(file);
   await expect(page.getByRole("button", { name: "Insert" })).toBeVisible();
   await expect(page.locator(".project-title")).toHaveText("Round trip");

@@ -72,7 +72,8 @@ test("an imported image survives reload and a .rune round trip into a clean brow
   await fresh.addInitScript(disablePickers);
   await fresh.goto("/");
   const open = fresh.waitForEvent("filechooser");
-  await fresh.getByRole("button", { name: "Import .rune" }).click();
+  await fresh.getByRole("button", { name: "More", exact: true }).click();
+  await fresh.getByRole("menuitem", { name: "Import .rune" }).click();
   await (await open).setFiles(file);
   const freshImg = canvas(fresh).locator("img");
   await expect.poll(() => loaded(freshImg)).toBe(240);

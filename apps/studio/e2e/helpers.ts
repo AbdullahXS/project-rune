@@ -8,7 +8,7 @@ export async function createProject(page: Page, name = "Landing test") {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill(name);
-  await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("button", { name: "Insert" })).toBeVisible();
   await expect(page.locator('iframe[title="Page preview"]')).toBeVisible();
 }

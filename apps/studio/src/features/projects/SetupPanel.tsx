@@ -22,6 +22,7 @@ import {
 } from "./new-project-state.ts";
 
 const FEW = 7;
+const PRINT = new Set(SIZE_GROUPS.find((g) => g.id === "print")?.presets.map((p) => p.id));
 
 function Swatch({
   value,
@@ -102,10 +103,10 @@ export function SetupPanel({
         ) : null}
       </div>
       <p className="np-caption" aria-live="polite">
-        <strong>{entry?.name ?? "Blank"}</strong>
-        {preview && current ? ` · ${preview.pages[current]?.name}` : ""}
+        <span className="sr-only">{entry?.name ?? "Blank"}. </span>
+        {preview && current ? preview.pages[current]?.name : ""}
         {previewSize && state.kind !== "website"
-          ? ` · ${previewSize.width} × ${previewSize.height} px`
+          ? ` · ${previewSize.width} × ${previewSize.height}`
           : ""}
       </p>
 
@@ -239,14 +240,12 @@ export function SetupPanel({
             ) : null}
             {!size ? (
               <p className="field-error" role="alert">
-                Each side must work out to between 16 and 10,000 px.
+                16 to 10,000 px per side
               </p>
-            ) : !entry ? (
+            ) : !entry || PRINT.has(sizeId) ? (
               <p className="field-hint">
-                {size.width} × {size.height} px. Physical sizes use 96 px per inch.
+                {size.width} × {size.height} px · 96 dpi
               </p>
-            ) : SIZE_GROUPS.find((g) => g.id === "print")?.presets.some((p) => p.id === sizeId) ? (
-              <p className="field-hint">{SIZE_GROUPS.find((g) => g.id === "print")?.note}</p>
             ) : null}
           </>
         ) : null}
@@ -282,8 +281,13 @@ export function SetupPanel({
               />
             ))}
           </div>
-          <button type="button" className="np-link" onClick={() => setAllPalettes((v) => !v)}>
-            {allPalettes ? "Fewer palettes" : `All ${PALETTES.length} palettes`}
+          <button
+            type="button"
+            className="np-link"
+            aria-label={allPalettes ? "Fewer palettes" : "All palettes"}
+            onClick={() => setAllPalettes((v) => !v)}
+          >
+            {allPalettes ? "Less" : "All"}
           </button>
         </fieldset>
 
@@ -308,7 +312,7 @@ export function SetupPanel({
           aria-expanded={more}
           onClick={() => setMore((v) => !v)}
         >
-          {more ? "Fewer options" : "More options"}
+          {more ? "Less" : "More"}
         </button>
         {more ? (
           <label className="field">

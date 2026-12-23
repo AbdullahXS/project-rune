@@ -1,7 +1,7 @@
 import type { RuneDocument } from "@rune/document";
 import { categoriesFor, type ProjectKind } from "@rune/patterns/catalog";
 import { resolveTheme } from "@rune/patterns/theme";
-import { AppWindow, Palette, Smartphone } from "lucide-react";
+import { AppWindow, Palette, Plus, Smartphone } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Form, Radio, RadioGroup } from "react-aria-components";
 import { navigate } from "../../app/router.ts";
@@ -26,10 +26,10 @@ import { SetupPanel } from "./SetupPanel.tsx";
 import "./projects.css";
 import { useSeen } from "./use-seen.ts";
 
-const TYPES: { kind: ProjectKind; icon: typeof AppWindow; note: string }[] = [
-  { kind: "website", icon: AppWindow, note: "Responsive pages you can export as a site" },
-  { kind: "ui", icon: Smartphone, note: "App screens on one canvas, linked together" },
-  { kind: "graphic", icon: Palette, note: "Posts, slides, print and ads at exact sizes" },
+const TYPES: { kind: ProjectKind; icon: typeof AppWindow }[] = [
+  { kind: "website", icon: AppWindow },
+  { kind: "ui", icon: Smartphone },
+  { kind: "graphic", icon: Palette },
 ];
 
 /** Gallery previews are built once per session; they always show the template's own look. */
@@ -192,48 +192,32 @@ export function NewProjectDialog({
           void create();
         }}
       >
-        <RadioGroup
-          aria-label="Type of work"
-          className="np-types"
-          value={state.kind}
-          onChange={(v) => {
-            setState((s) => choose(s, { kind: v as ProjectKind }));
-            setCategory("");
-            setQuery("");
-            galleryRef.current?.scrollTo?.({ top: 0 });
-          }}
-        >
-          {TYPES.map(({ kind, icon: Icon, note }) => (
-            <Radio key={kind} value={kind} className="np-type" data-kind={kind}>
-              <span className="np-type-mark" aria-hidden>
-                <Icon size={18} strokeWidth={1.75} />
-              </span>
-              <span className="np-type-text">
-                <span className="np-type-name">{KIND_LABEL[kind]}</span>
-                <span className="np-type-note">{note}</span>
-              </span>
-            </Radio>
-          ))}
-        </RadioGroup>
-
         <div className="np-body">
-          <section className="np-browse" aria-label="Templates">
-            <input
-              type="search"
-              className="input np-search"
-              aria-label="Search templates"
-              placeholder={`Search ${KIND_LABEL[state.kind].toLowerCase()} templates`}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-            />
-            <fieldset className="np-chips">
+          <div className="np-source">
+            <RadioGroup
+              aria-label="Type of work"
+              className="np-types"
+              value={state.kind}
+              onChange={(v) => {
+                setState((s) => choose(s, { kind: v as ProjectKind }));
+                setCategory("");
+                setQuery("");
+                galleryRef.current?.scrollTo?.({ top: 0 });
+              }}
+            >
+              {TYPES.map(({ kind, icon: Icon }) => (
+                <Radio key={kind} value={kind} className="np-type">
+                  <Icon size={16} strokeWidth={1.5} aria-hidden />
+                  <span>{KIND_LABEL[kind]}</span>
+                </Radio>
+              ))}
+            </RadioGroup>
+            <fieldset className="np-categories">
               <legend className="sr-only">Category</legend>
               {["", ...categories].map((c) => (
                 <button
                   key={c || "all"}
                   type="button"
-                  className="np-chip"
                   aria-pressed={category === c}
                   onClick={() => setCategory(c)}
                 >
@@ -241,6 +225,18 @@ export function NewProjectDialog({
                 </button>
               ))}
             </fieldset>
+          </div>
+
+          <section className="np-browse" aria-label="Templates">
+            <input
+              type="search"
+              className="input np-search"
+              aria-label="Search templates"
+              placeholder="Search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+            />
             {/* Enter on a card creates the project (a radio has no implicit submit). */}
             {/* biome-ignore lint/a11y/noStaticElementInteractions: key handler delegates for the radio cards inside */}
             <div
@@ -259,48 +255,26 @@ export function NewProjectDialog({
                 onChange={(id) => setState((s) => choose(s, { templateId: id }))}
                 className="np-gallery"
               >
-                <Radio
-                  value={BLANK}
-                  className="template-card"
-                  aria-label="Blank. Start from scratch."
-                >
-                  <div className="template-preview template-blank" aria-hidden>
-                    <span>+</span>
+                <Radio value={BLANK} className="template-card">
+                  <div
+                    className="template-preview template-blank"
+                    data-kind={state.kind}
+                    aria-hidden
+                  >
+                    <span>
+                      <Plus size={20} strokeWidth={1.5} />
+                    </span>
                   </div>
                   <span className="template-name">Blank</span>
-                  <span className="template-desc">
-                    {state.kind === "website"
-                      ? "An empty page; add sections as you go."
-                      : state.kind === "ui"
-                        ? "One empty screen for the device you choose."
-                        : "An empty artboard at any size."}
-                  </span>
                 </Radio>
                 {entries.map((e) => (
                   <Radio key={e.id} value={e.id} className="template-card" data-template={e.id}>
                     <GalleryThumb kind={e.kind} id={e.id} />
                     <span className="template-name">{e.name}</span>
-                    <span className="template-desc">{e.description}</span>
-                    <span className="template-meta">
-                      {e.category} · {e.frames.length}{" "}
-                      {e.kind === "website"
-                        ? e.frames.length === 1
-                          ? "page"
-                          : "pages"
-                        : e.kind === "ui"
-                          ? "screens"
-                          : e.frames.length === 1
-                            ? "design"
-                            : "frames"}
-                    </span>
                   </Radio>
                 ))}
               </RadioGroup>
-              {entries.length === 0 ? (
-                <p className="hint">
-                  No template matches. Clear the search or pick another category.
-                </p>
-              ) : null}
+              {entries.length === 0 ? <p className="home-note">No matches</p> : null}
             </div>
           </section>
 
@@ -328,7 +302,7 @@ export function NewProjectDialog({
           <div className="dialog-actions">
             <Button onPress={onClose}>Cancel</Button>
             <Button variant="primary" type="submit" isDisabled={busy || !sizeOk}>
-              Create project
+              Create
             </Button>
           </div>
         </div>

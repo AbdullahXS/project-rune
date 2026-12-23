@@ -1,7 +1,19 @@
 import { commit, createId, loadDocument } from "@rune/document";
-import { CloudUpload, Copy, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  Building2,
+  Cloud,
+  CloudUpload,
+  Copy,
+  Ellipsis,
+  FileUp,
+  LayoutGrid,
+  List,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { Form } from "react-aria-components";
+import { Form, Menu, MenuTrigger, Popover, Button as RacButton } from "react-aria-components";
 import { api, type RemoteProjectSummary } from "../../api/client.ts";
 import { navigate } from "../../app/router.ts";
 import { getPlatform, type ProjectSummary } from "../../platform/index.ts";
@@ -9,19 +21,72 @@ import { useSession } from "../../sync/hooks.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { mergeProjects, type ProjectRow } from "../../sync/status.ts";
 import { Wordmark } from "../../ui/Brand.tsx";
-import { Button, Dialog, IconButton, TextField } from "../../ui/primitives.tsx";
+import { Button, Dialog, MenuItem, Segmented, TextField } from "../../ui/primitives.tsx";
 import { ThemeToggle } from "../../ui/ThemeToggle.tsx";
 import { AccountMenu } from "../auth/AccountMenu.tsx";
 import { importProject } from "../project-files.ts";
 import { ConflictDialog } from "../sync/ConflictDialog.tsx";
 import { SyncBadge } from "../sync/SyncBadge.tsx";
 import { KIND_LABEL, timeAgo } from "./format.ts";
+import { ProjectThumb } from "./ProjectThumb.tsx";
 import { StorageNote } from "./StorageNote.tsx";
+import "./projects.css";
 
 // Templates and their previews are only needed once someone starts a project.
 const NewProjectDialog = lazy(() =>
   import("./NewProjectDialog.tsx").then((m) => ({ default: m.NewProjectDialog })),
 );
+
+type View = "grid" | "list";
+type Sort = "edited" | "name";
+type Kind = "all" | keyof typeof KIND_LABEL;
+
+const VIEW_KEY = "rune.home.view";
+const storedView = (): View => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+  } catch {
+    return "grid";
+  }
+};
+
+/** A "…" button with its menu. */
+function More({
+  label,
+  isOpen,
+  onOpenChange,
+  children,
+}: {
+  label: string;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <MenuTrigger {...(isOpen !== undefined && { isOpen })} {...(onOpenChange && { onOpenChange })}>
+      <RacButton aria-label={label} className="btn btn-icon home-more">
+        <Ellipsis size={16} strokeWidth={1.5} aria-hidden />
+      </RacButton>
+      <Popover placement="bottom end" offset={4}>
+        <Menu className="menu">{children}</Menu>
+      </Popover>
+    </MenuTrigger>
+  );
+}
+
+/** True while the toolbar is too narrow for its own controls (matches projects.css). */
+function useNarrow() {
+  const query = "(max-width: 720px)";
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(query).matches ?? false);
+  useEffect(() => {
+    const media = window.matchMedia?.(query);
+    if (!media) return;
+    const change = () => setNarrow(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  return narrow;
+}
 
 function RenameDialog({
   project,
@@ -83,7 +148,19 @@ export function ProjectsHome() {
   const [resolving, setResolving] = useState<ProjectSummary | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<"edited" | "name">("edited");
+  const [sort, setSort] = useState<Sort>("edited");
+  const [kind, setKind] = useState<Kind>("all");
+  const [view, setViewState] = useState<View>(storedView);
+  const [menu, setMenu] = useState<string | null>(null);
+  const narrow = useNarrow();
+  const setView = (next: View) => {
+    setViewState(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Private windows may refuse storage; the choice then lasts for this visit.
+    }
+  };
   const session = useSession();
   const signedIn = session.status === "signedIn";
 
@@ -112,8 +189,8 @@ export function ProjectsHome() {
       setRemote(null);
       setCloudNote(
         r.error.kind === "network"
-          ? "Cloud projects can't be loaded right now. Your local projects are unaffected."
-          : "Cloud projects could not be loaded. Your local projects are unaffected.",
+          ? "Offline. Cloud projects are hidden."
+          : "Cloud projects could not be loaded.",
       );
     }
   }, []);
@@ -126,11 +203,13 @@ export function ProjectsHome() {
   const rows = useMemo(() => mergeProjects(projects ?? [], remote), [projects, remote]);
   const shown = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    const found = rows.filter((r) => r.name.toLocaleLowerCase().includes(needle));
+    const found = rows.filter(
+      (r) => r.name.toLocaleLowerCase().includes(needle) && (kind === "all" || r.kind === kind),
+    );
     return sort === "name"
       ? found.sort((a, b) => a.name.localeCompare(b.name))
       : found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [rows, query, sort]);
+  }, [rows, query, sort, kind]);
 
   /** A copy under a new id. Assets are content-addressed, so the files are shared. */
   const duplicate = async (p: ProjectSummary) => {
@@ -177,124 +256,203 @@ export function ProjectsHome() {
     navigate({ name: "editor", id: result.id });
   };
 
+  const loaded = projects !== null;
+  const empty = loaded && rows.length === 0;
+
+  const actions = (row: ProjectRow) => {
+    const local = row.local;
+    if (!local) return null;
+    return (
+      <More
+        label={`Actions for ${row.name}`}
+        isOpen={menu === row.key}
+        onOpenChange={(open) => setMenu(open ? row.key : null)}
+      >
+        <MenuItem icon={Pencil} onAction={() => setRenaming(local)}>
+          Rename
+        </MenuItem>
+        <MenuItem icon={Copy} onAction={() => void duplicate(local)}>
+          Duplicate
+        </MenuItem>
+        {row.badge === "local" && signedIn ? (
+          <MenuItem icon={CloudUpload} onAction={() => void upload(local)}>
+            Upload
+          </MenuItem>
+        ) : null}
+        <MenuItem icon={Trash2} onAction={() => setDeleting(local)}>
+          Delete
+        </MenuItem>
+      </More>
+    );
+  };
+
   return (
     <main className="home">
-      <div className="home-inner">
-        <div className="brand">
-          <Wordmark height={26} />
-        </div>
-        <div className="home-head">
-          <h1>Projects</h1>
-          <Button onPress={() => void importFile()}>
-            <FileUp size={15} aria-hidden /> Import .rune
+      <header className="home-bar">
+        <Wordmark height={16} />
+        {empty ? (
+          <span className="spacer" />
+        ) : (
+          <>
+            <input
+              type="search"
+              className="input home-search"
+              aria-label="Search projects"
+              placeholder="Search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <span className="spacer" />
+            <select
+              className="input home-select home-wide"
+              aria-label="Type"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as Kind)}
+            >
+              <option value="all">All types</option>
+              {Object.entries(KIND_LABEL).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              className="input home-select home-wide"
+              aria-label="Sort projects"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+            >
+              <option value="edited">Last edited</option>
+              <option value="name">Name</option>
+            </select>
+            <span className="home-wide">
+              <Segmented<View>
+                label="View"
+                value={view}
+                onChange={setView}
+                iconOnly
+                options={[
+                  { id: "grid", label: "Grid", icon: LayoutGrid, title: "Grid" },
+                  { id: "list", label: "List", icon: List, title: "List" },
+                ]}
+              />
+            </span>
+          </>
+        )}
+        {empty ? null : (
+          <Button
+            variant="primary"
+            className="home-new"
+            aria-label="New project"
+            onPress={() => setCreating(true)}
+          >
+            <Plus size={16} strokeWidth={1.5} aria-hidden />
+            <span className="home-new-label">New project</span>
           </Button>
-          <Button variant="primary" onPress={() => setCreating(true)}>
-            <Plus size={15} aria-hidden /> New project
-          </Button>
-          <Button variant="ghost" onPress={() => (window.location.hash = "#/b/")}>
+        )}
+        <More label="More">
+          <MenuItem icon={FileUp} onAction={() => void importFile()}>
+            Import .rune
+          </MenuItem>
+          <MenuItem icon={Building2} onAction={() => (window.location.hash = "#/b/")}>
             Organisations
-          </Button>
-          <ThemeToggle />
-          <AccountMenu />
-        </div>
-        {session.status !== "signedIn" ? (
-          <p className="hint row-note">
-            Projects are stored in this browser and work offline. Sign in to back them up and open
-            them on other devices.
+          </MenuItem>
+          {narrow && !empty ? (
+            <>
+              <MenuItem
+                icon={view === "grid" ? List : LayoutGrid}
+                onAction={() => setView(view === "grid" ? "list" : "grid")}
+              >
+                {view === "grid" ? "List view" : "Grid view"}
+              </MenuItem>
+              <MenuItem onAction={() => setSort(sort === "edited" ? "name" : "edited")}>
+                {sort === "edited" ? "Sort by name" : "Sort by date"}
+              </MenuItem>
+              {(["all", ...Object.keys(KIND_LABEL)] as Kind[])
+                .filter((k) => k !== kind)
+                .map((k) => (
+                  <MenuItem key={k} onAction={() => setKind(k)}>
+                    {k === "all" ? "All types" : `Only ${KIND_LABEL[k]}`}
+                  </MenuItem>
+                ))}
+            </>
+          ) : null}
+        </More>
+        <ThemeToggle />
+        <AccountMenu />
+      </header>
+
+      <div className="home-body">
+        {cloudNote ? (
+          <p className="home-note" role="status">
+            {cloudNote}
           </p>
         ) : null}
-        {cloudNote ? <p className="hint row-note">{cloudNote}</p> : null}
         {notice ? (
           <div className="notice" role="alert">
             {notice}
           </div>
         ) : null}
-        {projects === null ? null : rows.length === 0 ? (
-          <div className="empty">
-            <h2>No projects yet</h2>
-            <p>Projects are stored privately in this browser. Start one to open the editor.</p>
+        {projects === null ? null : <StorageNote revision={projects.length} />}
+        {!loaded ? null : empty ? (
+          <div className="home-empty">
+            <h1>No projects</h1>
             <Button variant="primary" onPress={() => setCreating(true)}>
-              <Plus size={15} aria-hidden /> New project
+              New project
             </Button>
           </div>
         ) : (
           <>
-            <div className="home-filter">
-              <input
-                type="search"
-                className="input"
-                aria-label="Search projects"
-                placeholder="Search projects"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <select
-                className="input"
-                aria-label="Sort projects"
-                value={sort}
-                onChange={(e) => setSort(e.target.value as "edited" | "name")}
-              >
-                <option value="edited">Last edited</option>
-                <option value="name">Name</option>
-              </select>
-            </div>
-            {shown.length === 0 ? <p className="hint">No project matches "{query}".</p> : null}
-            <ul className="project-list">
+            <h1 className="sr-only">Projects</h1>
+            {shown.length === 0 ? <p className="home-note">No matches</p> : null}
+            <ul className="home-items" data-view={view}>
               {shown.map((row) => (
-                <li key={row.key} className="project-row">
+                <li
+                  key={row.key}
+                  className="project-row"
+                  onContextMenu={(e) => {
+                    if (!row.local) return;
+                    e.preventDefault();
+                    setMenu(row.key);
+                  }}
+                >
                   <button
                     type="button"
                     className="project-open"
                     disabled={busyKey === row.key}
                     onClick={() => void openRow(row)}
                   >
+                    {row.local ? (
+                      <ProjectThumb id={row.local.id} updatedAt={row.updatedAt} />
+                    ) : (
+                      <span className="home-thumb" aria-hidden>
+                        <Cloud size={20} strokeWidth={1.5} />
+                      </span>
+                    )}
                     <span className="project-name">{row.name}</span>
                     <span className="project-meta">
-                      {KIND_LABEL[row.kind as keyof typeof KIND_LABEL] ?? row.kind}
-                      {row.local
-                        ? ` · ${row.local.pageCount} ${row.local.pageCount === 1 ? "page" : "pages"}`
-                        : ""}{" "}
-                      ·{" "}
-                      {busyKey === row.key && !row.local ? "Downloading…" : timeAgo(row.updatedAt)}
+                      <span className="home-kind">
+                        {KIND_LABEL[row.kind as keyof typeof KIND_LABEL] ?? row.kind}
+                      </span>
+                      <span>
+                        {busyKey === row.key && !row.local
+                          ? "Downloading…"
+                          : timeAgo(row.updatedAt)}
+                      </span>
                     </span>
                   </button>
-                  {signedIn || row.badge !== "local" ? <SyncBadge badge={row.badge} /> : null}
-                  {row.local && row.badge === "conflict" ? (
-                    <Button onPress={() => setResolving(row.local ?? null)}>Resolve</Button>
-                  ) : null}
-                  {row.local && row.badge === "local" && signedIn ? (
-                    <IconButton
-                      icon={CloudUpload}
-                      label={`Upload ${row.name} to cloud`}
-                      isDisabled={busyKey === row.key}
-                      onPress={() => row.local && void upload(row.local)}
-                    />
-                  ) : null}
-                  {row.local ? (
-                    <>
-                      <IconButton
-                        icon={Pencil}
-                        label={`Rename ${row.name}`}
-                        onPress={() => setRenaming(row.local ?? null)}
-                      />
-                      <IconButton
-                        icon={Copy}
-                        label={`Duplicate ${row.name}`}
-                        onPress={() => row.local && void duplicate(row.local)}
-                      />
-                      <IconButton
-                        icon={Trash2}
-                        label={`Delete ${row.name}`}
-                        onPress={() => setDeleting(row.local ?? null)}
-                      />
-                    </>
-                  ) : null}
+                  <span className="home-side">
+                    {signedIn || row.badge !== "local" ? <SyncBadge badge={row.badge} /> : null}
+                    {row.local && row.badge === "conflict" ? (
+                      <Button onPress={() => setResolving(row.local ?? null)}>Resolve</Button>
+                    ) : null}
+                    {actions(row)}
+                  </span>
                 </li>
               ))}
             </ul>
           </>
         )}
-        {projects === null ? null : <StorageNote revision={projects.length} />}
       </div>
       {creating ? (
         <Suspense fallback={null}>
@@ -319,8 +477,8 @@ export function ProjectsHome() {
         onOpenChange={(o) => !o && setDeleting(null)}
       >
         <p>
-          "{deleting?.name}" will be removed from this browser.
-          {deleting?.cloud ? " Its cloud copy is kept." : ""} This cannot be undone.
+          “{deleting?.name}” will be deleted from this browser.
+          {deleting?.cloud ? " The cloud copy stays." : " This cannot be undone."}
         </p>
         <div className="dialog-actions">
           <Button onPress={() => setDeleting(null)}>Cancel</Button>

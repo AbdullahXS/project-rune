@@ -11,6 +11,7 @@ import { type KeyboardEvent, useMemo, useState } from "react";
 import { FrameThumb } from "../features/projects/FrameThumb.tsx";
 import { blockPreview, insertBlock, insertPattern } from "./insert-pattern.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
+import "../features/projects/projects.css";
 import "./insert-picker.css";
 
 type Tab = "sections" | "ui" | "graphic";
@@ -100,6 +101,7 @@ export default function InsertPanel({ onDone }: { onDone: () => void }) {
       : ["ui", "graphic"];
   const [tab, setTab] = useState<Tab>(tabs[0] as Tab);
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
 
   const entries = useMemo<Entry[]>(() => {
@@ -126,16 +128,52 @@ export default function InsertPanel({ onDone }: { onDone: () => void }) {
   }, [tab, store]);
 
   const needle = query.trim().toLocaleLowerCase();
-  const shown = needle
-    ? entries.filter((e) => `${e.text} ${e.category}`.toLocaleLowerCase().includes(needle))
-    : entries;
+  const categories = [...new Set(entries.map((e) => e.category))];
+  const shown = entries.filter(
+    (e) =>
+      (!category || e.category === category) &&
+      (!needle || `${e.text} ${e.category}`.toLocaleLowerCase().includes(needle)),
+  );
 
   return (
     <div className="insert-panel">
-      <div className="insert-head">
+      <div className="insert-source">
+        {tabs.length > 1 ? (
+          <fieldset>
+            <legend className="sr-only">Library</legend>
+            {tabs.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={t === tab}
+                onClick={() => {
+                  setTab(t);
+                  setCategory("");
+                }}
+              >
+                {TAB_LABEL[t]}
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+        <fieldset className="insert-categories">
+          <legend className="sr-only">Category</legend>
+          {["", ...categories].map((c) => (
+            <button
+              key={c || "all"}
+              type="button"
+              aria-pressed={category === c}
+              onClick={() => setCategory(c)}
+            >
+              {c || "All"}
+            </button>
+          ))}
+        </fieldset>
+      </div>
+      <div className="insert-main">
         <input
           type="search"
-          className="insert-search"
+          className="input"
           aria-label="Search the insert library"
           placeholder="Search"
           value={query}
@@ -143,49 +181,46 @@ export default function InsertPanel({ onDone }: { onDone: () => void }) {
           // biome-ignore lint/a11y/noAutofocus: the picker was just opened to search it
           autoFocus
         />
-        {tabs.length > 1 ? (
-          <fieldset className="insert-tabs">
-            <legend className="insert-legend">Library</legend>
-            {tabs.map((t) => (
-              <button key={t} type="button" aria-pressed={t === tab} onClick={() => setTab(t)}>
-                {TAB_LABEL[t]}
-              </button>
-            ))}
-          </fieldset>
+        {problem ? (
+          <p className="field-error" role="alert">
+            {problem}
+          </p>
         ) : null}
+        {shown.length === 0 ? (
+          <p className="insert-empty">No matches</p>
+        ) : (
+          <div
+            className="insert-grid"
+            role="menu"
+            aria-label={TAB_LABEL[tab]}
+            onKeyDown={moveFocus}
+          >
+            {shown.map((entry) => {
+              const doc = previewOf(dna, entry);
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  role="menuitem"
+                  className="insert-card"
+                  onClick={() => {
+                    const r = entry.insert();
+                    if (r.ok) onDone();
+                    else setProblem(r.message ?? "That could not be inserted.");
+                  }}
+                >
+                  <span className="insert-name">{entry.name}</span>
+                  <FrameThumb
+                    doc={doc}
+                    pageId={doc.pageOrder[0] as string}
+                    className="insert-thumb"
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
-      {problem ? (
-        <p className="field-error" role="alert">
-          {problem}
-        </p>
-      ) : null}
-      {shown.length === 0 ? (
-        <p className="insert-empty">Nothing matches “{query}”.</p>
-      ) : (
-        <div className="insert-grid" role="menu" aria-label={TAB_LABEL[tab]} onKeyDown={moveFocus}>
-          {shown.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              role="menuitem"
-              className="insert-card"
-              onClick={() => {
-                const r = entry.insert();
-                if (r.ok) onDone();
-                else setProblem(r.message ?? "That could not be inserted.");
-              }}
-            >
-              <span className="insert-name">{entry.name}</span>
-              <span className="insert-category">{entry.category}</span>
-              <FrameThumb
-                doc={previewOf(dna, entry)}
-                pageId={previewOf(dna, entry).pageOrder[0] as string}
-                className="insert-thumb"
-              />
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
