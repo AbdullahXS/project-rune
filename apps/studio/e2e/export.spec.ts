@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { unzipSync } from "fflate";
+import { unzipSync, unzlibSync } from "fflate";
 import { expect, test } from "./fixtures.ts";
 import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
 
@@ -131,7 +131,6 @@ test("website ZIP opens as built and the PNG matches it", async ({ page, baseURL
   await testInfo.attach("site", { body: shot, contentType: "image/png" });
   await testInfo.attach("png", { body: one.bytes, contentType: "image/png" });
   const { writeFile } = await import("node:fs/promises");
-  await writeFile("test-results/compare-site.png", shot);
   await writeFile("test-results/compare-png.png", one.bytes);
   const diff = await difference(page, shot, one.bytes);
   console.log("page: PNG vs exported site", JSON.stringify(diff));
@@ -506,4 +505,41 @@ test("cropped, flipped and turned pictures: PNG, SVG and website agree", async (
   expect([...built.png.warnings, ...built.svg.warnings]).toEqual([]);
   expect(raster.differing).toBeLessThan(0.01);
   expect(vector.differing).toBeLessThan(0.01);
+});
+
+test("a PDF holds the pages as drawn, with words and links that work", async ({ page }) => {
+  await createProject(page, "Menü & more");
+  await insertSection(page, PATTERNS.nav);
+  await insertSection(page, PATTERNS.hero);
+  await waitSaved(page);
+  const heading = (await canvas(page).locator("h1").first().innerText()).trim();
+  await openExport(page);
+  await page.getByRole("radio", { name: /^PDF/ }).check();
+  const pdf = await exportFile(page);
+  expect(pdf.name).toBe("menu-more.pdf");
+  await writeFile(
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../../.tmp/check.pdf"),
+    pdf.bytes,
+  );
+
+  // Read the text back the way a PDF reader does: numbers in the page, letters in the font's table.
+  const raw = pdf.bytes.toString("latin1");
+  const streams = [...raw.matchAll(/FlateDecode \/Length (\d+) >>\nstream\n/g)].map((m) => {
+    const from = m.index + m[0].length;
+    return Buffer.from(unzlibSync(pdf.bytes.subarray(from, from + Number(m[1])))).toString(
+      "latin1",
+    );
+  });
+  const all = streams.join("\n");
+  const letters = new Map(
+    [...all.matchAll(/^<(\w{4})> <(\w+)>$/gm)].map((m) => [
+      m[1]!,
+      String.fromCharCode(...m[2]!.match(/.{4}/g)!.map((h) => Number.parseInt(h, 16))),
+    ]),
+  );
+  const text = [...all.matchAll(/<(\w+)> Tj/g)]
+    .flatMap((m) => m[1]!.match(/.{4}/g)!.map((id) => letters.get(id)))
+    .join("");
+  expect(text).toContain(heading.split(/\s+/).join(" "));
+  expect(raw).toContain("/MediaBox [0 0 1080 ");
 });

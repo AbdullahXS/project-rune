@@ -14,6 +14,7 @@ const FORMATS = [
   { value: "jpeg", label: "JPEG images" },
   { value: "webp", label: "WebP images" },
   { value: "svg", label: "SVG vectors" },
+  { value: "pdf", label: "PDF" },
   { value: "website", label: "Website (.zip)" },
   { value: "react", label: "React source (.zip)" },
 ] as const;
@@ -45,7 +46,7 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
   const review = approved.data?.items.toSorted((a, b) => b.round - a.round)[0];
   const exportPresets = (presets.data ?? []).filter((p) => p.kind === "export");
   const raster = format === "png" || format === "jpeg" || format === "webp";
-  const paged = raster || format === "svg";
+  const paged = raster || format === "svg" || format === "pdf";
 
   const choose = async (id: string) => {
     setProjectId(id);

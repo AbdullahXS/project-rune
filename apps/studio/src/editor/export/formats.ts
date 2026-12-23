@@ -18,12 +18,12 @@ import { loadWebFonts, selfHostFonts } from "./font-cache.ts";
 import { documentText, layoutPage, loadResources, measureBoxes, measureLines } from "./layout.ts";
 import { type RasterFormat, renderPageImage } from "./raster.ts";
 
-export type ExportFormat = "website" | "react" | "svg" | RasterFormat | "tokens" | "rune";
+export type ExportFormat = "website" | "react" | "svg" | "pdf" | RasterFormat | "tokens" | "rune";
 
 export type FormatGroup = "image" | "code" | "file";
 
 export const GROUP_LABEL: Record<FormatGroup, string> = {
-  image: "Images",
+  image: "Images and PDF",
   code: "Code",
   file: "Project files",
 };
@@ -33,6 +33,7 @@ export const FORMATS: { id: ExportFormat; label: string; hint: string; group: Fo
   { id: "jpeg", label: "JPEG", hint: "Small files for photos", group: "image" },
   { id: "webp", label: "WebP", hint: "Smallest, for the web", group: "image" },
   { id: "svg", label: "SVG", hint: "Vector file of a frame", group: "image" },
+  { id: "pdf", label: "PDF", hint: "One file, text can be searched", group: "image" },
   { id: "website", label: "Website", hint: "HTML and CSS, ready to host", group: "code" },
   { id: "react", label: "React project", hint: "Source code for developers", group: "code" },
   { id: "tokens", label: "Design tokens", hint: "Colours, type and spacing", group: "file" },
@@ -110,6 +111,12 @@ export function quickExports(doc: RuneDocument): QuickExport[] {
     default:
       return [
         png("share", "Ready to share", "PNG at actual size", [1]),
+        {
+          id: "pdf",
+          label: "One document",
+          hint: "PDF of every frame",
+          settings: { format: "pdf", pageIds: all },
+        },
         png("print", "Extra sharp", "PNG at 3x", [3]),
         {
           id: "small",
@@ -123,7 +130,7 @@ export function quickExports(doc: RuneDocument): QuickExport[] {
 
 export const isRaster = (f: ExportFormat): f is RasterFormat =>
   f === "png" || f === "jpeg" || f === "webp";
-export const usesPages = (f: ExportFormat) => isRaster(f) || f === "svg";
+export const usesPages = (f: ExportFormat) => isRaster(f) || f === "svg" || f === "pdf";
 
 export interface ExportSettings {
   format: ExportFormat;
@@ -297,6 +304,35 @@ async function renderFiles(
   context.onProgress?.(done, total, "");
 }
 
+async function renderPdf(
+  doc: RuneDocument,
+  settings: ExportSettings,
+  context: ExportContext,
+  warnings: string[],
+): Promise<Uint8Array> {
+  const { renderPdfPage } = await import("./pdf-page.ts");
+  const { writePdf } = await import("./pdf.ts");
+  const pageIds = settings.pageIds.filter((id) => doc.pages[id]);
+  const resources = await loadResources(doc, pageIds, context.signal);
+  warnings.push(...resources.warnings);
+  const pages = [];
+  for (const [i, pageId] of pageIds.entries()) {
+    context.signal?.throwIfAborted();
+    context.onProgress?.(i, pageIds.length, doc.pages[pageId]!.name);
+    await breathe();
+    pages.push(
+      await renderPdfPage(doc, pageId, {
+        pageIds,
+        viewportWidth: settings.viewportWidth,
+        resources,
+        ...(context.signal && { signal: context.signal }),
+      }),
+    );
+  }
+  context.onProgress?.(pageIds.length, pageIds.length, "");
+  return writePdf(pages, doc.meta.name);
+}
+
 const MIME: Record<RasterFormat | "svg", string> = {
   png: "image/png",
   jpeg: "image/jpeg",
@@ -371,6 +407,11 @@ export async function buildExport(
   if (isRaster(settings.format) && !settings.width && !settings.height && !settings.scales.length) {
     throw new Error("Choose at least one size.");
   }
+  if (settings.format === "pdf") {
+    const bytes = await renderPdf(doc, settings, context, warnings);
+    const name = `${project}.pdf`;
+    return done(name, new Blob([bytes as BlobPart], { type: "application/pdf" }), [name]);
+  }
   const files = new Map<string, Uint8Array | string>();
   await renderFiles(doc, settings, context, files, warnings);
   const [first] = files;
@@ -378,7 +419,9 @@ export async function buildExport(
     const [path, content] = first;
     return done(
       path.split("/").at(-1) ?? path,
-      new Blob([bytesOf(content) as BlobPart], { type: MIME[settings.format] }),
+      new Blob([bytesOf(content) as BlobPart], {
+        type: MIME[settings.format as RasterFormat | "svg"],
+      }),
       [path],
     );
   }

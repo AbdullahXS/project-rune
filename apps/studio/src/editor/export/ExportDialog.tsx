@@ -4,6 +4,7 @@ import {
   FileArchive,
   FileCode2,
   FileImage,
+  FileText,
   Globe,
   type LucideIcon,
   PenTool,
@@ -35,6 +36,7 @@ const ICONS: Record<ExportFormat, LucideIcon> = {
   jpeg: FileImage,
   webp: FileImage,
   svg: PenTool,
+  pdf: FileText,
   website: Globe,
   react: FileCode2,
   tokens: Braces,
@@ -95,7 +97,12 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           : null;
   const working = run.state === "working";
   const noun = doc.meta.kind === "website" ? "page" : "frame";
-  const count = raster && !custom ? chosen.length * settings.scales.length : chosen.length;
+  const count =
+    format === "pdf"
+      ? 1
+      : raster && !custom
+        ? chosen.length * settings.scales.length
+        : chosen.length;
   const summary = blocked
     ? blocked
     : !usesPages(format)
@@ -300,16 +307,18 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                     <option value={VIEWPORT_WIDTH.mobile}>Phone (390)</option>
                   </select>
                 </label>
-                <label className="xp-field">
-                  File names
-                  <input
-                    className="input"
-                    disabled={working}
-                    value={settings.pattern}
-                    title="{project} {page} {scale} {width} {height}; a slash makes a folder"
-                    onChange={(e) => set({ pattern: e.target.value })}
-                  />
-                </label>
+                {format === "pdf" ? null : (
+                  <label className="xp-field">
+                    File names
+                    <input
+                      className="input"
+                      disabled={working}
+                      value={settings.pattern}
+                      title="{project} {page} {scale} {width} {height}; a slash makes a folder"
+                      onChange={(e) => set({ pattern: e.target.value })}
+                    />
+                  </label>
+                )}
               </details>
             ) : null}
 
