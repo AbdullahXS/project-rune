@@ -40,6 +40,8 @@ export function iconAsset(name: string, options: IconOptions = {}): VectorAsset 
         fill: "none",
         stroke: options.stroke ?? { token: "color.text" },
         strokeWidth: options.strokeWidth ?? 2,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
       },
     },
     rootIds: [id],

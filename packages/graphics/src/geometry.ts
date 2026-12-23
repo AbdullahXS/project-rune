@@ -89,6 +89,9 @@ export function toPathNode(node: Leaf): Extract<VectorNode, { type: "path" }> {
     "fill",
     "stroke",
     "strokeWidth",
+    "strokeLinecap",
+    "strokeLinejoin",
+    "fillRule",
     "opacity",
     "transform",
   ] as const) {
@@ -187,6 +190,7 @@ interface Placed {
   matrix: Matrix;
   fill: boolean;
   stroke: number | null;
+  rule: "nonzero" | "evenodd";
 }
 
 /** Visible leaves in paint order (first = bottom), with accumulated transform and paint presence. */
@@ -198,6 +202,7 @@ function placedLeaves(asset: VectorAsset): Placed[] {
     fill: VectorNode["fill"];
     stroke: VectorNode["stroke"];
     width: number;
+    rule: "nonzero" | "evenodd";
   }
   const visit = (id: string, up: Inherited) => {
     const node = asset.nodes[id];
@@ -208,6 +213,7 @@ function placedLeaves(asset: VectorAsset): Placed[] {
       fill: node.fill ?? up.fill,
       stroke: node.stroke ?? up.stroke,
       width: node.strokeWidth ?? up.width,
+      rule: node.fillRule ?? up.rule,
     };
     if (node.type === "group") {
       for (const child of node.children) visit(child, own);
@@ -218,10 +224,11 @@ function placedLeaves(asset: VectorAsset): Placed[] {
       matrix: own.matrix,
       fill: own.fill !== "none" && node.type !== "line",
       stroke: own.stroke !== undefined && own.stroke !== "none" ? own.width : null,
+      rule: own.rule,
     });
   };
   for (const id of asset.rootIds) {
-    visit(id, { matrix: IDENTITY, fill: undefined, stroke: undefined, width: 1 });
+    visit(id, { matrix: IDENTITY, fill: undefined, stroke: undefined, width: 1, rule: "nonzero" });
   }
   return out;
 }
@@ -245,10 +252,12 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
 export function hitTest(asset: VectorAsset, point: Point, tolerance = 2): string | null {
   const leaves = placedLeaves(asset);
   for (let i = leaves.length - 1; i >= 0; i--) {
-    const { node, matrix, fill, stroke } = leaves[i] as Placed;
+    const { node, matrix, fill, stroke, rule } = leaves[i] as Placed;
     const inverse = invert(matrix);
     if (!inverse) continue;
-    let inside = false;
+    // Signed ray crossings across all subpaths, so that holes follow the node's fill rule.
+    let winding = 0;
+    let crossings = 0;
     let near = false;
     const reach = tolerance + ((stroke ?? 0) / 2) * Math.hypot(matrix[0], matrix[1]);
     for (const sub of toCubicSubpaths(shapeSegments(node))) {
@@ -261,12 +270,16 @@ export function hitTest(asset: VectorAsset, point: Point, tolerance = 2): string
         const a = points[k] as Point;
         const b = points[(k + 1) % points.length] as Point;
         if (k < points.length - 1 && distanceToSegment(point, a, b) <= reach) near = true;
-        // Even-odd ray cast; open subpaths are implicitly closed, as SVG fill does.
+        // Open subpaths are implicitly closed, as SVG fill does.
         if (a.y > point.y !== b.y > point.y) {
-          if (point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+          if (point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) {
+            crossings++;
+            winding += b.y > a.y ? 1 : -1;
+          }
         }
       }
     }
+    const inside = rule === "evenodd" ? crossings % 2 === 1 : winding !== 0;
     if ((fill && inside) || ((stroke !== null || !fill) && near)) return node.id;
   }
   return null;

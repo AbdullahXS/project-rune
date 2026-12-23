@@ -1,7 +1,7 @@
 import { sequentialIds, VectorAssetSchema } from "@rune/document";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { assetBounds, importSvg, parseXml, vectorToSvg } from "../src/index.ts";
+import { assetBounds, hitTest, iconAsset, importSvg, parseXml, vectorToSvg } from "../src/index.ts";
 
 const run = (source: string) => importSvg(source, { ids: sequentialIds(), name: "t" });
 const ok = (source: string) => {
@@ -160,5 +160,43 @@ describe("importSvg conversion", () => {
   it("parses entities and CDATA", () => {
     const root = parseXml('<a t="&lt;&#65;&#x42;"><![CDATA[<x>]]><!-- c --></a>');
     expect([root.attrs.t, root.text]).toEqual(["<AB", "<x>"]);
+  });
+});
+
+describe("caps, joins and fill rule", () => {
+  it("reads them with inheritance and writes them back", () => {
+    const { asset, warnings } = ok(
+      svg(`<g stroke="red" stroke-linecap="square" style="stroke-linejoin:bevel" fill-rule="evenodd">
+        <path d="M0 0L5 5"/><path d="M0 0L5 5" stroke-linecap="round" fill-rule="nonzero"/>
+      </g><rect width="2" height="2"/>`),
+    );
+    const leaves = Object.values(asset.nodes).filter((n) => n.type !== "group");
+    expect(leaves.map((n) => [n.strokeLinecap, n.strokeLinejoin, n.fillRule])).toEqual([
+      ["square", "bevel", "evenodd"],
+      ["round", "bevel", "nonzero"],
+      [undefined, undefined, undefined],
+    ]);
+    expect(warnings).toEqual([]);
+    const out = vectorToSvg(asset);
+    expect(out).toContain('stroke-linecap="square" stroke-linejoin="bevel" fill-rule="evenodd"');
+    expect(out.slice(0, out.indexOf(">"))).not.toContain("stroke-line");
+    expect(ok(vectorToSvg(asset, { standalone: true })).asset.nodes).toBeDefined();
+  });
+
+  it("defaults to round only for Rune drawings that state nothing", () => {
+    const { asset } = ok(svg('<path d="M0 0L5 5" stroke="red"/>'));
+    expect(vectorToSvg(asset)).not.toContain("stroke-linecap");
+    expect(vectorToSvg({ ...asset, origin: "drawn" })).toContain('stroke-linecap="round"');
+    const icon = iconAsset("check");
+    expect(Object.values(icon.nodes)[0]).toMatchObject({ strokeLinecap: "round" });
+    expect(vectorToSvg({ ...icon, origin: "imported" })).toContain('stroke-linejoin="round"');
+  });
+
+  it("hit-tests holes according to the fill rule", () => {
+    const d = "M0 0H20V20H0ZM5 5H15V15H5Z";
+    const hit = (rule: string) =>
+      hitTest(ok(svg(`<path d="${d}" fill-rule="${rule}"/>`)).asset, { x: 10, y: 10 });
+    expect(hit("evenodd")).toBeNull();
+    expect(hit("nonzero")).not.toBeNull();
   });
 });

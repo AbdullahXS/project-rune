@@ -143,6 +143,9 @@ function length(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) ? Math.max(-LIMIT, Math.min(LIMIT, n)) : fallback;
 }
 
+const keyword = <T extends string>(value: string | undefined, allowed: readonly T[]) =>
+  allowed.find((a) => a === value?.trim().toLowerCase());
+
 function parseTransform(value: string | undefined): Matrix {
   let m: Matrix = IDENTITY;
   if (!value) return m;
@@ -464,12 +467,15 @@ function convert(root: XmlElement, options: ImportSvgOptions): ImportSvgResult {
       node.strokeWidth = Math.min(1000, Math.round(width * 1e4) / 1e4);
     }
     if (groupOpacity < 1) node.opacity = groupOpacity;
-    if (style["fill-rule"] === "evenodd") warn("The even-odd fill rule is not supported");
+    const rule = keyword(style["fill-rule"], ["nonzero", "evenodd"] as const);
+    if (rule) node.fillRule = rule;
+    // Stated values are kept, inherited ones included; SVG's own defaults stay unstated.
+    const cap = keyword(style["stroke-linecap"], ["butt", "round", "square"] as const);
+    if (cap) node.strokeLinecap = cap;
+    const join = keyword(style["stroke-linejoin"], ["miter", "round", "bevel"] as const);
+    if (join) node.strokeLinejoin = join;
     if (style["stroke-dasharray"] && style["stroke-dasharray"] !== "none") {
       warn("Dashed strokes are drawn solid");
-    }
-    if ((style["stroke-linecap"] ?? "butt") !== "butt" && stroke !== "none") {
-      warn("Stroke line caps and joins are not preserved");
     }
     add(node);
     return [node.id];

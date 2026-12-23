@@ -95,12 +95,15 @@ function define(
               fill: "none" as const,
               stroke: options.stroke ?? ACCENT,
               strokeWidth: options.strokeWidth ?? 4,
+              strokeLinecap: "round" as const,
+              strokeLinejoin: "round" as const,
             }
           : {
               fill: options.fill ?? ACCENT,
               ...(options.stroke !== undefined && {
                 stroke: options.stroke,
                 strokeWidth: options.strokeWidth ?? 2,
+                strokeLinejoin: "round" as const,
               }),
             };
         nodes[nodeId] =

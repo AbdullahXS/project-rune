@@ -43,6 +43,9 @@ function attributesOf(node: VectorNode, options: VectorSvgOptions): Record<strin
     else attrs[prop] = p.value;
   }
   if (node.strokeWidth !== undefined) attrs["stroke-width"] = f(node.strokeWidth);
+  if (node.strokeLinecap !== undefined) attrs["stroke-linecap"] = node.strokeLinecap;
+  if (node.strokeLinejoin !== undefined) attrs["stroke-linejoin"] = node.strokeLinejoin;
+  if (node.fillRule !== undefined) attrs["fill-rule"] = node.fillRule;
   if (node.opacity !== undefined) attrs.opacity = f(node.opacity);
   const t = node.transform;
   if (t) {
@@ -92,8 +95,9 @@ function toElement(node: VectorNode, options: VectorSvgOptions): ElementNode {
 }
 
 /**
- * The `<svg>` element tree for a vector asset. Rune draws strokes with round caps and joins;
- * imported artwork keeps the SVG defaults.
+ * The `<svg>` element tree for a vector asset. Caps, joins and fill rule are whatever the nodes
+ * state. When no node states a cap (or join), Rune's own drawings default to round and imported
+ * artwork keeps the SVG default.
  */
 export function vectorToElement(asset: VectorAsset, options: VectorSvgOptions = {}): ElementNode {
   const [x, y, width, height] = asset.viewBox;
@@ -106,8 +110,9 @@ export function vectorToElement(asset: VectorAsset, options: VectorSvgOptions = 
     viewBox: `${f(x)} ${f(y)} ${f(width)} ${f(height)}`,
   };
   if (asset.origin !== "imported") {
-    attrs["stroke-linecap"] = "round";
-    attrs["stroke-linejoin"] = "round";
+    const all = Object.values(asset.nodes);
+    if (all.every((n) => n.strokeLinecap === undefined)) attrs["stroke-linecap"] = "round";
+    if (all.every((n) => n.strokeLinejoin === undefined)) attrs["stroke-linejoin"] = "round";
   }
   if (options.className) attrs.class = options.className;
   const root = element("svg", attrs);
