@@ -60,6 +60,8 @@ test("build a landing page by hand and it persists across reload", async ({ page
     .click({ position: { x: 3, y: 3 } });
   await switchViewport(page, "Mobile 390");
   await expect(page.getByTestId("style-target")).toContainText(/mobile/i);
+  // Exact numbers belong to the advanced level.
+  await page.getByRole("radio", { name: "Advanced" }).click();
   const padding = page.getByRole("textbox", { name: "Padding top", exact: true });
   await padding.fill("12px");
   await expect(padding).toHaveValue(/^12(px)?$/);

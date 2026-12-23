@@ -71,6 +71,8 @@ test("a gradient is added, edited and undone in one step each", async ({ page })
   const section = canvas(page).locator("section").first();
   await section.click({ position: { x: 10, y: 10 } });
   const image = () => section.evaluate((el) => getComputedStyle(el).backgroundImage);
+  await page.getByRole("radio", { name: "Advanced" }).click();
+  await section.click({ position: { x: 10, y: 10 } });
   await page.getByRole("button", { name: "Add gradient" }).click();
   await expect.poll(image).toContain("linear-gradient(");
   await page.getByRole("spinbutton", { name: "Gradient angle" }).fill("90");

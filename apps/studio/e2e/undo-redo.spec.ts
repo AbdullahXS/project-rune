@@ -32,6 +32,8 @@ test("undo and redo walk back and forward through insert, text, style and delete
   const hero = sections.first();
   const originalPadding = await hero.evaluate((el) => getComputedStyle(el).paddingTop);
   await hero.click({ position: { x: 3, y: 3 } });
+  // Exact numbers belong to the advanced level.
+  await page.getByRole("radio", { name: "Advanced" }).click();
   const paddingTop = page.getByRole("textbox", { name: "Padding top", exact: true });
   await paddingTop.fill("11px");
   await expect(hero).toHaveCSS("padding-top", "11px");

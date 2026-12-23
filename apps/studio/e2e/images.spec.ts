@@ -54,6 +54,9 @@ test("an imported image survives reload and a .rune round trip into a clean brow
   await img.click();
   await page.getByRole("textbox", { name: "Alt text" }).fill("A sun on blue");
   await expect(img).toHaveAttribute("alt", "A sun on blue");
+  // Exact numbers belong to the advanced level.
+  await page.getByRole("radio", { name: "Advanced" }).click();
+  await img.click();
   await page.getByRole("textbox", { name: "Focal point X" }).fill("20");
   await expect(img).toHaveCSS("object-position", "20% 50%");
   await waitSaved(page);
