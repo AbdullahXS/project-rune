@@ -12,7 +12,7 @@ import {
 } from "@rune/document";
 import { modeOf, rotateHue } from "@rune/patterns/theme";
 import { contrastRatio, PALETTES, TYPE_PAIRINGS, typePairingOperations } from "@rune/presets";
-import { colorOf, measure } from "./measure.ts";
+import { colorOf, type Measured, measure, textMetrics } from "./measure.ts";
 import { contrastFailures, overflowing } from "./score.ts";
 
 export interface StyleProfile {
@@ -288,6 +288,8 @@ function build(
   const weight = nearest(display, style.heading.weight);
   const upper = style.heading.upper && strength.upper;
 
+  const fixed = pageIds.some((id) => doc.pages[id]?.artboard);
+
   // Shared text styles, which responsive pages use.
   for (const [key, value] of Object.entries(doc.dna.text)) {
     if (!/^(display|h[1-6])$/.test(key)) continue;
@@ -300,7 +302,9 @@ function build(
           ...value,
           size: Math.min(400, Math.max(6, Math.round(value.size * strength.type))),
           weight,
-          lineHeight: style.heading.leading,
+          lineHeight: fixed
+            ? Math.min(value.lineHeight, style.heading.leading)
+            : style.heading.leading,
           letterSpacing: style.heading.tracking,
           transform: upper ? "uppercase" : "none",
         },
@@ -357,7 +361,9 @@ function build(
         ...(!s.textStyle && {
           fontWeight: weight,
           letterSpacing: style.heading.tracking,
-          lineHeight: style.heading.leading,
+          lineHeight: fixed
+            ? Math.min(textMetrics(doc, node, s).lineHeight, style.heading.leading)
+            : style.heading.leading,
           textTransform: upper ? "uppercase" : "none",
         }),
       });
@@ -398,11 +404,31 @@ function build(
 const apply = (doc: RuneDocument, ops: Operation[]) =>
   commit(doc, ops, { actor: "user", ids: createId, maxOps: 10_000 });
 
-const collisions = (doc: RuneDocument, pageIds: readonly string[]) =>
-  pageIds.reduce(
-    (n, id) => n + overflowing(measure(doc, id), Boolean(doc.pages[id]?.artboard)).length,
-    0,
-  );
+/** Words lying partly across a drawing or picture that is not simply behind them. */
+function acrossArt(m: Measured): number {
+  const art = m.boxes.filter((b) => b.node.type === "vector" || b.node.type === "image");
+  return m.boxes.filter(
+    (t) =>
+      t.text?.content.trim() &&
+      art.some((a) => {
+        const w = Math.min(a.x + a.width, t.x + t.width) - Math.max(a.x, t.x);
+        const h = Math.min(a.y + a.height, t.y + t.height) - Math.max(a.y, t.y);
+        const behind =
+          a.x <= t.x &&
+          a.y <= t.y &&
+          a.x + a.width >= t.x + t.width &&
+          a.y + a.height >= t.y + t.height;
+        return !behind && w > t.text!.size && h > t.text!.size * 0.4;
+      }),
+  ).length;
+}
+
+export const collisions = (doc: RuneDocument, pageIds: readonly string[]) =>
+  pageIds.reduce((n, id) => {
+    const m = measure(doc, id);
+    const fixed = Boolean(doc.pages[id]?.artboard);
+    return n + overflowing(m, fixed).length + (fixed ? acrossArt(m) : 0);
+  }, 0);
 
 /** Recolours any text the new style left too faint, choosing the token that reads best. */
 function readableText(doc: RuneDocument, pageIds: readonly string[]): Operation[] {
@@ -458,6 +484,7 @@ export function applyStyle(doc: RuneDocument, request: StyleRequest): StyleResul
     { type: 1, space: Math.min(1, style.space), upper: true },
     { type: 0.92, space: Math.min(1, style.space), upper: false },
     { type: 0.82, space: 0.9, upper: false },
+    { type: 0.7, space: 0.8, upper: false },
   ];
   let fallback: { operations: Operation[]; preview: RuneDocument; count: number } | undefined;
   for (const strength of steps) {

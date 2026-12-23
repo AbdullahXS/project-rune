@@ -1,8 +1,8 @@
 import { type RuneDocument, validateDocument } from "@rune/document";
 import { describe, expect, it } from "vitest";
 import { measure } from "../src/measure.ts";
-import { contrastFailures, overflowing } from "../src/score.ts";
-import { applyStyle, STYLES } from "../src/styles.ts";
+import { contrastFailures } from "../src/score.ts";
+import { applyStyle, collisions as count, STYLES } from "../src/styles.ts";
 import { graphic, site, ui } from "./fixtures.ts";
 
 /** Everything a style must leave alone. */
@@ -15,11 +15,7 @@ const content = (doc: RuneDocument) => ({
     JSON.stringify(n.props),
   ]),
 });
-const collisions = (doc: RuneDocument) =>
-  doc.pageOrder.reduce(
-    (n, id) => n + overflowing(measure(doc, id), Boolean(doc.pages[id]?.artboard)).length,
-    0,
-  );
+const collisions = (doc: RuneDocument) => count(doc, doc.pageOrder);
 
 const subjects = {
   poster: graphic("gfx-poster-jazz"),

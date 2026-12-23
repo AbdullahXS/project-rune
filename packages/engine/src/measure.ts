@@ -69,6 +69,32 @@ export interface TextMetrics {
   tracking: number;
   upper: boolean;
   nowrap: boolean;
+  /** How much wider than an ordinary sans the face runs. */
+  wide: number;
+}
+
+const WIDTHS: Record<string, number> = {
+  Unbounded: 1.3,
+  "Archivo Black": 1.2,
+  Syne: 1.14,
+  Poppins: 1.08,
+  "Libre Baskerville": 1.08,
+  "Space Grotesk": 1.03,
+  Merriweather: 1.08,
+  Cormorant: 0.9,
+  "Cormorant Garamond": 0.9,
+  "Instrument Serif": 0.85,
+};
+
+function family(
+  doc: RuneDocument,
+  node: RuneNode,
+  style: StyleProps,
+  ref: Record<string, unknown> | undefined,
+): string {
+  const named = token(doc, style.fontFamily) as { family?: string } | undefined;
+  const key = (ref?.font as string | undefined) ?? (node.type === "heading" ? "display" : "body");
+  return named?.family ?? doc.dna.font[key as "body"]?.family ?? "";
 }
 
 export function textMetrics(doc: RuneDocument, node: RuneNode, style: StyleProps): TextMetrics {
@@ -93,6 +119,7 @@ export function textMetrics(doc: RuneDocument, node: RuneNode, style: StyleProps
     ),
     upper: pick(style.textTransform, ref?.transform, "none") === "uppercase",
     nowrap: style.whiteSpace === "nowrap",
+    wide: WIDTHS[family(doc, node, style, ref)] ?? 1,
   };
 }
 
@@ -113,7 +140,7 @@ function ems(word: string, upper: boolean): number {
 
 export function textWidth(content: string, m: TextMetrics): number {
   const bold = m.weight >= 600 ? 1.05 : 1;
-  return ems(content, m.upper) * m.size * bold + content.length * m.tracking * m.size;
+  return ems(content, m.upper) * m.size * bold * m.wide + content.length * m.tracking * m.size;
 }
 
 /** How many lines `content` takes in `width`, and whether a single word is too wide for it. */
