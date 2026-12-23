@@ -1,0 +1,154 @@
+{
+  "$defs": {
+    "ConfigField": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "key": {
+          "pattern": "^[a-z][a-zA-Z0-9_]{0,39}$",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Options",
+          "type": "array"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "type": {
+          "enum": [
+            "string",
+            "number",
+            "boolean",
+            "select",
+            "secret"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "type",
+        "label"
+      ],
+      "title": "ConfigField",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "appVersion": {
+      "title": "Appversion",
+      "type": "string"
+    },
+    "configuration": {
+      "items": {
+        "$ref": "#/$defs/ConfigField"
+      },
+      "maxItems": 30,
+      "title": "Configuration",
+      "type": "array"
+    },
+    "description": {
+      "maxLength": 1000,
+      "title": "Description",
+      "type": "string"
+    },
+    "entryPoint": {
+      "pattern": "^[A-Za-z0-9_.-]+\\.html$",
+      "title": "Entrypoint",
+      "type": "string"
+    },
+    "identifier": {
+      "maxLength": 100,
+      "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$",
+      "title": "Identifier",
+      "type": "string"
+    },
+    "modules": {
+      "items": {
+        "enum": [
+          "creative-studio",
+          "business-hub",
+          "production-desk",
+          "resource-library",
+          "collaboration",
+          "delivery",
+          "integrations"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Modules",
+      "type": "array"
+    },
+    "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "permissions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Permissions",
+      "type": "array"
+    },
+    "publisher": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Publisher",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "identifier",
+    "name",
+    "description",
+    "publisher",
+    "version",
+    "appVersion",
+    "entryPoint",
+    "permissions",
+    "modules"
+  ],
+  "title": "Manifest",
+  "type": "object"
+}

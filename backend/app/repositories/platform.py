@@ -158,3 +158,7 @@ async def purge(session: AsyncSession, now: datetime, keys_before: datetime,
     await session.execute(delete(IdempotencyKey).where(IdempotencyKey.created_at < keys_before))
     await session.execute(delete(OidcState).where(OidcState.expires_at < now))
     await session.execute(delete(WebhookDelivery).where(WebhookDelivery.created_at < logs_before))
+
+
+async def unlink_sso(session: AsyncSession, user_id: uuid.UUID) -> None:
+    await session.execute(delete(SsoIdentity).where(SsoIdentity.user_id == user_id))

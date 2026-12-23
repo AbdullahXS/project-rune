@@ -14,6 +14,7 @@ from app.models import User
 from app.repositories import account as account_repo
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
+from app.repositories import platform as platform_repo
 from app.repositories import tokens as token_repo
 from app.services import account_jobs, queue
 from app.storage import Storage
@@ -65,6 +66,7 @@ async def reset_password(session: AsyncSession, token: str, new_password: str) -
     if user.email_verified_at is None:
         user.email_verified_at = datetime.now(UTC)  # the link proved the inbox
     await token_repo.revoke_user(session, user.id, datetime.now(UTC))
+    await platform_repo.unlink_sso(session, user.id)  # the inbox owner takes the account back
 
 
 async def change_password(

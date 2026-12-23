@@ -1,0 +1,19 @@
+{
+  "identifier": "rune.brand-colours",
+  "name": "Brand colour check",
+  "description": "Lists the colours a project uses that are not in your brand palette, with the closest brand colour for each.",
+  "publisher": "Rune",
+  "version": "1.0.0",
+  "appVersion": ">=0.1.0 <1.0.0",
+  "entryPoint": "index.html",
+  "permissions": ["projects:read"],
+  "modules": ["creative-studio"],
+  "configuration": [
+    {
+      "key": "brandColours",
+      "type": "string",
+      "label": "Brand colours (hex, comma separated)",
+      "required": true
+    }
+  ]
+}

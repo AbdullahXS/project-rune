@@ -23,6 +23,11 @@ async def set_tenant(session: AsyncSession, org_id: uuid.UUID) -> None:
     await session.execute(text("SELECT set_config('app.org_id', :org, true)"), {"org": str(org_id)})
 
 
+async def leave_tenant(session: AsyncSession) -> None:
+    """Back to the application's own role, for account tables no tenant may read."""
+    await session.execute(text("SET LOCAL ROLE NONE"))
+
+
 async def get_org(
     session: AsyncSession, org_id: uuid.UUID, *, for_update: bool = False
 ) -> Organisation | None:

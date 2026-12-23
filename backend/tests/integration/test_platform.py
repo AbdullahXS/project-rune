@@ -348,3 +348,145 @@ async def test_extension_consent_tokens_config_and_kill_switch(people, catalogue
     assert (await s.maker.post(f"{base}/test.ext/token")).status_code == 410
     assert ok(await s.owner.get(base))[0]["available"] is False
     assert (await s.owner.delete(f"{base}/test.ext")).status_code == 204
+
+
+async def test_chat_and_s3_integrations(people, app, receiver):
+    s = await studio(people)
+    base = f"{s.base}/integrations"
+    listed = ok(await s.owner.get(base))
+    assert [i["configured"] for i in listed] == [False] * 5
+    assert (await s.maker.get(base)).status_code == 403
+    assert (await s.owner.post(f"{base}/slack/test")).status_code == 409
+    for url in ("https://hooks.example.com/services/x", "https://hooks.slack.com/other"):
+        r = await s.owner.put(f"{base}/chat/slack", json={"url": url, "events": ["job.created"]})
+        assert r.status_code == 422, url
+    receiver.answers |= {"hooks.slack.com": ["52.1.1.1"], "s3.example.com": ["93.184.216.35"]}
+    url = "https://hooks.slack.com/services/T0/B0/topsecret"
+    saved = ok(
+        await s.owner.put(f"{base}/chat/slack", json={"url": url, "events": ["job.created"]})
+    )
+    assert "topsecret" not in json.dumps(saved) and saved["configured"]
+    await make_job(s, title="<!channel> launch")
+    await run_jobs(app)
+    text = json.loads(receiver.calls[-1].content)["text"]
+    assert "<!channel>" not in text and "&lt;!channel&gt; launch" in text
+
+    body = {
+        "endpoint": "https://s3.example.com",
+        "bucket": "deliveries",
+        "prefix": "rune/",
+        "access_key_id": "AKIAEXAMPLE",
+        "secret_access_key": "not-a-real-secret",
+    }
+    assert (await s.owner.put(f"{base}/s3_export", json=body)).status_code == 200
+    assert ok(await s.owner.post(f"{base}/s3_export/test")) == {"ok": True, "error": ""}
+    sent = receiver.calls[-1]
+    assert sent.method == "PUT" and sent.url.path == "/deliveries/rune/rune-test.txt"
+    assert sent.headers["authorization"].startswith("AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/")
+
+
+def _provider(receiver, monkeypatch, claims: dict):
+    """A local OpenID provider: discovery, keys and token endpoint."""
+    import time
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key()))
+    issuer = "https://id.example.com"
+    receiver.answers["id.example.com"] = ["93.184.216.36"]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/.well-known/openid-configuration":
+            return httpx.Response(
+                200,
+                json={
+                    "issuer": issuer,
+                    "authorization_endpoint": f"{issuer}/authorize",
+                    "token_endpoint": f"{issuer}/token",
+                    "jwks_uri": f"{issuer}/keys",
+                },
+            )
+        if path == "/keys":
+            return httpx.Response(200, json={"keys": [{**jwk, "kid": "1"}]})
+        body = {
+            "iss": issuer,
+            "aud": "rune",
+            "iat": int(time.time()),
+            "exp": int(time.time()) + 300,
+            "email_verified": True,
+            **claims,
+        }
+        token = jwt.encode(body, private, algorithm="RS256", headers={"kid": "1"})
+        return httpx.Response(200, json={"id_token": token})
+
+    monkeypatch.setattr(outbound, "transport", httpx.MockTransport(handle))
+    return issuer
+
+
+async def test_oidc_sign_in_never_takes_over_accounts(people, app, receiver, monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+
+    s = await studio(people)
+    claims: dict = {}
+    issuer = _provider(receiver, monkeypatch, claims)
+    body = {
+        "issuer": issuer,
+        "client_id": "rune",
+        "client_secret": "s3cret",
+        "domains": ["acme.example"],
+        "default_role": "viewer",
+    }
+    url = f"{s.base}/integrations/oidc"
+    admin = await join(s.owner, s.org, await people.make("admin"), "admin")
+    assert (await admin.put(url, json=body)).status_code == 403  # owners only
+    ok(await s.owner.put(url, json=body))
+
+    async def sign_in(browser, nonce=None, **who):
+        r = await browser.get(f"/auth/oidc/{s.org}/start", follow_redirects=False)
+        assert r.status_code == 303, r.text
+        query = parse_qs(urlsplit(r.headers["location"]).query)
+        assert query["code_challenge_method"] == ["S256"]
+        claims.clear()
+        claims.update(who, nonce=nonce or query["nonce"][0])
+        done = await browser.get(
+            "/auth/oidc/callback",
+            params={"state": query["state"][0], "code": "abc"},
+            follow_redirects=False,
+        )
+        return done.headers["location"], query["state"][0]
+
+    new = people.client()
+    where, state = await sign_in(new, sub="1", email="new@acme.example", name="New Person")
+    assert where.endswith("/?sso=ok"), where
+    me = ok(await new.get("/auth/me"))
+    assert me["email"] == "new@acme.example"
+    # A state works once.
+    again = await new.get(
+        "/auth/oidc/callback",
+        params={"state": state, "code": "abc"},
+        follow_redirects=False,
+    )
+    assert "sso_error=sso_state" in again.headers["location"]
+
+    for who, code in (
+        ({"sub": "2", "email": s.maker.email}, "sso_domain"),
+        ({"sub": "3", "email": "x@acme.example", "email_verified": False}, "sso_email_unverified"),
+    ):
+        where, _ = await sign_in(people.client(), **who)
+        assert f"sso_error={code}" in where, where
+    where, _ = await sign_in(people.client(), nonce="forged", sub="4", email="y@acme.example")
+    assert "sso_invalid_token" in where
+    # The same address under another subject is an existing account: never linked by email.
+    where, _ = await sign_in(people.client(), sub="other", email="new@acme.example")
+    assert "sso_link_required" in where
+    # Once the account joins another organisation, this provider may no longer open it.
+    e = await studio(people, "evil", (9, 8, 7))
+    new.headers.update({"X-Rune-CSRF": "1"})
+    new.id = me["id"]
+    new.email = me["email"]
+    await join(e.owner, e.org, new, "viewer")
+    where, _ = await sign_in(people.client(), sub="1", email="new@acme.example")
+    assert "sso_other_organisations" in where

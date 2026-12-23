@@ -1,0 +1,12 @@
+{
+  "identifier": "rune.jobs-due",
+  "name": "Jobs due report",
+  "description": "Shows overdue and soon-due jobs and saves them as a CSV file.",
+  "publisher": "Rune",
+  "version": "1.0.0",
+  "appVersion": ">=0.1.0 <1.0.0",
+  "entryPoint": "index.html",
+  "permissions": ["jobs:read"],
+  "modules": ["production-desk"],
+  "configuration": [{ "key": "days", "type": "number", "label": "Days ahead", "default": 14 }]
+}

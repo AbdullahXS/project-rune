@@ -12,7 +12,8 @@ from typing import Any
 from app.models import Delivery
 from app.repositories import assets as asset_repo
 from app.repositories import delivery as delivery_repo
-from app.services import queue
+from app.repositories import platform as platform_repo
+from app.services import events, queue
 from app.services.delivery_service import BUILD_ARCHIVE, manifest_text
 from app.storage import blob_key, create_storage
 
@@ -69,3 +70,6 @@ async def build_archive(ctx: queue.JobContext, payload: dict[str, Any]) -> None:
         )
         archive_blob = await asset_repo.get_blob(session, delivery.org_id, None, sha)
         delivery.archive_blob_id = archive_blob.id
+        export = await platform_repo.integration(session, delivery.org_id, "s3_export")
+        if export is not None and export.enabled:
+            await queue.enqueue(session, events.EXPORT_DELIVERY, {"delivery_id": str(delivery.id)})

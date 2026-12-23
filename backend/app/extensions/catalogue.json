@@ -1,1 +1,58 @@
-{ "extensions": [] }
+{
+  "extensions": [
+    {
+      "manifest": {
+        "identifier": "rune.brand-colours",
+        "name": "Brand colour check",
+        "description": "Lists the colours a project uses that are not in your brand palette, with the closest brand colour for each.",
+        "publisher": "Rune",
+        "version": "1.0.0",
+        "appVersion": ">=0.1.0 <1.0.0",
+        "entryPoint": "index.html",
+        "permissions": [
+          "projects:read"
+        ],
+        "modules": [
+          "creative-studio"
+        ],
+        "configuration": [
+          {
+            "key": "brandColours",
+            "type": "string",
+            "label": "Brand colours (hex, comma separated)",
+            "required": true
+          }
+        ]
+      },
+      "package": "rune.brand-colours-1.0.0.html",
+      "sha256": "84902d2064f2f66af8b597d5180b48171857901fdf318f2fa94d572e7f345408"
+    },
+    {
+      "manifest": {
+        "identifier": "rune.jobs-due",
+        "name": "Jobs due report",
+        "description": "Shows overdue and soon-due jobs and saves them as a CSV file.",
+        "publisher": "Rune",
+        "version": "1.0.0",
+        "appVersion": ">=0.1.0 <1.0.0",
+        "entryPoint": "index.html",
+        "permissions": [
+          "jobs:read"
+        ],
+        "modules": [
+          "production-desk"
+        ],
+        "configuration": [
+          {
+            "key": "days",
+            "type": "number",
+            "label": "Days ahead",
+            "default": 14
+          }
+        ]
+      },
+      "package": "rune.jobs-due-1.0.0.html",
+      "sha256": "20b59850862ebc3c51ce9200c86831c096d1c41e2029a9339e43bea243d37791"
+    }
+  ]
+}

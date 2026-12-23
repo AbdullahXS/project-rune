@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Jobs due report</title>
+<style>
+:root{color-scheme:light dark;font:14px/1.5 system-ui,sans-serif}
+body{margin:0;padding:16px}
+button,select{font:inherit;padding:6px 12px;margin:0 8px 8px 0;border-radius:8px}
+table{border-collapse:collapse;width:100%}
+td{padding:6px 8px;border-bottom:1px solid #8884}
+.late td{font-weight:600}
+ul{list-style:none;padding:0}
+li{display:flex;gap:12px;align-items:center;margin:6px 0}
+.swatch{display:inline-flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
+.swatch::before{content:"";width:18px;height:18px;border-radius:5px;background:var(--colour);
+border:1px solid #8886}</style>
+</head>
+<body>
+<main id="app">Loading…</main>
+<script>
+(function() {
+	// src/protocol.ts
+	var CHANNEL = "rune-extension";
+	var RuneError = class extends Error {
+		code;
+		status;
+		constructor(failure) {
+			super(failure.message);
+			this.name = "RuneError";
+			this.code = failure.code;
+			this.status = failure.status;
+		}
+	};
+	// src/client.ts
+	function createClient(send) {
+		const get = (path, query) => send({
+			method: "GET",
+			path,
+			query
+		});
+		const post = (path, body, idempotencyKey) => send({
+			method: "POST",
+			path,
+			body,
+			idempotencyKey
+		});
+		const id = encodeURIComponent;
+		return {
+			me: () => get("/v1/me"),
+			projects: {
+				list: (query) => get("/v1/projects", query),
+				get: (project) => get(`/v1/projects/${id(project)}`),
+				document: (project) => get(`/v1/projects/${id(project)}/document`)
+			},
+			resources: { list: (query) => get("/v1/resources", query) },
+			clients: { list: (query) => get("/v1/clients", query) },
+			requests: {
+				list: (query) => get("/v1/requests", query),
+				create: (body, idempotencyKey) => post("/v1/requests", body, idempotencyKey)
+			},
+			jobs: {
+				list: (query) => get("/v1/jobs", query),
+				create: (body, idempotencyKey) => post("/v1/jobs", body, idempotencyKey),
+				transition: (job, body, key) => post(`/v1/jobs/${id(job)}/transition`, body, key)
+			}
+		};
+	}
+	/** Every item of a paged list, following cursors. */
+	async function all(list, max = 500) {
+		const items = [];
+		let cursor;
+		do {
+			const page = await list({
+				limit: 100,
+				cursor
+			});
+			items.push(...page.items);
+			cursor = page.next_cursor ?? void 0;
+		} while (cursor && items.length < max);
+		return items.slice(0, max);
+	}
+	// src/permissions.ts
+	var AREAS = [
+		"projects",
+		"resources",
+		"clients",
+		"requests",
+		"jobs",
+		"reviews",
+		"deliveries"
+	];
+	var READ_ONLY = [
+		"clients",
+		"reviews",
+		"deliveries"
+	];
+	var OPEN = ["/v1/me", "/v1/workspaces"];
+	/**
+	* The permission a call needs: a scope name, `null` when any caller may make it, or
+	* `undefined` when it is not an API call at all. The server enforces the same rules.
+	*/
+	function scopeFor(method, path) {
+		if (!isApiPath(path)) return void 0;
+		if (OPEN.includes(path)) return method === "GET" ? null : void 0;
+		const area = path.split("/")[2] ?? "";
+		if (!AREAS.includes(area)) return void 0;
+		if (method === "GET") return `${area}:read`;
+		return READ_ONLY.includes(area) ? void 0 : `${area}:write`;
+	}
+	/** Plain `/v1/...` paths only: nothing a URL parser could turn into another path or host. */
+	function isApiPath(path) {
+		return /^\/v1(\/[A-Za-z0-9_-]+)+$/.test(path);
+	}
+	// src/bridge.ts
+	/** Call once from inside the frame. Resolves when the host has answered. */
+	function connect(frame = window, timeoutMs = 1e4) {
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				frame.removeEventListener("message", onWelcome);
+				reject(new RuneError({
+					code: "no_host",
+					message: "No host answered"
+				}));
+			}, timeoutMs);
+			function onWelcome(event) {
+				const data = event.data;
+				const port = event.ports[0];
+				if (event.source !== frame.parent || !port) return;
+				if (data?.channel !== "rune-extension" || data.type !== "welcome") return;
+				clearTimeout(timer);
+				frame.removeEventListener("message", onWelcome);
+				if (data.version !== 1) {
+					reject(new RuneError({
+						code: "version",
+						message: "The host speaks another version"
+					}));
+					return;
+				}
+				resolve(extensionOver(port, data));
+			}
+			frame.addEventListener("message", onWelcome);
+			const hello = {
+				channel: CHANNEL,
+				type: "hello",
+				versions: [1]
+			};
+			frame.parent.postMessage(hello, "*");
+		});
+	}
+	function extensionOver(port, welcome) {
+		const waiting = /* @__PURE__ */ new Map();
+		let next = 1;
+		port.onmessage = (event) => {
+			waiting.get(event.data.id)?.(event.data);
+			waiting.delete(event.data.id);
+		};
+		function call(method, params) {
+			return new Promise((resolve, reject) => {
+				const id = next++;
+				waiting.set(id, (reply) => {
+					if (reply.ok) resolve(reply.result);
+					else reject(new RuneError(reply.error));
+				});
+				port.postMessage({
+					id,
+					method,
+					params
+				});
+			});
+		}
+		const can = (scope) => welcome.permissions.includes(scope);
+		const send = async (request) => {
+			const scope = scopeFor(request.method, request.path);
+			if (scope === void 0 || scope !== null && !can(scope)) throw new RuneError({
+				code: "missing_scope",
+				message: `Not permitted: ${request.method} ${request.path}`
+			});
+			return call("api.request", request);
+		};
+		return {
+			permissions: welcome.permissions,
+			config: welcome.config,
+			api: createClient(send),
+			can,
+			toast: (message) => call("ui.toast", { message }),
+			resize: (height) => call("ui.resize", { height }),
+			download: (name, mime, text) => call("file.download", {
+				name,
+				mime,
+				text
+			})
+		};
+	}
+	// examples/jobs-due/report.ts
+	var DONE = [
+		"delivered",
+		"cancelled",
+		"approved"
+	];
+	/** Open jobs that are overdue or due within `days`, soonest first. */
+	function dueJobs(jobs, today, days) {
+		const last = /* @__PURE__ */ new Date(`${today}T00:00:00Z`);
+		last.setUTCDate(last.getUTCDate() + days);
+		const limit = last.toISOString().slice(0, 10);
+		return jobs.filter((job) => job.due_date && job.due_date <= limit && !DONE.includes(job.status)).sort((a, b) => a.due_date.localeCompare(b.due_date));
+	}
+	/** A cell a spreadsheet will not run as a formula. */
+	function cell(value) {
+		return `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replaceAll("\"", "\"\"")}"`;
+	}
+	function csv(jobs, today) {
+		return [[
+			"Job",
+			"Status",
+			"Priority",
+			"Due",
+			"Note"
+		], ...jobs.map((job) => [
+			job.title,
+			job.status.replaceAll("_", " "),
+			job.priority,
+			job.due_date,
+			job.due_date < today ? "overdue" : ""
+		])].map((row) => row.map(cell).join(",")).join("\r\n");
+	}
+	// examples/jobs-due/main.ts
+	var root = document.getElementById("app");
+	function element(tag, text = "") {
+		const node = document.createElement(tag);
+		node.textContent = text;
+		return node;
+	}
+	async function main() {
+		const rune = await connect();
+		const days = Number(rune.config.days ?? 14);
+		const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+		const jobs = dueJobs(await all((query) => rune.api.jobs.list(query), 2e3), today, days);
+		if (!jobs.length) {
+			root.replaceChildren(element("p", `Nothing is due in the next ${days} days.`));
+			return;
+		}
+		const table = element("table");
+		for (const job of jobs) {
+			const row = element("tr");
+			row.append(element("td", job.title), element("td", job.status.replaceAll("_", " ")), element("td", job.due_date));
+			if (job.due_date < today) row.className = "late";
+			table.append(row);
+		}
+		const button = element("button", "Download CSV");
+		button.addEventListener("click", () => {
+			rune.download(`jobs-due-${today}.csv`, "text/csv", csv(jobs, today));
+		});
+		root.replaceChildren(element("p", `${jobs.length} jobs need attention.`), button, table);
+	}
+	main().catch((error) => root.replaceChildren(element("p", error.message)));
+})();
+</script>
+</body>
+</html>

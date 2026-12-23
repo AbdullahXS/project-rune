@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     # JWT_SECRET; set it separately so rotating JWT_SECRET does not invalidate MFA.
     encryption_key: str | None = Field(default=None, repr=False)
     public_app_url: str = "http://localhost:5173"
+    public_api_url: str = "http://localhost:8000"  # where providers send people back
     var_dir: Path = _BACKEND_DIR / "var"
     run_worker: bool = False
 
