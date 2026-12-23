@@ -21,6 +21,17 @@ export const id = named > 0 ? process.argv[named + 1] : "dev.rune.desktop";
 export const data = join(process.env.LOCALAPPDATA, id);
 const PORT = 9334;
 
+/** On a computer where Rune starts for the first time, WebView2 answers before it has a page. */
+async function firstPage(browser) {
+  const started = Date.now();
+  for (;;) {
+    const page = browser.contexts()[0]?.pages()[0];
+    if (page) return page;
+    if (Date.now() - started > 20_000) throw new Error("Rune was reached but showed no page.");
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+}
+
 /** The app that an update opened again: it kept the port, but this script did not start it. */
 export async function attach(exe) {
   let browser;
@@ -30,7 +41,7 @@ export async function attach(exe) {
       if (i > 120) throw error;
     });
   }
-  const page = browser.contexts()[0].pages()[0];
+  const page = await firstPage(browser);
   page.setDefaultTimeout(15_000);
   await expect(page.locator("#root")).not.toBeEmpty({ timeout: 20_000 });
   const close = async () => {
@@ -99,7 +110,7 @@ export function createApp(exe, work) {
         });
         await new Promise((ok) => setTimeout(ok, 200));
       }
-      const page = browser.contexts()[0].pages()[0];
+      const page = await firstPage(browser);
       page.setDefaultTimeout(15_000);
       page.on("pageerror", (error) => errors.push(error.stack ?? String(error)));
       page.on(
