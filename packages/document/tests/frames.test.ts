@@ -45,6 +45,12 @@ describe("frames on a shared canvas", () => {
     expect(validateDocument(JSON.parse(JSON.stringify(doc))).ok).toBe(true);
     doc = must(doc, [{ type: "page.update", params: { pageId: "p_login001", position: null } }]);
     expect(doc.pages.p_login001).not.toHaveProperty("position");
+
+    const grid = { columns: 6, gutter: 20, margin: 40 };
+    doc = must(doc, [{ type: "page.update", params: { pageId: "p_login001", grid } }]);
+    expect(doc.pages.p_login001?.grid).toEqual(grid);
+    doc = must(doc, [{ type: "page.update", params: { pageId: "p_login001", grid: null } }]);
+    expect(doc.pages.p_login001).not.toHaveProperty("grid");
   });
 
   it("button icons must exist and keep their asset in use", () => {

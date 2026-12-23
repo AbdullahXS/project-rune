@@ -45,6 +45,7 @@ import { ContextMenu } from "./ContextMenu.tsx";
 import { elementRect, layoutBox, nodeElement, visualBox } from "./dom.ts";
 import { FrameTitle } from "./FrameTitle.tsx";
 import { type FrameHandle, FrameView } from "./FrameView.tsx";
+import { GridLayer } from "./GridLayer.tsx";
 import type { GestureEnv } from "./gestures.ts";
 import { Overlay, type SelectionBox } from "./Overlay.tsx";
 import { drag } from "./pointer.ts";
@@ -798,6 +799,9 @@ export function Canvas() {
                               onLayout={onLayout}
                             />
                           </Region>
+                        ) : null}
+                        {live && !component ? (
+                          <GridLayer pageId={id} w={rect.w} h={rect.h} />
                         ) : null}
                         {current && !chosen ? (
                           <Overlay

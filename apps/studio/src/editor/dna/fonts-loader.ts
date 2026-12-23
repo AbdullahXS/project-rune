@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { fontSource } from "../../features/fonts.ts";
 
 export interface FontRequest {
   family: string;
@@ -27,7 +28,7 @@ export function useFontLink(href: string | null): void {
     if (!href) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = href;
+    link.href = fontSource(href);
     link.dataset.runeDna = "";
     document.head.append(link);
     return () => link.remove();

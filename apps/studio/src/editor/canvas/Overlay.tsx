@@ -1,5 +1,5 @@
 import { RotateCw } from "lucide-react";
-import { distances, gridFor } from "../geometry/measure.ts";
+import { distances } from "../geometry/measure.ts";
 import type { Handle } from "../geometry/resize.ts";
 import { HANDLES } from "../geometry/resize.ts";
 import { useEditor } from "../store-context.tsx";
@@ -61,7 +61,6 @@ export function Overlay({
 }) {
   const single = boxes.length === 1 ? boxes[0] : undefined;
   const alt = useEditor((s) => s.measuring);
-  const grid = useEditor((s) => s.layoutGrid) ? gridFor(page.w) : null;
   // With Alt held: from the selection to what is under the pointer, else to the page.
   const measured =
     alt && single
@@ -72,25 +71,6 @@ export function Overlay({
       : [];
   return (
     <div className="overlay-layer" style={{ "--inv": 1 / scale } as React.CSSProperties}>
-      {grid ? (
-        <div
-          className="layout-grid"
-          data-testid="layout-grid"
-          aria-hidden
-          style={{
-            width: page.w,
-            height: page.h,
-            padding: `0 ${grid.margin}px`,
-            gap: grid.gutter,
-            gridTemplateColumns: `repeat(${grid.columns}, 1fr)`,
-          }}
-        >
-          {Array.from({ length: grid.columns }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: identical columns
-            <span key={i} />
-          ))}
-        </div>
-      ) : null}
       {(["x", "y"] as const).map((axis) =>
         guides[axis].map((value, i) => (
           <button

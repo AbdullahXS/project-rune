@@ -1,6 +1,7 @@
 /**
  * Starts the built Windows app and proves it shows Rune, then makes a project, restarts and finds it again,
- * opens a `.rune` file the way Explorer does (app closed, and app already open) and repairs a damaged project.
+ * opens a `.rune` file the way Explorer does (app closed, and app already open), repairs a damaged project and
+ * uses the workspace on this computer.
  *
  *   pnpm --filter @rune/desktop check:app            (after desktop:build)
  *
@@ -8,7 +9,7 @@
  * With --look it only opens the app and takes a picture, which is safe at any time.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createApp, data, exe, expect, root } from "./app-window.mjs";
 
@@ -18,8 +19,8 @@ const work = join(root, ".tmp/desktop-check");
 const library = join(data, "library");
 const look = process.argv.includes("--look");
 
-if (!look && existsSync(library)) {
-  console.error(`${library} exists. This check only runs where Rune has no projects; use --look.`);
+if (!look && (existsSync(library) || existsSync(join(data, "service")))) {
+  console.error(`${data} is in use. This check only runs where Rune has no projects; use --look.`);
   process.exit(1);
 }
 const hadData = existsSync(data);
@@ -106,7 +107,78 @@ try {
     await last.screenshot({ path: join(work, "6-restored.png") });
     console.log("restores a damaged project");
   }
-  if (errors.length) throw new Error(`Errors in the app:\n${errors.join("\n")}`);
+  // Fonts of the designs come with the app.
+  const font = await current.page.evaluate(async () => {
+    const css = await (
+      await fetch("http://rune-fonts.localhost/css2?family=Fraunces:wght@700&display=swap")
+    ).text();
+    const address = /http:\/\/rune-fonts\.localhost\/[^)]+/.exec(css)?.[0];
+    const file = address ? await (await fetch(address)).arrayBuffer() : new ArrayBuffer(0);
+    return file.byteLength;
+  });
+  if (font < 5000) throw new Error("The app's own fonts do not load");
+  console.log("the fonts of the designs load without the internet");
+
+  if (!look) {
+    // The workspace on this computer: no server, no password, and nothing left running afterwards.
+    await current.close();
+    current = await open();
+    let page = current.page;
+    await page.evaluate(() => {
+      location.hash = "#/";
+    });
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("button", { name: "Use on this computer" }).click();
+    const account = page.getByRole("button", { name: /^Account: Owner/ });
+    const began = Date.now();
+    await expect(account).toBeVisible({ timeout: 90_000 });
+    console.log(`the workspace on this computer opens after ${Date.now() - began} ms`);
+    await page.evaluate(() => {
+      location.hash = "#/b/new";
+    });
+    await page.getByRole("textbox", { name: "Name" }).fill("Northwind Studio");
+    await page.getByRole("button", { name: "Create organisation" }).click();
+    await expect(page).toHaveURL(/#\/b\/[^/]+\/home$/);
+    await page.screenshot({ path: join(work, "7-workspace.png") });
+    const home = new URL(page.url()).hash;
+    const port = Number(readFileSync(join(data, "service/port"), "utf8"));
+    await current.close();
+    await expect
+      .poll(
+        () =>
+          fetch(`http://127.0.0.1:${port}/health`).then(
+            () => "runs",
+            () => "stopped",
+          ),
+        {
+          timeout: 15_000,
+        },
+      )
+      .toBe("stopped");
+    await expect
+      .poll(() => existsSync(join(data, "service/pgdata/postmaster.pid")), { timeout: 15_000 })
+      .toBe(false);
+    console.log("its service and database stop with the app");
+    current = await open();
+    page = current.page;
+    await page.evaluate((hash) => {
+      location.hash = hash;
+    }, home);
+    await expect(page.getByRole("heading", { name: "Northwind Studio" })).toBeVisible({
+      timeout: 60_000,
+    });
+    console.log("the workspace is there again after a restart");
+    await page.evaluate(() => {
+      location.hash = "#/";
+    });
+    await page.getByRole("button", { name: /^Account:/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+  }
+  // Being signed out is a 401, which the browser logs by itself.
+  const real = errors.filter((e) => !/status of 401/.test(e));
+  if (real.length) throw new Error(`Errors in the app:\n${real.join("\n")}`);
   console.log(look ? "PASSED: the app shows Rune" : "PASSED");
 } catch (error) {
   await current?.page.screenshot({ path: join(work, "failed.png") }).catch(() => {});
@@ -115,5 +187,9 @@ try {
 } finally {
   await current?.close();
   // Only what this run made: neither existed when it started.
-  if (!look) rmSync(hadData ? library : data, { recursive: true, force: true });
+  // The database needs a moment to close its files.
+  if (!look || !hadData) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    rmSync(hadData ? library : data, { recursive: true, force: true, maxRetries: 10 });
+  }
 }

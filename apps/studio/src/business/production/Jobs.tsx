@@ -5,6 +5,7 @@ import { errorMessage } from "../../api/messages.ts";
 import type { Job, JobQuery, JobStatus, Priority } from "../../api/production.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
+import { FirstWorkspace } from "../clients/Workspaces.tsx";
 import { Field } from "../parts.tsx";
 import { editableWorkspaces } from "../permissions.ts";
 import { keys, production, unwrap, useMembers, useWorkspaces } from "../query.ts";
@@ -252,7 +253,9 @@ export default function Jobs({ org, board }: { org: Org; board: boolean }) {
           action={
             mayCreate && !filtered ? (
               <Button onPress={() => setCreating(true)}>New job</Button>
-            ) : null
+            ) : filtered ? null : (
+              <FirstWorkspace org={org} />
+            )
           }
         >
           {filtered

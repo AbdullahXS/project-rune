@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { InvitationCreated, Level, Org, Role } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
+import { LocalLinkNote } from "../parts.tsx";
 import {
   assignableRoles,
   atLeast,
@@ -40,6 +41,7 @@ function CreatedDialog({ made, onClose }: { made: InvitationCreated; onClose: ()
             This server doesn't send email. Send this link to <strong>{made.email}</strong>{" "}
             yourself. It is shown only now, works once, and expires {formatDate(made.expires_at)}.
           </p>
+          <LocalLinkNote />
           <input
             className="input bz-link"
             readOnly

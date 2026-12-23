@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Form } from "react-aria-components";
 import { api } from "../../api/client.ts";
 import type { Session } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { errorMessage } from "../../api/messages.ts";
 import { endpoints, keys, unwrap, useAction, useCapabilities } from "../../business/query.ts";
 import { go, href } from "../../business/route.ts";
@@ -21,6 +22,8 @@ const TABS = [
   { id: "notifications", label: "Notifications" },
   { id: "data", label: "Your data" },
 ];
+/** On this computer the app signs its owner in by itself: there is no password to change or protect. */
+const shownTabs = () => TABS.filter((t) => !(t.id === "security" && localChosen()));
 
 function DisplayName({ current }: { current: string }) {
   const [name, setName] = useState(current);
@@ -57,13 +60,17 @@ function Profile() {
     <Section title="Profile">
       <DisplayName key={user.display_name} current={user.display_name} />
       <dl className="bz-facts">
-        <dt>Email</dt>
-        <dd>{user.email}</dd>
-        <dt>Address confirmed</dt>
-        <dd>{user.email_verified ? "Yes" : "No"}</dd>
+        <dt>{localChosen() ? "Workspace" : "Email"}</dt>
+        <dd>{localChosen() ? "On this computer" : user.email}</dd>
+        {localChosen() ? null : (
+          <>
+            <dt>Address confirmed</dt>
+            <dd>{user.email_verified ? "Yes" : "No"}</dd>
+          </>
+        )}
       </dl>
       {send.error ? <Notice tone="error">{send.error}</Notice> : null}
-      {user.email_verified ? null : capabilities.data?.email === false ? (
+      {user.email_verified || localChosen() ? null : capabilities.data?.email === false ? (
         <p className="hint">This server doesn't send email, so addresses can't be confirmed.</p>
       ) : capabilities.data?.email ? (
         <div className="bz-row">
@@ -227,17 +234,19 @@ function Data() {
           </Button>
         </div>
       </Section>
-      <Section title="Delete account">
-        <div className="bz-danger">
-          <p>
-            Your personal cloud projects and sign-in are erased. Projects in this browser stay. If
-            you are the only owner of an organisation, hand it over or delete it first.
-          </p>
-          <Button variant="danger" onPress={() => setDeleting(true)}>
-            Delete account
-          </Button>
-        </div>
-      </Section>
+      {localChosen() ? null : (
+        <Section title="Delete account">
+          <div className="bz-danger">
+            <p>
+              Your personal cloud projects and sign-in are erased. Projects in this browser stay. If
+              you are the only owner of an organisation, hand it over or delete it first.
+            </p>
+            <Button variant="danger" onPress={() => setDeleting(true)}>
+              Delete account
+            </Button>
+          </div>
+        </Section>
+      )}
       {deleting ? (
         <ConfirmDialog
           title="Delete your account?"
@@ -277,13 +286,13 @@ function Data() {
 }
 
 export default function Account({ tab }: { tab: string }) {
-  const current = TABS.find((t) => t.id === tab)?.id ?? "profile";
+  const current = shownTabs().find((t) => t.id === tab)?.id ?? "profile";
   return (
     <Page
       title="Account"
       views={
         <nav className="bz-tabs" aria-label="Account">
-          {TABS.map((t) => (
+          {shownTabs().map((t) => (
             <a
               key={t.id}
               href={href("account", t.id)}

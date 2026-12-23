@@ -156,3 +156,33 @@ test("the frame tool offers social, print and ad sizes, and undo takes a new siz
   await expect(width).toHaveValue("336");
   expect(await look(page, "frame-sizes", { widths: [390, 1440] })).toEqual([]);
 });
+
+test("a frame keeps a layout grid of its own", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).first().click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Grid");
+  await page.getByText("UI design", { exact: true }).click();
+  await page.getByRole("button", { name: "Create" }).click();
+  const box = page.locator(".canvas-frame-box").first();
+  const name = await box.getAttribute("data-frame");
+  const select = () => page.getByRole("button", { name: `Frame ${name}` }).click();
+  await select();
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await inspector.getByRole("group", { name: "Layout grid" }).getByRole("button").click();
+  const columns = page.getByTestId("layout-grid").locator("span");
+  await expect(columns).toHaveCount(4);
+  await inspector.getByRole("textbox", { name: "Columns" }).fill("6");
+  await inspector.getByRole("textbox", { name: "Columns" }).press("Enter");
+  await expect(columns).toHaveCount(6);
+  await inspector.getByRole("textbox", { name: "Columns" }).fill("99");
+  await inspector.getByRole("textbox", { name: "Columns" }).press("Enter");
+  await expect(inspector.getByRole("alert")).toContainText("out of range");
+  await expect(columns).toHaveCount(6);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await select();
+  await page.keyboard.press("Shift+G");
+  await expect(columns).toHaveCount(6);
+  await inspector.getByRole("button", { name: "Reset layout grid" }).click();
+  await expect(columns).toHaveCount(4);
+});

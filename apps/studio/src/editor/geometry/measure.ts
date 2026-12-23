@@ -1,4 +1,5 @@
 /** The distances between two boxes, or from a box to the sides of the one around it. */
+import type { LayoutGrid } from "@rune/document";
 import type { Rect } from "./rect.ts";
 
 export interface Distance {
@@ -39,7 +40,7 @@ export function distances(a: Rect, b: Rect): Distance[] {
 }
 
 /** Columns of a layout grid suited to the frame's width. */
-export function gridFor(width: number): { columns: number; gutter: number; margin: number } {
+export function gridFor(width: number): LayoutGrid {
   if (width >= 1000) return { columns: 12, gutter: 24, margin: 64 };
   if (width >= 600) return { columns: 8, gutter: 16, margin: 32 };
   return { columns: 4, gutter: 12, margin: 16 };

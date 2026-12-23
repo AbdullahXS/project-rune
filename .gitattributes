@@ -5,3 +5,4 @@
 *.woff2 binary
 *.ico binary
 *.sh text eol=lf
+apps/desktop/src-tauri/fonts/** -text linguist-vendored

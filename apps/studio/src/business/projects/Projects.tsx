@@ -9,6 +9,7 @@ import { SyncBadge } from "../../features/sync/SyncBadge.tsx";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { mergeProjects, type ProjectRow } from "../../sync/status.ts";
 import { Button, Menu, MenuItem, Segmented } from "../../ui/primitives.tsx";
+import { FirstWorkspace } from "../clients/Workspaces.tsx";
 import type { SectionProps } from "../nav.ts";
 import { atLeast, editableWorkspaces } from "../permissions.ts";
 import { unwrap, useAction, useOrgProjects, useWorkspaces } from "../query.ts";
@@ -242,10 +243,8 @@ export default function Projects({ org, id }: SectionProps) {
       ) : (
         <Load query={projects}>
           {(all) => {
-            if (all.length === 0) {
-              const none = workspaces.data?.length === 0;
-              return <Empty title="No shared projects yet" />;
-            }
+            if (all.length === 0)
+              return <Empty title="No shared projects yet" action={<FirstWorkspace org={org} />} />;
             const needle = query.trim().toLocaleLowerCase();
             const shown = all.filter(
               (p) =>

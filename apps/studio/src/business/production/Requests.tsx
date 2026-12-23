@@ -4,6 +4,7 @@ import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { BriefContent, BriefTemplate, Priority } from "../../api/production.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
+import { FirstWorkspace } from "../clients/Workspaces.tsx";
 import { Field } from "../parts.tsx";
 import { atLeast } from "../permissions.ts";
 import { keys, production, unwrap, useAction, useWorkspaces } from "../query.ts";
@@ -290,7 +291,13 @@ export default function Requests({ org }: { org: Org }) {
       ) : items.length === 0 ? (
         <Empty
           title={status === "submitted" ? "Nothing waiting" : "No requests here"}
-          action={mayRaise ? <Button onPress={() => setCreating(true)}>New request</Button> : null}
+          action={
+            mayRaise ? (
+              <Button onPress={() => setCreating(true)}>New request</Button>
+            ) : (
+              <FirstWorkspace org={org} />
+            )
+          }
         />
       ) : (
         <table className="bz-table">

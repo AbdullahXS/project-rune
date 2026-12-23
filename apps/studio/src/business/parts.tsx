@@ -1,10 +1,19 @@
 /** Small pieces used across production, reviews and deliveries. */
 import { useState } from "react";
+import { localChosen } from "../api/local.ts";
 import { Button, Dialog } from "../ui/primitives.tsx";
 import { useSite } from "./query.ts";
 
 export const shareUrl = (site: string, token: string) =>
   `${site}#/share?token=${encodeURIComponent(token)}`;
+
+/** A link into a workspace that lives on one computer opens nowhere else. */
+export const LocalLinkNote = () =>
+  localChosen() ? (
+    <p className="notice">
+      This workspace is only on this computer. Others can open links when Rune runs on a server.
+    </p>
+  ) : null;
 
 /** Share links are shown once: the server keeps only a hash. */
 export function IssuedLinks({
@@ -18,6 +27,7 @@ export function IssuedLinks({
   const [copied, setCopied] = useState<string | null>(null);
   return (
     <Dialog title="Share links" isOpen onOpenChange={(o) => !o && onClose()}>
+      <LocalLinkNote />
       <p>Copy them now. For security they can't be shown again.</p>
       <ul className="bz-list">
         {links.map((l) => (

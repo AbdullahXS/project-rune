@@ -6,6 +6,7 @@ import {
   ArtboardSchema,
   DocumentMetaSchema,
   GuidesSchema,
+  LayoutGridSchema,
   PagePositionSchema,
   SeoSchema,
   SlugSchema,
@@ -229,7 +230,7 @@ const getPage = (draft: DocDraft, id: string) => {
 export const pageUpdate = defineOp({
   type: "page.update",
   summary:
-    "Rename a page, change its slug, or set its SEO metadata, artboard size, canvas position or guides (null clears).",
+    "Rename a page, change its slug, or set its SEO metadata, artboard size, canvas position, guides or layout grid (null clears).",
   params: z.strictObject({
     pageId: PageIdSchema,
     name: z.string().min(1).max(120).optional(),
@@ -237,6 +238,7 @@ export const pageUpdate = defineOp({
     seo: SeoSchema.nullable().optional(),
     artboard: ArtboardSchema.nullable().optional(),
     guides: GuidesSchema.nullable().optional(),
+    grid: LayoutGridSchema.nullable().optional(),
     position: PagePositionSchema.nullable().optional(),
   }),
   actors: ALL_ACTORS,
@@ -253,6 +255,8 @@ export const pageUpdate = defineOp({
     else if (p.position !== undefined) page.position = { ...p.position };
     if (p.guides === null) delete page.guides;
     else if (p.guides !== undefined) page.guides = structuredClone(p.guides);
+    if (p.grid === null) delete page.grid;
+    else if (p.grid !== undefined) page.grid = { ...p.grid };
     if (p.seo === null) delete page.seo;
     else if (p.seo !== undefined) {
       if (p.seo.ogImage) assertImageAsset(draft, p.seo.ogImage);

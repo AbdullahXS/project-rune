@@ -1,4 +1,5 @@
 // Shared by the editor canvas and the template previews: the locked-down iframe shell.
+import { APP_FONTS } from "../../features/fonts.ts";
 
 // No sandbox attribute: a no-scripts sandbox also blocks the editor's own listeners that React
 // attaches to the portal container. Instead the frame document forbids every script via CSP, so
@@ -6,8 +7,8 @@
 const FRAME_CSP = [
   "default-src 'none'",
   "script-src 'none'",
-  "style-src 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src https://fonts.gstatic.com data: blob:",
+  `style-src 'unsafe-inline' https://fonts.googleapis.com ${APP_FONTS}`,
+  `font-src https://fonts.gstatic.com ${APP_FONTS} data: blob:`,
   "img-src data: blob:",
   "form-action 'none'",
   "base-uri 'none'",

@@ -3,6 +3,7 @@ import createClient from "openapi-fetch";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { createDesktopTokens } from "./desktop-tokens.ts";
 import { type ApiResult, networkError, toApiError } from "./errors.ts";
+import { localChosen, localFetch } from "./local.ts";
 import type { components, paths } from "./schema";
 import { apiBase } from "./server.ts";
 import { cookieTokens, type TokenStrategy } from "./tokens.ts";
@@ -361,5 +362,6 @@ const base = apiBase();
 export const api: Api = createApi({
   baseUrl: base ?? "https://no-server.invalid",
   ...(base === null && { fetch: noServer }),
+  ...(localChosen() && { fetch: localFetch }),
   ...(isTauri() && { tokens: createDesktopTokens() }),
 });

@@ -14,16 +14,21 @@ BACKEND = Path(os.environ.get("RUNE_BACKEND_DIR") or ROOT / "backend").resolve()
 DATA = ROOT / ".tmp" / "business-e2e"
 sys.path.insert(0, str(BACKEND))
 
-from app import dev  # noqa: E402  (needs the path above)
-
-dev.DEVDB_DIR = DATA
+from app import embedded  # noqa: E402  (needs the path above)
 
 
 def stop() -> None:
     if (DATA / "pgdata" / "PG_VERSION").is_file():
         suffix = ".exe" if os.name == "nt" else ""
         subprocess.run(
-            [str(dev._pg_bin() / f"pg_ctl{suffix}"), "-D", str(DATA / "pgdata"), "-m", "fast", "stop"],
+            [
+                str(embedded.pg_bin() / f"pg_ctl{suffix}"),
+                "-D",
+                str(DATA / "pgdata"),
+                "-m",
+                "fast",
+                "stop",
+            ],
             check=False,
         )
 
@@ -38,16 +43,16 @@ def serve(port: int) -> None:
         PUBLIC_APP_URL=os.environ.get("PUBLIC_APP_URL", "http://127.0.0.1:5195"),
         SMTP_HOST="",
     )
-    os.environ["JWT_SECRET"] = dev._jwt_secret()
+    os.environ["JWT_SECRET"] = embedded.jwt_secret(DATA)
 
     import pgserver
     import uvicorn
 
     DATA.mkdir(parents=True, exist_ok=True)
-    dev._recover_if_unclean(DATA / "pgdata")
+    embedded.recover_if_unclean(DATA / "pgdata")
     server = pgserver.get_server(DATA / "pgdata", cleanup_mode="stop")
-    os.environ["DATABASE_URL"] = dev._asyncpg_url(server.get_uri())
-    dev._migrate(os.environ["DATABASE_URL"])
+    os.environ["DATABASE_URL"] = embedded.asyncpg_url(server.get_uri())
+    embedded.migrate(os.environ["DATABASE_URL"])
     uvicorn.run("app.main:app_from_env", factory=True, host="127.0.0.1", port=port)
 
 

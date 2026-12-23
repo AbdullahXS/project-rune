@@ -56,7 +56,8 @@ export function FrameThumb({
           <iframe
             title={title}
             tabIndex={-1}
-            sandbox=""
+            // No scripts, ever. Same origin so that the Windows app can answer with its own fonts.
+            sandbox="allow-same-origin"
             srcDoc={html}
             className="thumb-frame"
             style={{ width: size.width, height: size.height, transform: `scale(${scale})` }}

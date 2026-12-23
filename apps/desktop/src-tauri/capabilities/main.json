@@ -19,6 +19,7 @@
     "allow-take-opened-files",
     "allow-secret-get",
     "allow-secret-set",
-    "allow-secret-delete"
+    "allow-secret-delete",
+    "allow-service-start"
   ]
 }

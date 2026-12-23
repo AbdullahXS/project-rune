@@ -2,18 +2,20 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Form } from "react-aria-components";
 import { api } from "../../api/client.ts";
+import { enterLocal, localChosen, takeEnter } from "../../api/local.ts";
 import { errorMessage } from "../../api/messages.ts";
+import { apiBase } from "../../api/server.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
 import { useAuthDialog } from "./auth-dialog-store.ts";
 import { type AuthFeedback, authFeedback } from "./messages.ts";
-import { ServerSetting } from "./ServerSetting.tsx";
+import { LocalWorkspace, ServerSetting } from "./ServerSetting.tsx";
 import { SsoDialog } from "./SsoDialog.tsx";
 
 const EMPTY: AuthFeedback = { fields: {} };
 
 /** Mounted once at the app root; opened from anywhere through `useAuthDialog().show()`. */
 export function AuthDialog() {
-  const { open, mode, close, setMode } = useAuthDialog();
+  const { open, mode, show, close, setMode } = useAuthDialog();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -32,6 +34,22 @@ export function AuthDialog() {
     setMfaToken(null);
     setCode("");
   }, [open, mode]);
+
+  const openLocal = async () => {
+    setBusy(true);
+    setFeedback(EMPTY);
+    const problem = await enterLocal(api);
+    setBusy(false);
+    if (problem) setFeedback({ fields: {}, form: problem });
+    else close();
+  };
+  // Chosen on the page before this one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the app starts
+  useEffect(() => {
+    if (!isTauri() || !takeEnter()) return;
+    show("signIn");
+    void openLocal();
+  }, []);
 
   const submitCode = async () => {
     if (busy || !mfaToken || code.trim().length < 6) return;
@@ -103,6 +121,22 @@ export function AuthDialog() {
             </Button>
           </div>
         </Form>
+      </Dialog>
+    );
+
+  // In the Windows app: this computer, or a server whose address comes first.
+  if (isTauri() && (apiBase() === null || localChosen()))
+    return (
+      <Dialog title="Workspace" isOpen onOpenChange={(o) => !o && !busy && close()}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {feedback.form ? (
+            <div className="notice" role="alert" style={{ marginBottom: 0 }}>
+              {feedback.form}
+            </div>
+          ) : null}
+          <LocalWorkspace onEnter={() => void openLocal()} busy={busy} />
+          <ServerSetting />
+        </div>
       </Dialog>
     );
 

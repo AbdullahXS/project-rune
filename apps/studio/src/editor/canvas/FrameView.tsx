@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { reportError } from "../../engine/errors.ts";
 import type { AssetUrls } from "../../features/assets/asset-urls.ts";
+import { fontSource } from "../../features/fonts.ts";
 import { useEditor } from "../store-context.tsx";
 import { CanvasEnvContext } from "./env.ts";
 import { FRAME_SHELL, upsert } from "./frame.ts";
@@ -121,7 +122,7 @@ export const FrameView = memo(function FrameView({
       return "";
     }
   }, [dna, settings, assets, page, pageRoot, pageId, component, urls]);
-  const fontsHref = useMemo(() => googleFontsHref(dna), [dna]);
+  const fontsHref = useMemo(() => fontSource(googleFontsHref(dna)), [dna]);
   const sizeCss = component ? "body{padding:32px}" : "";
   // The page root is not an element of its own: its class belongs on the body.
   const bodyClass = component || !page ? "" : nodeClass(page.rootId);

@@ -32,3 +32,6 @@ test-results/
 
 # deployment
 infrastructure/backups/
+
+# Built by apps/desktop/scripts/build-service.mjs
+apps/desktop/src-tauri/service/

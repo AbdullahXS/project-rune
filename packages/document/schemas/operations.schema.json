@@ -290,7 +290,7 @@
         "params"
       ],
       "additionalProperties": false,
-      "description": "Rename a page, change its slug, or set its SEO metadata, artboard size, canvas position or guides (null clears)."
+      "description": "Rename a page, change its slug, or set its SEO metadata, artboard size, canvas position, guides or layout grid (null clears)."
     },
     {
       "type": "object",
@@ -2849,6 +2849,39 @@
               "required": [
                 "x",
                 "y"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grid": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "columns": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24
+                },
+                "gutter": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 500
+                },
+                "margin": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2000
+                }
+              },
+              "required": [
+                "columns",
+                "gutter",
+                "margin"
               ],
               "additionalProperties": false
             },

@@ -12,6 +12,7 @@ fn main() {
             "secret_get",
             "secret_set",
             "secret_delete",
+            "service_start",
         ]),
     ))
     .expect("failed to run tauri-build");

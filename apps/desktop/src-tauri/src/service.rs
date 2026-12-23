@@ -1,0 +1,159 @@
+//! Rune's own service on this computer: the bundled Python runs `app.local` (see backend/app/local.py).
+//! It starts when the web layer first asks for it and ends when this process does, because it watches
+//! the pipe that is held open here.
+
+use std::{
+    fs::{self, File},
+    io::{BufRead, BufReader},
+    net::TcpListener,
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::Mutex,
+};
+
+use serde::{Deserialize, Serialize};
+use tauri::{
+    plugin::{Builder, TauriPlugin},
+    Manager, Runtime, State,
+};
+
+/// The owner's sign-in, as the service prints it once it is ready.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Owner {
+    email: String,
+    password: String,
+}
+
+pub struct Service {
+    program: PathBuf,
+    data: PathBuf,
+    port: u16,
+    running: Mutex<Option<(Child, Owner)>>,
+}
+
+fn is_free(port: u16) -> bool {
+    TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+/// The port of last time if it is still free, else any free one.
+fn choose_port(data: &Path) -> std::io::Result<u16> {
+    let kept = fs::read_to_string(data.join("port"))
+        .ok()
+        .and_then(|text| text.trim().parse::<u16>().ok())
+        .filter(|port| *port >= 1024 && is_free(*port));
+    match kept {
+        Some(port) => Ok(port),
+        None => Ok(TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port()),
+    }
+}
+
+impl Service {
+    fn start(&self) -> Result<Owner, String> {
+        let mut running = self.running.lock().map_err(|e| e.to_string())?;
+        if let Some((child, owner)) = running.as_mut() {
+            if matches!(child.try_wait(), Ok(None)) {
+                return Ok(owner.clone());
+            }
+        }
+        *running = None;
+        let failed = |e: std::io::Error| format!("The service could not start: {e}");
+        fs::create_dir_all(&self.data).map_err(failed)?;
+        fs::write(self.data.join("port"), self.port.to_string()).map_err(failed)?;
+        // Replaced at every start, so it cannot grow without end.
+        let log = File::create(self.data.join("service.log")).map_err(failed)?;
+
+        let mut command = Command::new(self.program.join("python").join("python.exe"));
+        command
+            .args(["-X", "utf8", "-m", "app.local"])
+            .arg(&self.data)
+            .arg(self.port.to_string())
+            .current_dir(&self.program)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(log);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command.spawn().map_err(failed)?;
+        let mut line = String::new();
+        if let Some(out) = child.stdout.take() {
+            BufReader::new(out).read_line(&mut line).map_err(failed)?;
+        }
+        let Ok(owner) = serde_json::from_str::<Owner>(&line) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!(
+                "The service could not start. Details are in {}",
+                self.data.join("service.log").display()
+            ));
+        };
+        *running = Some((child, owner.clone()));
+        Ok(owner)
+    }
+}
+
+#[tauri::command(async)]
+pub fn service_start(service: State<'_, Service>) -> Result<Owner, String> {
+    service.start()
+}
+
+/// Tells the page the port before it loads: the address of the service is then known without waiting.
+pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
+    let data = dirs_data();
+    let port = choose_port(&data).unwrap_or(0);
+    Builder::new("service")
+        .js_init_script(format!("window.__RUNE_LOCAL_PORT__={port};"))
+        .setup(move |app, _| {
+            app.manage(Service {
+                program: app.path().resource_dir()?.join("service"),
+                data: app.path().app_local_data_dir()?.join("service"),
+                port,
+                running: Mutex::new(None),
+            });
+            Ok(())
+        })
+        .build()
+}
+
+/// The same folder Tauri names later; it is needed before the app exists.
+fn dirs_data() -> PathBuf {
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+        .join("dev.rune.desktop")
+        .join("service")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_its_port_unless_it_is_taken() {
+        let data = tempfile::tempdir().unwrap();
+        let first = choose_port(data.path()).unwrap();
+        fs::write(data.path().join("port"), first.to_string()).unwrap();
+        assert_eq!(choose_port(data.path()).unwrap(), first);
+        let _taken = TcpListener::bind(("127.0.0.1", first)).unwrap();
+        assert_ne!(choose_port(data.path()).unwrap(), first);
+        for bad in ["", "80", "99999", "x"] {
+            fs::write(data.path().join("port"), bad).unwrap();
+            assert!(choose_port(data.path()).unwrap() >= 1024);
+        }
+    }
+
+    #[test]
+    fn says_so_when_the_program_is_missing_and_can_be_asked_again() {
+        let data = tempfile::tempdir().unwrap();
+        let service = Service {
+            program: data.path().join("nothing"),
+            data: data.path().join("data"),
+            port: 0,
+            running: Mutex::new(None),
+        };
+        for _ in 0..2 {
+            assert!(service.start().err().unwrap().contains("could not start"));
+        }
+    }
+}

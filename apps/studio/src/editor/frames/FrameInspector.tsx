@@ -1,9 +1,11 @@
 /** The selected frame's size, position and device — or the device the frame tool will place. */
 import { getSize, SIZE_GROUPS, SIZE_PRESETS } from "@rune/patterns/sizes";
 import {
+  Columns3,
   Copy,
   Laptop,
   Monitor,
+  RotateCcw,
   Scaling,
   Shuffle,
   Smartphone,
@@ -11,10 +13,13 @@ import {
   Trash2,
   Watch,
 } from "lucide-react";
+import { Fragment } from "react";
 import { useEngineSettings } from "../../engine/settings.ts";
-import { Button } from "../../ui/primitives.tsx";
+import { Button, IconButton } from "../../ui/primitives.tsx";
 import { getBridge } from "../bridge.ts";
+import { run } from "../commands.ts";
 import { openDesignDialog } from "../generate/state.ts";
+import { gridFor } from "../geometry/measure.ts";
 import { DraftField } from "../inspector/DraftField.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import {
@@ -28,6 +33,12 @@ import { DEVICES, sizeNamed } from "./layout.ts";
 
 const ICONS = { phone: Smartphone, tablet: Tablet, laptop: Laptop, desktop: Monitor, watch: Watch };
 
+const GRID_FIELDS = [
+  ["columns", "Columns"],
+  ["gutter", "Gutter"],
+  ["margin", "Margin"],
+] as const;
+
 export function FrameInspector() {
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
@@ -39,6 +50,7 @@ export function FrameInspector() {
   const layout = () => getBridge(store)?.frames() ?? new Map();
   const rect = id ? layout().get(id) : undefined;
   const designing = !useEngineSettings().off.includes("generate");
+  const gridShown = useEditor((s) => s.layoutGrid);
   const placing = tool === "frame" && frames.length === 0;
 
   const number = (label: string, value: number, apply: (n: number) => boolean | void) => (
@@ -93,7 +105,7 @@ export function FrameInspector() {
         ) : null}
         {placing || page?.artboard ? (
           <fieldset className="device-grid">
-            <legend className="field-label">Device size</legend>
+            <legend className="field-label">Size</legend>
             {DEVICES.map((d) => {
               const Icon = ICONS[d.id];
               const current = placing
@@ -146,6 +158,53 @@ export function FrameInspector() {
                 </optgroup>
               ))}
             </select>
+          </fieldset>
+        ) : null}
+        {page && id && rect ? (
+          <fieldset className="frame-grid">
+            <legend className="field-label">Layout grid</legend>
+            <div className="row">
+              <Button aria-pressed={gridShown} onPress={() => store.getState().toggleLayoutGrid()}>
+                <Columns3 size={14} aria-hidden /> {gridShown ? "Hide" : "Show"}
+              </Button>
+              {page.grid ? (
+                <IconButton
+                  icon={RotateCcw}
+                  label="Reset layout grid"
+                  onPress={() =>
+                    run(
+                      store,
+                      [{ type: "page.update", params: { pageId: id, grid: null } }],
+                      "Reset layout grid",
+                    )
+                  }
+                />
+              ) : null}
+            </div>
+            {gridShown ? (
+              <div className="frame-fields">
+                {GRID_FIELDS.map(([key, label]) => {
+                  const grid = page.grid ?? gridFor(rect.w);
+                  return (
+                    <Fragment key={key}>
+                      {number(label, grid[key], (value) =>
+                        run(
+                          store,
+                          [
+                            {
+                              type: "page.update",
+                              params: { pageId: id, grid: { ...grid, [key]: value } },
+                            },
+                          ],
+                          "Change layout grid",
+                          `grid-${key}:${id}`,
+                        ),
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </div>
+            ) : null}
           </fieldset>
         ) : null}
         {designing && id && page ? (

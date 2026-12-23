@@ -40,6 +40,14 @@ const GuideList = z.array(z.number().min(-10000).max(20000)).max(100);
 /** Ruler guides in page pixels: `x` are vertical lines, `y` horizontal ones. */
 export const GuidesSchema = z.strictObject({ x: GuideList, y: GuideList });
 
+/** Layout grid of a page, in page pixels. Absent: one that suits the page's width. */
+export const LayoutGridSchema = z.strictObject({
+  columns: z.number().int().min(1).max(24),
+  gutter: z.number().int().min(0).max(500),
+  margin: z.number().int().min(0).max(2000),
+});
+export type LayoutGrid = z.infer<typeof LayoutGridSchema>;
+
 export const PageSchema = z.strictObject({
   id: PageIdSchema,
   name: z.string().min(1).max(120),
@@ -48,6 +56,7 @@ export const PageSchema = z.strictObject({
   seo: SeoSchema.optional(),
   artboard: ArtboardSchema.optional(),
   guides: GuidesSchema.optional(),
+  grid: LayoutGridSchema.optional(),
   position: PagePositionSchema.optional(),
 });
 export type Page = z.infer<typeof PageSchema>;

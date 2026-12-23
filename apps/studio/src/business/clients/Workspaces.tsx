@@ -51,6 +51,26 @@ function WorkspaceDialog({
   );
 }
 
+/** The way on from an empty screen when the organisation has no workspace to put anything in. */
+export function FirstWorkspace({ org }: { org: Org }) {
+  const workspaces = useWorkspaces(org.id);
+  const [creating, setCreating] = useState(false);
+  if (workspaces.data?.length !== 0 || !atLeast(org.role, "manager")) return null;
+  return (
+    <>
+      <Button onPress={() => setCreating(true)}>New workspace</Button>
+      {creating ? (
+        <WorkspaceDialog
+          org={org}
+          clientId={null}
+          workspace={null}
+          onClose={() => setCreating(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function AccessDialog({
   org,
   workspace,

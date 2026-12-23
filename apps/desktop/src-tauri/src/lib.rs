@@ -1,6 +1,8 @@
 mod commands;
 mod extension_frame;
+mod fonts;
 mod opened;
+mod service;
 mod store;
 
 use std::path::PathBuf;
@@ -26,8 +28,17 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(service::plugin())
         .register_uri_scheme_protocol(extension_frame::SCHEME, |_context, request| {
             extension_frame::respond(request.uri().path())
+        })
+        .register_uri_scheme_protocol(fonts::SCHEME, |context, request| {
+            let folder = context
+                .app_handle()
+                .path()
+                .resource_dir()
+                .unwrap_or_default();
+            fonts::respond(request.uri(), &folder.join("fonts"))
         })
         .manage(Opened::default())
         .setup(|app| {
@@ -47,6 +58,7 @@ pub fn run() {
             commands::secret_get,
             commands::secret_set,
             commands::secret_delete,
+            service::service_start,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Rune");

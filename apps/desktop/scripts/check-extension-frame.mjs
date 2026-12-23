@@ -70,7 +70,7 @@ if (!skip) {
     ],
     { cwd: desktop, stdio: "inherit" },
   );
-  renameSync(join(desktop, "src-tauri/target/debug/rune-desktop.exe"), exe);
+  renameSync(join(desktop, "src-tauri/target/debug/rune.exe"), exe);
 }
 
 /** Runs inside the extension's frame, and again inside a blank frame of its own making. */

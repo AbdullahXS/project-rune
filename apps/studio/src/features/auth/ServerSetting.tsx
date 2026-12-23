@@ -1,11 +1,28 @@
 import { useState } from "react";
 import { api } from "../../api/client.ts";
+import { chooseLocal, localBase, localChosen } from "../../api/local.ts";
 import { apiBase, findApi, parseServer, saveServer } from "../../api/server.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
 
+/** Desktop only: a workspace that needs no server and no password. */
+export function LocalWorkspace({ onEnter, busy }: { onEnter: () => void; busy: boolean }) {
+  if (localBase() === null) return null;
+  const enter = async () => {
+    if (localChosen()) return onEnter();
+    // Sign out first, so the stored token is never sent to a different server.
+    if (apiBase() !== null) await api.logout();
+    chooseLocal();
+  };
+  return (
+    <Button variant="primary" onPress={() => void enter()} isDisabled={busy}>
+      {busy ? "Opening…" : "Use on this computer"}
+    </Button>
+  );
+}
+
 /** Desktop only: which Rune server to sign in to. The browser version always uses its own site. */
 export function ServerSetting() {
-  const current = apiBase();
+  const current = localChosen() ? null : apiBase();
   const [editing, setEditing] = useState(current === null);
   const [value, setValue] = useState(current ?? "");
   const [error, setError] = useState<string | null>(null);

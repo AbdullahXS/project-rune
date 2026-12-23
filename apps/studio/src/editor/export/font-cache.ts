@@ -3,6 +3,7 @@
  * offline. The cache name is shared with the service worker (`src/offline/sw.js`), which serves the
  * canvas from it.
  */
+import { fontSource } from "../../features/fonts.ts";
 export const FONT_CACHE = "rune-fonts-v1";
 
 async function openCache(): Promise<Cache | null> {
@@ -53,11 +54,18 @@ export async function loadWebFonts(
   signal?: AbortSignal,
 ): Promise<WebFonts | null> {
   try {
-    const sheet = await cachedFetch(href, signal);
+    const sheet = await cachedFetch(fontSource(href), signal);
     if (!sheet.ok) return null;
     // Basic Latin is always kept: text typed later should not change typeface.
     const codes = new Set([32, 65, 97, ...Array.from(text, (c) => c.codePointAt(0)!)]);
-    const all = await sheet.text();
+    let all = await sheet.text();
+    // The Windows app's own stylesheet points on to Google for families it does not bring.
+    const more = /^@import url\("([^"]+)"\);/.exec(all)?.[1];
+    if (more) {
+      const rest = await cachedFetch(more, signal);
+      if (!rest.ok) return null;
+      all += await rest.text();
+    }
     const faces = all.match(/@font-face\s*\{[^}]*\}/g) ?? [];
     const css = faces
       .filter((face) => {
@@ -65,7 +73,11 @@ export async function loadWebFonts(
         return !range || covers(range, codes);
       })
       .join("\n");
-    const urls = [...new Set(css.match(/https:\/\/fonts\.gstatic\.com\/[^)'"\s]+/g) ?? [])];
+    const urls = [
+      ...new Set(
+        css.match(/https?:\/\/(?:fonts\.gstatic\.com|rune-fonts\.localhost)\/[^)'"\s]+/g) ?? [],
+      ),
+    ];
     const files = new Map(
       await Promise.all(
         urls.map(async (url) => {

@@ -1,6 +1,8 @@
 /** One page of a document as a static, script-free HTML document, for previews and thumbnails. */
+
 import { compilePageCss, googleFontsHref, renderPage, toHtml } from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
+import { APP_FONTS, fontSource } from "../fonts.ts";
 
 /** Website pages have no fixed size; they are previewed as a desktop screen. */
 export const WEB_PREVIEW = { width: 1280, height: 800 };
@@ -10,8 +12,8 @@ export const frameSize = (doc: RuneDocument, pageId: string) =>
 
 const POLICY = [
   "default-src 'none'",
-  "style-src 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src https://fonts.gstatic.com data:",
+  `style-src 'unsafe-inline' https://fonts.googleapis.com ${APP_FONTS}`,
+  `font-src https://fonts.gstatic.com ${APP_FONTS} data:`,
   "img-src data: blob:",
 ].join("; ");
 
@@ -35,7 +37,7 @@ export function frameHtml(
     placeholders: Boolean(assetUrl),
     assetUrl,
   });
-  const fonts = googleFontsHref(doc.dna);
+  const fonts = fontSource(googleFontsHref(doc.dna));
   const html = [
     "<!doctype html><html><head><meta charset='utf-8'>",
     `<meta http-equiv="Content-Security-Policy" content="${POLICY}">`,

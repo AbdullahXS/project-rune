@@ -8,6 +8,7 @@
       "!backend",
       "!**/schemas/*.json",
       "!**/tests/fixtures",
+      "!apps/desktop/src-tauri/service",
       "!**/icon.svg",
       "!**/app-icon.svg",
       "!packages/extension-sdk/manifest.schema.json",

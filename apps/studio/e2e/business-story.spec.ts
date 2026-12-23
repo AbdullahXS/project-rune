@@ -279,6 +279,20 @@ test("files are rendered, checked and sent with a manifest", async () => {
     .getByRole("combobox", { name: "Project" })
     .selectOption({ label: "Spring launch page" });
   await expect(page.getByText(/Approved in round 2/)).toBeVisible();
+  // A preset brings back the format and sizes it was saved with.
+  const size = (name: string) => page.getByRole("checkbox", { name, exact: true });
+  await size("2x").check();
+  await size("1x").uncheck();
+  await page.getByText("Save preset", { exact: true }).click();
+  await page.getByRole("textbox", { name: "Preset name" }).fill("Sharp pictures");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await size("1x").check();
+  await size("2x").uncheck();
+  await page
+    .getByRole("combobox", { name: "Export preset" })
+    .selectOption({ label: "Sharp pictures" });
+  await expect(size("2x")).toBeChecked();
+  await expect(size("1x")).not.toBeChecked();
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Files (1)" })).toBeVisible({
     timeout: 90_000,

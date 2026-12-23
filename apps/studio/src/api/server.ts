@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { localBase, localChosen } from "./local.ts";
 
 const KEY = "rune.server";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -44,6 +45,7 @@ export function apiBase(): string | null {
   const built = import.meta.env.VITE_API_URL;
   const fallback = typeof built === "string" && built ? built : null;
   if (!isTauri()) return fallback ?? "/api";
+  if (localChosen()) return localBase();
   let chosen: string | null = null;
   try {
     chosen = parseServer(localStorage.getItem(KEY) ?? "");

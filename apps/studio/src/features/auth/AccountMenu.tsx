@@ -1,5 +1,6 @@
 import { Building2, Cloud, LogOut, Settings, User } from "lucide-react";
 import { api } from "../../api/client.ts";
+import { forgetLocal } from "../../api/local.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { Button, Menu, MenuItem } from "../../ui/primitives.tsx";
 import { useAuthDialog } from "./auth-dialog-store.ts";
@@ -37,7 +38,7 @@ export function AccountMenu() {
       >
         Account settings
       </MenuItem>
-      <MenuItem id="out" icon={LogOut} onAction={() => void api.logout()}>
+      <MenuItem id="out" icon={LogOut} onAction={() => void api.logout().then(forgetLocal)}>
         Sign out
       </MenuItem>
     </Menu>

@@ -6,6 +6,7 @@ import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { DeliveryDetail } from "../../api/production.ts";
 import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
+import { FirstWorkspace } from "../clients/Workspaces.tsx";
 import { useIntegrations } from "../integrations/Connections.tsx";
 import type { SectionProps } from "../nav.ts";
 import { IssuedLinks, saveBlob } from "../parts.tsx";
@@ -479,7 +480,7 @@ function DeliveryList({ org }: { org: Org }) {
           <Loading />
         )
       ) : items.length === 0 ? (
-        <Empty title="No deliveries yet" />
+        <Empty title="No deliveries yet" action={<FirstWorkspace org={org} />} />
       ) : (
         <table className="bz-table">
           <thead>

@@ -13,9 +13,7 @@ export { expect };
 /** `--exe <path>` checks another copy, such as an installed one. */
 const at = process.argv.indexOf("--exe");
 export const exe =
-  at > 0
-    ? process.argv[at + 1]
-    : join(root, "apps/desktop/src-tauri/target/release/rune-desktop.exe");
+  at > 0 ? process.argv[at + 1] : join(root, "apps/desktop/src-tauri/target/release/rune.exe");
 export const data = join(process.env.LOCALAPPDATA, "dev.rune.desktop");
 const PORT = 9334;
 
@@ -42,7 +40,7 @@ export function createApp(exe, work) {
       }
       const page = browser.contexts()[0].pages()[0];
       page.setDefaultTimeout(15_000);
-      page.on("pageerror", (error) => errors.push(String(error)));
+      page.on("pageerror", (error) => errors.push(error.stack ?? String(error)));
       page.on(
         "console",
         (m) => m.type() === "error" && errors.push(`${m.text()} ${m.location().url}`),

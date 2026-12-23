@@ -839,6 +839,9 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "ruff" },
 ]
+local = [
+    { name = "pgserver" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -870,6 +873,7 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "ruff", specifier = ">=0.17.8" },
 ]
+local = [{ name = "pgserver", specifier = ">=0.1.4" }]
 
 [[package]]
 name = "s3transfer"
