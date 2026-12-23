@@ -1,0 +1,44 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useState } from "react";
+import { navigate } from "../../app/router.ts";
+import { takeOpenedFile } from "../../platform/desktop.ts";
+import { Button, Dialog } from "../../ui/primitives.tsx";
+import { importProject } from "../project-files.ts";
+
+/** Desktop only: opens `.rune` files the user double-clicked in Windows. Renders nothing on web. */
+export function OpenedFiles() {
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let running: Promise<void> = Promise.resolve();
+    const drain = async () => {
+      for (let file = await takeOpenedFile(); file; file = await takeOpenedFile()) {
+        const result = await importProject(new Uint8Array(await file.arrayBuffer()));
+        if (result.ok) navigate({ name: "editor", id: result.id });
+        else setError(`Could not open "${file.name}". ${result.message}`);
+      }
+    };
+    const run = () => {
+      running = running.then(drain).catch((cause) => {
+        console.error("Opening a file failed", cause);
+        setError("The file could not be opened. It may have been moved or is too large.");
+      });
+    };
+    const unlisten = listen("rune://files-opened", run);
+    run();
+    return () => void unlisten.then((stop) => stop());
+  }, []);
+
+  return (
+    <Dialog title="File not opened" isOpen={error !== null} onOpenChange={() => setError(null)}>
+      <p>{error}</p>
+      <div className="dialog-actions">
+        <Button variant="primary" onPress={() => setError(null)}>
+          Close
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { AuthDialog } from "../features/auth/AuthDialog.tsx";
+import { OpenedFiles } from "../features/desktop/OpenedFiles.tsx";
 import { ProjectsHome } from "../features/projects/ProjectsHome.tsx";
 import { useSyncLifecycle } from "../sync/hooks.ts";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
@@ -35,6 +36,7 @@ export function App() {
         <Screen route={route} />
       </Suspense>
       <AuthDialog />
+      <OpenedFiles />
     </ErrorBoundary>
   );
 }

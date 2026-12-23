@@ -1,0 +1,127 @@
+// @vitest-environment node
+import "fake-indexeddb/auto";
+import { createDocument } from "@rune/document";
+import { describe, expect, it, vi } from "vitest";
+import { type Call, createDesktopPlatform, takeOpenedFile } from "./desktop.ts";
+import type { CloudLink, PlatformAdapter } from "./types.ts";
+import { createWebPlatform } from "./web.ts";
+
+/** In-memory double of the Rust commands, with the same wire format. */
+function fakeRust() {
+  const store = new Map<string, Uint8Array>();
+  const saved: { name: string; bytes: Uint8Array }[] = [];
+  const found = (bytes?: Uint8Array) =>
+    (bytes ? new Uint8Array([1, ...bytes]) : new Uint8Array([0])).buffer;
+  const call: Call = async (command, args, options) => {
+    const a = (args ?? {}) as Record<string, string>;
+    const h = options?.headers ?? {};
+    switch (command) {
+      case "store_get":
+        return found(store.get(`${a.collection}/${a.key}`));
+      case "store_put":
+        return void store.set(`${h["x-collection"]}/${h["x-key"]}`, (args as Uint8Array).slice());
+      case "store_delete":
+        return void store.delete(`${a.collection}/${a.key}`);
+      case "store_keys":
+        return [...store.keys()]
+          .filter((k) => k.startsWith(`${a.collection}/`))
+          .map((k) => k.slice(k.indexOf("/") + 1));
+      case "file_save":
+        saved.push({ name: h["x-name"] ?? "", bytes: args as Uint8Array });
+        return true;
+      case "take_opened_files": {
+        const name = new TextEncoder().encode("Café.rune");
+        return found(new Uint8Array([name.length, 0, 0, 0, ...name, 7, 8]));
+      }
+      default:
+        throw new Error(`unexpected ${command}`);
+    }
+  };
+  return { call, store, saved };
+}
+
+let counter = 0;
+const adapters: [string, () => PlatformAdapter][] = [
+  ["web", () => createWebPlatform(`contract-${++counter}`)],
+  ["desktop", () => createDesktopPlatform(fakeRust().call)],
+];
+const link: CloudLink = {
+  remoteId: "r1",
+  baseRevision: 3,
+  lastSyncedAt: "2026-01-01T00:00:00.000Z",
+  dirtySinceSync: false,
+  changeSeq: 0,
+};
+
+describe.each(adapters)("%s platform contract", (_name, create) => {
+  it("stores, lists and removes projects", async () => {
+    const p = create();
+    const doc = createDocument({ name: "One" });
+    expect(await p.projects.get(doc.id)).toBeUndefined();
+    await p.projects.put(doc);
+    expect(await p.projects.get(doc.id)).toEqual(doc);
+    expect(await p.projects.list()).toMatchObject([{ id: doc.id, name: "One", pageCount: 1 }]);
+    await p.projects.remove(doc.id);
+    expect(await p.projects.list()).toEqual([]);
+  });
+
+  it("marks linked projects dirty on every write, even concurrent ones", async () => {
+    const p = create();
+    const doc = createDocument({ name: "Linked" });
+    await p.projects.put(doc, { cloud: link });
+    expect((await p.projects.getSummary(doc.id))?.cloud).toEqual(link);
+    await Promise.all([p.projects.put(doc), p.projects.put(doc), p.projects.put(doc)]);
+    expect((await p.projects.getSummary(doc.id))?.cloud).toMatchObject({
+      dirtySinceSync: true,
+      changeSeq: 3,
+    });
+    await p.projects.updateCloud(doc.id, () => null);
+    expect((await p.projects.getSummary(doc.id))?.cloud).toBeUndefined();
+    expect(await p.projects.updateCloud("d_missing00", () => link)).toBeUndefined();
+  });
+
+  it("keeps kits and collects only unused blobs", async () => {
+    const p = create();
+    const used = await p.blobs.put(new Uint8Array([1, 2]), "image/png");
+    const unused = await p.blobs.put(new Uint8Array([3]), "font/woff2");
+    expect(await p.blobs.get(used.sha256)).toEqual({
+      sha256: used.sha256,
+      mime: "image/png",
+      bytes: new Uint8Array([1, 2]),
+    });
+    const { dna } = createDocument({ name: "x" });
+    const at = "2026-01-01T00:00:00.000Z";
+    await p.kits.put({ id: "kit1", name: used.sha256, dna, createdAt: at, updatedAt: at });
+    const release = p.blobs.holdForEditor();
+    expect(await p.blobs.collectGarbage()).toBe(0);
+    release();
+    // Browsers free the cross-tab lock a moment later; until then a sweep safely does nothing.
+    await vi.waitFor(async () => expect(await p.blobs.collectGarbage()).toBe(1));
+    expect(await p.blobs.has(used.sha256)).toBe(true);
+    expect(await p.blobs.has(unused.sha256)).toBe(false);
+    await p.kits.remove("kit1");
+    expect(await p.kits.list()).toEqual([]);
+  });
+});
+
+describe("desktop specifics", () => {
+  it("lists a project whose summary was lost and returns damaged data raw", async () => {
+    const rust = fakeRust();
+    const p = createDesktopPlatform(rust.call);
+    const doc = createDocument({ name: "Survivor" });
+    await p.projects.put(doc);
+    rust.store.delete(`summaries/${doc.id}`);
+    expect(await p.projects.list()).toMatchObject([{ id: doc.id, name: "Survivor" }]);
+    rust.store.set(`documents/${doc.id}`, new TextEncoder().encode('{"half'));
+    expect(await p.projects.get(doc.id)).toBe('{"half');
+  });
+
+  it("passes file names and content through the binary format", async () => {
+    const rust = fakeRust();
+    await createDesktopPlatform(rust.call).files.save(new Blob(["hi"]), "Café.rune");
+    expect(rust.saved[0]?.name).toBe("436166c3a92e72756e65");
+    const file = await takeOpenedFile(rust.call);
+    expect(file?.name).toBe("Café.rune");
+    expect([...new Uint8Array(await (file as File).arrayBuffer())]).toEqual([7, 8]);
+  });
+});

@@ -17,6 +17,7 @@
     "@rune/document": "workspace:*",
     "@rune/patterns": "workspace:*",
     "@rune/presets": "workspace:*",
+    "@tauri-apps/api": "2.13.0",
     "fflate": "0.8.4",
     "idb": "8.0.4",
     "immer": "catalog:",

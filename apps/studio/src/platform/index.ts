@@ -1,11 +1,13 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { createDesktopPlatform } from "./desktop.ts";
 import type { PlatformAdapter } from "./types.ts";
 import { createWebPlatform } from "./web.ts";
 
 let platform: PlatformAdapter | undefined;
 
-/** Web adapter only. The desktop (Tauri) adapter is added in Phase 8 behind this same function. */
+/** IndexedDB in browsers; files owned by the Rust side in the desktop app. */
 export function getPlatform(): PlatformAdapter {
-  platform ??= createWebPlatform();
+  platform ??= isTauri() ? createDesktopPlatform() : createWebPlatform();
   return platform;
 }
 

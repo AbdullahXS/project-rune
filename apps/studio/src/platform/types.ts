@@ -67,8 +67,21 @@ export interface BlobStore {
   holdForEditor(): () => void;
 }
 
+export interface StorageInfo {
+  /** Bytes used and available to this app, when the platform can say. */
+  usage?: number;
+  quota?: number;
+  /** The platform will not evict the data under storage pressure. */
+  persisted: boolean;
+}
+
 export interface PlatformAdapter {
   blobs: BlobStore;
+  storage: {
+    info(): Promise<StorageInfo>;
+    /** Asks for the data to be kept. Resolves to whether it now is. */
+    persist(): Promise<boolean>;
+  };
   projects: {
     list(): Promise<ProjectSummary[]>;
     /** Raw stored value (unvalidated) so a damaged project can still be offered for recovery. */

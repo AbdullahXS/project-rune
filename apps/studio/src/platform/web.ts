@@ -90,6 +90,19 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
 
   return {
     blobs: createBlobStore(db, dbName),
+    storage: {
+      async info() {
+        const estimate = await navigator.storage?.estimate?.();
+        return {
+          ...(estimate?.usage !== undefined && { usage: estimate.usage }),
+          ...(estimate?.quota !== undefined && { quota: estimate.quota }),
+          persisted: (await navigator.storage?.persisted?.()) ?? false,
+        };
+      },
+      async persist() {
+        return (await navigator.storage?.persist?.()) ?? false;
+      },
+    },
     projects: {
       async list() {
         const all = await (await db()).getAll("summaries");

@@ -2,8 +2,8 @@ import "fake-indexeddb/auto";
 import { createDocument } from "@rune/document";
 import { openDB } from "idb";
 import { describe, expect, it } from "vitest";
+import { sha256Hex } from "./hash.ts";
 import { createWebPlatform, DB_VERSION } from "./web.ts";
-import { sha256Hex } from "./web-blobs.ts";
 
 const bytes = (...n: number[]) => new Uint8Array(n);
 let dbCounter = 0;
