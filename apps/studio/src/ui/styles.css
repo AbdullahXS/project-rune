@@ -1895,11 +1895,17 @@ input.frame-title-input {
   border: 0;
   background: none;
   color: var(--text-muted);
+  /* Takes no room until wanted, so layer names stay readable. */
+  width: 0;
+  padding-inline: 0;
+  overflow: hidden;
   opacity: 0;
 }
 .tree-row:hover .tree-toggle,
-.tree-toggle:focus-visible,
+.tree-row:focus-within .tree-toggle,
 .tree-toggle[data-on] {
+  width: auto;
+  padding-inline: 2px;
   opacity: 1;
 }
 @media (pointer: coarse) {

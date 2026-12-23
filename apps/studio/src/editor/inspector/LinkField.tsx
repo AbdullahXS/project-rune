@@ -75,7 +75,7 @@ export function LinkField({
       </datalist>
       <span
         id={`${id}-hint`}
-        className={error ? "field-error" : "field-hint"}
+        className={error ? "field-error" : "sr-only"}
         role={error ? "alert" : undefined}
       >
         {error ?? "A page, #anchor, https://, mailto: or tel:"}

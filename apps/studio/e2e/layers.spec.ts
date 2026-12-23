@@ -99,23 +99,23 @@ test("hide and lock from the row menu", async ({ page }) => {
   await hero.getByRole("button", { name: "Actions for Hero" }).click();
   await page.getByRole("menuitem", { name: /^Hide/ }).click();
   await expect(frame.locator("body > *")).toHaveCount(2);
-  await expect(hero.getByRole("img", { name: "Hidden" })).toBeVisible();
+  await expect(hero.getByRole("button", { name: "Show Hero" })).toBeVisible();
 
   // Show again
   await hero.getByRole("button", { name: "Actions for Hero" }).click();
   await page.getByRole("menuitem", { name: /^Show/ }).click();
   await expect(frame.locator("body > *")).toHaveCount(3);
-  await expect(hero.getByRole("img", { name: "Hidden" })).toHaveCount(0);
+  await expect(hero.getByRole("button", { name: "Show Hero" })).toHaveCount(0);
 
   // Lock
   await hero.getByRole("button", { name: "Actions for Hero" }).click();
   await page.getByRole("menuitem", { name: /^Lock/ }).click();
-  await expect(hero.getByRole("img", { name: "Locked" })).toBeVisible();
+  await expect(hero.getByRole("button", { name: "Unlock Hero" })).toBeVisible();
   await hero.getByText("Hero", { exact: true }).click();
   await expect(page.getByText("This element is locked.")).toBeVisible();
 
   // Unlock
   await hero.getByRole("button", { name: "Actions for Hero" }).click();
   await page.getByRole("menuitem", { name: /^Unlock/ }).click();
-  await expect(hero.getByRole("img", { name: "Locked" })).toHaveCount(0);
+  await expect(hero.getByRole("button", { name: "Unlock Hero" })).toHaveCount(0);
 });
