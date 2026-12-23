@@ -126,7 +126,8 @@ export function* adaptSteps(
   }
   const request = { ...versionsOf(doc, pageId), ...size, count: 4 };
   const found = yield* generateSteps(request);
-  const best = found[0]!;
+  // Keeping everything comes before looking best.
+  const best = found.find((c) => !c.omitted.length) ?? found[0]!;
   const name = `${page.name} ${size.width}×${size.height}`.slice(0, 120);
   const made = addFrame(doc, best.doc, name);
   return { ...made, method: "rearranged", omitted: best.omitted };

@@ -4,8 +4,8 @@
  * Run with `node packages/engine/scripts/font-widths.mjs` (needs the network).
  */
 import { writeFileSync } from "node:fs";
-import { TYPE_PAIRINGS } from "../../presets/src/typography.ts";
 import { chromium } from "../../../apps/studio/node_modules/@playwright/test/index.mjs";
+import { TYPE_PAIRINGS } from "../../presets/src/typography.ts";
 
 const families = new Map();
 for (const p of TYPE_PAIRINGS) {

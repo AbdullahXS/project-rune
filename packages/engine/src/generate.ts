@@ -11,6 +11,7 @@ import {
   type NodeSpec,
   type Operation,
   type RuneDocument,
+  type StyleProps,
   sequentialIds,
   type VisualDNA,
 } from "@rune/document";
@@ -23,7 +24,7 @@ import { buildDNA, type Look, modeOf, resolveTheme, type Theme } from "@rune/pat
 import { PALETTES, paletteFromBrandColor } from "@rune/presets";
 import type { Content } from "./content.ts";
 import { measure } from "./measure.ts";
-import { type Context, GRAPHIC_RECIPES, type Recipe, UI_RECIPES } from "./recipes.ts";
+import { type Artwork, type Context, GRAPHIC_RECIPES, type Recipe, UI_RECIPES } from "./recipes.ts";
 import { contrastFailures, type Score, scorePage } from "./score.ts";
 import { collisions, readableText } from "./styles.ts";
 
@@ -169,11 +170,37 @@ function fixContrast(doc: RuneDocument, ids: IdFactory): RuneDocument {
   return result.ok ? result.doc : doc;
 }
 
-const pictures = (request: GenerateRequest): ImageAsset[] =>
-  (request.content.pictures ?? []).flatMap((id) => {
+/**
+ * The person's photographs and drawings. A drawing gets an id of its own here, so it can never
+ * be taken for one the generator draws.
+ */
+const pictures = (request: GenerateRequest): Artwork[] =>
+  (request.content.pictures ?? []).flatMap((id, i): Artwork[] => {
     const asset = request.assets?.[id];
-    return asset?.kind === "image" ? [asset] : [];
+    if (asset?.kind === "image") return [asset];
+    return asset?.kind === "vector" ? [{ ...asset, id: `a_own${String(i).padStart(6, "0")}` }] : [];
   });
+
+/** Colour names the new document does not have become the colours they stood for. */
+function settle<T>(value: T, known: VisualDNA["color"], from: VisualDNA | undefined): T {
+  if (Array.isArray(value)) return value.map((v) => settle(v, known, from)) as T;
+  if (!value || typeof value !== "object") return value;
+  const token = (value as { token?: unknown }).token;
+  if (typeof token === "string" && token.startsWith("color.") && !known[token.slice(6)]) {
+    return (from?.color[token.slice(6)]?.value ?? { token: "color.accent" }) as T;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, settle(v, known, from)]),
+  ) as T;
+}
+
+/** Whether every one of the person's pictures is on the page. */
+function showsAll(doc: RuneDocument, request: GenerateRequest): boolean {
+  const used = new Set(
+    Object.values(doc.nodes).map((n) => (n.props as { assetId?: string }).assetId),
+  );
+  return pictures(request).every((asset) => used.has(asset.id));
+}
 
 /**
  * Builds one artboard, shrinking type and then leaving content out until everything has room.
@@ -223,7 +250,10 @@ function* artboard(
     if (!own.length) return fixContrast(made, ids);
     // The person's pictures have to be in the document before anything can show them.
     const root = made.pages[made.pageOrder[0]!]!.rootId;
-    const ops: Operation[] = own.map((asset) => ({ type: "asset.add", params: { asset } }));
+    const ops: Operation[] = own.map((asset) => ({
+      type: "asset.add",
+      params: { asset: settle(asset, made.dna.color, request.dna) },
+    }));
     ops.push({ type: "node.insert", params: { parentId: root, node: section } });
     const result = commit(made, ops, { actor: "user", ids, maxOps: 10_000 });
     if (!result.ok) throw new Error(`${recipe.id}: ${result.error.code} ${result.error.message}`);
@@ -293,32 +323,58 @@ const split = (item: string): [string, string] => {
   return at < 0 ? [item, ""] : [item.slice(0, at), item.slice(at).replace(/^(: | [-–—] )/, "")];
 };
 
+/** One of the person's pictures in a web page, as wide as its place allows. */
+function inFlow(asset: Artwork, base: StyleProps = {}): NodeSpec {
+  const { aspectRatio, width, maxWidth } = base;
+  const common = { name: asset.name, props: { assetId: asset.id } };
+  const style = { width: width ?? "100%", ...(maxWidth !== undefined && { maxWidth }) };
+  return asset.kind === "image"
+    ? {
+        type: "image",
+        ...common,
+        a11y: { alt: asset.name },
+        style: { base: { ...style, aspectRatio: aspectRatio ?? "4/3", objectFit: "cover" } },
+      }
+    : {
+        type: "vector",
+        ...common,
+        a11y: { decorative: true },
+        style: { base: { ...style, aspectRatio: `${asset.viewBox[2]}/${asset.viewBox[3]}` } },
+      };
+}
+
 /** Replaces the first drawing or empty picture with the person's own. */
-function withPicture(node: NodeSpec, asset: ImageAsset): NodeSpec {
+function withPicture(node: NodeSpec, asset: Artwork): { node: NodeSpec; used: boolean } {
   let used = false;
   const walk = (n: NodeSpec): NodeSpec => {
     if (!used && (n.type === "vector" || n.type === "image")) {
       used = true;
-      const { aspectRatio, width, maxWidth } = n.style?.base ?? {};
-      return {
-        type: "image",
-        name: asset.name,
-        a11y: { alt: asset.name },
-        props: { assetId: asset.id },
-        style: {
-          base: {
-            width: width ?? "100%",
-            ...(maxWidth !== undefined && { maxWidth }),
-            aspectRatio: aspectRatio ?? "4/3",
-            objectFit: "cover",
-          },
-        },
-      };
+      return inFlow(asset, n.style?.base);
     }
     return n.children ? { ...n, children: n.children.map(walk) } : n;
   };
-  return walk(node);
+  return { node: walk(node), used };
 }
+
+/** What the opening section had no room for. */
+const pictureRow = (assets: readonly Artwork[]): NodeSpec => ({
+  type: "section",
+  name: "Pictures",
+  style: {
+    base: {
+      display: "flex",
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "center",
+      gap: 24,
+      paddingTop: 48,
+      paddingBottom: 48,
+      paddingLeft: 24,
+      paddingRight: 24,
+    },
+  },
+  children: assets.map((asset) => inFlow(asset, { width: 320, maxWidth: "100%" })),
+});
 
 function website(
   request: GenerateRequest,
@@ -392,11 +448,26 @@ function website(
     [ENDS[index % ENDS.length]!, { ...common, title: title.slice(0, 500), body: "" }],
   ];
   const root = base.pages[base.pageOrder[0]!]!.rootId;
-  const ops: Operation[] = own.map((asset) => ({ type: "asset.add", params: { asset } }));
+  const ops: Operation[] = own.map((asset) => ({
+    type: "asset.add",
+    params: { asset: settle(asset, base.dna.color, request.dna) },
+  }));
+  let rest = own;
   for (const [id, data] of sections) {
     let node = getPattern(id)!.build({ dna: base.dna, content: data, assets: sink });
-    if (own.length && id === hero) node = withPicture(node, own[index % own.length]!);
+    if (own.length && id === hero) {
+      const placed = withPicture(node, own[0]!);
+      node = placed.node;
+      if (placed.used) rest = own.slice(1);
+    }
     ops.push({ type: "node.insert", params: { parentId: root, node } });
+  }
+  if (rest.length) {
+    // After the navigation and the opening, ahead of everything else.
+    ops.push({
+      type: "node.insert",
+      params: { parentId: root, index: 2, node: pictureRow(rest) },
+    });
   }
   ops.unshift(...sink.operations());
   const result = commit(base, ops, { actor: "user", ids, maxOps: 10_000 });
@@ -450,6 +521,8 @@ export function* generateSteps(request: GenerateRequest): Generator<number, Cand
   // The best matching looks come round first; the seed moves through them.
   const lookAt = (i: number) => theme(request, pool, seed + i);
   const found: (Candidate & { left: number; signature: Set<string> })[] = [];
+  // Arrangements that lose a picture or drawing are offered only if nothing else exists.
+  const lacking: typeof found = [];
   const add = (id: string, name: string, doc: RuneDocument, omitted: string[], left: number) => {
     const made = {
       id,
@@ -461,7 +534,8 @@ export function* generateSteps(request: GenerateRequest): Generator<number, Cand
       signature: signature(doc),
     };
     // A second result in the same arrangement has to be really different to earn its place.
-    if (found.every((other) => alike(other.signature, made.signature) < 0.75)) found.push(made);
+    const list = showsAll(doc, request) ? found : lacking;
+    if (list.every((other) => alike(other.signature, made.signature) < 0.75)) list.push(made);
   };
 
   if (request.target === "website") {
@@ -496,8 +570,9 @@ export function* generateSteps(request: GenerateRequest): Generator<number, Cand
   const rank = (c: (typeof found)[number]) =>
     c.score.overall - c.left * 0.2 - c.omitted.length * 0.08;
   // Weak ones are dropped whenever enough sound ones exist.
-  const sound = found.filter((c) => c.left === 0);
-  const result = (sound.length >= Math.min(3, found.length) ? sound : found)
+  const offered = found.length ? found : lacking;
+  const sound = offered.filter((c) => c.left === 0);
+  const result = (sound.length >= Math.min(3, offered.length) ? sound : offered)
     .sort((a, b) => rank(b) - rank(a))
     // One that scores far below the best is not worth showing once there are enough others.
     .filter((c, i, all) => i < 4 || rank(c) >= rank(all[0]!) - 0.15)

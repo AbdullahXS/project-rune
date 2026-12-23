@@ -9,6 +9,7 @@ import {
   type NodeSpec,
   type Operation,
   type RuneDocument,
+  type VectorAsset,
 } from "@rune/document";
 import { contentOf } from "./content.ts";
 import type { GenerateRequest, Target } from "./generate.ts";
@@ -81,6 +82,12 @@ export const apply = (doc: RuneDocument, ops: Operation[]) => {
   return result.doc;
 };
 
+function sameDrawing(doc: RuneDocument, asset: VectorAsset) {
+  const shape = ({ id: _, ...rest }: VectorAsset) => JSON.stringify(rest);
+  const wanted = shape(asset);
+  return Object.values(doc.assets).find((a) => a.kind === "vector" && shape(a) === wanted)?.id;
+}
+
 /** Adds the first page of `source` to `doc` as a new frame, in `doc`'s colour tokens. */
 export function addFrame(
   doc: RuneDocument,
@@ -93,14 +100,13 @@ export function addFrame(
   const assets = new Map<string, string>();
   const operations: Operation[] = [];
   for (const asset of Object.values(source.assets)) {
-    // A picture the project already has is used as it is.
+    // A picture or drawing the project already has is used as it is.
     if (asset.kind !== "vector" && doc.assets[asset.id]) continue;
-    const id = ids("a");
+    const mine = remap(asset, colours, new Map());
+    const have = mine.kind === "vector" ? sameDrawing(doc, mine) : undefined;
+    const id = have ?? ids("a");
     assets.set(asset.id, id);
-    operations.push({
-      type: "asset.add",
-      params: { asset: { ...remap(asset, colours, new Map()), id } },
-    });
+    if (!have) operations.push({ type: "asset.add", params: { asset: { ...mine, id } } });
   }
   const pageId = ids("p");
   const rootId = ids("n");

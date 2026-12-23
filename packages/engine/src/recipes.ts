@@ -1,5 +1,5 @@
 /** Artboard compositions: each arranges the same content in its own way. */
-import type { ImageAsset, NodeSpec, StyleProps } from "@rune/document";
+import type { ImageAsset, NodeSpec, StyleProps, VectorAsset } from "@rune/document";
 import * as drawings from "@rune/patterns/art";
 import type { Gfx } from "@rune/patterns/graphic-kit";
 import { token } from "@rune/patterns/scene";
@@ -16,7 +16,7 @@ export interface Rect {
 export interface Context {
   g: Gfx;
   content: Content;
-  pictures: readonly ImageAsset[];
+  pictures: readonly Artwork[];
   /** Words of the purpose, for choosing a drawing. */
   purpose: string;
   seed: number;
@@ -36,6 +36,9 @@ export interface Recipe {
 }
 
 type Ink = drawings.Ink;
+
+/** What the person's design shows: photographs and drawings. All of it has to appear. */
+export type Artwork = ImageAsset | VectorAsset;
 
 const r = Math.round;
 const BREAK: StyleProps = { overflowWrap: "anywhere", maxWidth: "100%" };
@@ -73,25 +76,66 @@ function drawing(ctx: Context): drawings.Art {
   return subject && ctx.seed % 2 === 0 ? subject[1]() : MOTIFS[ctx.seed % MOTIFS.length]!(ctx.seed);
 }
 
-/** The person's picture filling `f`, or a drawing fitted inside it. */
-function picture(ctx: Context, f: Rect, radius = 0, inset = 0): NodeSpec {
+/** Photographs only: they fill their room, where a drawing needs space and a ground. */
+const photos = (ctx: Context) =>
+  ctx.pictures.length > 0 && ctx.pictures.every((p) => p.kind === "image");
+
+/** One of the person's pictures: a photograph fills `f`, a drawing fits inside it. */
+function own(ctx: Context, asset: Artwork, f: Rect, radius: number, inset: number): NodeSpec {
   const { g } = ctx;
-  const own = ctx.pictures[ctx.seed % Math.max(1, ctx.pictures.length)];
-  if (own) {
+  if (asset.kind === "image") {
     return {
       type: "image",
-      name: own.name,
-      a11y: { alt: own.name },
-      props: { assetId: own.id },
+      name: asset.name,
+      a11y: { alt: asset.name },
+      props: { assetId: asset.id },
       style: { base: { ...g.place(f), objectFit: "cover", borderRadius: r(radius) } },
     };
   }
-  const art = drawing(ctx);
+  const at = fit(f, asset.viewBox[2], asset.viewBox[3], inset);
+  return {
+    type: "vector",
+    name: asset.name,
+    a11y: { decorative: true },
+    props: { assetId: asset.id },
+    style: { base: { ...g.place(at), flexShrink: 0 } },
+  };
+}
+
+/** The largest `width` to `height` rectangle centred in `f`, `inset` away from its edges. */
+function fit(f: Rect, width: number, height: number, inset: number): Rect {
   const room = { x: f.x + inset, y: f.y + inset, w: f.w - 2 * inset, h: f.h - 2 * inset };
-  const scale = Math.min(room.w / art.width, room.h / art.height);
-  const w = art.width * scale;
-  const h = art.height * scale;
-  return g.art(art, { x: room.x + (room.w - w) / 2, y: room.y + (room.h - h) / 2, w, h });
+  const scale = Math.min(room.w / width, room.h / height);
+  const w = width * scale;
+  const h = height * scale;
+  return { x: room.x + (room.w - w) / 2, y: room.y + (room.h - h) / 2, w, h };
+}
+
+/** The person's pictures in `f`, or a drawing fitted inside it when there are none. */
+function picture(ctx: Context, f: Rect, radius = 0, inset = 0): NodeSpec {
+  const { g, pictures } = ctx;
+  if (pictures.length === 1) return own(ctx, pictures[0]!, f, radius, inset);
+  if (pictures.length > 1) {
+    // Side by side or stacked, whichever follows the shape of the room.
+    const across = Math.round(Math.sqrt((pictures.length * f.w) / f.h));
+    const columns = Math.min(pictures.length, Math.max(1, across));
+    const rows = Math.ceil(pictures.length / columns);
+    const gap = g.u * 1.5;
+    const w = (f.w - gap * (columns - 1)) / columns;
+    const h = (f.h - gap * (rows - 1)) / rows;
+    return {
+      type: "frame",
+      name: "Pictures",
+      style: { base: g.place(f) },
+      children: pictures.map((asset, i) => {
+        const x = (i % columns) * (w + gap);
+        const y = Math.floor(i / columns) * (h + gap);
+        return own(ctx, asset, { x, y, w, h }, radius, 0);
+      }),
+    };
+  }
+  const art = drawing(ctx);
+  return g.art(art, fit(f, art.width, art.height, inset));
 }
 
 interface Words {
@@ -210,7 +254,7 @@ export const GRAPHIC_RECIPES: readonly Recipe[] = [
     const { W, H, u, stack } = ctx.g;
     const m = u * 8;
     const art = Math.min(W, H) * 0.24;
-    const top = listed(ctx.content) > 4 ? m : m + art;
+    const top = listed(ctx.content) > 4 && !ctx.pictures.length ? m : m + art;
     return [
       ...(top > m ? [picture(ctx, { x: W * 0.2, y: m, w: W * 0.6, h: art }, u * 2)] : []),
       stack(
@@ -230,7 +274,7 @@ export const GRAPHIC_RECIPES: readonly Recipe[] = [
       const split = H * (landscape(W, H) ? 0.42 : 0.5);
       return [
         block("surface", { x: 0, y: 0, w: W, h: split }),
-        picture(ctx, { x: 0, y: 0, w: W, h: split }, 0, ctx.pictures.length ? 0 : u * 4),
+        picture(ctx, { x: 0, y: 0, w: W, h: split }, 0, u * 4),
         stack(
           { x: m, y: split + u * 4, w: W - 2 * m, h: H - split - u * 4 - m },
           words(ctx, { width: W - 2 * m, title: 9 }),
@@ -265,7 +309,7 @@ export const GRAPHIC_RECIPES: readonly Recipe[] = [
       const half = W * 0.5;
       return [
         block("surface", { x: half, y: 0, w: W - half, h: H }),
-        picture(ctx, { x: half, y: 0, w: W - half, h: H }, 0, ctx.pictures.length ? 0 : u * 6),
+        picture(ctx, { x: half, y: 0, w: W - half, h: H }, 0, u * 6),
         stack(
           { x: m, y: m, w: half - 2 * m, h: H - 2 * m },
           words(ctx, { width: half - 2 * m, title: 9 }),
@@ -290,7 +334,7 @@ export const GRAPHIC_RECIPES: readonly Recipe[] = [
       return [
         block("accent", { x: 0, y: 0, w: W, h: H }),
         // A drawing needs its own light ground on the accent; a photograph brings its own.
-        ...(ctx.pictures.length
+        ...(photos(ctx)
           ? []
           : [
               block(
@@ -304,7 +348,7 @@ export const GRAPHIC_RECIPES: readonly Recipe[] = [
                 Math.min(top.w, top.h) / 2,
               ),
             ]),
-        picture(ctx, top, 0, ctx.pictures.length ? 0 : Math.min(top.w, top.h) * 0.2),
+        picture(ctx, top, 0, Math.min(top.w, top.h) * 0.2),
         block("surface", { x: m, y, w, h }, u * 2.5),
         stack(
           { x: m + inner, y: y + inner, w: w - 2 * inner, h: h - 2 * inner },
@@ -341,10 +385,7 @@ export const GRAPHIC_RECIPES: readonly Recipe[] = [
       block("accent", { x: 0, y: 0, w: rail, h: H }),
       // A narrow rail is stronger left plain.
       ...(landscape(W, H) || ctx.pictures.length
-        ? [
-            block("bg", at, art / 2),
-            picture(ctx, at, art / 2, ctx.pictures.length ? 0 : art * 0.16),
-          ]
+        ? [block("bg", at, art / 2), picture(ctx, at, art / 2, art * 0.16)]
         : []),
       stack(
         { x: rail + m, y: m, w: W - rail - 2 * m, h: H - 2 * m },
@@ -467,7 +508,7 @@ export const GRAPHIC_RECIPES: readonly Recipe[] = [
         : ctx.content;
       return [
         block("surface", { x: W - art, y: 0, w: art, h: H }),
-        picture(ctx, { x: W - art, y: 0, w: art, h: H }, 0, ctx.pictures.length ? 0 : u * 8),
+        picture(ctx, { x: W - art, y: 0, w: art, h: H }, 0, u * 8),
         stack(
           { x: m, y: m, w: W - art - 2 * m, h: H - 2 * m },
           words(only(ctx, content), { width: W - art - 2 * m, title: strip(W, H) ? 30 : 14 }),
@@ -485,7 +526,7 @@ export const GRAPHIC_RECIPES: readonly Recipe[] = [
       const m = u * 8;
       const art = H * 0.3;
       return [
-        picture(ctx, { x: 0, y: 0, w: W, h: art }, 0, ctx.pictures.length ? 0 : u * 8),
+        picture(ctx, { x: 0, y: 0, w: W, h: art }, 0, u * 8),
         stack(
           { x: m, y: art + m, w: W - 2 * m, h: H - art - 2 * m },
           words(ctx, { width: W - 2 * m, align: "center", title: 16 }),
@@ -589,7 +630,7 @@ export const UI_RECIPES: readonly Recipe[] = [
     const art = H * 0.32;
     return [
       block("surface", { x, y: 56, w, h: art }, 20),
-      picture(ctx, { x, y: 56, w, h: art }, 20, ctx.pictures.length ? 0 : 20),
+      picture(ctx, { x, y: 56, w, h: art }, 20, 20),
       stack(
         { x, y: 56 + art + 24, w, h: H - art - 56 - 48 },
         [...plain(ctx, w), ...rows(ctx, w, "check", false), ...action(ctx, w)],

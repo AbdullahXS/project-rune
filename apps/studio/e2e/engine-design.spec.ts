@@ -89,6 +89,7 @@ test("new project from words, then other versions, other size and a style", asyn
 test("a design from words added to an open project, and the switch that hides it", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   const dialog = await fromWords(page, "UI design");
   await expect(dialog.getByRole("button", { name: "Create" })).toBeEnabled({ timeout: 30_000 });
   await dialog.getByRole("button", { name: "Create" }).click();

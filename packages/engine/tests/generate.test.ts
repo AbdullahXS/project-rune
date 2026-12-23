@@ -1,5 +1,12 @@
-import { commit, createId, type ImageAsset, validateDocument } from "@rune/document";
+import {
+  commit,
+  createId,
+  type ImageAsset,
+  type RuneDocument,
+  validateDocument,
+} from "@rune/document";
 import { describe, expect, it } from "vitest";
+import { contentOf } from "../src/content.ts";
 import { adapt, addFrame, versionsOf } from "../src/frames.ts";
 import {
   alike,
@@ -198,5 +205,105 @@ describe("frames in an open project", () => {
     expect(() =>
       adapt(site("restaurant"), site("restaurant").pageOrder[0]!, { width: 1, height: 1 }),
     ).toThrow();
+  });
+});
+
+describe("artwork is kept", () => {
+  const SHAPES_OF = [
+    { name: "square", width: 1080, height: 1080 },
+    { name: "story", width: 1080, height: 1920 },
+    { name: "wide", width: 1600, height: 900 },
+  ];
+
+  /** A square frame whose only artwork is a drawing at its foot. */
+  const drawn = () => {
+    const made = generate({
+      target: "graphic",
+      width: 1080,
+      height: 1080,
+      content: contents.usual!,
+      seed: 3,
+    }).find((c) => c.id.startsWith("words-top"));
+    expect(made).toBeDefined();
+    return made!.doc;
+  };
+
+  /** The same, with an uploaded picture in place of the drawing. */
+  const photographed = () =>
+    generate({
+      target: "graphic",
+      width: 1080,
+      height: 1080,
+      content: contents.pictured!,
+      assets: { [picture.id]: picture },
+      seed: 1,
+    })[0]!.doc;
+
+  /** What the artwork on a page is, however its asset is numbered. */
+  const artwork = (doc: RuneDocument, pageId: string) => {
+    const content = contentOf(doc, pageId);
+    return (content.pictures ?? [])
+      .map((id) => {
+        const { id: _, ...rest } = doc.assets[id]!;
+        return JSON.stringify(rest);
+      })
+      .sort();
+  };
+
+  for (const [kind, make] of [
+    ["a drawing", drawn],
+    ["an uploaded picture", photographed],
+  ] as const) {
+    it(`finds ${kind}`, () => {
+      const doc = make();
+      expect(artwork(doc, doc.pageOrder[0]!)).toHaveLength(1);
+    });
+
+    for (const size of SHAPES_OF) {
+      it(`keeps ${kind} at ${size.name}, and in other versions`, () => {
+        const doc = make();
+        const page = doc.pageOrder[0]!;
+        const own = artwork(doc, page);
+        const request = { ...versionsOf(doc, page), ...size, count: 8 };
+        const found = generate(request);
+        expect(found.length).toBeGreaterThan(1);
+        for (const c of found) {
+          const added = addFrame(doc, c.doc, "Version");
+          expect(artwork(added.preview, added.pageId), c.name).toEqual(own);
+          // The project's own asset is used, not a second copy or a different drawing.
+          expect(Object.keys(added.preview.assets), c.name).toEqual(Object.keys(doc.assets));
+        }
+        if (size.width === 1080 && size.height === 1080) return;
+        const made = adapt(doc, page, size);
+        expect(artwork(made.preview, made.pageId)).toEqual(own);
+        expect(made.omitted).toEqual([]);
+        const words = (p: string) =>
+          measure(made.preview, p)
+            .boxes.map((b) => b.text?.content ?? "")
+            .filter(Boolean)
+            .sort();
+        expect(words(made.pageId)).toEqual(words(page));
+      });
+    }
+  }
+
+  it("keeps every one of several pictures, also on a web page", () => {
+    const other: ImageAsset = { ...picture, id: "a_photobread02", name: "Cheese" };
+    for (const target of ["graphic", "website", "ui"] as const) {
+      const size = target === "ui" ? [390, 844] : [1280, 800];
+      const found = generate({
+        target,
+        width: size[0]!,
+        height: size[1]!,
+        content: { title: "Two things", pictures: [picture.id, other.id] },
+        assets: { [picture.id]: picture, [other.id]: other },
+        count: 4,
+      });
+      for (const c of found) {
+        const used = JSON.stringify(c.doc.nodes);
+        expect(used, `${target} ${c.name}`).toContain(picture.id);
+        expect(used, `${target} ${c.name}`).toContain(other.id);
+      }
+    }
   });
 });
