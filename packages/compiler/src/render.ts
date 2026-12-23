@@ -7,6 +7,7 @@ import {
 import { type ElementNode, element, serializeElement, vectorToElement } from "@rune/graphics";
 import { nodeClass, pageNodeIds } from "./document-css.ts";
 import { compileMotion } from "./motion.ts";
+import { pictureGeometry } from "./picture.ts";
 
 /** The semantic element tree of a page: the one description of its markup. */
 export type RenderElement = ElementNode;
@@ -153,7 +154,23 @@ export function renderNode(
           attrs.height = String(asset.storage.height);
           attrs.loading = "lazy";
           attrs.decoding = "async";
-          return finish("img");
+          if (!pictureGeometry(node.props, asset.storage)) return finish("img");
+          // The class goes on a frame; the picture is placed inside it (see picture.ts).
+          const { src, width, height, loading, decoding } = attrs as Record<string, string>;
+          for (const key of ["src", "alt", "width", "height", "loading", "decoding"]) {
+            delete attrs[key];
+          }
+          const img = element("img", {
+            src: src!,
+            alt,
+            width: width!,
+            height: height!,
+            loading: loading!,
+            decoding: decoding!,
+          });
+          return finish("span", [
+            element("span", { class: "rp-v" }, [element("span", { class: "rp-t" }, [img])]),
+          ]);
         }
         attrs.role = "img";
         attrs["aria-label"] = alt;

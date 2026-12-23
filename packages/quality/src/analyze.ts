@@ -470,7 +470,13 @@ function checkNode(
       });
     }
     if (asset?.kind === "image") {
-      const { bytes, width } = asset.storage;
+      const { bytes } = asset.storage;
+      // The pixels that are actually on screen, after cropping and turning.
+      const { crop, turn } = node.props;
+      const width =
+        turn === 90 || turn === 270
+          ? asset.storage.height * (crop?.height ?? 1)
+          : asset.storage.width * (crop?.width ?? 1);
       if (bytes > 500 * 1024) {
         report({
           ...at,
@@ -485,7 +491,7 @@ function checkNode(
           ...at,
           rule: "image-dimensions",
           severity: "warning",
-          message: `"${asset.name}" is ${width}px wide but shown at most ${Math.round(shown)}px wide`,
+          message: `"${asset.name}" is ${Math.round(width)}px wide but shown at most ${Math.round(shown)}px wide`,
         });
       }
     }

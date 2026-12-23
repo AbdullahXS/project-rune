@@ -1,11 +1,35 @@
-/** Editing a placed picture: what stays visible when it is cropped, looks and adjustments. */
+/** Editing a placed picture: crop, flip and turn, focal point, looks and adjustments. */
+import { pictureGeometry } from "@rune/compiler";
 import type { RuneNode, StyleProps } from "@rune/document";
-import { useMemo } from "react";
+import { Crop as CropIcon, FlipHorizontal2, FlipVertical2, RotateCw } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
-import { Button } from "../../ui/primitives.tsx";
+import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
-import { filterCss, focalPoint, LOOKS, SLIDERS, sameFilter, withFilter } from "./picture-model.ts";
+import { CropFrame } from "./CropFrame.tsx";
+import {
+  type Crop,
+  filterCss,
+  flipOnScreen,
+  focalPoint,
+  isWhole,
+  LOOKS,
+  SLIDERS,
+  sameFilter,
+  setCrop,
+  turnClockwise,
+  WHOLE,
+  withFilter,
+} from "./picture-model.ts";
+import { Shown } from "./Shown.tsx";
 import "./picture.css";
+
+const CROP_FIELDS = [
+  ["x", "Left"],
+  ["y", "Top"],
+  ["width", "Width"],
+  ["height", "Height"],
+] as const;
 
 export default function PictureSection({ node }: { node: RuneNode }) {
   const store = useEditorStore();
@@ -13,32 +37,51 @@ export default function PictureSection({ node }: { node: RuneNode }) {
   const asset = useEditor((s) => (assetId ? s.doc.assets[assetId] : undefined));
   const assets = useMemo(() => (asset ? { [asset.id]: asset } : {}), [asset]);
   const url = useAssetUrls(assets).get(assetId ?? "");
-  if (asset?.kind !== "image") return null;
+  const [cropping, setCropping] = useState<string | null>(null);
+  if (node.type !== "image" || asset?.kind !== "image") return null;
 
   const style = node.style.base;
   const filter = style.filter;
   const focal = style.objectPosition ?? { x: 50, y: 50 };
   const fit = style.objectFit ?? "fill";
+  const { crop, flip, turn } = node.props;
+  const picture = pictureGeometry(node.props, asset.storage);
+  const edited = Boolean(crop || flip || turn || filter || style.objectPosition);
 
-  const update = (set: StyleProps, unset: (keyof StyleProps)[], label: string, coalesce?: string) =>
+  const coalesceKey = (part: string | undefined) =>
+    part ? { coalesceKey: `picture:${node.id}:${part}` } : {};
+  const update = (set: StyleProps, unset: (keyof StyleProps)[], label: string, part?: string) =>
+    store
+      .getState()
+      .dispatch(
+        [{ type: "node.updateStyle", params: { nodeId: node.id, target: "base", set, unset } }],
+        { label, ...coalesceKey(part) },
+      );
+  const props = (set: Record<string, unknown>, label: string, part?: string) =>
     store.getState().dispatch(
       [
         {
-          type: "node.updateStyle",
-          params: { nodeId: node.id, target: "base", set, unset },
+          type: "node.updateProps",
+          params: {
+            nodeId: node.id,
+            props: Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined)),
+            unset: Object.keys(set).filter((k) => set[k] === undefined),
+          },
         },
       ],
-      { label, ...(coalesce && { coalesceKey: `picture:${node.id}:${coalesce}` }) },
+      { label, ...coalesceKey(part) },
     );
-  const setFilter = (next: typeof filter, label: string, coalesce?: string) =>
-    update(next ? { filter: next } : {}, next ? [] : ["filter"], label, coalesce);
+  const changeCrop = (next: Crop) =>
+    props({ crop: isWhole(next) ? undefined : next }, "Crop picture", "crop");
+  const setFilter = (next: typeof filter, label: string, part?: string) =>
+    update(next ? { filter: next } : {}, next ? [] : ["filter"], label, part);
   // Moving the focal point only means something while the picture is cropped.
-  const setFocal = (x: number, y: number, coalesce?: string) =>
+  const setFocal = (x: number, y: number, part?: string) =>
     update(
       { objectPosition: focalPoint(x, y), ...(fit === "fill" && { objectFit: "cover" }) },
       [],
       "Move focal point",
-      coalesce,
+      part,
     );
 
   const pick = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -52,51 +95,105 @@ export default function PictureSection({ node }: { node: RuneNode }) {
 
   return (
     <section className="picture" aria-label="Edit picture">
-      <h3>Edit picture</h3>
-      {url ? (
+      <header>
+        <h3>Picture</h3>
+        <IconButton
+          icon={CropIcon}
+          label="Crop"
+          aria-pressed={cropping === node.id}
+          onPress={() => setCropping(cropping === node.id ? null : node.id)}
+        />
+        <IconButton
+          icon={FlipHorizontal2}
+          label="Flip horizontally"
+          onPress={() => props({ flip: flipOnScreen(flip, turn, "horizontal") }, "Flip picture")}
+        />
+        <IconButton
+          icon={FlipVertical2}
+          label="Flip vertically"
+          onPress={() => props({ flip: flipOnScreen(flip, turn, "vertical") }, "Flip picture")}
+        />
+        <IconButton
+          icon={RotateCw}
+          label="Turn right"
+          onPress={() => props({ turn: turnClockwise(turn) }, "Turn picture")}
+        />
+      </header>
+
+      {cropping === node.id ? (
+        <>
+          <CropFrame url={url} crop={crop ?? WHOLE} onChange={changeCrop} />
+          <div className="picture-numbers">
+            {CROP_FIELDS.map(([key, label]) => (
+              <label key={key}>
+                <span>{label}</span>
+                <input
+                  type="number"
+                  className="input"
+                  aria-label={`Crop ${label.toLowerCase()} %`}
+                  min={key === "width" || key === "height" ? 5 : 0}
+                  max={key === "width" || key === "height" ? 100 : 95}
+                  value={Math.round((crop ?? WHOLE)[key] * 100)}
+                  onChange={(e) => {
+                    const value = e.target.valueAsNumber;
+                    if (Number.isFinite(value)) changeCrop(setCrop(crop ?? WHOLE, key, value));
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="picture-actions">
+            <Button isDisabled={!crop} onPress={() => changeCrop(WHOLE)}>
+              Uncrop
+            </Button>
+            <Button onPress={() => setCropping(null)}>Done</Button>
+          </div>
+        </>
+      ) : (
         <button
           type="button"
           className="picture-focal"
-          aria-label={`Focal point ${focal.x}% across, ${focal.y}% down. Click, drag or use the arrow keys.`}
+          aria-label={`Focal point, ${focal.x}% across, ${focal.y}% down. Arrow keys move it.`}
+          title="Focal point"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             pick(e);
           }}
-          onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && pick(e)}
+          onPointerMove={(e) => {
+            if (e.buttons === 1) pick(e);
+          }}
           onKeyDown={(e) => {
             const step = e.shiftKey ? 10 : 2;
-            const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
-            const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
-            if (!dx && !dy) return;
+            const by: Record<string, [number, number]> = {
+              ArrowLeft: [-step, 0],
+              ArrowRight: [step, 0],
+              ArrowUp: [0, -step],
+              ArrowDown: [0, step],
+            };
+            const move = by[e.key];
+            if (!move) return;
             e.preventDefault();
-            e.stopPropagation();
-            setFocal(focal.x + dx, focal.y + dy, "focal-keys");
+            setFocal(focal.x + move[0], focal.y + move[1], "focal");
           }}
         >
-          <img src={url} alt="" draggable={false} style={{ filter: filterCss(filter ?? {}) }} />
-          <span style={{ left: `${focal.x}%`, top: `${focal.y}%` }} aria-hidden />
+          <Shown url={url} picture={picture} />
+          <span className="picture-dot" style={{ left: `${focal.x}%`, top: `${focal.y}%` }} />
         </button>
-      ) : null}
-      <p className="hint">Pick the part that must stay visible when the picture is cropped.</p>
-      <fieldset className="picture-fit" aria-label="How the picture fills its frame">
-        {(
-          [
-            ["cover", "Crop to fill"],
-            ["contain", "Show all"],
-            ["fill", "Stretch"],
-          ] as const
-        ).map(([value, text]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={fit === value}
-            onClick={() => update({ objectFit: value }, [], "Change picture fit")}
-          >
-            {text}
-          </button>
-        ))}
-      </fieldset>
-      <fieldset className="picture-looks" aria-label="Looks">
+      )}
+
+      <Segmented
+        label="Fit"
+        value={fit === "none" ? "contain" : fit}
+        onChange={(objectFit) => update({ objectFit }, [], "Change picture fit")}
+        options={[
+          { id: "cover", label: "Fill", title: "Crop to fill" },
+          { id: "contain", label: "Fit", title: "Show all" },
+          { id: "fill", label: "Stretch" },
+        ]}
+      />
+
+      <fieldset className="picture-looks">
+        <legend className="sr-only">Looks</legend>
         {LOOKS.map((look) => (
           <button
             key={look.id}
@@ -105,31 +202,29 @@ export default function PictureSection({ node }: { node: RuneNode }) {
             onClick={() =>
               setFilter(
                 Object.keys(look.filter).length > 0 ? look.filter : undefined,
-                `${look.label} look`,
+                "Change look",
               )
             }
           >
-            {url ? <img src={url} alt="" style={{ filter: filterCss(look.filter) }} /> : null}
+            <span style={{ filter: filterCss(look.filter) }}>
+              <Shown url={url} picture={picture} />
+            </span>
             {look.label}
           </button>
         ))}
       </fieldset>
+
       {SLIDERS.map((s) => {
         const value = Math.round((filter?.[s.key] ?? s.neutral) * s.scale);
         return (
           <label key={s.key} className="picture-slider">
-            <span>
-              {s.label}
-              <output>
-                {value}
-                {s.unit}
-              </output>
-            </span>
+            <span>{s.label}</span>
             <input
               type="range"
               min={s.min}
               max={s.max}
               value={value}
+              aria-valuetext={`${value}${s.unit}`}
               onChange={(e) =>
                 setFilter(
                   withFilter(filter, s.key, Number(e.target.value) / s.scale),
@@ -138,16 +233,35 @@ export default function PictureSection({ node }: { node: RuneNode }) {
                 )
               }
             />
+            <output>
+              {value}
+              {s.unit}
+            </output>
           </label>
         );
       })}
       <Button
-        isDisabled={!filter && !style.objectPosition}
-        onPress={() => update({}, ["filter", "objectPosition"], "Reset picture")}
+        variant="ghost"
+        isDisabled={!edited}
+        onPress={() => {
+          setCropping(null);
+          store.getState().dispatch(
+            [
+              {
+                type: "node.updateProps",
+                params: { nodeId: node.id, unset: ["crop", "flip", "turn"] },
+              },
+              {
+                type: "node.updateStyle",
+                params: { nodeId: node.id, target: "base", unset: ["filter", "objectPosition"] },
+              },
+            ],
+            { label: "Reset picture" },
+          );
+        }}
       >
-        Reset adjustments
+        Reset
       </Button>
-      <p className="hint">Your original file is never changed.</p>
     </section>
   );
 }

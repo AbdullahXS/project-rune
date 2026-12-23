@@ -6,6 +6,7 @@ export * from "./export-svg.ts";
 export * from "./export-tokens.ts";
 export * from "./fonts.ts";
 export * from "./motion.ts";
+export * from "./picture.ts";
 export * from "./render.ts";
 export * from "./style-css.ts";
 export * from "./tokens-css.ts";

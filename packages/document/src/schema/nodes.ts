@@ -29,6 +29,20 @@ export const InstanceOverrideSchema = z.strictObject({
 });
 export type InstanceOverride = z.infer<typeof InstanceOverrideSchema>;
 
+/** The part of the source that is shown, as fractions of its width and height. */
+export const CropSchema = z
+  .strictObject({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    width: z.number().min(0.001).max(1),
+    height: z.number().min(0.001).max(1),
+  })
+  // A little room for fractions that do not add up exactly in floating point.
+  .refine((c) => c.x + c.width <= 1.000001 && c.y + c.height <= 1.000001, {
+    message: "The crop reaches outside the picture",
+  });
+export type Crop = z.infer<typeof CropSchema>;
+
 export const NODE_PROPS_SCHEMAS = {
   root: z.strictObject({}),
   section: z.strictObject({
@@ -42,7 +56,15 @@ export const NODE_PROPS_SCHEMAS = {
     tag: z.enum(["p", "span", "small", "blockquote", "figcaption", "li"]).optional(),
   }),
   heading: z.strictObject({ text: z.string().max(500), level: z.number().int().min(1).max(6) }),
-  image: z.strictObject({ assetId: AssetIdSchema.nullable() }),
+  /** Non-destructive edits of the placed picture: cropped first, then flipped, then turned. */
+  image: z.strictObject({
+    assetId: AssetIdSchema.nullable(),
+    crop: CropSchema.optional(),
+    flip: z
+      .strictObject({ horizontal: z.boolean().optional(), vertical: z.boolean().optional() })
+      .optional(),
+    turn: z.union([z.literal(90), z.literal(180), z.literal(270)]).optional(),
+  }),
   button: z.strictObject({
     label: z.string().max(200),
     href: SafeHrefSchema.optional(),

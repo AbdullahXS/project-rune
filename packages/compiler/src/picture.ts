@@ -1,0 +1,94 @@
+/**
+ * Crop, flip and turn of a placed picture. The same geometry drives the page's CSS and the SVG
+ * export. A plain `<img>` is kept whenever there is nothing to do.
+ */
+import type { NodeProps, StyleProps } from "@rune/document";
+import { formatNumber as n } from "@rune/graphics";
+
+export interface PictureGeometry {
+  crop: { x: number; y: number; width: number; height: number };
+  turn: 0 | 90 | 180 | 270;
+  flipX: boolean;
+  flipY: boolean;
+  /** Natural size of what is shown: cropped, then turned. */
+  width: number;
+  height: number;
+}
+
+export function pictureGeometry(
+  props: NodeProps<"image">,
+  source: { width: number; height: number },
+): PictureGeometry | null {
+  const crop = props.crop ?? { x: 0, y: 0, width: 1, height: 1 };
+  const turn = props.turn ?? 0;
+  const flipX = props.flip?.horizontal === true;
+  const flipY = props.flip?.vertical === true;
+  const whole = crop.x === 0 && crop.y === 0 && crop.width === 1 && crop.height === 1;
+  if (whole && !turn && !flipX && !flipY) return null;
+  const width = crop.width * source.width;
+  const height = crop.height * source.height;
+  const sideways = turn === 90 || turn === 270;
+  return {
+    crop,
+    turn,
+    flipX,
+    flipY,
+    width: sideways ? height : width,
+    height: sideways ? width : height,
+  };
+}
+
+/** `object-fit` and `object-position` for the wrapper, which is not a replaced element. */
+export function pictureFit(style: StyleProps | undefined, picture: PictureGeometry): string[] {
+  const out: string[] = [];
+  const ratio = n(picture.width / picture.height);
+  const fit = style?.objectFit;
+  if (fit === "cover" || fit === "contain") {
+    const pick = fit === "cover" ? "max" : "min";
+    out.push(
+      `--rp-pw:${pick}(100cqw, 100cqh * ${ratio})`,
+      `--rp-ph:${pick}(100cqh, 100cqw / ${ratio})`,
+    );
+  } else if (fit === "none") {
+    out.push(`--rp-pw:${n(picture.width)}px`, `--rp-ph:${n(picture.height)}px`);
+  } else if (fit === "fill") out.push("--rp-pw:100cqw", "--rp-ph:100cqh");
+  const at = style?.objectPosition;
+  if (at) out.push(`--rp-x:${n(at.x / 100)}`, `--rp-y:${n(at.y / 100)}`);
+  return out;
+}
+
+/** Declarations that make the wrapper size itself like the picture it shows. */
+export const pictureBox = (picture: PictureGeometry): string[] => [
+  "display:block",
+  "position:relative",
+  "overflow:hidden",
+  "container-type:size",
+  `width:${n(picture.width)}px`,
+  "max-width:100%",
+  `aspect-ratio:${n(picture.width)} / ${n(picture.height)}`,
+  "--rp-pw:100cqw",
+  "--rp-ph:100cqh",
+  "--rp-x:0.5",
+  "--rp-y:0.5",
+];
+
+/** Rules for the parts inside the wrapper: the placed picture, its turn and the crop. */
+export function pictureRules(selector: string, picture: PictureGeometry): string {
+  const { crop, turn } = picture;
+  const sideways = turn === 90 || turn === 270;
+  const percent = (value: number) => `${n(value * 100)}%`;
+  const transform = [
+    "translate(-50%,-50%)",
+    turn ? `rotate(${turn}deg)` : "",
+    picture.flipX || picture.flipY
+      ? `scale(${picture.flipX ? -1 : 1},${picture.flipY ? -1 : 1})`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return [
+    `${selector} .rp-v{position:absolute;overflow:hidden;container-type:size;width:var(--rp-pw);height:var(--rp-ph);left:calc((100cqw - var(--rp-pw)) * var(--rp-x));top:calc((100cqh - var(--rp-ph)) * var(--rp-y));}`,
+    `${selector} .rp-t{position:absolute;overflow:hidden;left:50%;top:50%;${sideways ? "width:100cqh;height:100cqw" : "width:100%;height:100%"};transform:${transform};}`,
+    `${selector} img{position:absolute;max-width:none;width:${percent(1 / crop.width)};height:${percent(1 / crop.height)};left:${percent(-crop.x / crop.width)};top:${percent(-crop.y / crop.height)};}`,
+  ].join("\n");
+}

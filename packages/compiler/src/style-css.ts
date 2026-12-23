@@ -18,6 +18,8 @@ import {
 import { tokenVar } from "./tokens-css.ts";
 
 export interface StyleContext {
+  /** Pixel size of an image asset, for crop and turn. */
+  assetSize?: ((assetId: string) => { width: number; height: number } | undefined) | undefined;
   /** Resolve an asset id to a URL. Return undefined to skip the asset. */
   assetUrl?: ((assetId: string) => string | undefined) | undefined;
 }

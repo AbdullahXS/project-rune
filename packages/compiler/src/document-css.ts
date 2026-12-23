@@ -1,6 +1,7 @@
 import type { RuneDocument, RuneNode, StyleProps, VisualDNA } from "@rune/document";
 import { fontFaceCss } from "./fonts.ts";
 import { compileMotion } from "./motion.ts";
+import { pictureBox, pictureFit, pictureGeometry, pictureRules } from "./picture.ts";
 import { compileStyleProps, type StyleContext } from "./style-css.ts";
 import { compileTokens } from "./tokens-css.ts";
 
@@ -71,16 +72,25 @@ export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssPart
   if (node.type === "root") base.push("min-height:100%");
   // Buttons with an href render as <a>; never inherit link underlines (user styles still win).
   if (node.type === "button") base.push("text-decoration:none");
+  const size = node.type === "image" && node.props.assetId && ctx.assetSize?.(node.props.assetId);
+  const picture = node.type === "image" && size ? pictureGeometry(node.props, size) : null;
+  if (picture) base.push(...pictureBox(picture));
   base.push(...compileStyleProps(set?.base ?? {}, ctx));
+  if (picture) {
+    // As with an `<img>`, a height on its own sets the width by the picture's shape.
+    if (set?.base?.height !== undefined && set.base.width === undefined) base.push("width:auto");
+    base.push(...pictureFit(set?.base, picture));
+  }
   // A hidden node stays hidden at every size and state: drop `display` from the overrides
   // instead of relying on `!important`.
   const overrides = (props: StyleProps | undefined) => {
     const decls = compileStyleProps(props ?? {}, ctx);
+    if (picture) decls.push(...pictureFit(props, picture));
     return node.hidden ? decls.filter((d) => !d.startsWith("display:")) : decls;
   };
   if (node.hidden) base.push("display:none");
   return {
-    base: block(sel, base),
+    base: picture ? `${block(sel, base)}\n${pictureRules(sel, picture)}` : block(sel, base),
     hover: block(`${sel}:hover`, overrides(set?.hover)),
     tablet: block(sel, overrides(set?.tablet)),
     mobile: block(sel, overrides(set?.mobile)),
@@ -174,7 +184,13 @@ export function compileStylesheet(
   },
 ): string {
   const ids = pageNodeIds(doc, pageIds, options.extraRoots);
-  const ctx: StyleContext = { assetUrl: options.assetUrl };
+  const ctx: StyleContext = {
+    assetUrl: options.assetUrl,
+    assetSize: (id) => {
+      const asset = doc.assets[id];
+      return asset?.kind === "image" ? asset.storage : undefined;
+    },
+  };
   const unhidden = unhiddenByOverride(doc);
   const base: string[] = [];
   const hover: string[] = [];

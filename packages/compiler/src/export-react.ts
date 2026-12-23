@@ -267,9 +267,16 @@ function emitTree(
       }
     }
     if (props.src && props.alt) {
-      if (el.tag === "img") {
-        jsx.attrs.src = fallback(props.src, el.attrs.src ?? "");
-        jsx.attrs.alt = fallback(props.alt, el.attrs.alt ?? "");
+      // A cropped or turned picture keeps its `<img>` two levels down, inside its frame.
+      let img = el;
+      let target = jsx;
+      while (img.tag === "span" && typeof img.children[0] === "object") {
+        img = img.children[0];
+        target = target.children[0] as Jsx;
+      }
+      if (img.tag === "img") {
+        target.attrs.src = fallback(props.src, img.attrs.src ?? "");
+        target.attrs.alt = fallback(props.alt, img.attrs.alt ?? "");
       } else {
         const image = `<img className={${literal(el.attrs.class ?? "")}} src={${props.src}} alt={${props.alt} ?? ""} />`;
         const { when: _when, ...rest } = jsx;

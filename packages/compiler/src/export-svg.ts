@@ -16,6 +16,7 @@ import {
   vectorToElement,
 } from "@rune/graphics";
 import type { ExportAsset } from "./export-assets.ts";
+import { pictureGeometry } from "./picture.ts";
 import { backgroundPlacement, borderPath, clipShapeElement } from "./svg-effects.ts";
 
 export interface Box {
@@ -613,26 +614,55 @@ export function exportPageSvg(
       if (asset?.kind === "image" && data) {
         // `object-fit` and `object-position` as geometry: the focal point decides what is cropped.
         const fit = s.objectFit ?? "fill";
+        const picture = pictureGeometry(node.props, asset.storage);
+        const natural = picture ?? asset.storage;
         let place: Box = box;
         if (fit !== "fill") {
-          const { width, height } = asset.storage;
           const scale =
             fit === "none"
               ? 1
-              : (fit === "cover" ? Math.max : Math.min)(box.width / width, box.height / height);
+              : (fit === "cover" ? Math.max : Math.min)(
+                  box.width / natural.width,
+                  box.height / natural.height,
+                );
           const at = s.objectPosition ?? { x: 50, y: 50 };
+          const width = natural.width * scale;
+          const height = natural.height * scale;
           place = {
-            x: box.x + ((box.width - width * scale) * at.x) / 100,
-            y: box.y + ((box.height - height * scale) * at.y) / 100,
-            width: width * scale,
-            height: height * scale,
+            x: box.x + ((box.width - width) * at.x) / 100,
+            y: box.y + ((box.height - height) * at.y) / 100,
+            width,
+            height,
           };
         }
-        const image = element("image", {
-          ...rectAttrs(place, 0),
-          href: `data:${asset.storage.mime};base64,${base64(data.bytes)}`,
-          preserveAspectRatio: "none",
-        });
+        const href = `data:${asset.storage.mime};base64,${base64(data.bytes)}`;
+        let image = element("image", { ...rectAttrs(place, 0), href, preserveAspectRatio: "none" });
+        if (picture) {
+          // Cut out the crop before turning: `shown` is the frame of the picture unturned.
+          const cx = place.x + place.width / 2;
+          const cy = place.y + place.height / 2;
+          const sideways = picture.turn === 90 || picture.turn === 270;
+          const width = sideways ? place.height : place.width;
+          const height = sideways ? place.width : place.height;
+          const shown = { x: cx - width / 2, y: cy - height / 2, width, height };
+          const { crop } = picture;
+          Object.assign(
+            image.attrs,
+            rectAttrs(
+              {
+                x: shown.x - (crop.x / crop.width) * width,
+                y: shown.y - (crop.y / crop.height) * height,
+                width: width / crop.width,
+                height: height / crop.height,
+              },
+              0,
+            ),
+          );
+          const transform = `translate(${n(cx)} ${n(cy)}) rotate(${picture.turn}) scale(${picture.flipX ? -1 : 1} ${picture.flipY ? -1 : 1}) translate(${n(-cx)} ${n(-cy)})`;
+          image = element("g", { transform }, [
+            element("g", { "clip-path": clipTo(shown, 0) }, [image]),
+          ]);
+        }
         const spills = place.width > box.width + 0.01 || place.height > box.height + 0.01;
         if (rx > 0 || spills) {
           group.children.push(element("g", { "clip-path": clipTo(box, rx) }, [image]));

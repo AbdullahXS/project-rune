@@ -144,7 +144,7 @@ test("artboard: PNG and SVG match the exported page", async ({ page, baseURL }) 
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Poster");
   await page.getByText("Graphic", { exact: true }).click();
-  await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Create" }).click();
   await page.locator('iframe[title="Page preview"]').waitFor();
   // A wrapping paragraph, a shape and an icon.
   await page.getByRole("tab", { name: "Assets" }).click();
@@ -226,6 +226,19 @@ test("picture adjustments stay editable and show in the exported image", async (
   await focal.focus();
   await page.keyboard.press("Shift+ArrowLeft");
   await expect(img).toHaveCSS("object-position", "40% 50%");
+  // Crop, flip and turn are stored on the node and drawn by the canvas.
+  await editing.getByRole("button", { name: "Crop", exact: true }).click();
+  await editing.getByRole("spinbutton", { name: "Crop width %" }).fill("50");
+  await editing.getByRole("button", { name: "Crop area" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.screenshot({ path: "test-results/picture-crop.png" });
+  await editing.getByRole("button", { name: "Done" }).click();
+  await editing.getByRole("button", { name: "Turn right" }).click();
+  await editing.getByRole("button", { name: "Flip horizontally" }).click();
+  await expect(canvas(page).locator(".rp-t")).toHaveCSS("transform", /matrix/);
+  const framed = canvas(page).locator("img");
+  await expect(framed).toHaveCSS("filter", "none");
+  await expect(canvas(page).locator("span:has(> .rp-v)")).toHaveCSS("filter", /grayscale\(1\)/);
   await page.screenshot({ path: "test-results/picture.png" });
   await waitSaved(page);
 
@@ -358,4 +371,139 @@ test("templates: PNG and SVG match the exported pages", async ({ page, baseURL }
     expect(r.png, `${r.name} PNG differs by ${r.png}%`).toBeLessThan(1);
     if (r.svg !== null) expect(r.svg, `${r.name} SVG differs by ${r.svg}%`).toBeLessThan(1);
   }
+});
+
+test("cropped, flipped and turned pictures: PNG, SVG and website agree", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..").replaceAll("\\", "/");
+  await page.goto("/");
+  const origin = new URL(baseURL!).origin;
+  const built = await page.evaluate(async (root) => {
+    const load = (path: string) => import(/* @vite-ignore */ `/@fs/${root}/${path}`);
+    const { commit, createDocument, createId } = await load("packages/document/src/index.ts");
+    const { getPlatform } = await load("apps/studio/src/platform/index.ts");
+    const formats = await load("apps/studio/src/editor/export/formats.ts");
+
+    // Four unlike quarters and an off-centre dot, so every mistake in the geometry shows.
+    const source = new OffscreenCanvas(400, 240);
+    const g = source.getContext("2d")!;
+    for (const [i, colour] of ["#d7263d", "#1b998b", "#2e294e", "#f4d35e"].entries()) {
+      g.fillStyle = colour;
+      g.fillRect((i % 2) * 200, Math.floor(i / 2) * 120, 200, 120);
+    }
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.arc(90, 70, 40, 0, Math.PI * 2);
+    g.fill();
+    const bytes = new Uint8Array(await (await source.convertToBlob()).arrayBuffer());
+    const blob = await getPlatform().blobs.put(bytes, "image/png");
+    const asset = {
+      id: createId("a"),
+      kind: "image",
+      name: "Quarters",
+      origin: "upload",
+      storage: {
+        key: `local/${blob.sha256}`,
+        sha256: blob.sha256,
+        mime: "image/png",
+        bytes: blob.size,
+        width: 400,
+        height: 240,
+      },
+    };
+
+    const crop = { x: 0.1, y: 0.05, width: 0.6, height: 0.9 };
+    const cases = [
+      [{}, {}],
+      [{ crop }, {}],
+      [{ flip: { horizontal: true } }, {}],
+      [{ turn: 90 }, {}],
+      [{ crop, turn: 270, flip: { vertical: true } }, {}],
+      [{ crop, turn: 180 }, { borderRadius: 40 }],
+      [{ turn: 90 }, { height: 320, objectFit: "cover", objectPosition: { x: 50, y: 20 } }],
+      [
+        { crop, flip: { horizontal: true } },
+        { height: 320, objectFit: "contain" },
+      ],
+      [
+        { crop, turn: 90 },
+        { height: 200, objectFit: "fill" },
+      ],
+    ];
+    const start = createDocument({ name: "Pictures", kind: "graphic" });
+    const pageId = start.pageOrder[0]!;
+    const result = commit(
+      start,
+      [
+        { type: "asset.add", params: { asset } },
+        { type: "page.update", params: { pageId, artboard: { width: 1080, height: 1080 } } },
+        {
+          type: "node.insert",
+          params: {
+            parentId: start.pages[pageId]!.rootId,
+            node: {
+              type: "section",
+              style: {
+                base: { display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" },
+              },
+              children: cases.map(([props, style]) => ({
+                type: "image",
+                props: { assetId: asset.id, ...props },
+                style: { base: { width: 320, ...style } },
+                a11y: { decorative: true },
+              })),
+            },
+          },
+        },
+      ],
+      { actor: "user", ids: createId },
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    const doc = result.doc;
+    const base = { ...formats.defaultSettings(doc, pageId), pageIds: [pageId], scales: [1] };
+    const run = async (format: string) => {
+      const out = await formats.buildExport(doc, { ...base, format }, {});
+      const url = await new Promise<string>((done) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result as string);
+        reader.readAsDataURL(out.blob);
+      });
+      return { data: url.slice(url.indexOf(",") + 1), warnings: out.warnings as string[] };
+    };
+    return {
+      size: doc.pages[pageId]!.artboard!,
+      png: await run("png"),
+      svg: await run("svg"),
+      site: await run("website"),
+    };
+  }, root);
+
+  const files = unzipSync(Buffer.from(built.site.data, "base64"));
+  await serve(page, origin, { ...files, "page.svg": Buffer.from(built.svg.data, "base64") });
+  const viewer = await page.context().newPage();
+  await viewer.setViewportSize({ width: built.size.width, height: built.size.height });
+  const shoot = async (path: string) => {
+    await viewer.goto(`${origin}/__site/${path}`);
+    await viewer.evaluate(() => {
+      document.documentElement.style.willChange = "transform";
+    });
+    await viewer.waitForTimeout(150);
+    return viewer.screenshot();
+  };
+  const shot = await shoot("index.html");
+  const png = Buffer.from(built.png.data, "base64");
+  const vectorShot = await shoot("page.svg");
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(testInfo.outputPath("pictures-site.png"), shot);
+  await writeFile(testInfo.outputPath("pictures-png.png"), png);
+  await writeFile(testInfo.outputPath("pictures-svg.png"), vectorShot);
+  await writeFile("test-results/compare-pictures.png", shot);
+  const raster = await difference(page, shot, png);
+  const vector = await difference(page, shot, vectorShot);
+  console.log("pictures", JSON.stringify({ raster, vector }));
+  expect([...built.png.warnings, ...built.svg.warnings]).toEqual([]);
+  expect(raster.differing).toBeLessThan(0.01);
+  expect(vector.differing).toBeLessThan(0.01);
 });

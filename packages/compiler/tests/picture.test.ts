@@ -1,0 +1,95 @@
+import { commit, createDocument, createId, type RuneDocument } from "@rune/document";
+import { expect, it } from "vitest";
+import {
+  compileStylesheet,
+  exportReact,
+  pictureGeometry,
+  renderPage,
+  toHtml,
+} from "../src/index.ts";
+
+const asset = {
+  id: "a_picture00001",
+  kind: "image",
+  name: "Photo",
+  origin: "upload",
+  storage: {
+    key: "k/p.png",
+    sha256: "a".repeat(64),
+    mime: "image/png",
+    bytes: 10,
+    width: 400,
+    height: 200,
+  },
+};
+
+function build(props: object, style: object = {}) {
+  const start = createDocument({ name: "Pictures", kind: "ui" });
+  const page = start.pages[start.pageOrder[0] as string];
+  if (!page) throw new Error("setup");
+  const result = commit(
+    start,
+    [
+      { type: "asset.add", params: { asset } },
+      {
+        type: "node.insert",
+        params: {
+          parentId: page.rootId,
+          node: {
+            type: "section",
+            children: [{ type: "image", props: { assetId: asset.id, ...props }, style }],
+          },
+        },
+      },
+    ] as never,
+    { actor: "user", ids: createId },
+  );
+  if (!result.ok) throw new Error(result.error.message);
+  return { doc: result.doc as RuneDocument, pageId: page.id };
+}
+
+const html = ({ doc, pageId }: ReturnType<typeof build>) =>
+  toHtml(renderPage(doc, pageId, { mode: "export", assetUrl: () => "p.png" }).children);
+const css = ({ doc, pageId }: ReturnType<typeof build>) =>
+  compileStylesheet(doc, [pageId], { mode: "export" });
+
+it("keeps a plain img when nothing is cropped, flipped or turned", () => {
+  const plain = build({ crop: { x: 0, y: 0, width: 1, height: 1 } });
+  expect(html(plain)).not.toContain("rp-v");
+  expect(css(plain)).not.toContain("rp-v");
+});
+
+it("turns a crop into a frame around the picture", () => {
+  const edited = build(
+    { crop: { x: 0.25, y: 0, width: 0.5, height: 1 }, turn: 90, flip: { horizontal: true } },
+    { base: { objectFit: "cover", objectPosition: { x: 20, y: 50 } } },
+  );
+  expect(html(edited)).toMatch(
+    /<span class="r-[\w-]+"><span class="rp-v"><span class="rp-t"><img /,
+  );
+  const sheet = css(edited);
+  // 200×200 of the source remain; turning keeps the square.
+  expect(sheet).toContain("aspect-ratio:200 / 200");
+  expect(sheet).toContain("transform:translate(-50%,-50%) rotate(90deg) scale(-1,1);");
+  expect(sheet).toContain("width:200%;height:100%;left:-50%;top:0%;");
+  expect(sheet).toContain("--rp-x:0.2");
+});
+
+it("swaps width and height on a quarter turn", () => {
+  expect(pictureGeometry({ assetId: null, turn: 270 }, asset.storage)).toMatchObject({
+    width: 200,
+    height: 400,
+  });
+});
+
+it("gives a picture with only a height its own width", () => {
+  const tall = build({ turn: 180 }, { base: { height: 100 } });
+  expect(css(tall)).toContain("width:auto");
+});
+
+it("keeps the React source overridable", () => {
+  const { doc } = build({ turn: 90 });
+  const data = new Map([[asset.id, { bytes: new Uint8Array([1]), fileName: "p.png" }]]);
+  const files = [...exportReact(doc, { assets: data }).files.values()].join("\n");
+  expect(files).toContain('className={"rp-t"}');
+});
