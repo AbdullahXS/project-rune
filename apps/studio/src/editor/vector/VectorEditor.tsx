@@ -19,6 +19,7 @@ import {
   toggleSmooth,
   translation,
 } from "@rune/graphics";
+import type { BooleanKind } from "@rune/graphics/boolean";
 import {
   ArrowLeft,
   Circle,
@@ -31,7 +32,12 @@ import {
   PenTool,
   Plus,
   Shapes,
+  Spline,
   Square,
+  SquaresExclude,
+  SquaresIntersect,
+  SquaresSubtract,
+  SquaresUnite,
   Trash2,
   Ungroup,
 } from "lucide-react";
@@ -62,9 +68,25 @@ import {
   ungroupNodes,
   withAnchors,
 } from "./model.ts";
+import {
+  anchorsFrom,
+  artSubpaths,
+  endAt,
+  extendPath,
+  joinPaths,
+  type PathEnd,
+  splitPath,
+} from "./path-ops.ts";
 import { SidePanel } from "./SidePanel.tsx";
 import { TOOLS, ToolRail, type VectorTool } from "./ToolRail.tsx";
 import "./vector.css";
+
+const BOOLEANS = [
+  ["union", "Union", SquaresUnite],
+  ["subtract", "Subtract", SquaresSubtract],
+  ["intersect", "Intersect", SquaresIntersect],
+  ["exclude", "Exclude", SquaresExclude],
+] as const;
 
 interface Camera {
   x: number;
@@ -151,6 +173,9 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
   const [snapLines, setSnapLines] = useState<SnapLine[]>([]);
   const [snapping, setSnapping] = useState(true);
   const [pen, setPen] = useState<Anchor[]>([]);
+  /** The open path end that the pen is carrying on from, and how many points it had. */
+  const [extending, setExtending] = useState<(PathEnd & { length: number }) | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
   const [camera, setCamera] = useState<Camera | null>(null);
@@ -278,10 +303,17 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
         };
   };
 
-  const finishPen = (anchors: Anchor[], closed: boolean) => {
+  const finishPen = (anchors: Anchor[], closed: boolean, to?: PathEnd | null) => {
     setPen([]);
     setCursor(null);
+    setExtending(null);
     if (anchors.length < 2) return;
+    if (extending) {
+      if (anchors.length === extending.length && !closed && !to) return;
+      commit(extendPath(stored, extending, anchors, closed, to), "Continue path");
+      setPicked([extending.id]);
+      return;
+    }
     const id = createId("v");
     const node: VectorNode = {
       id,
@@ -291,15 +323,34 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
       strokeWidth: strokeDefault,
       fill: "none",
     };
-    commit(addNode(stored, node, scopeId), "Draw path");
+    const added = addNode(stored, node, scopeId);
+    commit(
+      to ? extendPath(added, { id, subpath: 0, end: "end" }, anchors, closed, to) : added,
+      "Draw path",
+    );
     setPicked([id]);
   };
 
   /** Places a pen point; returns false when it closed the path instead. */
   const penPoint = (p: Point): boolean => {
+    const reach = 8 * unit;
     const first = pen[0];
+    const end = endAt(stored, scopeId, p, reach);
+    if (!first && end) {
+      // Clicking the end of an open path carries on drawing it.
+      const anchors = anchorsFrom(stored, end);
+      setExtending({ ...end, length: anchors.length });
+      setPen(anchors);
+      setPicked([]);
+      return false;
+    }
     if (first && pen.length > 2 && Math.hypot(p.x - first.x, p.y - first.y) <= 8 * unit) {
       finishPen(pen, true);
+      return false;
+    }
+    const same = extending && end?.id === extending.id && end.subpath === extending.subpath;
+    if (first && end && !same) {
+      finishPen(pen, false, end);
       return false;
     }
     setPen([...pen, { x: round(p.x), y: round(p.y), smooth: false }]);
@@ -313,6 +364,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
       setMarquee(null);
       setSnapLines([]);
     } else if (pen.length > 0) {
+      setExtending(null);
       setPen([]);
       setCursor(null);
     } else if (point) setPoint(null);
@@ -615,6 +667,23 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
     setPicked(result.ids);
   };
 
+  const combine = async (kind: BooleanKind) => {
+    setNotice(null);
+    // The geometry library is only fetched when shapes are first combined.
+    const { booleanShapes } = await import("@rune/graphics/boolean");
+    const latest = store.getState().doc.assets[assetId] as VectorAsset;
+    const result = booleanShapes(latest, selected, kind);
+    if (!result.ok) return setNotice(result.reason);
+    commit(result.asset, `${BOOLEANS.find((b) => b[0] === kind)![1]} shapes`);
+    setPicked([result.id]);
+  };
+  const join = () => {
+    const next = joinPaths(stored, selected);
+    if (!next) return;
+    commit(next, "Join paths");
+    setPicked(selected.filter((id) => next.nodes[id]));
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement;
     if (target.closest("input, select, textarea")) return;
@@ -748,6 +817,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
     setTool(next);
     setPoint(null);
     setPen([]);
+    setExtending(null);
     setCursor(null);
     svgRef.current?.focus();
   };
@@ -786,6 +856,9 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
     if (ok) store.getState().editVector(copy.id);
   };
 
+  const openPaths = selected
+    .flatMap((id) => artSubpaths(asset, id))
+    .filter((path) => !path.closed).length;
   const box = tool === "select" ? selectionBounds(asset, selected) : null;
   const [vx, vy, vw, vh] = asset.viewBox;
   const cursorLabel = tool === "pen" ? (cursor ?? { x: view.x, y: view.y }) : null;
@@ -830,6 +903,18 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
               onPress={ungroup}
             />
           </>
+        ) : null}
+        {selected.length > 1 ? (
+          <span className="ve-zoomgroup">
+            {BOOLEANS.map(([kind, text, icon]) => (
+              <IconButton key={kind} icon={icon} label={text} onPress={() => combine(kind)} />
+            ))}
+          </span>
+        ) : null}
+        {tool === "select" && joinPaths(stored, selected) ? (
+          <Button variant="ghost" onPress={join}>
+            <Spline size={15} aria-hidden /> {openPaths === 1 ? "Close path" : "Join paths"}
+          </Button>
         ) : null}
         {pen.length > 0 ? (
           <>
@@ -887,6 +972,12 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
             }}
           />
         </Suspense>
+      ) : null}
+      {notice ? (
+        <div className="ve-note" role="alert">
+          <span>{notice}</span>
+          <Button onPress={() => setNotice(null)}>Dismiss</Button>
+        </div>
       ) : null}
       {uses > 1 ? (
         <div className="ve-note" role="note">
@@ -1064,7 +1155,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
           ) : null}
           <p className="ve-hint">
             {tool === "pen"
-              ? "Click to add points, drag for curves. Enter finishes; click the first point to close."
+              ? "Click to add points, drag for curves. Click the end of an open path to carry it on. Enter finishes."
               : tool === "points"
                 ? pathNode
                   ? "Drag points and handles. Double-click the line to add a point; Delete removes; S smooths."
@@ -1090,6 +1181,15 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
           }}
           commit={commit}
           onEditPoints={() => pickTool("points")}
+          onSplit={() => {
+            if (!pathNode || !point) return;
+            const cut = splitPath(stored, pathNode.id, point);
+            if (!cut) return setNotice("Pick a point between the two ends to split there");
+            commit(cut.asset, "Split path");
+            setPicked(cut.ids);
+            setPoint(null);
+            if (cut.ids.length > 1) setTool("select");
+          }}
         />
       </div>
     </div>

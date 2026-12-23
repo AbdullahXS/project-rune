@@ -394,6 +394,9 @@ importers:
       '@rune/document':
         specifier: workspace:*
         version: link:../document
+      path-bool:
+        specifier: 1.0.5
+        version: 1.0.5
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1261,6 +1264,9 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
+  gl-matrix@3.4.4:
+    resolution: {integrity: sha512-latSnyDNt/8zYUB6VIJ6PCh2jBjJX6gnDsoCZ7LyW7GkqrD51EWwa9qCoGixj8YqBtETQK/xY7OmpTF8xz1DdQ==}
+
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
@@ -1450,6 +1456,9 @@ packages:
 
   parse5@8.1.1:
     resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
+
+  path-bool@1.0.5:
+    resolution: {integrity: sha512-HJ6WkELaTJvf6klSmUIi19UwoW4i84lV4ZteW+JmgoqmXc795fKMb0PTd6P7ZH2s7Ypfn+g8PSMe6ZXomztKig==}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -2312,6 +2321,8 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
+  gl-matrix@3.4.4: {}
+
   graceful-fs@4.2.12: {}
 
   html-encoding-sniffer@6.0.0:
@@ -2485,6 +2496,10 @@ snapshots:
   parse5@8.1.1:
     dependencies:
       entities: 9.0.0
+
+  path-bool@1.0.5:
+    dependencies:
+      gl-matrix: 3.4.4
 
   picocolors@1.1.1: {}
 

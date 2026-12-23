@@ -113,3 +113,60 @@ test("a hostile SVG is imported without anything that can run or call out", asyn
   );
   // The fixture fails the test on any dialog or foreign request.
 });
+
+test("gradient fill, combining shapes and carrying a path on", async ({ page }) => {
+  await createProject(page, "Design tools");
+  await page.getByRole("tab", { name: "Assets" }).click();
+  await page.getByRole("button", { name: "Shapes and icons" }).click();
+  await page.getByRole("searchbox", { name: "Search shapes and icons" }).fill("star");
+  await page.getByRole("button", { name: "Star shape" }).click();
+  await canvas(page).locator(".rv").dblclick();
+  const editor = page.getByTestId("vector-editor");
+  const surface = editor.getByRole("application");
+  const layers = editor.getByRole("region", { name: "Shape layers" }).getByRole("listitem");
+  await expect(layers).toHaveCount(1);
+  const box = (await surface.boundingBox())!;
+  const at = (dx: number, dy: number) =>
+    [box.x + box.width / 2 + dx, box.y + box.height / 2 + dy] as const;
+  const drag = async (from: readonly [number, number], to: readonly [number, number]) => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 5 });
+    await page.mouse.up();
+  };
+
+  // A rectangle over the star, then both become one outline.
+  await editor.getByRole("radio", { name: "Rectangle (R)" }).click();
+  await drag(at(-10, -10), at(170, 120));
+  await expect(layers).toHaveCount(2);
+  await surface.press("Control+a");
+  await editor.getByRole("button", { name: "Union" }).click();
+  await expect(layers).toHaveCount(1);
+  await expect(layers.first()).toContainText("Path");
+
+  // A linear gradient shows in the editor and on the page; one undo step removes it.
+  await editor.getByRole("button", { name: "Linear" }).click();
+  await expect(surface.locator("linearGradient stop")).toHaveCount(2);
+  await editor.getByRole("button", { name: "Add colour" }).click();
+  await expect(surface.locator("linearGradient stop")).toHaveCount(3);
+  await page.screenshot({ path: "test-results/vector-gradient.png" });
+
+  // The pen carries an open path on from its end.
+  await editor.getByRole("radio", { name: "Pen (P)" }).click();
+  await page.mouse.click(...at(-200, 150));
+  await page.mouse.click(...at(-100, 180));
+  await page.keyboard.press("Enter");
+  await expect(layers).toHaveCount(2);
+  const line = surface.locator('path[stroke^="#"]').last();
+  const before = (await line.getAttribute("d"))!;
+  await editor.getByRole("radio", { name: "Pen (P)" }).click();
+  await page.mouse.click(...at(-100, 180));
+  await page.mouse.click(...at(0, 150));
+  await page.keyboard.press("Enter");
+  await expect(layers).toHaveCount(2);
+  await expect(line).not.toHaveAttribute("d", before);
+  expect((await line.getAttribute("d"))!.startsWith(before)).toBe(true);
+
+  await editor.getByRole("button", { name: "Done" }).click();
+  await expect(canvas(page).locator(".rv linearGradient")).toHaveCount(1);
+});

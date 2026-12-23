@@ -63,6 +63,7 @@ interface Props {
   onSelect(ids: string[], scope: string | null): void;
   commit(next: VectorAsset, label?: string, coalesce?: string): void;
   onEditPoints(): void;
+  onSplit(): void;
 }
 
 const ALIGN = [
@@ -216,7 +217,11 @@ function Properties({ asset, selected, commit, onEditPoints }: Props) {
             value={box.height}
             onCommit={(v) => v > 0 && resize(box.width, v)}
           />
-          <NumberField label="Rotate by" value={0} onCommit={turn} />
+          <NumberField
+            label="Rotation"
+            value={node?.transform?.rotate ?? 0}
+            onCommit={(v) => turn(v - (node?.transform?.rotate ?? 0))}
+          />
         </div>
         <div className="ve-row">
           <IconButton
@@ -309,7 +314,7 @@ function Properties({ asset, selected, commit, onEditPoints }: Props) {
   );
 }
 
-function PointSection({ asset, point, subpaths, pathId, commit }: Props) {
+function PointSection({ asset, point, subpaths, pathId, commit, onSplit }: Props) {
   if (!pathId) return null;
   const anchor = point ? subpaths[point.subpath]?.anchors[point.anchor] : undefined;
   const apply = (next: SubPath[], label: string) => commit(withAnchors(asset, pathId, next), label);
@@ -334,6 +339,7 @@ function PointSection({ asset, point, subpaths, pathId, commit }: Props) {
           <Button onPress={() => apply(deletePoint(subpaths, point), "Delete point")}>
             Delete point
           </Button>
+          <Button onPress={onSplit}>Split here</Button>
         </div>
       ) : (
         <p className="hint">Pick a point on the path.</p>
