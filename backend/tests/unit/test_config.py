@@ -18,7 +18,7 @@ def test_defaults():
     s = Settings(app_env="prod", jwt_secret="a" * 32, _env_file=None)
     assert s.cookie_secure is True
     assert s.access_token_ttl_minutes == 15 and s.refresh_token_ttl_days == 30
-    assert s.cors_origins == ["http://localhost:5173"]
+    assert s.cors_origins == ["http://localhost:5173", "http://tauri.localhost"]
     assert s.max_document_bytes == 5 * 1024 * 1024
 
 

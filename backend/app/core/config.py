@@ -19,7 +19,8 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(default="", repr=False)
     access_token_ttl_minutes: int = Field(default=15, ge=1)
     refresh_token_ttl_days: int = Field(default=30, ge=1)
-    cors_origins: list[str] = ["http://localhost:5173"]
+    # The studio dev server and the Windows app.
+    cors_origins: list[str] = ["http://localhost:5173", "http://tauri.localhost"]
     cookie_secure: bool | None = None  # None -> true unless APP_ENV=dev
     max_document_bytes: int = Field(default=5 * 1024 * 1024, ge=1024)
     rate_limit_enabled: bool = True
