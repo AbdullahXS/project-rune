@@ -1355,3 +1355,17 @@ select.input {
 .asset-meta:hover .tree-more {
   opacity: 1;
 }
+
+.instance-part {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0;
+  padding: 8px 0 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.instance-part legend {
+  padding: 0;
+  font-weight: 600;
+}

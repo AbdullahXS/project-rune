@@ -15,6 +15,8 @@ export interface StyleCtx {
   viewport: Viewport;
   mode: EditorMode;
   resolve(key: StyleKey): ValueState;
+  /** The selected nodes do not agree on this property. */
+  mixed(key: StyleKey): boolean;
   /** Dispatches `node.updateStyle`; returns an error message or null. */
   apply(change: StyleChange, label: string, group: string): string | null;
 }

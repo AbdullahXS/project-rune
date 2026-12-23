@@ -270,3 +270,22 @@ fieldset.si-swatches {
   color: var(--text-faint);
   font-style: italic;
 }
+.si-checks {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  font-size: 12px;
+}
+.si-checks label,
+.si-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.si-group {
+  display: contents;
+}

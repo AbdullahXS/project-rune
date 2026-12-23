@@ -401,8 +401,11 @@ export function useInteractions(options: Options) {
       if (!id || !node) return;
       e.preventDefault();
       if (node.type === "instance") {
-        const inner = (e.target as Element).closest<HTMLElement>("[data-rune-inner]");
-        const innerId = inner?.getAttribute("data-rune-inner") ?? "";
+        const inner = (e.target as Element).closest<HTMLElement>(
+          "[data-rune-part], [data-rune-inner]",
+        );
+        const innerId =
+          inner?.getAttribute("data-rune-part") ?? inner?.getAttribute("data-rune-inner") ?? "";
         const original = doc.nodes[innerId];
         const shown = original && applyOverride(original, node.props.overrides?.[innerId]);
         if (!inner || !shown || !editableText(shown)) return editComponent(node.props.componentId);

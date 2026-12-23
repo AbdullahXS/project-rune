@@ -17,6 +17,9 @@ function Shape({ asset, id }: { asset: VectorAsset; id: string }): ReactNode {
     stroke: paint(v.stroke),
     strokeWidth: v.strokeWidth,
     opacity: v.opacity,
+    strokeLinecap: v.strokeLinecap,
+    strokeLinejoin: v.strokeLinejoin,
+    fillRule: v.fillRule,
     transform: t
       ? `translate(${t.x} ${t.y}) rotate(${t.rotate}) scale(${t.scaleX} ${t.scaleY})`
       : undefined,
@@ -53,6 +56,11 @@ export function VectorSvg({ asset }: { asset: VectorAsset }) {
       height="100%"
       overflow="visible"
       style={{ display: "block" }}
+      // Rune draws round caps and joins; imported artwork keeps the SVG defaults.
+      {...(asset.origin !== "imported" && {
+        strokeLinecap: "round" as const,
+        strokeLinejoin: "round" as const,
+      })}
       aria-hidden
       focusable="false"
     >

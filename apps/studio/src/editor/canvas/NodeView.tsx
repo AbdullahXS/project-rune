@@ -1,4 +1,4 @@
-import { compileNodeCss, nodeClass } from "@rune/compiler";
+import { compileMotion, compileNodeCss, nodeClass } from "@rune/compiler";
 import { applyOverride, type InstanceOverride, type RuneNode } from "@rune/document";
 import {
   type ElementType,
@@ -8,7 +8,7 @@ import {
   useLayoutEffect,
   useMemo,
 } from "react";
-import { useEditor } from "../store-context.tsx";
+import { useEditor, useEditorStore } from "../store-context.tsx";
 import { CanvasEnvContext } from "./env.ts";
 import { VectorSvg } from "./VectorSvg.tsx";
 
@@ -19,9 +19,19 @@ interface Instance {
   seen: readonly string[];
 }
 
+/** Set on a component root: the instance nodes whose classes it also carries. */
+interface Host {
+  classes: string;
+  label: string | undefined;
+  /** The instance to select, when it sits directly on the page. */
+  selectId: string | null;
+}
+
 function useNodeCss(node: RuneNode | undefined) {
   const env = useContext(CanvasEnvContext)!;
   const breakpoints = useEditor((s) => s.doc.settings.breakpoints);
+  const intensity = useEditor((s) => s.doc.dna.motion.intensity);
+  const store = useEditorStore();
   const id = node?.id;
   const bg = node ? Object.values(node.style).map((t) => t?.backgroundAsset?.assetId) : undefined;
   const bgUrls = bg?.map((a) => (a ? env.urls.get(a) : "")).join("|") ?? "";
@@ -31,16 +41,28 @@ function useNodeCss(node: RuneNode | undefined) {
     if (!node) return;
     // Hidden nodes are not rendered at all, and an instance may show one again.
     const { hidden: _hidden, ...shown } = node;
-    env.styles.set(
-      node.id,
-      compileNodeCss(shown as RuneNode, { breakpoints, assetUrl: (a) => env.urls.get(a) }),
-    );
-  }, [node, breakpoints, bgUrls, env.styles]);
+    const css = compileNodeCss(shown as RuneNode, {
+      breakpoints,
+      assetUrl: (a) => env.urls.get(a),
+    });
+    // The canvas has no scripts, so this is hover motion only.
+    const motion = node.motion
+      ? compileMotion(store.getState().doc, [node.id], { mode: "canvas" }).css
+      : "";
+    env.styles.set(node.id, motion ? `${css}\n${motion}` : css);
+  }, [node, breakpoints, intensity, bgUrls, env.styles]);
 }
 
-const Placeholder = ({ children }: { children: ReactNode }) => (
-  <span className="rune-placeholder">{children}</span>
-);
+/** Same box the compiler's renderer draws for an image or shape with nothing to show. */
+const PLACEHOLDER: React.CSSProperties = {
+  display: "grid",
+  placeItems: "center",
+  minHeight: 96,
+  background: "#e9ebef",
+  color: "#7a808c",
+  font: "12px system-ui, sans-serif",
+  border: "1px dashed #b7bcc6",
+};
 
 function Children({ node, instance }: { node: RuneNode; instance?: Instance | undefined }) {
   return node.children.map((id) => <NodeView key={id} id={id} instance={instance} />);
@@ -53,41 +75,44 @@ function Children({ node, instance }: { node: RuneNode; instance?: Instance | un
 export const NodeView = memo(function NodeView({
   id,
   instance,
-  isInstanceRoot,
+  host,
 }: {
   id: string;
   instance?: Instance | undefined;
-  isInstanceRoot?: boolean;
+  host?: Host | undefined;
 }): ReactNode {
   const stored = useEditor((s) => s.doc.nodes[id]);
   useNodeCss(stored);
   if (!stored) return null;
   const node = instance ? applyOverride(stored, instance.overrides?.[id]) : stored;
   if (node.hidden) return null;
+  if (node.type === "instance") return <InstanceView node={node} scope={instance} host={host} />;
 
-  // Inside an instance, clicks select the instance; `data-rune-inner` names the component node.
-  const attrs: Record<string, string> = instance
-    ? isInstanceRoot
-      ? {
-          className: `${nodeClass(id)} ${nodeClass(instance.id)}`,
-          "data-rune-id": instance.id,
-          "data-rune-inner": id,
-        }
-      : { className: nodeClass(id), "data-rune-inner": id }
-    : { className: nodeClass(id), "data-rune-id": id };
-  return <Element node={node} instance={instance} attrs={attrs} />;
+  // Markup matches the compiler's renderer: inside an instance, nodes carry `data-rune-part`
+  // and only the component root can be selected, as the instance.
+  const attrs: Record<string, string> = {
+    className: host ? `${nodeClass(id)} ${host.classes}` : nodeClass(id),
+  };
+  if (host?.selectId) attrs["data-rune-id"] = host.selectId;
+  if (instance) {
+    if (!host?.selectId) attrs["data-rune-part"] = id;
+    else attrs["data-rune-inner"] = id;
+  } else attrs["data-rune-id"] = id;
+  const label = host?.label ?? node.a11y?.label;
+  return <Element node={node} instance={instance} attrs={attrs} label={label} />;
 });
 
 function Element({
   node,
   instance,
   attrs,
+  label,
 }: {
   node: RuneNode;
   instance?: Instance | undefined;
   attrs: Record<string, string>;
+  label: string | undefined;
 }): ReactNode {
-  const label = node.a11y?.label;
   const common = { ...attrs, ...(label ? { "aria-label": label } : {}) };
   switch (node.type) {
     case "root":
@@ -134,11 +159,11 @@ function Element({
       return <ImageView node={node} attrs={attrs} />;
     case "vector":
     case "icon":
-      return <VectorView node={node} attrs={attrs} />;
+      return <VectorView node={node} attrs={attrs} label={label} />;
     case "divider":
       return <hr {...common} />;
     case "instance":
-      return <InstanceView node={node} seen={instance?.seen ?? []} />;
+      return null;
   }
 }
 
@@ -153,11 +178,11 @@ function ImageView({
   const { assetId } = node.props;
   const asset = useEditor((s) => (assetId ? s.doc.assets[assetId] : undefined));
   const url = assetId ? env.urls.get(assetId) : undefined;
-  const alt = node.a11y?.decorative ? "" : (node.a11y?.alt ?? node.a11y?.label ?? "");
+  const alt = node.a11y?.decorative ? "" : (node.a11y?.alt ?? "");
   if (!url || asset?.kind !== "image") {
     return (
-      <div {...attrs} role="img" aria-label={alt || "No image"}>
-        <Placeholder>{assetId ? "Image unavailable" : "No image"}</Placeholder>
+      <div {...attrs} role="img" aria-label={alt} style={PLACEHOLDER}>
+        {assetId ? "Image" : "No image"}
       </div>
     );
   }
@@ -168,6 +193,7 @@ function ImageView({
       alt={alt}
       width={asset.storage.width}
       height={asset.storage.height}
+      decoding="async"
       draggable={false}
     />
   );
@@ -176,37 +202,56 @@ function ImageView({
 function VectorView({
   node,
   attrs,
+  label,
 }: {
   node: Extract<RuneNode, { type: "vector" | "icon" }>;
   attrs: Record<string, string>;
+  label: string | undefined;
 }) {
   const { assetId } = node.props;
   const asset = useEditor((s) => (assetId ? s.doc.assets[assetId] : undefined));
-  const label = node.a11y?.decorative ? undefined : (node.a11y?.label ?? node.a11y?.alt);
+  const named = label && !node.a11y?.decorative;
+  const className = `${attrs.className} rv${node.type === "icon" ? " ri" : ""}`;
+  const shared = {
+    ...attrs,
+    className,
+    ...(named ? { role: "img", "aria-label": label } : {}),
+  };
+  if (asset?.kind === "vector") {
+    return (
+      <div {...shared}>
+        <VectorSvg asset={asset} />
+      </div>
+    );
+  }
   return (
-    <div
-      {...attrs}
-      data-rune-vector=""
-      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
-    >
-      {asset?.kind === "vector" ? <VectorSvg asset={asset} /> : <Placeholder>No shape</Placeholder>}
+    <div {...shared} style={{ ...PLACEHOLDER, minHeight: 48, minWidth: 48 }}>
+      {node.type}
     </div>
   );
 }
 
 function InstanceView({
   node,
-  seen,
+  scope,
+  host,
 }: {
   node: Extract<RuneNode, { type: "instance" }>;
-  seen: readonly string[];
+  scope: Instance | undefined;
+  host: Host | undefined;
 }) {
   const { componentId, overrides } = node.props;
   const component = useEditor((s) => s.doc.components?.[componentId]);
+  const seen = scope?.seen;
   const instance = useMemo<Instance>(
-    () => ({ id: node.id, overrides, seen: [...seen, componentId] }),
+    () => ({ id: node.id, overrides, seen: [...(seen ?? []), componentId] }),
     [node.id, overrides, seen, componentId],
   );
-  if (!component || seen.includes(componentId)) return null;
-  return <NodeView id={component.rootId} instance={instance} isInstanceRoot />;
+  const own = nodeClass(node.id);
+  const label = node.a11y?.label;
+  const classes = host ? `${own} ${host.classes}` : own;
+  const selectId = scope ? (host?.selectId ?? null) : node.id;
+  const next = useMemo<Host>(() => ({ classes, label, selectId }), [classes, label, selectId]);
+  if (!component || seen?.includes(componentId)) return null;
+  return <NodeView id={component.rootId} instance={instance} host={next} />;
 }

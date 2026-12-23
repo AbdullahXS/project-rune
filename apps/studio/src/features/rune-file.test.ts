@@ -1,7 +1,7 @@
 import { createDocument, sequentialIds } from "@rune/document";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { sha256Hex } from "../platform/web-blobs.ts";
+import { sha256Hex } from "../platform/hash.ts";
 import { packRune, readRunePackage, unpackRune } from "./rune-file.ts";
 
 const doc = createDocument({ name: "Pack", ids: sequentialIds() });

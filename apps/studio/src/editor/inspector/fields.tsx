@@ -68,6 +68,7 @@ export function PropRow({
             from {TARGET_LABEL[inherited.source]}
           </span>
         ) : null}
+        {keys.some((k) => ctx.mixed(k)) ? <span className="si-state">Mixed</span> : null}
         {state === "set" ? (
           <span className="si-dot" role="img" aria-label={`Set at ${TARGET_LABEL[ctx.target]}`} />
         ) : null}
@@ -314,7 +315,7 @@ export function EnumRow({
         <select
           className="input si-select"
           aria-label={label}
-          value={r.state === "set" ? String(r.value) : ""}
+          value={r.state === "set" && r.value !== undefined ? String(r.value) : ""}
           onChange={(e) => {
             const v = e.target.value;
             if (v === "") return h.run(clear(prop));
@@ -323,7 +324,11 @@ export function EnumRow({
           }}
         >
           <option value="">
-            {r.state === "inherited" ? `Inherited (${text(r.value)})` : "Not set"}
+            {ctx.mixed(prop)
+              ? "Mixed"
+              : r.state === "inherited"
+                ? `Inherited (${text(r.value)})`
+                : "Not set"}
           </option>
           {options.map((o) => (
             <option key={o.value} value={o.value}>

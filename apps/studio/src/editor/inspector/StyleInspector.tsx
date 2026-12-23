@@ -10,6 +10,15 @@ import { type ReactNode, useState } from "react";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { DraftInput } from "./DraftInput.tsx";
 import {
+  BackgroundImageRow,
+  EffectRows,
+  FlowAlignRows,
+  FocalPointRows,
+  PerSideRows,
+  TextFlowRows,
+  TransformRows,
+} from "./extra-rows.tsx";
+import {
   ColorPicker,
   ColorRow,
   EnumRow,
@@ -149,6 +158,7 @@ function LayoutSection() {
             prop="gridColumnSpan"
             rules={{ min: 1, max: 24, int: true }}
           />
+          <FlowAlignRows />
         </>
       ) : null}
     </Section>
@@ -192,11 +202,14 @@ function SizeSection({ node }: { node: RuneNode }) {
         )}
       </PropRow>
       {node.type === "image" ? (
-        <EnumRow
-          label="Image fit"
-          prop="objectFit"
-          options={opts(["cover", "contain", "fill", "none"])}
-        />
+        <>
+          <EnumRow
+            label="Image fit"
+            prop="objectFit"
+            options={opts(["cover", "contain", "fill", "none"])}
+          />
+          <FocalPointRows />
+        </>
       ) : null}
     </Section>
   );
@@ -304,6 +317,7 @@ const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900].map((w) => ({
 }));
 
 function TypographySection() {
+  const ctx = useStyleCtx();
   return (
     <Section id="typography">
       <TokenRow label="Text style" prop="textStyle" group="text" />
@@ -335,6 +349,7 @@ function TypographySection() {
       />
       <EnumRow label="Style" prop="fontStyle" options={opts(["normal", "italic"])} />
       <ColorRow label="Colour" prop="color" />
+      {ctx.mode === "advanced" ? <TextFlowRows /> : null}
     </Section>
   );
 }
@@ -423,6 +438,7 @@ function FillSection() {
     <Section id="fill">
       <ColorRow label="Background" prop="backgroundColor" />
       <GradientRow />
+      <BackgroundImageRow />
     </Section>
   );
 }
@@ -445,6 +461,7 @@ function BorderSection() {
       />
       <ColorRow label="Border colour" short="Colour" prop="borderColor" />
       <LengthRow label="Radius" prop="borderRadius" rules={RADIUS_RULES} tokenGroup="radius" />
+      <PerSideRows />
     </Section>
   );
 }
@@ -459,6 +476,7 @@ function EffectsSection() {
         extra={[{ value: "none", label: "none" }]}
       />
       <NumberRow label="Opacity" prop="opacity" rules={{ min: 0, max: 100 }} scale={100} unit="%" />
+      <EffectRows />
     </Section>
   );
 }
@@ -489,13 +507,15 @@ function PositionSection() {
         prop="overflow"
         options={opts(["visible", "hidden", "auto", "clip"])}
       />
+      <TransformRows />
     </Section>
   );
 }
 
 // ── root ──────────────────────────────────────────────────────────────────────
 
-export function StyleInspector({ node }: { node: RuneNode }) {
+/** `nodes` holds every selected node when several are edited together; `node` is the primary. */
+export function StyleInspector({ node, nodes = [node] }: { node: RuneNode; nodes?: RuneNode[] }) {
   const store = useEditorStore();
   const viewport = useEditor((s) => s.viewport);
   const mode = useEditor((s) => s.mode);
@@ -503,31 +523,44 @@ export function StyleInspector({ node }: { node: RuneNode }) {
   const [hover, setHover] = useState(false);
   const target = resolveTarget(viewport, hover);
 
+  const states = (key: StyleKey) =>
+    nodes.map((n) => resolveStyleValue(n.style, key, target, viewport));
+  const mixed = (key: StyleKey) => {
+    if (nodes.length < 2) return false;
+    const [first, ...rest] = states(key).map((s) => JSON.stringify([s.state, s.value]));
+    return rest.some((s) => s !== first);
+  };
   const ctx: StyleCtx = {
     node,
+    mixed,
     dna,
     target,
     viewport,
     mode,
-    resolve: (key) => resolveStyleValue(node.style, key, target, viewport),
+    resolve: (key) =>
+      mixed(key)
+        ? { state: "set", value: undefined, source: target }
+        : resolveStyleValue(node.style, key, target, viewport),
     apply(change: StyleChange, label: string, group: string) {
-      const params = {
-        nodeId: node.id,
-        target,
-        ...(change.set && { set: change.set }),
-        ...(change.unset && { unset: change.unset }),
-      };
-      const op = { type: "node.updateStyle", params } as Operation;
-      const r = store.getState().dispatch([op], {
+      const ops: Operation[] = nodes.map((n) => ({
+        type: "node.updateStyle",
+        params: {
+          nodeId: n.id,
+          target,
+          ...(change.set && { set: change.set }),
+          ...(change.unset && { unset: change.unset }),
+        },
+      }));
+      const r = store.getState().dispatch(ops, {
         label,
-        coalesceKey: `style:${node.id}:${target}:${group}`,
+        coalesceKey: `style:${nodes.map((n) => n.id).join(",")}:${target}:${group}`,
       });
       return r.ok ? null : r.error.message;
     },
   };
 
-  const sections = sectionsFor(node.type);
-  const has = (id: SectionId) => sections.includes(id);
+  // Only what applies to every selected node.
+  const has = (id: SectionId) => nodes.every((n) => sectionsFor(n.type).includes(id));
   return (
     <StyleContext.Provider value={ctx}>
       <div className="si">

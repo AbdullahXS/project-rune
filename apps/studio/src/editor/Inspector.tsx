@@ -1,45 +1,13 @@
-import type { Operation } from "@rune/document";
-import { useEffect, useState } from "react";
+import type { Operation, RuneNode } from "@rune/document";
 import { Label, ListBox, ListBoxItem, Popover, Select, SelectValue } from "react-aria-components";
-import { Button, TextField } from "../ui/primitives.tsx";
+import { Button } from "../ui/primitives.tsx";
+import { editorExtensions } from "./extensions.ts";
+import { DraftField } from "./inspector/DraftField.tsx";
+import { LinkField } from "./inspector/LinkField.tsx";
+import { ImageFields, InstanceFields, NamingFields } from "./inspector/NodeSections.tsx";
 import { StyleInspector } from "./inspector/StyleInspector.tsx";
 import { contentKey, contentOf, typeLabel } from "./node-meta.tsx";
 import { useEditor, useEditorStore } from "./store-context.tsx";
-
-/** Local draft + inline error. A rejected commit leaves the document unchanged and shows why. */
-function DraftField({
-  label,
-  value,
-  apply,
-  multiline,
-  hint,
-}: {
-  label: string;
-  value: string;
-  apply: (next: string) => string | null;
-  multiline?: boolean;
-  hint?: string;
-}) {
-  const [draft, setDraft] = useState(value);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(value);
-    setError(null);
-  }, [value]);
-  return (
-    <TextField
-      label={label}
-      value={draft}
-      multiline={multiline}
-      error={error}
-      {...(hint ? { hint } : {})}
-      onChange={(next) => {
-        setDraft(next);
-        setError(apply(next));
-      }}
-    />
-  );
-}
 
 export function Inspector() {
   const store = useEditorStore();
@@ -47,6 +15,7 @@ export function Inspector() {
   const selection = useEditor((s) => s.selection);
   const mode = useEditor((s) => s.mode);
   const pageId = useEditor((s) => s.activePageId);
+  const selected = useEditor((s) => s.selected);
   const node = selection ? doc.nodes[selection] : undefined;
 
   const run = (ops: Operation[], label: string, coalesceKey?: string): string | null => {
@@ -91,6 +60,19 @@ export function Inspector() {
           ) : null}
           <p className="hint">Select something on the page to edit it.</p>
         </section>
+      </aside>
+    );
+  }
+
+  const nodes = selected.map((id) => doc.nodes[id]).filter((n): n is RuneNode => Boolean(n));
+  if (nodes.length > 1) {
+    return (
+      <aside className="panel panel-right" aria-label="Inspector">
+        <section className="panel-section">
+          <h2 className="panel-title">{nodes.length} elements selected</h2>
+          <p className="hint">A change here applies to every one of them.</p>
+        </section>
+        <StyleInspector key={selected.join()} node={node} nodes={nodes} />
       </aside>
     );
   }
@@ -168,11 +150,10 @@ export function Inspector() {
           </Select>
         ) : null}
         {node.type === "link" || node.type === "button" ? (
-          <DraftField
+          <LinkField
             key={`${node.id}-href`}
             label="Link address"
             value={node.props.href ?? ""}
-            hint="https://, mailto:, tel:, #anchor or /path"
             apply={(v) =>
               run(
                 [
@@ -190,9 +171,17 @@ export function Inspector() {
             }
           />
         ) : null}
+        {node.type === "image" ? <ImageFields node={node} /> : null}
+        {node.type === "instance" ? <InstanceFields node={node} /> : null}
+        <NamingFields node={node} />
         {isLocked ? <p className="hint">This element is locked.</p> : null}
       </section>
       <StyleInspector key={node.id} node={node} />
+      {editorExtensions.inspector
+        .filter((extension) => extension.applies(node))
+        .map(({ id, Component }) => (
+          <Component key={id} node={node} />
+        ))}
       {mode === "advanced" ? (
         <section className="panel-section">
           <h2 className="panel-title">Details</h2>

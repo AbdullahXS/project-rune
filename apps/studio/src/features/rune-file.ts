@@ -1,6 +1,6 @@
 import { type LoadResult, parseDocumentJson, type RuneDocument } from "@rune/document";
 import { strFromU8, strToU8, unzipSync, type Zippable, zipSync } from "fflate";
-import { sha256Hex } from "../platform/web-blobs.ts";
+import { sha256Hex } from "../platform/hash.ts";
 
 export const RUNE_FORMAT_VERSION = 1;
 export const MAX_PACKAGE_BYTES = 200 * 1024 * 1024;

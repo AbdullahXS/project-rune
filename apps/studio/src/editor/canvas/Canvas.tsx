@@ -1,5 +1,4 @@
-import { compilePageCss, googleFontsHref } from "@rune/compiler";
-import type { RuneDocument } from "@rune/document";
+import { compilePageCss, googleFontsHref, nodeClass } from "@rune/compiler";
 import { ArrowLeft, Maximize, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -31,24 +30,11 @@ const CANVAS_OVERRIDES = [
   "body{min-height:0;-webkit-user-select:none;user-select:none}",
   "a{cursor:default}",
   "img{-webkit-user-drag:none}",
-  "[data-rune-vector]{line-height:0}",
   "[data-rune-editing]{outline:2px solid #3556d8;outline-offset:2px;cursor:text;-webkit-user-select:text;user-select:text}",
-  ".rune-placeholder{display:grid;place-items:center;min-height:48px;min-width:48px;height:100%;background:#e9ebef;color:#5b626e;font:12px system-ui,sans-serif;border:1px dashed #b7bcc6}",
 ].join("");
 
 const NO_GUIDES = { x: [] as number[], y: [] as number[] };
 const ZOOM_PADDING = 48;
-
-/** `@font-face` rules for uploaded fonts used by the Design system. */
-function fontFaces(dna: RuneDocument["dna"], urls: ReadonlyMap<string, string>): string {
-  return Object.values(dna.font)
-    .map((font) => {
-      const url = font.assetId ? urls.get(font.assetId) : undefined;
-      const family = font.family.replace(/["\\\n<>]/g, "");
-      return url ? `@font-face{font-family:"${family}";src:url("${url}");font-display:swap}` : "";
-    })
-    .join("");
-}
 
 export function Canvas() {
   const store = useEditorStore();
@@ -150,39 +136,42 @@ export function Canvas() {
   // ── styles ──────────────────────────────────────────────────────────────────
   const urls = useAssetUrls(doc.assets);
   const pageRoot = doc.nodes[page?.rootId ?? ""];
-  // Tokens, reset and body defaults only: node rules are written one element at a time.
+  // Tokens, fonts, reset, body defaults and artboard size; node rules are written per element.
   // biome-ignore lint/correctness/useExhaustiveDependencies: these are the only inputs of the base sheet
   const baseCss = useMemo(() => {
     if (!page || !pageRoot) return "";
+    const { artboard: _artboard, ...responsive } = page;
     try {
       return compilePageCss(
-        { ...doc, nodes: { [page.rootId]: { ...pageRoot, children: [] } } },
+        {
+          ...doc,
+          pages: component ? { ...doc.pages, [pageId]: responsive } : doc.pages,
+          nodes: { [page.rootId]: { ...pageRoot, children: [] } },
+        },
         pageId,
-        { mode: "canvas" },
+        { mode: "canvas", assetUrl: (id) => urls.get(id) },
       );
     } catch (error) {
       console.error("Canvas CSS failed", error);
       return "";
     }
-  }, [doc.dna, doc.settings, pageRoot, pageId]);
+  }, [doc.dna, doc.settings, pageRoot, pageId, artboard, componentId, urls]);
   const fontsHref = useMemo(() => googleFontsHref(doc.dna), [doc.dna]);
-  const faces = useMemo(() => fontFaces(doc.dna, urls), [doc.dna, urls]);
-  const sizeCss = artboard
-    ? `html,body{width:${artboard.width}px;height:${artboard.height}px;overflow:hidden}body{position:relative}`
-    : component
-      ? "body{padding:32px}"
-      : "";
+  const sizeCss = component ? "body{padding:32px}" : "";
+  // The page root is not an element of its own: its class belongs on the body.
+  const bodyClass = component || !page ? "" : nodeClass(page.rootId);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: generation re-runs this after the shell is rewritten
   useLayoutEffect(() => {
     if (!frameDoc) return;
     upsert(frameDoc, "style", "rune-css").textContent = baseCss;
-    upsert(frameDoc, "style", "rune-canvas").textContent = CANVAS_OVERRIDES + sizeCss + faces;
+    upsert(frameDoc, "style", "rune-canvas").textContent = CANVAS_OVERRIDES + sizeCss;
+    frameDoc.body.className = bodyClass;
     const link = upsert(frameDoc, "link", "rune-fonts");
     link.rel = "stylesheet";
     if (fontsHref) link.href = fontsHref;
     else link.removeAttribute("href");
-  }, [frameDoc, generation, baseCss, sizeCss, faces, fontsHref]);
+  }, [frameDoc, generation, baseCss, sizeCss, bodyClass, fontsHref]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a rewritten shell needs a new registry
   const styles = useMemo(
@@ -210,7 +199,7 @@ export function Canvas() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever content or layout inputs change
   useLayoutEffect(
     () => measure.current(),
-    [doc, selected, hoverId, viewport, frameDoc, baseCss, faces, urls, componentId, pageId, scale],
+    [doc, selected, hoverId, viewport, frameDoc, baseCss, urls, componentId, pageId, scale],
   );
 
   useEffect(() => {
