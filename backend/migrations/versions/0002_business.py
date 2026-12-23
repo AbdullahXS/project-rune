@@ -35,7 +35,7 @@ def upgrade() -> None:
         stamp("deleted_at"),
         sa.UniqueConstraint("slug", name="uq_organisations_slug"),
         sa.CheckConstraint(
-            "kind IN ('business','agency','department')", name="ck_organisations_kind"
+            "kind IN ('business','agency','department')", name=op.f("ck_organisations_kind")
         ),
     )
 
@@ -52,9 +52,9 @@ def upgrade() -> None:
         sa.UniqueConstraint("org_id", "user_id", name="uq_memberships_org_user"),
         sa.CheckConstraint(
             "role IN ('owner','admin','manager','creator','viewer','guest')",
-            name="ck_memberships_role",
+            name=op.f("ck_memberships_role"),
         ),
-        sa.CheckConstraint("status IN ('active','suspended')", name="ck_memberships_status"),
+        sa.CheckConstraint("status IN ('active','suspended')", name=op.f("ck_memberships_status")),
     )
     op.create_index("ix_memberships_org_id", t, ["org_id"])
     op.create_index("ix_memberships_user_id", t, ["user_id"])
@@ -129,7 +129,7 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("status IN ('active','archived')", name="ck_clients_status"),
+        sa.CheckConstraint("status IN ('active','archived')", name=op.f("ck_clients_status")),
     )
     op.create_index("ix_clients_org_id", t, ["org_id"])
 
@@ -160,7 +160,9 @@ def upgrade() -> None:
         text_col("level", 8),
         created(),
         sa.UniqueConstraint("workspace_id", "user_id", name="uq_workspace_grants_workspace_user"),
-        sa.CheckConstraint("level IN ('view','comment','edit')", name="ck_workspace_grants_level"),
+        sa.CheckConstraint(
+            "level IN ('view','comment','edit')", name=op.f("ck_workspace_grants_level")
+        ),
     )
     op.create_index("ix_workspace_grants_org_id", t, ["org_id"])
     op.create_index("ix_workspace_grants_user_id", t, ["user_id"])
@@ -184,7 +186,7 @@ def upgrade() -> None:
         ondelete="CASCADE",
     )
     op.create_check_constraint(
-        "ck_projects_org_workspace", "projects", "(org_id IS NULL) = (workspace_id IS NULL)"
+        op.f("ck_projects_org_workspace"), "projects", "(org_id IS NULL) = (workspace_id IS NULL)"
     )
     op.create_index("ix_projects_org_updated", "projects", ["org_id", sa.text("updated_at DESC")])
 
@@ -192,7 +194,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DELETE FROM projects WHERE org_id IS NOT NULL")
     op.drop_index("ix_projects_org_updated", "projects")
-    op.drop_constraint("ck_projects_org_workspace", "projects")
+    op.drop_constraint(op.f("ck_projects_org_workspace"), "projects")
     op.drop_column("projects", "workspace_id")
     op.drop_column("projects", "org_id")
     for table in (

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import insert, or_, select, update
+from sqlalchemy import func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import QueuedJob
@@ -29,7 +29,9 @@ async def insert_job(
     await session.execute(insert(QueuedJob.__table__).values(**values))
 
 
-async def claim(session: AsyncSession, now: datetime) -> QueuedJob | None:
+async def claim(session: AsyncSession) -> QueuedJob | None:
+    """Due-ness is judged by the database clock, which also stamped run_at."""
+    now = await session.scalar(select(func.clock_timestamp()))
     job = await session.scalar(
         select(QueuedJob)
         .where(

@@ -51,7 +51,7 @@ async def read_upload(request: Request, settings: Settings) -> tuple[bytes, str,
         if total > limit:
             raise _too_large() from exc
         raise
-    async with form:
+    try:
         upload = form.get("file")
         if not isinstance(upload, UploadFile):
             raise AppError(422, "invalid_upload", "A `file` part is required")
@@ -60,6 +60,8 @@ async def read_upload(request: Request, settings: Settings) -> tuple[bytes, str,
             raise _too_large()
         fields = {k: v for k, v in form.items() if isinstance(v, str)}
         return data, upload.filename or "", fields
+    finally:
+        await form.close()
 
 
 def file_response(data: bytes, mime: str, filename: str, *, attachment: bool = False) -> Response:

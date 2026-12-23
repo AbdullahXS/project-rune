@@ -57,8 +57,18 @@ def upgrade() -> None:
         END $$
         """
     )
-    # The login role must be a member to SET ROLE (a no-op for superusers).
-    op.execute("GRANT rune_app TO CURRENT_USER")
+    # The login role must be able to SET ROLE rune_app. If it may not grant that to itself,
+    # a database administrator must have run `GRANT rune_app TO <login role>` already.
+    op.execute(
+        """
+        DO $$ BEGIN
+            GRANT rune_app TO CURRENT_USER;
+        EXCEPTION WHEN insufficient_privilege THEN NULL;
+        END $$
+        """
+    )
+    op.execute("SET LOCAL ROLE rune_app")  # fail the migration now rather than at request time
+    op.execute("RESET ROLE")
     op.execute("GRANT USAGE ON SCHEMA public TO rune_app")
     # Column-level: never password hashes.
     op.execute(

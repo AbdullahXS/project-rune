@@ -56,7 +56,7 @@ def backoff(attempts: int) -> timedelta:
 async def run_one(settings: Settings, factory: async_sessionmaker[AsyncSession]) -> bool:
     """Claim and run one due job. Returns False when there is nothing to do."""
     async with factory() as session, session.begin():
-        job = await queue_repo.claim(session, datetime.now(UTC))
+        job = await queue_repo.claim(session)
         if job is None:
             return False
         job_id, kind, payload = job.id, job.kind, dict(job.payload)

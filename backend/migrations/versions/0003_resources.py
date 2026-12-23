@@ -37,7 +37,9 @@ def upgrade() -> None:
         text_col("storage_key", 256),
         sa.Column("thumb_key", sa.String(256), nullable=True),
         created(),
-        sa.CheckConstraint("(org_id IS NULL) <> (user_id IS NULL)", name="ck_blobs_one_tenant"),
+        sa.CheckConstraint(
+            "(org_id IS NULL) <> (user_id IS NULL)", name=op.f("ck_blobs_one_tenant")
+        ),
     )
     for column in ("org_id", "user_id"):
         name = "uq_blobs_org_sha" if column == "org_id" else "uq_blobs_user_sha"
@@ -98,7 +100,7 @@ def upgrade() -> None:
         ),
         stamp("deleted_at"),
         sa.CheckConstraint(
-            "kind IN ('image','vector','font','document','other')", name="ck_resources_kind"
+            "kind IN ('image','vector','font','document','other')", name=op.f("ck_resources_kind")
         ),
     )
     op.create_index("ix_resources_org_id", t, ["org_id"])

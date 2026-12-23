@@ -55,8 +55,9 @@ def database_url() -> Iterator[str]:
 
 
 @pytest.fixture
-def db_settings(database_url) -> Settings:
+def db_settings(database_url, tmp_path) -> Settings:
     return Settings(
+        var_dir=tmp_path / "var",
         app_env="test",
         jwt_secret=TEST_SECRET,
         cookie_secure=False,
@@ -74,7 +75,7 @@ async def app(db_settings):
     async with app.state.engine.begin() as conn:
         from sqlalchemy import text
 
-        await conn.execute(text("TRUNCATE users CASCADE"))
+        await conn.execute(text("TRUNCATE users, jobs_queue CASCADE"))
     yield app
     await app.state.engine.dispose()
 
@@ -114,3 +115,12 @@ async def client_b(app):
         r = await register(c, "b@example.com")
         assert r.status_code == 201
         yield c
+
+
+@pytest.fixture
+async def people(app):
+    from tests.integration.biz import People
+
+    factory = People(app)
+    yield factory
+    await factory.close()

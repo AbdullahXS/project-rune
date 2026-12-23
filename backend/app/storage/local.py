@@ -24,10 +24,17 @@ class LocalStorage:
 
     def _write(self, key: str, data: bytes) -> None:
         path = self._path(key)
+        if path.is_file():  # content-addressed: an existing key already holds these bytes
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
         temp.write_bytes(data)
-        os.replace(temp, path)
+        try:
+            os.replace(temp, path)
+        except PermissionError:  # Windows: another writer won the same rename
+            temp.unlink(missing_ok=True)
+            if not path.is_file():
+                raise
 
     async def put(self, key: str, data: bytes, mime: str) -> None:
         await asyncio.to_thread(self._write, key, data)

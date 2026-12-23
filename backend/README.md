@@ -1,4 +1,4 @@
-# Rune backend (M1.5)
+# Rune backend
 
 FastAPI + SQLAlchemy 2 (async) + PostgreSQL. Layers: `api/routes` (thin) -> `services` (logic) ->
 `repositories` (SQL only). Auth lives in the isolated `current_user` dependency (`app/api/deps.py`).
@@ -21,6 +21,12 @@ Serves http://127.0.0.1:8000 (docs at `/docs`) with reload, after running `alemb
 Uses `DATABASE_URL` if set; otherwise starts an embedded Postgres (pgserver) with its data in
 `backend/.devdb/pgdata` (persistent, git-ignored). If `JWT_SECRET` is unset, one is generated into
 `backend/.devdb/jwt_secret` (git-ignored, never printed). Refuses to run with `APP_ENV=prod`.
+
+## Background worker
+Email and other slow work goes through the `jobs_queue` table (SKIP LOCKED, retries with backoff,
+at-least-once, handlers must be idempotent). Production runs `uv run python -m app.worker`
+(`--once` drains what is due and exits). `app.dev` sets `RUN_WORKER=true`, which runs the same loop
+inside the API process.
 
 ## OpenAPI contract
 `openapi.json` is checked in and drift-tested. After changing routes or schemas, regenerate it:
@@ -45,7 +51,13 @@ Run notes: locally the `pgserver` dev dependency provides the embedded Postgres;
 `TEST_DATABASE_URL` to a Postgres 17 service container.
 
 ## Deployment notes
-- The reverse proxy must enforce a request-body limit of 8 MB or less.
+- The reverse proxy must enforce a request-body limit of 8 MB or less, raised to
+  `MAX_UPLOAD_BYTES` plus 64 KB for `POST /projects/{id}/assets` and `/orgs/{id}/resources`.
+- The database login role runs the migrations and must be able to `SET ROLE rune_app`. With
+  `CREATEROLE` the migration creates and grants it; otherwise a DBA first runs
+  `CREATE ROLE rune_app NOLOGIN; GRANT rune_app TO <login role>;`.
+- Run at least one `app.worker`. Set `ENCRYPTION_KEY` so that rotating `JWT_SECRET` does not
+  invalidate two-factor secrets.
 - `X-Forwarded-For` is deliberately not trusted (rate limiting keys on the socket peer IP) until a
   trusted-proxy setting exists.
 
@@ -65,3 +77,36 @@ them over. New projects without a document are built from the template (fresh id
   JSON body; send `Authorization: Bearer <access>` (no CSRF header needed).
 - Refresh tokens rotate on every use; replaying a rotated token revokes the whole family.
 - Rate limiting is in-memory and single-instance (multi-instance path: Postgres-backed store).
+
+## Organisations and authorisation (ADR-0016)
+`app/services/access.py` is the only place access is decided. Unknown or invisible ids answer 404;
+a visible object with too little role answers 403. Roles: owner > admin > manager > creator >
+viewer, plus guest. Workspace levels: view < comment < edit.
+
+| Role | Workspaces | Manage |
+|---|---|---|
+| owner / admin | all, edit | members, settings (owner deletes the organisation) |
+| manager | all, edit | invitations, teams, clients, workspaces, grants |
+| creator | edit; restricted ones need a grant | library content |
+| viewer | view (comment by grant); restricted ones need a grant | nothing |
+| guest | only granted, at the granted level | nothing |
+
+Row-Level Security is the second barrier: organisation requests run `SET LOCAL ROLE rune_app` and
+set `app.org_id`. **A new table with `org_id` needs a policy and grants in its own migration**
+(a test fails otherwise). Personal projects (`org_id` null) stay owner-only.
+
+## Files
+Uploads are sniffed by magic bytes (PNG, JPEG, WebP, AVIF, GIF, SVG, WOFF2, WOFF, TTF, OTF, PDF);
+rasters are re-encoded without metadata, unsafe SVG is rejected, SVG and PDF are only ever served
+as attachments. Blobs are content-addressed per tenant. Storage is local disk
+(`var/storage`) unless `STORAGE_BACKEND=s3`. Deleting a resource is soft; unreferenced blobs are
+not garbage-collected yet.
+
+## Email
+SMTP when `SMTP_HOST` is set. Otherwise dev and test write `.eml` files to `var/outbox`, and
+production reports email as not configured (`GET /capabilities`). Invitation tokens are returned
+to the inviter whenever no real email will be sent.
+
+## Sign-in with two-factor
+`POST /auth/login` answers `401 mfa_required` with `error.details.mfa_token`; finish with
+`POST /auth/mfa/verify {mfa_token, code, client}` (TOTP or a recovery code).
