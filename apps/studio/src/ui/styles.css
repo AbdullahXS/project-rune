@@ -1721,3 +1721,18 @@ input.frame-title-input {
     overflow-y: auto;
   }
 }
+.icon-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.icon-row > .field-label {
+  width: 84px;
+  flex: none;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 92px;
+}

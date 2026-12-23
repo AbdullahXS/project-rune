@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { canvas, undo } from "./helpers.ts";
+import { canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
 
 test("tools: library shapes, the pen, shapes and icons, and tools that follow the kind", async ({
   page,
@@ -31,4 +31,32 @@ test("tools: library shapes, the pen, shapes and icons, and tools that follow th
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
   await expect(shapes).toHaveCount(2);
+});
+
+test("a button takes an icon, keeps it while its label is typed, and can be icon only", async ({
+  page,
+}) => {
+  await createProject(page, "Icons");
+  await insertSection(page, PATTERNS.hero);
+  const button = canvas(page).locator("button, a.rb, a").filter({ hasText: "Get started" }).first();
+  await button.click();
+  await page.getByRole("button", { name: "Add icon" }).click();
+  await page.getByRole("searchbox", { name: "Search shapes and icons" }).fill("arrow-right");
+  await page.getByRole("button", { name: "arrow-right icon", exact: true }).click();
+  const target = canvas(page).locator("[data-rune-id]:has(> .rb)").first();
+  await expect(target.locator("svg")).toHaveCount(1);
+  await page.getByRole("radio", { name: "After" }).click();
+
+  // Typing on the canvas changes the words and keeps the icon.
+  await target.dblclick();
+  await page.keyboard.type("Start now");
+  await page.keyboard.press("Enter");
+  await expect(target).toHaveText("Start now");
+  await expect(target.locator("svg")).toHaveCount(1);
+
+  await page.getByRole("checkbox", { name: "Icon only" }).check();
+  await expect(target).toHaveText("");
+  await expect(target).toHaveAttribute("aria-label", "Start now");
+  await page.getByRole("button", { name: "Remove icon" }).click();
+  await expect(canvas(page).getByText("Start now")).toBeVisible();
 });

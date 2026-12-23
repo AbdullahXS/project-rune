@@ -4,6 +4,7 @@ import { Region } from "../engine/Region.tsx";
 import { Button } from "../ui/primitives.tsx";
 import { editorExtensions } from "./extensions.ts";
 import { FrameInspector } from "./frames/FrameInspector.tsx";
+import { ButtonIconFields } from "./inspector/ButtonIconFields.tsx";
 import { DraftField } from "./inspector/DraftField.tsx";
 import { LinkField } from "./inspector/LinkField.tsx";
 import { ImageFields, InstanceFields, NamingFields } from "./inspector/NodeSections.tsx";
@@ -180,6 +181,7 @@ export function Inspector() {
             }
           />
         ) : null}
+        {node.type === "button" ? <ButtonIconFields key={node.id} node={node} /> : null}
         {node.type === "image" ? <ImageFields node={node} /> : null}
         {node.type === "instance" ? <InstanceFields node={node} /> : null}
         {(node.type === "vector" || node.type === "icon") &&

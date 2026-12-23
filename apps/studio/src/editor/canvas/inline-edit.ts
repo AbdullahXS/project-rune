@@ -43,6 +43,8 @@ export function readEditedText(root: Node): string {
     }
     if (n.nodeType !== 1) return;
     const el = n as Element;
+    // A button's icon sits inside the element but is not part of its words.
+    if (!top && el.getAttribute("aria-hidden") === "true") return;
     if (el.tagName === "BR") {
       out += "\n";
       return;
@@ -97,6 +99,8 @@ export function beginInlineEdit(options: InlineEditOptions): InlineEditHandle {
     data: n.nodeType === 3 ? (n.nodeValue ?? "") : null,
   }));
   const hadContentEditable = el.getAttribute("contenteditable");
+  const icons = Array.from(el.children).filter((c) => c.getAttribute("aria-hidden") === "true");
+  for (const icon of icons) icon.setAttribute("contenteditable", "false");
   let done = false;
 
   el.setAttribute("contenteditable", "plaintext-only");
@@ -107,7 +111,9 @@ export function beginInlineEdit(options: InlineEditOptions): InlineEditHandle {
   const sel = doc.getSelection();
   if (sel) {
     const range = doc.createRange();
-    range.selectNodeContents(el);
+    // With an icon, select the words only, so typing does not replace the icon.
+    const words = icons.length > 0 && Array.from(el.childNodes).find((n) => n.nodeType === 3);
+    range.selectNodeContents(words || el);
     sel.removeAllRanges();
     sel.addRange(range);
   }
@@ -115,6 +121,7 @@ export function beginInlineEdit(options: InlineEditOptions): InlineEditHandle {
   const restore = () => {
     el.replaceChildren(...originals.map((o) => o.node));
     for (const o of originals) if (o.data !== null) o.node.nodeValue = o.data;
+    for (const icon of icons) icon.removeAttribute("contenteditable");
   };
 
   const finish = (commit: boolean) => {
