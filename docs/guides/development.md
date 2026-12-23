@@ -60,6 +60,8 @@ pnpm dev
 pnpm api:dev
 ```
 
+The public page runs on its own at http://localhost:5174 with `pnpm --filter @rune/marketing dev`; its links open the Studio dev server. To see both as deployed (`/` and `/studio`), build them and run `node apps/marketing/scripts/serve.ts` (http://127.0.0.1:5190, no API). `pnpm --filter @rune/marketing art` renders the page's pictures again.
+
 `pnpm api:dev` runs `uv run python -m app.dev` in `backend/`: it needs no `.env` and no installed PostgreSQL. It starts an embedded Postgres in `backend/.devdb/` (or uses `DATABASE_URL` if set), generates a local `JWT_SECRET` there if none is set, applies migrations and serves with reload. After changing API routes or schemas, run `cd backend && uv run python -m app.openapi_export` and commit `backend/openapi.json` (a unit test fails on drift).
 
 ## Quality gates
@@ -80,7 +82,12 @@ uv run pytest -q
 
 CI also runs `pnpm exec biome ci .` (read-only, stricter), and `pnpm schemas` followed by a `git diff` check that fails when generated schemas are out of date.
 
-End-to-end tests (Playwright, planned under `tests/e2e/`) are not wired to a root script yet.
+End-to-end tests are Playwright, run per app (there is no root script):
+
+```bash
+pnpm --filter @rune/studio e2e      # the editor; RUNE_E2E_NO_BACKEND=1 leaves out what needs the backend
+pnpm --filter @rune/marketing e2e   # routing between "/" and "/studio"; builds both apps first
+```
 
 ## Regenerating schemas
 
@@ -96,7 +103,7 @@ Do not edit the generated files by hand.
 ## Builds
 
 ```bash
-pnpm build                 # packages and the studio production build
+pnpm build                 # packages, the studio and the public page
 ```
 
 ### Windows app
