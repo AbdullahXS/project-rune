@@ -28,7 +28,8 @@ export async function unwrap<T>(result: Promise<ApiResult<T>>): Promise<T> {
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 15_000,
+      // Clients act from their links at any time: opening a screen always asks again.
+      staleTime: 0,
       // Refusals will not change on retry; dropped connections and server hiccups might.
       retry: (count, error) =>
         count < 1 &&
