@@ -36,6 +36,10 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # The compiler's tests open exported sites in a real browser.
+      - name: Install Chromium
+        run: pnpm --filter @rune/studio exec playwright install --with-deps chromium
+
       - name: Test
         run: pnpm test
 
@@ -132,3 +136,86 @@ jobs:
 
       - name: Test (pytest)
         run: uv run pytest -q
+
+  containers:
+    name: Containers (build and smoke test)
+    runs-on: ubuntu-latest
+    needs: [web, backend]
+    steps:
+      - uses: actions/checkout@v4
+
+      # Throwaway values for this job only.
+      - name: Start the production stack
+        working-directory: infrastructure
+        run: |
+          rnd() { python3 -c "import secrets; print(secrets.token_urlsafe(48))"; }
+          {
+            echo "SITE_ADDRESS=:80"
+            echo "PUBLIC_APP_URL=http://localhost"
+            echo 'CORS_ORIGINS=["http://localhost"]'
+            echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+            echo "JWT_SECRET=$(rnd)"
+            echo "ENCRYPTION_KEY=$(rnd)"
+          } > .env
+          docker compose up --build --detach --wait --wait-timeout 180 web worker
+
+      - name: Smoke test
+        run: |
+          curl -fsS http://localhost/ | grep -q 'id="root"'
+          curl -fsS http://localhost/api/health/ready
+          curl -fsS -D headers.txt -o /dev/null -H 'Content-Type: application/json' -H 'X-Rune-CSRF: 1' \
+            -d '{"email":"smoke@example.com","password":"correct-horse-battery","display_name":"Smoke"}' \
+            http://localhost/api/auth/register
+          grep -qi 'path=/api/auth' headers.txt
+
+      - name: Backup and restore
+        working-directory: infrastructure
+        run: |
+          docker compose run --rm --entrypoint sh backup /scripts/backup.sh
+          docker compose exec -T db createdb -U rune restored
+          docker compose run --rm -e PGDATABASE=restored --entrypoint sh backup \
+            -c 'sh /scripts/restore.sh "$(ls /backups/rune-*.dump | tail -1)"'
+          test "$(docker compose exec -T db psql -U rune -d restored -Atc 'select email from users')" = smoke@example.com
+
+      - name: Logs
+        if: failure()
+        working-directory: infrastructure
+        run: docker compose logs --no-color | tail -200
+
+  desktop:
+    name: Desktop (Windows installer)
+    runs-on: windows-latest
+    needs: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the studio
+        run: pnpm --filter @rune/studio build
+
+      - name: Rust checks
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Build installers
+        run: pnpm --filter @rune/desktop desktop:build
+
+      # Unsigned: Windows SmartScreen warns until a code-signing certificate is configured.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rune-windows
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi

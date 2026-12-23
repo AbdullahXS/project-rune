@@ -1,0 +1,63 @@
+# Deployment
+
+One server with Docker runs everything: Postgres, API, worker, the web app with automatic HTTPS, and a daily backup. The editor itself also works with no server at all.
+
+## Install
+
+1. Point a domain at the server and open ports 80 and 443.
+2. Copy the settings file and fill in the domain, a database password (letters and digits only, since it goes into a URL) and two different secrets:
+   ```bash
+   cp infrastructure/.env.example infrastructure/.env
+   python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+   ```
+3. Start it:
+   ```bash
+   cd infrastructure
+   docker compose up --build --detach
+   docker compose ps          # api and db should be "healthy"
+   ```
+4. Open `https://<your domain>` and create the first account. `https://<your domain>/api/health/ready` answers `{"status":"ok","db":"up"}`.
+
+## Optional services
+
+Leave these empty and the app says "not configured" where they would be used.
+
+| Service | Settings | Without it |
+|---|---|---|
+| Email | `SMTP_*` | Invitation links are shown for copying. Password recovery by email is unavailable |
+| S3 or R2 storage | `STORAGE_BACKEND=s3`, `S3_*`, `STORAGE_ORIGIN` | Files are kept in the `files` volume |
+
+`STORAGE_ORIGIN` must be the host in signed links; the page's security policy blocks other hosts.
+
+## Update
+
+```bash
+docker compose run --rm --entrypoint sh backup /scripts/backup.sh
+git pull && docker compose up --build --detach
+```
+Migrations run before the new API starts.
+
+## Backups
+
+- A database dump and an archive of uploaded files are written daily to `infrastructure/backups` and kept for 14 days (`BACKUP_DIR`, `BACKUP_KEEP_DAYS`). **Copy them to another machine**; a backup on the same server doesn't survive losing the server.
+- With S3 storage, files are not in the archive. Turn on versioning in the bucket.
+- Keep `infrastructure/.env` somewhere safe. Without `ENCRYPTION_KEY`, two-step sign-in secrets can't be read.
+
+Restore into an empty database (the script refuses any other):
+```bash
+docker compose stop api worker
+docker compose exec db createdb -U rune restored
+docker compose run --rm -e PGDATABASE=restored --entrypoint sh backup /scripts/restore.sh /backups/rune-<time>.dump
+```
+Check it, then rename `rune` out of the way and `restored` to `rune` with `ALTER DATABASE … RENAME TO …`, unpack the files archive into the `files` volume, and start `api` and `worker`.
+
+## Monitoring
+
+- Point an uptime monitor at `/api/health/ready` (503 when the database is unreachable).
+- Logs are JSON lines with a request id: `docker compose logs -f api worker`. Watch for `unhandled_exception` and `worker_error`, and for `BACKUP FAILED` in the `backup` service.
+
+## Limits
+
+- The API runs as one process because the rate limiter is in memory. Running several copies needs a shared limiter first.
+- With a managed Postgres, the login role must be able to `SET ROLE rune_app`; the migration stops with an error otherwise. `pg_dump` needs a role that may bypass row-level security.
+- `X-Forwarded-For` is trusted because only the bundled proxy can reach the API. Never publish port 8000.

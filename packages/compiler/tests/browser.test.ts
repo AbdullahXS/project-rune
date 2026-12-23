@@ -159,6 +159,11 @@ async function expectScrolledTo(page: Page, id: string) {
     .toBe(true);
 }
 
+if (browser === null) {
+  const reason = "Chromium could not start, so the exported-site checks did not run";
+  if (process.env.CI) throw new Error(reason);
+  console.warn(reason);
+}
 describe.skipIf(browser === null)("exported site in Chromium", { timeout: 90_000 }, () => {
   const { doc, assets } = site();
   const dir = join(out, "site");
@@ -226,11 +231,11 @@ describe.skipIf(browser === null)("exported site in Chromium", { timeout: 90_000
     await page.goto("http://app.test/");
     await page.click('a[href="#start"]');
     await expectScrolledTo(page, "start");
-    expect(page.url()).toBe("http://app.test/#/#start");
+    await expect.poll(() => page.url()).toBe("http://app.test/#/#start");
     await page.goto("http://app.test/");
     await page.click('a[href="#/pricing#plans"]');
     await expectScrolledTo(page, "plans");
-    expect(await page.title()).toContain("Pricing");
+    await expect.poll(() => page.title()).toContain("Pricing");
     // A reload on a plain anchor still lands on the page that has it.
     await page.goto("about:blank");
     await page.goto("http://app.test/#plans");

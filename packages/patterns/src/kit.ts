@@ -324,6 +324,12 @@ export function createKit(dna: VisualDNA) {
 
   // ── content ────────────────────────────────────────────────────────────────
 
+  /** Centred text narrower than its container must also centre its box. */
+  const centred = (opts: { align?: "left" | "center"; maxWidth?: number }) =>
+    opts.align === "center" && opts.maxWidth !== undefined
+      ? { marginLeft: "auto", marginRight: "auto" }
+      : {};
+
   function heading(
     content: string,
     level: 1 | 2 | 3,
@@ -338,6 +344,7 @@ export function createKit(dna: VisualDNA) {
           textStyle: textStyle(visual),
           textAlign: opts.align,
           maxWidth: opts.maxWidth,
+          ...centred(opts),
           color: opts.color ? color(opts.color) : undefined,
         },
         mobile: { textStyle: mobileTextStyle(visual) },
@@ -367,6 +374,7 @@ export function createKit(dna: VisualDNA) {
           color: opts.color ? color(opts.color) : undefined,
           textAlign: opts.align,
           maxWidth: opts.maxWidth,
+          ...centred(opts),
           fontWeight: opts.weight,
         },
         mobile: { textStyle: opts.mobileRole ? textStyle(opts.mobileRole) : mobileTextStyle(role) },

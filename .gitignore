@@ -29,3 +29,6 @@ test-results/
 
 # scratch temp dir (EPERM workaround)
 .tmp/
+
+# deployment
+infrastructure/backups/

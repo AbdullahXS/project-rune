@@ -1,0 +1,86 @@
+# Single-server production setup. See docs/guides/deployment.md.
+name: rune
+
+x-api: &api
+  build:
+    context: ..
+    dockerfile: infrastructure/api.Dockerfile
+  image: rune-api
+  env_file: .env
+  environment: &api-env
+    APP_ENV: prod
+    DATABASE_URL: postgresql+asyncpg://rune:${POSTGRES_PASSWORD:?set in infrastructure/.env}@db:5432/rune
+  volumes: [files:/data]
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: rune
+      POSTGRES_DB: rune
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in infrastructure/.env}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rune -d rune"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *api
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *api
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      retries: 12
+
+  worker:
+    <<: *api
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build:
+      context: ..
+      dockerfile: infrastructure/web.Dockerfile
+    image: rune-web
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      STORAGE_ORIGIN: ${STORAGE_ORIGIN:-}
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+  backup:
+    image: postgres:17-alpine
+    environment:
+      PGHOST: db
+      PGUSER: rune
+      PGDATABASE: rune
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set in infrastructure/.env}
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+      - files:/data:ro
+    entrypoint: ["sh", "-c", "while true; do sh /scripts/backup.sh || echo 'BACKUP FAILED' >&2; sleep 86400; done"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  db:
+  files:
+  caddy:

@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.env
+**/.env.*
+.git
+.tmp
+backend/var
+backend/.devdb
+apps/desktop/src-tauri/target
+**/test-results
+**/playwright-report
