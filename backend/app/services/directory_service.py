@@ -11,7 +11,7 @@ from app.models import Client, Team, TeamMember
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import workspaces as workspace_repo
-from app.services import access
+from app.services import access, entitlements
 
 
 async def _team(session: AsyncSession, org_id: uuid.UUID, team_id: uuid.UUID) -> Team:
@@ -123,6 +123,7 @@ async def create_client(
     session: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID, values: dict[str, Any]
 ) -> Client:
     await access.authorize_org(session, user_id, org_id, "manager")
+    await entitlements.require_room(session, org_id, "clients")
     return await repo.add(session, Client(org_id=org_id, **values))
 
 

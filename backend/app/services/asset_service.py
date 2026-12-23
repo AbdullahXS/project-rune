@@ -10,7 +10,7 @@ from app.models import Blob, Project
 from app.repositories import assets as asset_repo
 from app.repositories import base as repo
 from app.repositories import resources as resource_repo
-from app.services import access, media
+from app.services import access, entitlements, media
 from app.storage import Storage, blob_key
 
 
@@ -31,6 +31,8 @@ async def store_blob(
     """Exactly one of org_id / user_id names the tenant."""
     tenant_user = None if org_id else user_id
     existing = await asset_repo.touch(session, org_id, tenant_user, file.sha256)
+    if existing is None and org_id is not None:
+        await entitlements.require_room(session, org_id, "storage_bytes", len(file.data))
     key = blob_key(org_id=org_id, user_id=tenant_user, sha256=file.sha256)
     thumb_key = f"{key}.thumb.webp" if file.thumbnail else None
     # Written even when the row exists (a no-op if the object is there): restores a lost object.
@@ -115,7 +117,7 @@ async def sync_document(
         return
     ctx = await access.authorize_org(session, user_id, org_id, tenant=False)
     levels = await access.workspace_levels(session, ctx)
-    scope = resource_repo.Scope(org_id, list(levels), not ctx.is_guest)
+    scope = resource_repo.Scope(org_id, list(levels), ctx.sees_org_wide)
     blobs = await asset_repo.blobs_by_sha(session, org_id, None, shas)
     visible = await resource_repo.search(
         session, scope, resource_repo.Filters(blob_ids=tuple(b.id for b in blobs)), None

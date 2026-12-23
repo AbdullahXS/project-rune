@@ -12,6 +12,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "email-validator>=2.4.0",
     "fastapi>=0.168.4",
+    "httpx>=0.29.0",
     "jsonschema>=4.26.0",
     "pillow>=13.0.0",
     "pydantic>=2",

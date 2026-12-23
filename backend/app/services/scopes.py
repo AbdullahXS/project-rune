@@ -1,0 +1,12 @@
+"""Capabilities granted to API keys and extensions, per domain."""
+
+READ_WRITE = ("projects", "resources", "clients", "requests", "jobs")
+READ_ONLY = ("reviews", "deliveries")
+SCOPES: dict[str, str] = {
+    **{f"{d}:read": f"Read {d}" for d in (*READ_WRITE, *READ_ONLY)},
+    **{f"{d}:write": f"Create and change {d}" for d in READ_WRITE if d != "clients"},
+}
+
+
+def unknown(scopes: list[str]) -> list[str]:
+    return sorted(set(scopes) - set(SCOPES))

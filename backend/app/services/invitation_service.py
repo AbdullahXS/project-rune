@@ -14,7 +14,7 @@ from app.models import Invitation, Membership, User, Workspace, WorkspaceGrant
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import workspaces as workspace_repo
-from app.services import access
+from app.services import access, entitlements
 from app.services.access import ROLE_RANK
 from app.services.activity_service import notify, record_activity
 
@@ -61,6 +61,8 @@ async def create_invitation(
     now = datetime.now(UTC)
     for older in await org_repo.pending_invitations(session, org_id, email):
         older.revoked_at = now  # one live token per address
+    if role != "guest":
+        await entitlements.require_room(session, org_id, "members", pending=True)
     token = security.new_url_token()
     invitation = await repo.add(
         session,
@@ -158,6 +160,8 @@ async def accept(session: AsyncSession, user: User, token: str) -> tuple[uuid.UU
         raise AppError(409, "already_member", "You are already a member")
     user_id, role = user.id, invitation.role
     await access.set_tenant(session, org.id)
+    if role != "guest":
+        await entitlements.require_room(session, org.id, "members")
     await repo.add(session, Membership(org_id=org.id, user_id=user_id, role=role))
     for workspace_id in invitation.workspace_ids:
         workspace = await repo.get_in_org(session, Workspace, org.id, workspace_id)

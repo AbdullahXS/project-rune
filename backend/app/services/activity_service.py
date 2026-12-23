@@ -13,7 +13,7 @@ from app.models import Activity, Notification, NotificationPreference
 from app.repositories import activity as activity_repo
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
-from app.services import access
+from app.services import access, events
 from app.services.pagination import decode_cursor, page
 
 # Kinds a person can switch off; the value says whether they also go out by email.
@@ -57,6 +57,7 @@ async def record_activity(
         )
     )
     await session.flush()
+    await events.publish(session, org_id, verb, object_type, object_id, workspace_id, meta or {})
 
 
 async def notify(
@@ -143,7 +144,7 @@ async def list_activity(
         session,
         org_id,
         list(levels),
-        not ctx.is_guest,
+        ctx.sees_org_wide,
         limit + 1,
         after,
         GUEST_OBJECT_TYPES if ctx.is_guest else None,

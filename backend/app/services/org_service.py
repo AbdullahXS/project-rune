@@ -14,9 +14,10 @@ from app.core.errors import AppError
 from app.models import Membership, Organisation
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
-from app.services import access
+from app.services import access, entitlements
 from app.services.access import ROLE_RANK, OrgContext
 from app.services.activity_service import notify, record_activity
+from app.services.security_events import security_event
 
 
 def _slugify(name: str) -> str:
@@ -131,8 +132,16 @@ async def change_member(
     if demoted or status == "suspended":
         await _keep_an_owner(session, org_id, target)
     values = {k: v for k, v in (("role", role), ("status", status)) if v is not None}
+    new_role, new_status = role or target.role, status or target.status
+    was_counted = target.role != "guest" and target.status == "active"
+    if not was_counted and new_role != "guest" and new_status == "active":
+        await entitlements.require_room(session, org_id, "members")
     if values:
         await repo.update(session, target, values)
+        security_event(
+            "membership_changed", org_id=org_id, user_id=user_id, target_id=target_id,
+            role=values.get("role"), status=values.get("status"),
+        )  # fmt: skip
         await record_activity(
             session,
             org_id=org_id,
@@ -155,6 +164,9 @@ async def change_member(
 async def _remove(session: AsyncSession, ctx: OrgContext, target: Membership, verb: str) -> None:
     await _keep_an_owner(session, ctx.org_id, target)
     await org_repo.remove_person(session, ctx.org_id, target.user_id)
+    security_event(
+        "membership_removed", org_id=ctx.org_id, user_id=ctx.user_id, target_id=target.user_id
+    )
     await record_activity(
         session,
         org_id=ctx.org_id,

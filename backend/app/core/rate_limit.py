@@ -30,6 +30,9 @@ class SlidingWindowLimiter:
         q.append(now)
         return True, 0
 
+    def remaining(self, key: str, limit: int) -> int:
+        return max(0, limit - len(self._hits.get(key, ())))
+
     def _gc(self, now: float, window: float) -> None:
         for k in [k for k, q in self._hits.items() if not q or q[-1] <= now - window]:
             del self._hits[k]

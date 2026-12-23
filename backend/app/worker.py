@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.email.jobs
 import app.services.account_jobs
-import app.services.delivery_archive  # noqa: F401  (registers handlers)
+import app.services.delivery_archive
+import app.services.webhook_service  # noqa: F401  (registers handlers)
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.db.session import create_engine, create_session_factory

@@ -21,6 +21,7 @@ from app.repositories import orgs as org_repo
 from app.repositories import projects as project_repo
 from app.repositories import review as review_repo
 from app.repositories import workspaces as workspace_repo
+from app.services.security_events import security_event
 
 ROLE_RANK = {"guest": 0, "viewer": 1, "creator": 2, "manager": 3, "admin": 4, "owner": 5}
 LEVEL_RANK = {"view": 1, "comment": 2, "edit": 3}
@@ -39,6 +40,8 @@ class OrgContext:
     org: Organisation
     membership: Membership
     user_id: uuid.UUID
+    # Set when an API key or extension is restricted to some workspaces.
+    limit: frozenset[uuid.UUID] | None = None
 
     @property
     def org_id(self) -> uuid.UUID:
@@ -55,6 +58,11 @@ class OrgContext:
     @property
     def is_guest(self) -> bool:
         return self.membership.role == "guest"
+
+    @property
+    def sees_org_wide(self) -> bool:
+        """Library items and activity that belong to no workspace."""
+        return not self.is_guest and self.limit is None
 
     def at_least(self, role: str) -> bool:
         return self.rank >= ROLE_RANK[role]
@@ -84,8 +92,10 @@ async def authorize_org(
     org = await org_repo.get_org(session, org_id)
     membership = await org_repo.get_membership(session, org_id, user_id) if org else None
     if org is None or membership is None or membership.status != "active":
+        if org is not None:
+            security_event("organisation_access_denied", org_id=org_id, user_id=user_id)
         raise not_found("Organisation not found")
-    ctx = OrgContext(org, membership, user_id)
+    ctx = OrgContext(org, membership, user_id, session.info.get("workspace_limit"))
     require_role(ctx, min_role)
     if tenant:
         await set_tenant(session, org_id)
@@ -94,6 +104,8 @@ async def authorize_org(
 
 def level_for(ctx: OrgContext, workspace: Workspace, grant: str | None) -> str | None:
     """Effective level of this member in this workspace; None means invisible."""
+    if ctx.limit is not None and workspace.id not in ctx.limit:
+        return None
     if ctx.at_least("manager"):
         return "edit"
     if ctx.role == "guest":
@@ -151,7 +163,7 @@ async def authorize_library(
     if workspace_id is not None:
         await authorize_workspace(session, ctx, workspace_id, level)
         return
-    if ctx.is_guest:
+    if not ctx.sees_org_wide:
         raise not_found()
     if level == "edit":
         require_role(ctx, "creator")

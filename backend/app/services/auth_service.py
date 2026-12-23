@@ -16,6 +16,7 @@ from app.repositories import account as account_repo
 from app.repositories import base as repo
 from app.repositories import tokens as token_repo
 from app.repositories import users as user_repo
+from app.services.security_events import security_event
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ async def login(
     # verify_password always performs one argon2 verification (dummy hash if no user).
     ok, new_hash = security.verify_password(user.password_hash if user else None, password)
     if not ok or user is None:
+        security_event("sign_in_failed", user_id=user.id if user else None)
         raise _invalid_credentials()
     if new_hash:
         user.password_hash = new_hash

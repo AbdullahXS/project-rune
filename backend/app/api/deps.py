@@ -16,6 +16,7 @@ from app.db.session import session_scope
 from app.models import User
 from app.repositories import tokens as token_repo
 from app.repositories import users as user_repo
+from app.services import rate_service
 from app.storage import Storage
 
 ACCESS_COOKIE = "rune_access"
@@ -85,7 +86,9 @@ def _rate_limit(kind: str):
                 except security.TokenError:
                     who = ""
             key, limit = f"gen:{ip}:{who}", settings.rate_limit_default_per_minute
-        allowed, retry_after = limiter.hit(key, limit)
+        allowed, _, retry_after = await rate_service.check(
+            settings, request.app.state.engine, limiter, key, limit
+        )
         if not allowed:
             raise AppError(
                 429,

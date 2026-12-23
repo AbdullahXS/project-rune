@@ -28,7 +28,7 @@ async def search(
     hits: list[dict[str, Any]] = []
     for kind in wanted:
         if kind == "resource":
-            scope = resource_repo.Scope(org_id, list(levels), not ctx.is_guest)
+            scope = resource_repo.Scope(org_id, list(levels), ctx.sees_org_wide)
             rows = await resource_repo.search(
                 session, scope, resource_repo.Filters(text=query), limit
             )

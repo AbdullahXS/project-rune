@@ -17,6 +17,7 @@ from app.repositories import base as repo
 from app.services import auth_service
 from app.services.account_service import confirm_password
 from app.services.auth_service import IssuedTokens
+from app.services.security_events import security_event
 
 MAX_FAILURES = 5
 LOCKOUT = timedelta(minutes=5)
@@ -111,6 +112,7 @@ async def enable(
         raise AppError(409, "mfa_setup_required", "Start the setup first")
     await _check(session, settings, row, code)
     row.enabled_at = datetime.now(UTC)
+    security_event("mfa_enabled", user_id=row.user_id)
     return await _new_recovery_codes(session, user_id)
 
 
@@ -120,6 +122,7 @@ async def disable(
     confirm_password(user, password)
     await _check(session, settings, await _enabled(session, user.id), code)
     await account_repo.delete_mfa(session, user.id)
+    security_event("mfa_disabled", user_id=user.id)
 
 
 async def regenerate_codes(

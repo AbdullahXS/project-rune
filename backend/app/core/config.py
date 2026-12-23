@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     cookie_secure: bool | None = None  # None -> true unless APP_ENV=dev
     max_document_bytes: int = Field(default=5 * 1024 * 1024, ge=1024)
     rate_limit_enabled: bool = True
+    # "postgres" shares counts between API processes; unset means postgres in prod only.
+    rate_limit_backend: Literal["memory", "postgres"] | None = None
+    rate_limit_api_key_per_minute: int = Field(default=300, ge=1)
     rate_limit_default_per_minute: int = Field(default=120, ge=1)
     rate_limit_auth_per_minute: int = Field(default=10, ge=1)
 
@@ -55,6 +58,10 @@ class Settings(BaseSettings):
     # Unreferenced files are removed this long after they were last used.
     blob_gc_enabled: bool = True
     blob_gc_grace_hours: int = Field(default=72, ge=24)
+    # Commercial: what an organisation without a subscription gets.
+    default_plan: Literal["unlimited", "free", "team", "business"] = "unlimited"
+    # Comma-separated extension identifiers switched off for everyone (kill switch).
+    disabled_extensions: str = ""
     invitation_ttl_days: int = Field(default=7, ge=1, le=60)
 
     @model_validator(mode="after")
@@ -78,6 +85,12 @@ class Settings(BaseSettings):
         if self.smtp_host and not self.smtp_from:
             raise ValueError("SMTP_FROM is required when SMTP_HOST is set")
         return self
+
+    @property
+    def shared_rate_limits(self) -> bool:
+        return (
+            self.rate_limit_backend or ("postgres" if self.app_env == "prod" else "memory")
+        ) == ("postgres")
 
     @property
     def email_configured(self) -> bool:

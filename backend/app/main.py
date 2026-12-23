@@ -18,6 +18,7 @@ from app.api.files import MULTIPART_OVERHEAD
 from app.api.routes import (
     account,
     activity,
+    api_keys,
     assets,
     auth,
     brief_templates,
@@ -25,6 +26,7 @@ from app.api.routes import (
     clients,
     collections,
     deliveries,
+    extensions,
     folders,
     health,
     invitations,
@@ -45,8 +47,10 @@ from app.api.routes import (
     signed_files,
     snapshots,
     teams,
+    webhooks,
     workspaces,
 )
+from app.api.v1 import routes as v1_routes
 from app.core.config import Settings, get_settings
 from app.core.errors import error_body, register_error_handlers
 from app.core.logging import configure_logging, get_logger
@@ -60,7 +64,7 @@ _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 # Multipart uploads have their own, larger limit (enforced again while streaming).
 _UPLOAD_PATH_RE = re.compile(
     r"^/(projects/[^/]+/assets|orgs/[^/]+/(resources|requests/[^/]+/attachments"
-    r"|deliveries/[^/]+/items))$"
+    r"|deliveries/[^/]+/items)|v1/resources)$"
 )
 # A share token is a credential: it must never reach the logs.
 _SHARE_TOKEN_RE = re.compile(r"^/share/[^/]+")
@@ -155,8 +159,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             CSRF_HEADER,
             "X-Request-ID",
             "X-Share-Passcode",
+            "Idempotency-Key",
         ],
-        expose_headers=["X-Request-ID", "Retry-After"],
+        expose_headers=[
+            "X-Request-ID",
+            "Retry-After",
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "X-RateLimit-Reset",
+        ],
     )
 
     app.include_router(health.router)
@@ -166,11 +177,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for module in (
         account,
         activity,
+        api_keys,
         assets,
         brief_templates,
         clients,
         collections,
         deliveries,
+        extensions,
         folders,
         invitations,
         jobs,
@@ -186,9 +199,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         search,
         share_links,
         teams,
+        webhooks,
         workspaces,
     ):
         app.include_router(module.router, responses=AUTHED_ERRORS)
+    app.include_router(v1_routes.router, responses=AUTHED_ERRORS)
     app.include_router(share.router, responses=COMMON_ERRORS)
     app.include_router(signed_files.router, responses=COMMON_ERRORS)
     app.include_router(capabilities.router)

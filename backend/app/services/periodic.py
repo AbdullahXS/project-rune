@@ -8,7 +8,9 @@ from app.core.config import Settings
 from app.core.logging import get_logger
 from app.models import Job, Procedure, Review
 from app.repositories import orgs as org_repo
+from app.repositories import platform as platform_repo
 from app.repositories import production as production_repo
+from app.repositories import rate as rate_repo
 from app.repositories import review as review_repo
 from app.services import blob_gc, job_states, procedure_service, recurrence
 from app.services.access import ROLE_RANK, OrgContext
@@ -118,3 +120,5 @@ async def tick(
         session.info["settings"] = settings
         await _remind(session, now)
         await blob_gc.schedule(settings, session, now)
+        await platform_repo.purge(session, now, now - timedelta(hours=24), now - timedelta(days=30))
+        await rate_repo.purge(session, int(now.timestamp()) - 3600)

@@ -16,6 +16,7 @@ from app.repositories import review as review_repo
 from app.services import access
 from app.services.access import OrgContext
 from app.services.activity_service import record_activity
+from app.services.security_events import security_event
 
 ALLOWED = {
     "review": ("view", "comment", "approve"),
@@ -83,6 +84,7 @@ async def issue(
             created_by=ctx.user_id,
         ),
     )
+    security_event("share_link_created", org_id=ctx.org_id, user_id=ctx.user_id, link_id=link.id)
     queued = False
     if email:
         what = "review" if kind == "review" else "delivery"

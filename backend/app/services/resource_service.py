@@ -23,7 +23,7 @@ MAX_FOLDER_DEPTH = 10
 
 async def _scope(session: AsyncSession, ctx: OrgContext) -> Scope:
     levels = await access.workspace_levels(session, ctx)
-    return Scope(ctx.org_id, list(levels), not ctx.is_guest)
+    return Scope(ctx.org_id, list(levels), ctx.sees_org_wide)
 
 
 async def resource_for(
