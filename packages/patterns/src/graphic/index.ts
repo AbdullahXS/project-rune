@@ -1,14 +1,19 @@
 /** Graphic designs: one or more artboards composed for the chosen size. */
 import { createId, type IdFactory, type NodeSpec, type RuneDocument } from "@rune/document";
-import { getEntry } from "../catalog.ts";
+import { entrySizes, getEntry } from "../catalog.ts";
 import { type ProjectOptions, planFrames } from "../options.ts";
 import { Scene, token } from "../scene.ts";
-import { getSize } from "../sizes.ts";
 import { resolveTheme } from "../theme.ts";
+import { adApp, adCoffee } from "./ads.ts";
 import { pitch } from "./decks.ts";
+import { bistro, cafeMenu, certificate, invoice, letterhead } from "./documents.ts";
 import { createGraphicKit, type Design } from "./kit.ts";
+import { proposal, review } from "./more-decks.ts";
+import { pinRecipe, thumbCode, thumbTalk, tips } from "./more-social.ts";
 import { jazz } from "./posters.ts";
+import { cardClassic, cardStudio, gym, market, openHouse, show } from "./print.ts";
 import { event, launch, quote, sale } from "./social.ts";
+import { storyCountdown, storyDrink, storyTravel } from "./stories.ts";
 
 export const DESIGNS: Readonly<Record<string, Design>> = {
   "gfx-launch": launch,
@@ -17,6 +22,28 @@ export const DESIGNS: Readonly<Record<string, Design>> = {
   "gfx-event": event,
   "gfx-poster-jazz": jazz,
   "gfx-deck-pitch": pitch,
+  "gfx-tips": tips,
+  "gfx-story-drink": storyDrink,
+  "gfx-story-countdown": storyCountdown,
+  "gfx-story-travel": storyTravel,
+  "gfx-thumb-code": thumbCode,
+  "gfx-thumb-talk": thumbTalk,
+  "gfx-pin-recipe": pinRecipe,
+  "gfx-deck-review": review,
+  "gfx-deck-proposal": proposal,
+  "gfx-poster-show": show,
+  "gfx-poster-market": market,
+  "gfx-flyer-gym": gym,
+  "gfx-flyer-house": openHouse,
+  "gfx-card-studio": cardStudio,
+  "gfx-card-classic": cardClassic,
+  "gfx-invoice": invoice,
+  "gfx-letterhead": letterhead,
+  "gfx-ad-app": adApp,
+  "gfx-ad-coffee": adCoffee,
+  "gfx-certificate": certificate,
+  "gfx-menu-bistro": bistro,
+  "gfx-menu-cafe": cafeMenu,
 };
 
 const GAP = 160;
@@ -28,7 +55,7 @@ export function createGraphicProject(
   const entry = getEntry(id);
   const design = DESIGNS[id];
   if (!entry || entry.kind !== "graphic" || !design) throw new Error(`Unknown design "${id}"`);
-  const { width, height } = options.size ?? getSize(entry.sizes![0]!)!;
+  const { width, height } = options.size ?? entrySizes(entry)[0]!;
   const theme = resolveTheme({ ...entry.look, radius: entry.look.radius }, options);
   const scene = new Scene(theme, options.ids ?? createId);
   const g = createGraphicKit(scene, width, height);

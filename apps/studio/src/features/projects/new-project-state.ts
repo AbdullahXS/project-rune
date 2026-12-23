@@ -114,7 +114,11 @@ export function sizeOf(s: SetupState): Size | null {
     const height = toPx(Number(s.custom.height), s.custom.unit);
     if (Number.isNaN(width) || Number.isNaN(height)) return null;
     size = { width, height };
-  } else size = getSize(id) ?? getSize("social")!;
+  } else {
+    const entry = entryOf(s);
+    const own = entry && templateSizes(entry).find((p) => p.id === id);
+    size = own ?? getSize(id) ?? getSize("social")!;
+  }
   if (s.orientation && !entryOf(s)) size = orient(size, s.orientation);
   return { width: size.width, height: size.height };
 }

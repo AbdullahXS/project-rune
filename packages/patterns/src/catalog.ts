@@ -4,7 +4,7 @@
  */
 import { LOOKS } from "./looks.ts";
 import { SITE_META } from "./site-data.ts";
-import { getSize, type SizePreset } from "./sizes.ts";
+import { getSize, orient, type SizePreset } from "./sizes.ts";
 import type { Look } from "./theme.ts";
 
 export { LOOKS };
@@ -30,6 +30,8 @@ export interface CatalogEntry {
   /** UI kits: which devices suit the layout. */
   layout?: "phone" | "computer";
   /** Graphics: size preset ids the composition supports; the first is the default. */
+  /** The sizes above are used on their side. */
+  landscape?: boolean;
   sizes?: readonly string[];
 }
 
@@ -179,6 +181,7 @@ const gfx = (
   description: string,
   pages: string[] = ["Artwork"],
   appearance = true,
+  landscape = false,
 ): CatalogEntry => ({
   id,
   kind: "graphic",
@@ -188,6 +191,7 @@ const gfx = (
   keywords: "",
   look,
   appearance,
+  landscape,
   sizes,
   frames: frames(...pages),
 });
@@ -422,6 +426,9 @@ export const GRAPHIC_ENTRIES: readonly CatalogEntry[] = [
     LOOKS.ivory,
     ["a4", "letter"],
     "A framed award with seal and signatures.",
+    undefined,
+    true,
+    true,
   ),
   gfx(
     "gfx-menu-bistro",
@@ -455,16 +462,10 @@ export const SITE_ENTRIES: readonly CatalogEntry[] = SITE_META.map((t) => ({
   frames: t.pages.map((p) => ({ key: p.slug || "home", name: p.name })),
 }));
 
-/** App kits and graphics that have a builder. Entries join this list as they are finished. */
-const BUILT = new Set(
-  "ui-banking ui-food ui-analytics gfx-launch gfx-quote gfx-sale gfx-event gfx-poster-jazz gfx-deck-pitch".split(
-    " ",
-  ),
-);
-
 export const CATALOG: readonly CatalogEntry[] = [
   ...SITE_ENTRIES,
-  ...[...UI_ENTRIES, ...GRAPHIC_ENTRIES].filter((e) => BUILT.has(e.id)),
+  ...UI_ENTRIES,
+  ...GRAPHIC_ENTRIES,
 ];
 
 export const getEntry = (id: string): CatalogEntry | undefined => CATALOG.find((e) => e.id === id);
@@ -475,4 +476,6 @@ export const categoriesFor = (kind: ProjectKind): string[] => [
 ];
 /** The sizes a graphic template offers, as presets. */
 export const entrySizes = (entry: CatalogEntry): SizePreset[] =>
-  (entry.sizes ?? []).flatMap((id) => getSize(id) ?? []);
+  (entry.sizes ?? [])
+    .flatMap((id) => getSize(id) ?? [])
+    .map((size) => (entry.landscape ? { ...size, ...orient(size, "landscape") } : size));

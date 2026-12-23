@@ -195,7 +195,7 @@ export const event: Design = {
   artwork: (g) => {
     const { W, H, u, s } = g;
     const m = u * 6;
-    const top = H * 0.4;
+    const top = H > W * 1.5 ? H * 0.54 : H * 0.4;
     const cell = (label: string, value: string, x: number, w: number) =>
       g.stack(
         { x, y: H - u * 17, w },

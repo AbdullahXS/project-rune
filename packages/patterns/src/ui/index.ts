@@ -6,12 +6,26 @@ import { Scene } from "../scene.ts";
 import { resolveTheme } from "../theme.ts";
 import { analytics } from "./analytics.ts";
 import { banking } from "./banking.ts";
+import { chat } from "./chat.ts";
+import { crm } from "./crm.ts";
+import { fitness } from "./fitness.ts";
 import { food } from "./food.ts";
 import { createUi, type Screens } from "./kit.ts";
+import { onboarding } from "./onboarding.ts";
+import { shop } from "./shop.ts";
+import { system } from "./system.ts";
+import { wireframe } from "./wireframe.ts";
 
 export const UI_SCREENS: Readonly<Record<string, Screens>> = {
   "ui-banking": banking,
   "ui-food": food,
+  "ui-design-system": system,
+  "ui-wireframe": wireframe,
+  "ui-onboarding": onboarding,
+  "ui-crm": crm,
+  "ui-shop": shop,
+  "ui-chat": chat,
+  "ui-fitness": fitness,
   "ui-analytics": analytics,
 };
 
