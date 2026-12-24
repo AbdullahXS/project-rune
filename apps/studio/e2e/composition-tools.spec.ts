@@ -184,13 +184,16 @@ test("the Halo film opens, plays, cancels an export and stays editable", async (
 
   await time.fill("0s");
   await time.press("Enter");
+  const from = Date.now();
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.waitForTimeout(3000);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
+  // A slow computer takes its time to press the button, and the film goes on meanwhile.
+  const passed = (Date.now() - from) / 1000;
   const [, s = 0, f = 0] = (await time.inputValue()).split(":").map(Number);
   // The clock keeps real time however many frames were drawn.
   expect(s + f / 30).toBeGreaterThan(2.5);
-  expect(s + f / 30).toBeLessThan(5);
+  expect(s + f / 30).toBeLessThan(passed + 0.1);
 
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Export" });
