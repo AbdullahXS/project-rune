@@ -2,6 +2,10 @@
 body:has(.sp) {
   overflow: auto;
 }
+/* The one screen that scrolls the page itself; the clip in ui/styles.css would cut off its end. */
+body > #root:has(.sp) {
+  overflow: visible;
+}
 .sp {
   min-height: 100vh;
   font-size: 14px;
