@@ -9,12 +9,13 @@ import {
   type LucideIcon,
   PenTool,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { ExportCheck } from "./ExportCheck.tsx";
 import {
   buildExport,
   defaultSettings,
@@ -86,6 +87,12 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     ? [activePageId]
     : settings.pageIds.filter((id) => pages.some((p) => p.id === id));
   const custom = Boolean(settings.width || settings.height);
+  const chosenKey = chosen.join();
+  // The check looks at what will be exported; the same object as long as that stays the same.
+  const checked = useMemo(
+    () => ({ ...settings, selectionOnly, pageIds: chosenKey ? chosenKey.split(",") : [] }),
+    [settings, selectionOnly, chosenKey],
+  );
   const blocked = !usesPages(format)
     ? null
     : format === "svg" && pages.length === 0
@@ -349,6 +356,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           </div>
         </div>
 
+        {run.state === "idle" && !blocked ? (
+          <ExportCheck settings={checked} onChange={set} onLeave={close} />
+        ) : null}
         {run.state === "working" ? (
           <div className="xp-status" role="status">
             <progress max={run.total} value={run.done} />

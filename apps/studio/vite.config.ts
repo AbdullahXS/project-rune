@@ -1,10 +1,16 @@
+import { readFileSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { extensionFrame } from "./extension-frame-plugin.ts";
 import { serviceWorker } from "./sw-plugin.ts";
 
+const { version } = JSON.parse(
+  readFileSync(new URL("../desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8"),
+);
+
 export default defineConfig({
+  define: { __RUNE_VERSION__: JSON.stringify(version) },
   plugins: [react(), tailwindcss(), extensionFrame(), serviceWorker()],
   server: {
     port: 5173,

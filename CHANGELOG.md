@@ -4,7 +4,10 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 
 ## [0.1.0-alpha.4]
 ### Added
+- **Small updates:** from this version on, Rune fetches only what changed, a few megabytes instead of the whole installer. Every other file is checked first; if one is not as delivered, nothing is changed and Rune fetches the whole installer instead.
+- **About Rune** in the start page's menu: the version, what is new in each version, and details to copy when you ask for help.
 - **Where used, replace** in the menu of a picture or drawing under Assets: every place it appears, drawn as it looks on its page. Choose another one, see it in each place first, and replace it in all of them or only some, in one step that can be undone. For fonts it lists the places.
+- The export dialog says beforehand what the chosen format loses (motion, hover effects, links, background blur), shows the elements, and offers a format that keeps it. It also names files missing on this device, and sizes too large to draw.
 
 ## [0.1.0-alpha.3] - 2026-12-23
 ### Added

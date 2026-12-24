@@ -1,0 +1,153 @@
+/** What a format cannot keep, said before the export and not after it. */
+import { referencedAssets } from "@rune/compiler";
+import { isMediaAsset, type RuneDocument, type RuneNode, type StyleSet } from "@rune/document";
+import { type ExportFormat, type ExportSettings, isRaster } from "./formats.ts";
+import { outputSize } from "./raster.ts";
+
+export interface Loss {
+  id: "motion" | "states" | "links" | "blur" | "size";
+  label: string;
+  /** The elements it concerns, on pages or inside the components those pages use. */
+  nodeIds: string[];
+  /** Formats that keep it. */
+  keptBy: ExportFormat[];
+  /** The same export without the part that cannot be done. */
+  fix?: { label: string; settings: Partial<ExportSettings> };
+}
+
+export interface MissingFile {
+  assetId: string;
+  name: string;
+}
+
+/** Elements that are really drawn: nothing inside a hidden one, components once. */
+function drawnNodes(doc: RuneDocument, roots: readonly string[]): RuneNode[] {
+  const seen = new Map<string, RuneNode>();
+  const visit = (id: string) => {
+    const node = doc.nodes[id];
+    if (!node || node.hidden || node.style.base.display === "none" || seen.has(id)) return;
+    seen.set(id, node);
+    for (const child of node.children) visit(child);
+    if (node.type === "instance") {
+      const component = doc.components?.[node.props.componentId];
+      if (component) visit(component.rootId);
+    }
+  };
+  for (const id of roots) visit(id);
+  return [...seen.values()];
+}
+
+function rootsOf(doc: RuneDocument, settings: ExportSettings, selection: readonly string[]) {
+  if (settings.selectionOnly && isRaster(settings.format)) return [...selection];
+  return settings.pageIds.flatMap((id) => doc.pages[id]?.rootId ?? []);
+}
+
+const leads = (href: string | undefined) => Boolean(href && href !== "#");
+const hasLink = (node: RuneNode) =>
+  ("href" in node.props && leads(node.props.href)) ||
+  ("runs" in node.props && (node.props.runs ?? []).some((run) => leads(run.href)));
+
+const changesOnTouch = (style: StyleSet) =>
+  [style.hover, style.focus, style.pressed].some((s) => s && Object.keys(s).length > 0);
+
+/** `settings.pageIds` must already be the pages that will be exported. */
+export function exportLosses(
+  doc: RuneDocument,
+  settings: ExportSettings,
+  selection: readonly string[] = [],
+): Loss[] {
+  const { format } = settings;
+  const raster = isRaster(format);
+  if (!raster && format !== "svg" && format !== "pdf") return [];
+  const nodes = drawnNodes(doc, rootsOf(doc, settings, selection));
+  const losses: Loss[] = [];
+  const add = (
+    id: Loss["id"],
+    label: string,
+    keptBy: ExportFormat[],
+    test: (n: RuneNode) => unknown,
+  ) => {
+    const nodeIds = nodes.filter(test).map((n) => n.id);
+    if (nodeIds.length) losses.push({ id, label, nodeIds, keptBy });
+  };
+  add(
+    "motion",
+    "Motion",
+    ["website"],
+    (n) => n.motion?.entrance ?? n.motion?.scroll ?? n.motion?.loop,
+  );
+  add(
+    "states",
+    "Hover effects",
+    ["website"],
+    (n) => n.motion?.hover !== undefined || changesOnTouch(n.style),
+  );
+  if (format !== "pdf") add("links", "Links", ["pdf", "website"], hasLink);
+  if (format === "svg") {
+    add("blur", "Background blur", ["png", "pdf"], (n) => n.style.base.backdropBlur);
+  }
+
+  // Frames have a known size. Web pages are only as long as their content turns out to be.
+  if (raster && !settings.selectionOnly && !settings.width && !settings.height) {
+    const frames = settings.pageIds.flatMap((id) => doc.pages[id]?.artboard ?? []);
+    const fits = (scale: number) =>
+      frames.every((frame) => {
+        try {
+          return Boolean(outputSize(frame, { scale }));
+        } catch {
+          return false;
+        }
+      });
+    const large = settings.scales.filter((scale) => !fits(scale));
+    if (large.length > 0) {
+      const rest = settings.scales.filter((scale) => !large.includes(scale));
+      const names = large.map((scale) => `${scale}x`).join(", ");
+      losses.unshift({
+        id: "size",
+        label: `Too large to draw at ${names}`,
+        nodeIds: [],
+        keptBy: ["pdf"],
+        ...(rest.length > 0 && { fix: { label: `Without ${names}`, settings: { scales: rest } } }),
+      });
+    }
+  }
+  return losses;
+}
+
+/** The picture shown when a link is shared belongs to a website, not to a picture of a page. */
+const withoutSharing = (doc: RuneDocument): RuneDocument => ({
+  ...doc,
+  meta: { ...doc.meta, seo: undefined },
+  pages: Object.fromEntries(
+    Object.entries(doc.pages).map(([id, page]) => [id, { ...page, seo: undefined }]),
+  ),
+});
+
+/** Files the export needs that are not on this device: it would leave them out. */
+export async function missingFiles(
+  doc: RuneDocument,
+  settings: ExportSettings,
+  has: (sha256: string) => Promise<boolean>,
+  selection: readonly string[] = [],
+): Promise<MissingFile[]> {
+  const { format } = settings;
+  if (format === "tokens") return [];
+  const pages = isRaster(format) || format === "svg" || format === "pdf";
+  const roots = pages
+    ? rootsOf(doc, settings, selection)
+    : doc.pageOrder.flatMap((id) => doc.pages[id]?.rootId ?? []);
+  const used =
+    format === "rune"
+      ? new Set(Object.keys(doc.assets))
+      : referencedAssets(
+          pages ? withoutSharing(doc) : doc,
+          drawnNodes(doc, roots).map((n) => n.id),
+        );
+  const out: MissingFile[] = [];
+  for (const assetId of used) {
+    const asset = doc.assets[assetId];
+    if (!asset || asset.kind === "vector" || (format !== "rune" && isMediaAsset(asset))) continue;
+    if (!(await has(asset.storage.sha256))) out.push({ assetId, name: asset.name });
+  }
+  return out;
+}

@@ -21,9 +21,19 @@ pub struct Block {
     files: Vec<(PathBuf, u64)>,
 }
 
+/// A file an update does not carry, because the installed version has the same one.
+pub struct Kept {
+    path: PathBuf,
+    size: u64,
+    crc: u32,
+}
+
 pub struct Payload {
     source: PathBuf,
     pub version: String,
+    /// The version an update is for. None: everything is here.
+    pub base: Option<String>,
+    kept: Vec<Kept>,
     pub blocks: Vec<Block>,
     webview: Option<(u64, u64)>,
 }
@@ -74,6 +84,8 @@ impl Payload {
         let mut made = Payload {
             source: source.into(),
             version: String::new(),
+            base: None,
+            kept: vec![],
             blocks: vec![],
             webview: None,
         };
@@ -86,6 +98,16 @@ impl Payload {
             };
             match kind {
                 "V" => made.version = rest.into(),
+                "U" => made.base = Some(rest.into()),
+                "K" => {
+                    let mut parts = rest.splitn(3, ' ');
+                    let mut next = || parts.next().ok_or_else(|| bad("a line"));
+                    made.kept.push(Kept {
+                        size: next()?.parse().map_err(|_| bad("a number"))?,
+                        crc: next()?.parse().map_err(|_| bad("a number"))?,
+                        path: inside(next()?)?,
+                    });
+                }
                 "W" => match numbers()?[..] {
                     [offset, size] => made.webview = Some((offset, size)),
                     _ => return Err(bad("a line")),
@@ -109,6 +131,9 @@ impl Payload {
                 _ => return Err(bad("a line")),
             }
         }
+        if made.base.is_none() && !made.kept.is_empty() {
+            return Err(bad("a line"));
+        }
         Ok(Some(made))
     }
 
@@ -126,24 +151,27 @@ impl Payload {
     }
 
     pub fn size(&self) -> u64 {
-        self.blocks.iter().map(|b| b.size).sum()
+        self.blocks.iter().map(|b| b.size).sum::<u64>()
+            + self.kept.iter().map(|k| k.size).sum::<u64>()
     }
 
     pub fn files(&self) -> impl Iterator<Item = &Path> {
         self.blocks
             .iter()
             .flat_map(|b| b.files.iter().map(|(p, _)| p.as_path()))
+            .chain(self.kept.iter().map(|k| k.path.as_path()))
     }
 
-    /// Writes everything below `folder`, on several cores at once. `done` counts the bytes.
-    pub fn unpack(&self, folder: &Path, done: &AtomicU64) -> io::Result<()> {
+    /// Writes everything below `folder`, on several cores at once. `done` counts the bytes. What an
+    /// update does not carry comes from `installed`, and only if it is exactly what it should be.
+    pub fn unpack(&self, folder: &Path, installed: &Path, done: &AtomicU64) -> io::Result<()> {
         let mut folders: Vec<_> = self.files().filter_map(Path::parent).collect();
         folders.sort();
         folders.dedup();
         for f in folders {
             fs::create_dir_all(folder.join(f))?;
         }
-        let next = AtomicUsize::new(0);
+        let (next, next_kept) = (AtomicUsize::new(0), AtomicUsize::new(0));
         let failed: Mutex<Option<io::Error>> = Mutex::new(None);
         let workers = std::thread::available_parallelism()
             .map_or(2, |n| n.get())
@@ -151,6 +179,16 @@ impl Payload {
         std::thread::scope(|scope| {
             for _ in 0..workers {
                 scope.spawn(|| {
+                    while let Some(kept) = self.kept.get(next_kept.fetch_add(1, Ordering::Relaxed))
+                    {
+                        if failed.lock().unwrap().is_some() {
+                            return;
+                        }
+                        match self.keep(kept, installed, folder) {
+                            Ok(()) => _ = done.fetch_add(kept.size, Ordering::Relaxed),
+                            Err(e) => *failed.lock().unwrap() = Some(e),
+                        }
+                    }
                     while let Some(block) = self.blocks.get(next.fetch_add(1, Ordering::Relaxed)) {
                         if failed.lock().unwrap().is_some() {
                             return;
@@ -164,6 +202,24 @@ impl Payload {
             }
         });
         failed.into_inner().unwrap().map_or(Ok(()), Err)
+    }
+
+    fn keep(&self, kept: &Kept, installed: &Path, folder: &Path) -> io::Result<()> {
+        let (from, to) = (installed.join(&kept.path), folder.join(&kept.path));
+        let same = fs::read(&from).is_ok_and(|bytes| {
+            let mut crc = Crc::new();
+            crc.update(&bytes);
+            bytes.len() as u64 == kept.size && crc.sum() == kept.crc
+        });
+        if !same {
+            return Err(io::Error::other(format!(
+                "This update is for Rune {}, unchanged. Nothing was changed. Update again from \
+                 within Rune, or download the whole installer.",
+                self.base.as_deref().unwrap_or_default()
+            )));
+        }
+        // A second name for the same file takes no time and no room; not every disk has that.
+        fs::hard_link(&from, &to).or_else(|_| fs::copy(&from, &to).map(|_| ()))
     }
 
     fn unpack_block(&self, block: &Block, folder: &Path) -> io::Result<()> {
@@ -217,6 +273,9 @@ mod tests {
     }
     /// A made-up installer with one block holding `path` ("one") and "b/two" ("four").
     fn installer(path: &str, harm: bool) -> (tempfile::TempDir, PathBuf) {
+        listing(path, harm, "")
+    }
+    fn listing(path: &str, harm: bool, more: &str) -> (tempfile::TempDir, PathBuf) {
         let raw = b"onefour";
         let mut crc = Crc::new();
         crc.update(raw);
@@ -224,7 +283,7 @@ mod tests {
         let block = pack(raw);
         out.extend(&block);
         let list = format!(
-            "V 1.2.3\nB 7 {} 7 {}\nF 3 {path}\nF 4 b/two\n",
+            "V 1.2.3\nB 7 {} 7 {}\nF 3 {path}\nF 4 b/two\n{more}",
             block.len(),
             crc.sum().wrapping_add(harm as u32)
         );
@@ -246,7 +305,9 @@ mod tests {
         let payload = Payload::open(&file).unwrap().unwrap();
         assert_eq!((payload.version.as_str(), payload.size()), ("1.2.3", 7));
         let done = AtomicU64::new(0);
-        payload.unpack(&dir.path().join("to"), &done).unwrap();
+        payload
+            .unpack(&dir.path().join("to"), dir.path(), &done)
+            .unwrap();
         assert_eq!(fs::read(dir.path().join("to/a/one")).unwrap(), b"one");
         assert_eq!(fs::read(dir.path().join("to/b/two")).unwrap(), b"four");
         assert_eq!(done.into_inner(), 7);
@@ -257,11 +318,43 @@ mod tests {
         let (dir, file) = installer("one", true);
         let payload = Payload::open(&file).unwrap().unwrap();
         assert!(payload
-            .unpack(&dir.path().join("to"), &AtomicU64::new(0))
+            .unpack(&dir.path().join("to"), dir.path(), &AtomicU64::new(0))
             .is_err());
         for path in ["../one", "C:/one", "/one", "a/../../one"] {
             assert!(Payload::open(&installer(path, false).1).is_err(), "{path}");
         }
+    }
+
+    #[test]
+    fn an_update_takes_the_rest_from_the_installed_version() {
+        let mut crc = Crc::new();
+        crc.update(b"kept");
+        let more = format!("U 1.2.2\nK 4 {} c/a file\n", crc.sum());
+        let (dir, file) = listing("one", false, &more);
+        let payload = Payload::open(&file).unwrap().unwrap();
+        assert_eq!(
+            (payload.base.as_deref(), payload.size()),
+            (Some("1.2.2"), 11)
+        );
+        assert_eq!(payload.files().count(), 3);
+        let (old, new) = (dir.path().join("old"), dir.path().join("new"));
+        let done = AtomicU64::new(0);
+        assert!(payload.unpack(&new, &old, &done).is_err(), "missing");
+        fs::create_dir_all(old.join("c")).unwrap();
+        fs::write(old.join("c/a file"), b"kept!").unwrap();
+        assert!(payload.unpack(&new, &old, &done).is_err(), "changed");
+        fs::write(old.join("c/a file"), b"kept").unwrap();
+        payload.unpack(&new, &old, &done).unwrap();
+        assert_eq!(fs::read(new.join("c/a file")).unwrap(), b"kept");
+        // The old version can go without taking the file along.
+        fs::remove_file(old.join("c/a file")).unwrap();
+        assert_eq!(fs::read(new.join("c/a file")).unwrap(), b"kept");
+    }
+
+    #[test]
+    fn kept_files_need_a_version_to_come_from() {
+        let (_dir, file) = listing("one", false, "K 1 2 x\n");
+        assert!(Payload::open(&file).is_err());
     }
 
     #[test]

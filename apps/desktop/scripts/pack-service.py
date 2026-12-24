@@ -61,17 +61,27 @@ compile_all(backend / "migrations", beside=False)
 
 NATIVE = {".pyd", ".dll", ".exe"}
 packed = out / "site.zip"
+
+
+def put(archive: zipfile.ZipFile, path: Path) -> None:
+    """The same packages give the same archive on any day, so that an update can leave it out."""
+    name = path.relative_to(site).as_posix()
+    info = zipfile.ZipInfo(name + "/" if path.is_dir() else name, (2020, 1, 1, 0, 0, 0))
+    info.external_attr = 0o40755 << 16 | 0x10 if path.is_dir() else 0o100644 << 16
+    archive.writestr(info, b"" if path.is_dir() else path.read_bytes())
+
+
 with zipfile.ZipFile(packed, "w", zipfile.ZIP_STORED) as archive:
     for top in sorted(site.iterdir()):
         files = [top] if top.is_file() else [p for p in sorted(top.rglob("*")) if p.is_file()]
         if any(p.suffix.lower() in NATIVE for p in files):
             continue
         # Python finds packages without an __init__ only by an entry for their folder.
-        for path in [top, *top.rglob("*")]:
+        for path in [top, *sorted(top.rglob("*"))]:
             if path.is_dir():
-                archive.mkdir(path.relative_to(site).as_posix())
+                put(archive, path)
         for path in files:
-            archive.write(path, path.relative_to(site).as_posix())
+            put(archive, path)
         if top.is_file():
             top.unlink()
         else:

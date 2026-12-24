@@ -56,21 +56,87 @@ const sign = (version) => {
 const genuine = sign(NEWER);
 const older = sign("0.0.1");
 
+// The small update from the version this copy calls itself to the newer one.
+const installed = JSON.parse(
+  readFileSync(join(desktop, "src-tauri/tauri.conf.json"), "utf8"),
+).version;
+const pack = (version, out) =>
+  node(
+    "scripts/build-setup.mjs",
+    "--exe",
+    join(built, "rune.exe"),
+    "--version",
+    version,
+    "--out",
+    out,
+  );
+const oldFolder = join(work, "older");
+pack(installed, oldFolder);
+const oldSetup = join(oldFolder, readdirSync(oldFolder)[0]);
+node("scripts/make-update.mjs", oldSetup, setup, oldFolder);
+const smallFile = join(
+  oldFolder,
+  readdirSync(oldFolder).find((f) => f.includes("update-from")),
+);
+node(
+  ...["node_modules/@tauri-apps/cli/tauri.js", "signer", "sign", "-f", join(built, "key")],
+  ...["-p", "", "--app-version", NEWER, smallFile],
+);
+const small = {
+  bytes: readFileSync(smallFile),
+  signature: readFileSync(`${smallFile}.sig`, "utf8"),
+};
+console.log(
+  `small update: ${(small.bytes.length / 1e6).toFixed(1)} MB instead of ${(statSync(setup).size / 1e6).toFixed(1)} MB`,
+);
+
 let offer = { version: NEWER, signature: genuine, bytes: readFileSync(setup) };
 let asked = 0;
+/** What was fetched, in order. */
+const fetched = [];
+/** Whether the small update is on offer. */
+let withSmall = false;
 const server = createServer((request, answer) => {
-  if (request.url !== "/latest.json") return answer.end(offer.bytes);
+  if (request.url !== "/latest.json") {
+    fetched.push(request.url);
+    return answer.end(request.url === "/small.exe" ? small.bytes : offer.bytes);
+  }
   asked++;
   const { version, signature } = offer;
   const url = "http://127.0.0.1:9335/setup.exe";
-  answer.end(JSON.stringify({ version, platforms: { "windows-x86_64": { url, signature } } }));
+  const platforms = { "windows-x86_64": { url, signature } };
+  if (withSmall)
+    platforms[`windows-x86_64-from-${installed}`] = {
+      url: "http://127.0.0.1:9335/small.exe",
+      signature: small.signature,
+    };
+  answer.end(JSON.stringify({ version, platforms }));
 }).listen(9335, "127.0.0.1");
 
-execFileSync(setup, ["/S", "/N", `/D=${home}`], { windowsVerbatimArguments: true });
+const install = (file) =>
+  execFileSync(file, ["/S", "/N", `/D=${home}`], { windowsVerbatimArguments: true, stdio: "pipe" });
+install(oldSetup);
 const list = join(home, "installed.txt");
 const { open } = createApp(join(home, "rune.exe"), work);
 let current;
 try {
+  // A file of the installed copy is not as it was delivered: the small update must leave all alone.
+  const spoiled = join(home, "service/python/python312._pth");
+  const right = readFileSync(spoiled);
+  writeFileSync(spoiled, "changed");
+  const listed = statSync(list).mtimeMs;
+  let refused = false;
+  try {
+    install(smallFile);
+  } catch {
+    refused = true;
+  }
+  if (!refused || statSync(list).mtimeMs !== listed || readFileSync(spoiled, "utf8") !== "changed")
+    throw new Error("The small update touched a copy it does not fit");
+  if (existsSync(join(work, "Rune.new")))
+    throw new Error("The refused update left a folder behind");
+  writeFileSync(spoiled, right);
+  console.log("the small update leaves a changed copy alone");
   current = await open();
   let { page } = current;
   let update = page.getByRole("button", { name: "Update", exact: true });
@@ -105,6 +171,10 @@ try {
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   await page.goto(page.url().replace(/#.*/, "#/"));
+  withSmall = true;
+  await page.reload();
+  await expect(update).toBeVisible();
+  fetched.length = 0;
   const started = Date.now();
   await update.click();
   await current.left;
@@ -116,11 +186,24 @@ try {
   if (statSync(list).mtimeMs === before) throw new Error("The files are still the old ones");
   if (existsSync(join(work, "Rune.old")) || existsSync(join(work, "Rune.new")))
     throw new Error("The update left a folder behind");
+  if (fetched.join() !== "/small.exe") throw new Error(`It fetched ${fetched.join()}`);
+  // The updated copy is, file by file, what the whole installer makes.
+  const whole = join(work, "Whole");
+  execFileSync(setup, ["/S", "/N", `/D=${whole}`], { windowsVerbatimArguments: true });
+  const names = readFileSync(join(whole, "installed.txt"), "utf8").split("\n").sort();
+  if (readFileSync(list, "utf8").split("\n").sort().join() !== names.join())
+    throw new Error("The small update brought other files than the installer");
+  for (const name of names)
+    if (!readFileSync(join(whole, name)).equals(readFileSync(join(home, name))))
+      throw new Error(`${name} differs after the small update`);
+  console.log(`the small update made the same ${names.length} files as the installer`);
 
+  withSmall = false;
   offer = { ...offer, version: "0.0.1", signature: older };
   asked = 0;
   await page.reload();
-  await expect.poll(() => asked).toBe(1);
+  // Once for a small update, once for the whole.
+  await expect.poll(() => asked).toBeGreaterThan(0);
   await page.waitForTimeout(500);
   await expect(update).toHaveCount(0);
   console.log("offers nothing older");

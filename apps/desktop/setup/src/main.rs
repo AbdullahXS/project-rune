@@ -78,9 +78,20 @@ fn run(args: &[String], quiet: bool, remove: bool) -> io::Result<bool> {
         }
     }
     let places = place::places(folder)?;
-    dialog::working(payload.size(), &done, || {
+    let made = dialog::working(payload.size(), &done, || {
         place::install(&payload, &places, register, &done)
-    })?;
+    });
+    if let Err(e) = made {
+        // Rune closed for this update. The installed version is still whole: it opens again, and
+        // fetches everything the next time.
+        let old = places.app.join("rune.exe");
+        if flag("/UPDATE") && payload.base.is_some() && old.exists() {
+            dialog::problem(&e.to_string());
+            Command::new(old).current_dir(&places.app).spawn()?;
+            return Ok(false);
+        }
+        return Err(e);
+    }
     Command::new(places.app.join("rune.exe"))
         .current_dir(&places.app)
         .spawn()?;

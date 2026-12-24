@@ -32,6 +32,10 @@
             "graphic"
           ]
         },
+        "workspace": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+        },
         "lang": {
           "type": "string",
           "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"

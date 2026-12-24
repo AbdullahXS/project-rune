@@ -12,6 +12,7 @@
     "check:setup": "node scripts/check-setup.mjs",
     "build:service": "node scripts/build-service.mjs",
     "check:app": "node scripts/check-app.mjs",
+    "check:small-update": "node scripts/check-small-update.mjs",
     "check:update": "node scripts/check-update.mjs",
     "check:sign-in": "node scripts/check-sign-in.mjs",
     "check:extensions": "node scripts/check-extension-frame.mjs"

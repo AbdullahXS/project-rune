@@ -14,6 +14,8 @@ Until the installer carries a paid signature, Windows shows "Windows protected y
 
 When there is a newer version, **Update** appears on the start page. It fetches the new version, checks that it really comes from Rune, installs it and opens Rune again. Projects and settings stay. Nothing is installed until you choose it.
 
+From 0.1.0-alpha.4 on, Rune fetches only the files that changed, usually a few megabytes. It checks the others first. If one is not as it was delivered, or your version is too old for a small update, it fetches the whole installer instead. The version you have is in the start page's "…" menu, **About Rune**.
+
 To look for one, Rune asks GitHub for the number of the newest version when it starts. That request holds nothing about you or your projects; GitHub sees your internet address, as any website does. Switch it off under **Settings**, **Check when Rune starts**, and use **Check for updates** there instead.
 
 Versions before 0.1.0-alpha.3 cannot do this yet: install that one once by hand, over the old one.

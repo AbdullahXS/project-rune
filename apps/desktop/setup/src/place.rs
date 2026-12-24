@@ -147,12 +147,14 @@ pub fn install(
     list.push(UNINSTALLER.into());
     // First, so that an interrupted installation can be cleared away.
     fs::write(places.new.join(LIST), list.join("\n"))?;
-    let made = payload.unpack(&places.new, done).and_then(|()| {
-        fs::write(places.new.join(UNINSTALLER), payload.program()?)?;
-        system::close_running(&places.app)?;
-        retire(places)?;
-        patiently(|| fs::rename(&places.new, &places.app))
-    });
+    let made = payload
+        .unpack(&places.new, &places.app, done)
+        .and_then(|()| {
+            fs::write(places.new.join(UNINSTALLER), payload.program()?)?;
+            system::close_running(&places.app)?;
+            retire(places)?;
+            patiently(|| fs::rename(&places.new, &places.app))
+        });
     if let Err(e) = made {
         if places.old.exists() && !places.app.exists() {
             _ = patiently(|| fs::rename(&places.old, &places.app));

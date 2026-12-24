@@ -1,0 +1,52 @@
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.about h3,
+.about h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.about-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.about-facts > div {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+}
+.about-facts dt {
+  color: var(--text-muted);
+}
+.about-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+.about-news {
+  max-height: min(320px, 40vh);
+  overflow: auto;
+  border-block: 1px solid var(--border);
+}
+.about-news details + details {
+  border-top: 1px solid var(--border);
+}
+.about-news summary {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 2px;
+  font-weight: 500;
+}
+.about-news summary span {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.about-news ul {
+  margin: 4px 0 12px;
+  padding-left: 18px;
+  list-style: disc;
+  line-height: 1.5;
+}

@@ -330,10 +330,11 @@ export const pageReorder = defineOp({
 
 export const metaUpdate = defineOp({
   type: "meta.update",
-  summary: "Update the project name, kind, language or site-wide SEO (null clears SEO).",
+  summary: "Update the project name, kind, workspace, language or site-wide SEO (null clears SEO).",
   params: z.strictObject({
     name: DocumentMetaSchema.shape.name.optional(),
     kind: DocumentMetaSchema.shape.kind.optional(),
+    workspace: DocumentMetaSchema.shape.workspace,
     lang: DocumentMetaSchema.shape.lang.optional(),
     seo: SeoSchema.nullable().optional(),
   }),
@@ -341,6 +342,7 @@ export const metaUpdate = defineOp({
   apply(draft, p) {
     if (p.name !== undefined) draft.meta.name = p.name;
     if (p.kind !== undefined) draft.meta.kind = p.kind;
+    if (p.workspace !== undefined) draft.meta.workspace = p.workspace;
     if (p.lang !== undefined) draft.meta.lang = p.lang;
     if (p.seo === null) delete draft.meta.seo;
     else if (p.seo !== undefined) {

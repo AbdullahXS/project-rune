@@ -71,9 +71,14 @@ export const ComponentSchema = z.strictObject({
 });
 export type RuneComponent = z.infer<typeof ComponentSchema>;
 
+/** The kind of work a project is for, such as `photo` or `packaging`. The Studio knows the list. */
+export const WorkspaceIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
+
 export const DocumentMetaSchema = z.strictObject({
   name: z.string().min(1).max(200),
   kind: z.enum(["website", "ui", "graphic"]),
+  /** Decides which tools and panels are offered, never what the document may hold. */
+  workspace: WorkspaceIdSchema.optional(),
   lang: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,

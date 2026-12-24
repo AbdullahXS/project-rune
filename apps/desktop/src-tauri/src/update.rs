@@ -7,6 +7,9 @@ use std::time::Duration;
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+/// What the whole installer is called in latest.json.
+const WHOLE: &str = "windows-x86_64";
+
 #[derive(Default)]
 pub struct Updates(Mutex<Option<Update>>);
 
@@ -29,6 +32,11 @@ pub fn tidy(app: &AppHandle) {
     }
 }
 
+/// Remembers the version whose small update was tried, so that a second try fetches everything.
+fn tried(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(folder(app)?.with_file_name("update-tried"))
+}
+
 /// The newer version there is, if any.
 #[tauri::command]
 pub async fn update_check(
@@ -37,16 +45,25 @@ pub async fn update_check(
 ) -> Result<Option<String>, String> {
     let exe = std::env::current_exe().map_err(text)?;
     let home = exe.parent().ok_or("Rune has no folder")?;
-    let found = app
-        .updater_builder()
-        .timeout(Duration::from_secs(20))
-        // This copy is the one to replace, wherever it is. It must stay the last option.
-        .installer_arg(format!("/D={}", home.display()))
-        .build()
-        .map_err(text)?
-        .check()
-        .await
-        .map_err(text)?;
+    let look = |target: Option<String>| {
+        let mut builder = app
+            .updater_builder()
+            .timeout(Duration::from_secs(20))
+            // This copy is the one to replace, wherever it is. It must stay the last option.
+            .installer_arg(format!("/D={}", home.display()));
+        if let Some(target) = target {
+            builder = builder.target(target);
+        }
+        builder.build().map_err(text)
+    };
+    // Only what changed since this version, if there is such an update and it was not tried before.
+    let small = format!("{WHOLE}-from-{}", app.package_info().version);
+    let before = std::fs::read_to_string(tried(&app)?).unwrap_or_default();
+    let found = match look(Some(small))?.check().await {
+        Ok(None) => None,
+        Ok(Some(update)) if update.version != before => Some(update),
+        _ => look(None)?.check().await.map_err(text)?,
+    };
     let version = found.as_ref().map(|u| u.version.clone());
     *updates.0.lock().map_err(text)? = found;
     Ok(version)
@@ -78,6 +95,9 @@ pub async fn update_install(
         .map_err(text)?;
     let folder = folder(&app)?;
     std::fs::create_dir_all(&folder).map_err(text)?;
+    if update.target != WHOLE {
+        std::fs::write(tried(&app)?, &update.version).map_err(text)?;
+    }
     // The installer is written to the folder for passing files, which not every computer lets
     // programs start from.
     std::env::set_var("TMP", &folder);
