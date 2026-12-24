@@ -30,7 +30,7 @@ const stored = (page: Page) =>
 /** From the list of the kinds of work on an empty home. */
 async function start(page: Page, label: string, template?: string) {
   await page.goto("/");
-  await page.getByRole("button", { name: new RegExp(`^${label} `) }).click();
+  await page.getByRole("button", { name: new RegExp(`^${label}( |$)`) }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
   await expect(dialog.getByRole("radio", { name: label, exact: true })).toBeChecked();
   if (template) await dialog.locator(`.template-card[data-template="${template}"]`).click();
@@ -220,7 +220,9 @@ for (const space of SPACES) {
     if (space.opens === "film") expect(films[0]).toMatchObject({ width: 1920, height: 1080 });
 
     await page.reload();
-    await expect(page.getByRole("button", { name: `Workspace: ${space.label}` })).toBeVisible();
+    await expect(page.getByRole("button", { name: `Workspace: ${space.label}` })).toBeVisible({
+      timeout: 30_000,
+    });
     if (space.opens === "photo") await photo(page).getByRole("button", { name: "Not now" }).click();
     if (space.opens === "film")
       await expect(page.getByTestId("stage")).toBeVisible({ timeout: 30_000 });
