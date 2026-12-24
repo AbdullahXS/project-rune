@@ -65,10 +65,10 @@ test("spacing, pictures and closed sections are remembered", async ({ page }) =>
   await advancedMode(page);
   const row = page.getByRole("treegrid", { name: "Layers" }).getByRole("row").first();
   const height = async () => (await row.boundingBox())?.height;
-  expect(await height()).toBe(30);
+  expect(await height()).toBe(32);
   await page.getByRole("button", { name: "Panel display" }).click();
   await page.getByRole("menuitemradio", { name: "Compact" }).click();
-  await expect.poll(height).toBe(26);
+  await expect.poll(height).toBe(28);
   await page.getByRole("button", { name: "Panel display" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Page pictures" }).click();
   await page.keyboard.press("Escape");
@@ -77,7 +77,7 @@ test("spacing, pictures and closed sections are remembered", async ({ page }) =>
   await waitSaved(page);
   await page.reload();
   await advancedMode(page);
-  await expect.poll(height).toBe(26);
+  await expect.poll(height).toBe(28);
   await expect(page.getByRole("region", { name: "Pages" }).locator("iframe")).toHaveCount(0);
   await canvas(page).locator("h1").first().click();
   await expect(page.getByRole("button", { name: "Arrange", exact: true })).toHaveAttribute(

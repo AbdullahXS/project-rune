@@ -1,15 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { advancedMode, canvas, createProject, undo } from "./helpers.ts";
+import { advancedMode, canvas, createProject, switchTheme, undo } from "./helpers.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
 const SHOTS = "../../.tmp/vector";
-const theme = (page: Page) =>
-  page
-    .getByRole("button", { name: /Switch to light|Light theme|theme/i })
-    .first()
-    .click();
+const theme = (page: Page) => switchTheme(page);
 
 async function addShape(page: Page, search: string, name: string) {
   await page.getByRole("tab", { name: "Assets" }).click();

@@ -68,7 +68,7 @@ const seconds = async (page: Page) => {
 async function exportAs(page: Page, kind: string) {
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Export" });
-  await dialog.getByRole("radio", { name: kind, exact: true }).click();
+  await dialog.getByRole("combobox", { name: "Export as" }).selectOption({ label: kind });
   if (kind === "Video") await dialog.getByRole("combobox", { name: "Size" }).selectOption("0.5");
   const wanted = page.waitForEvent("download", { timeout: 60_000 });
   await dialog.getByRole("button", { name: "Export" }).click();

@@ -386,19 +386,24 @@ textarea.input {
   outline-offset: -2px;
 }
 
-/* Menu & dialog: both grow out of what opened them and leave a little faster. */
+/* Menu & dialog: both grow out of what opened them. A menu is gone at once, so that nothing closed can
+   still be pressed or read out; a dialog fades and lets every click through. */
 .react-aria-Popover {
   transform-origin: var(--trigger-anchor-point, 50% 0);
   transition:
     opacity var(--dur) var(--ease),
     transform var(--dur) var(--ease);
 }
-.react-aria-Popover[data-entering],
-.react-aria-Popover[data-exiting] {
+.react-aria-Popover[data-entering] {
   opacity: 0;
   transform: scale(0.96);
 }
-.react-aria-Popover[data-exiting],
+.react-aria-Popover[data-exiting] {
+  transition: none;
+}
+.overlay[data-exiting] {
+  pointer-events: none;
+}
 .overlay[data-exiting],
 .overlay[data-exiting] > .react-aria-Modal {
   transition-duration: calc(var(--dur) * 0.6);

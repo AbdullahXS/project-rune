@@ -2,7 +2,15 @@ import { readFile, writeFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { expect, test } from "./fixtures.ts";
-import { advancedMode, canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
+import {
+  advancedMode,
+  canvas,
+  createProject,
+  insertSection,
+  PATTERNS,
+  switchTheme,
+  undo,
+} from "./helpers.ts";
 
 const SHOTS = process.env.RUNE_SHOTS;
 const shot = async (page: Page, name: string) => {
@@ -401,7 +409,7 @@ for (const width of [1280, 1920]) {
     await page.setViewportSize({ width, height: width === 1280 ? 800 : 1080 });
     await start(page, "Look");
     for (const theme of ["light", "dark"]) {
-      if (theme === "dark") await page.getByRole("button", { name: /dark|theme/i }).click();
+      if (theme === "dark") await switchTheme(page);
       for (const mode of ["Guided", "Advanced"]) {
         await page.getByRole("radio", { name: mode }).click();
         await canvas(page).locator("p").first().click();

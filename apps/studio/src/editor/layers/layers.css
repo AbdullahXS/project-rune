@@ -51,6 +51,7 @@
 .tree-row:not(:hover, :focus-within)
   .tree-tools:has([data-on]):not(:has([aria-expanded="true"]))
   > :is(.tree-toggle:not([data-on]), .tree-more) {
-  width: 0;
+  /* Not nothing, so that it can still be reached without a pointer over the row. */
+  width: 1px;
   opacity: 0;
 }

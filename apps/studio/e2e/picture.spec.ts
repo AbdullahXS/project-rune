@@ -1,15 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { advancedMode, canvas, createProject, undo } from "./helpers.ts";
+import { advancedMode, canvas, createProject, switchTheme, undo } from "./helpers.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
 const SHOTS = "../../.tmp/picture";
-const theme = (page: Page) =>
-  page
-    .getByRole("button", { name: /Switch to light|Light theme|theme/i })
-    .first()
-    .click();
+const theme = (page: Page) => switchTheme(page);
 const amount = (page: Page, name: string) => page.getByRole("textbox", { name: `${name} value` });
 
 /** A landscape with a white sky: something to brighten, cut out and crop. */

@@ -399,6 +399,8 @@
   touch-action: none;
 }
 .handle {
+  /* A corner goes before the two edges that meet in it. */
+  z-index: 1;
   width: 8px;
   height: 8px;
   margin: -4px 0 0 -4px;

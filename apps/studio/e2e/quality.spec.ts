@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
+import { canvas, createProject, insertSection, PATTERNS, switchTheme, undo } from "./helpers.ts";
 
 test("finds a second main heading, selects it and fixes it as one undo step", async ({ page }) => {
   await createProject(page, "Quality");
@@ -23,7 +23,7 @@ test("finds a second main heading, selects it and fixes it as one undo step", as
   await expect(canvas(page).locator("h1")).toHaveCount(2);
   await expect(issue).toBeVisible();
 
-  await page.getByRole("button", { name: /theme/i }).first().click();
+  await switchTheme(page);
   await page.screenshot({ path: "test-results/quality-dark.png" });
   await page.keyboard.press("Escape");
 });

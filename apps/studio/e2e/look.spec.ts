@@ -53,7 +53,8 @@ test("list view, row menu, rename and delete follow the interface language", asy
   }
   for (const item of ["Rename", "Delete"]) {
     await open(item);
-    await expect(page.getByRole("dialog")).toBeVisible();
+    // The menu, a dialog too, fades out while this one opens.
+    await expect(page.getByRole("dialog", { name: new RegExp(item) })).toBeVisible();
     problems.push(...(await look(page, `home-${item.toLowerCase()}`)));
     await page.keyboard.press("Escape");
   }

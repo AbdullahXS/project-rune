@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { canvas, createProject, undo } from "./helpers.ts";
+import { canvas, createProject, switchTheme, undo } from "./helpers.ts";
 
 const HOSTILE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" onload="alert(1)">
   <script>alert(2)</script>
@@ -81,10 +81,7 @@ test("draw with the pen, edit a point, recolour by brand token and undo", async 
   await undo(page);
   await expect(path).toHaveAttribute("stroke", colour!);
 
-  await page
-    .getByRole("button", { name: /Switch to light|Light theme|theme/i })
-    .first()
-    .click();
+  await switchTheme(page);
   await page.screenshot({ path: "test-results/vector-dark.png" });
   await editor.getByRole("button", { name: "Done" }).click();
   await expect(canvas(page).locator(".rv svg path")).toHaveCount(2);

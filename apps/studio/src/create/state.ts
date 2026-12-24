@@ -9,9 +9,10 @@ export function openCreate(store: EditorStore, assetId: string | null = null) {
   store.getState().openPanel("create");
 }
 
-/** The asset asked for, read once. */
-export function takeEditing(): string | null {
-  const id = editing;
+/** The asset asked for. Kept until the panel is up, because React may start to draw it twice. */
+export const editedAsset = () => editing;
+
+/** The panel has it, so the next one starts anew. */
+export function clearEdited() {
   editing = null;
-  return id;
 }

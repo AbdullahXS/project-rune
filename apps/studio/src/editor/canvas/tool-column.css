@@ -141,7 +141,7 @@
     opacity var(--dur) var(--ease),
     transform var(--dur) var(--ease);
 }
-.tool-popover:is([data-entering], [data-exiting]) {
+.tool-popover[data-entering] {
   opacity: 0;
   transform: translateX(-6px) scale(0.97);
 }

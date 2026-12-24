@@ -27,7 +27,7 @@ import {
   vectorAsset,
 } from "@rune/generate";
 import { Shuffle } from "lucide-react";
-import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { openDesignDialog } from "../editor/generate/state.ts";
 import { useEditor, useEditorStore } from "../editor/store-context.tsx";
 import { useEngineSettings } from "../engine/settings.ts";
@@ -38,7 +38,7 @@ import { Art, hexColours } from "./Art.tsx";
 import { addOp, asBackground, imageAsset, keep, place } from "./place.ts";
 import { paintFile } from "./raster.ts";
 import { SettingFields } from "./SettingFields.tsx";
-import { takeEditing } from "./state.ts";
+import { clearEdited, editedAsset } from "./state.ts";
 import { tokenColour } from "./svg.ts";
 import "./create.css";
 
@@ -84,12 +84,13 @@ export default function CreateStudio({ onClose, onAsset }: CreateProps) {
   const layoutsOff = useEngineSettings().off.includes("generate");
   // Opened on something made here: its recipe is the starting point, and it can be updated.
   const [editing] = useState(() => {
-    const id = takeEditing();
+    const id = editedAsset();
     const asset = id ? store.getState().doc.assets[id] : undefined;
     const recipe = asset?.kind === "vector" || asset?.kind === "image" ? asset.recipe : undefined;
     const gen = recipe && generator(recipe.generator);
     return asset && recipe && gen ? { asset, recipe, gen } : null;
   });
+  useEffect(clearEdited, []);
   const [made, setMade] = useState<Made>(() => {
     if (!editing) return fresh(generator("geometric") as AnyGenerator);
     const { gen, recipe } = editing;

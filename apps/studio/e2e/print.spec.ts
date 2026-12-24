@@ -18,7 +18,7 @@ async function poster(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Poster");
-  await page.getByText("Graphic", { exact: true }).click();
+  await page.getByRole("dialog").getByText("Social media", { exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await page.locator('iframe[title="Page preview"]').waitFor();
   await page.getByRole("radio", { name: "Text" }).click();

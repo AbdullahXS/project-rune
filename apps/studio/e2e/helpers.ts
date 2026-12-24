@@ -20,6 +20,12 @@ export async function insertSection(page: Page, name: string) {
   await expect(page.getByRole("dialog", { name: "Insert" })).toBeHidden();
 }
 
+/** Light to dark, or back: in the menu under the name of the app. */
+export async function switchTheme(page: Page) {
+  await page.getByRole("menuitem", { name: "Rune", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^(Light|Dark) theme/ }).click();
+}
+
 export const PATTERNS = {
   nav: "Header with navigation",
   hero: "Hero, centered",
