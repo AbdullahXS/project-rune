@@ -1,15 +1,7 @@
 /** Stroke and corners. Sides and corners are chosen on a picture of the box. */
-import {
-  createLucideIcon,
-  Minus,
-  Plus,
-  RotateCcw,
-  Scan,
-  Square,
-  SquareRoundCorner,
-} from "lucide-react";
+import { createLucideIcon, Minus, Plus, RotateCcw, Scan, Square } from "lucide-react";
 import { useState } from "react";
-import { IconAction, IconChoice, NumberField, PanelSection } from "../controls/index.tsx";
+import { IconAction, IconChoice, Named, NumberField, PanelSection } from "../controls/index.tsx";
 import { RADIUS_RULES } from "../inspector/fields.tsx";
 import type { StyleChange } from "../inspector/style-context.tsx";
 import { listTokens, tokenName } from "../inspector/tokens-list.ts";
@@ -190,21 +182,24 @@ export function BorderPanel() {
             />
           ) : null}
           <div className="st-fields">
-            <ColourField
-              label={side ? `${SIDE_NAME[side]} stroke colour` : "Stroke colour"}
-              value={mixed ? undefined : colour}
-              effective={
-                mixed || (colour === undefined && lines.some((l) => l.colour !== undefined))
-                  ? "Mixed"
-                  : live
-              }
-              none={false}
-              onPick={(v) => edit({ colour: v })}
-              onError={setError}
-            />
+            <Named label={side ? `${SIDE_NAME[side]} colour` : "Colour"}>
+              <ColourField
+                label={side ? `${SIDE_NAME[side]} stroke colour` : "Stroke colour"}
+                value={mixed ? undefined : colour}
+                effective={
+                  mixed || (colour === undefined && lines.some((l) => l.colour !== undefined))
+                    ? "Mixed"
+                    : live
+                }
+                none={false}
+                onPick={(v) => edit({ colour: v })}
+                onError={setError}
+              />
+            </Named>
             <div className="ct-cells">
               <Amount
                 label={side ? `${SIDE_NAME[side]} stroke width` : "Stroke width"}
+                caption={side ? `${SIDE_NAME[side]} width` : "Width"}
                 unit="px"
                 value={width}
                 effective="Mixed"
@@ -212,26 +207,31 @@ export function BorderPanel() {
                 max={64}
                 onChange={(v) => edit({ width: v })}
               />
-              <IconChoice<LineStyle>
-                label="Stroke style"
-                value={style ?? null}
-                options={STYLES}
-                onChange={(v) => edit({ style: v })}
-              />
+              <Named label="Line">
+                <IconChoice<LineStyle>
+                  label="Stroke style"
+                  value={style ?? null}
+                  options={STYLES}
+                  onChange={(v) => edit({ style: v })}
+                />
+              </Named>
             </div>
           </div>
         </div>
       ) : null}
       {drawn ? (
-        <IconChoice<Place>
-          label="Stroke position"
-          value={mixed ? null : stroke.place}
-          options={PLACES}
-          onChange={(place) => {
-            setSide(null);
-            edit({ place });
-          }}
-        />
+        <Named label="Position">
+          <IconChoice<Place>
+            words
+            label="Stroke position"
+            value={mixed ? null : stroke.place}
+            options={PLACES}
+            onChange={(place) => {
+              setSide(null);
+              edit({ place });
+            }}
+          />
+        </Named>
       ) : null}
       <Corners />
       {error ? (
@@ -271,7 +271,6 @@ export function Corners() {
       <div className="st-fields">
         <NumberField<Radius>
           label={corner ? `${CORNER_NAME[corner]} radius` : "Radius"}
-          icon={SquareRoundCorner}
           value={!corner && uneven ? undefined : value}
           effective={seen}
           error={error}

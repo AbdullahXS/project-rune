@@ -1,0 +1,376 @@
+/* Guided: steps on top, one open below them. */
+.gd-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+/* Five or six stand in threes, so no row is left with a single one. */
+.gd-steps:has(> :is(:nth-child(5), :nth-child(6)):last-child) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gd-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 60px;
+  border-radius: 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.gd-step > svg {
+  width: var(--tool-icon);
+  height: var(--tool-icon);
+  color: var(--hue);
+}
+.gd-step[data-hovered] {
+  background: var(--fill);
+  color: var(--text);
+}
+.gd-step[data-selected] {
+  background: color-mix(in srgb, var(--hue) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 55%, transparent);
+  color: var(--text);
+}
+.gd-step[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.gd-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 16px;
+  outline: none;
+}
+.gd-body[data-focus-visible] > .gd-head > h3 {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.gd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+}
+.gd-head > h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.gd-ask > h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.gd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gd-chip {
+  padding: 0 8px;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--field-edge);
+}
+.gd-chip:is([aria-checked="true"], [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--hue, var(--accent)) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hue, var(--accent));
+  color: var(--text);
+}
+/* Few enough to say their names. */
+.gd-named .ct-icon {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  width: auto;
+  padding: 0 8px;
+  background: var(--fill);
+}
+.gd-named .ct-icon .ct-name {
+  display: inline;
+  font-size: 12px;
+}
+.gd-plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.gd-plain .st-cell[aria-pressed="true"] {
+  color: var(--text);
+}
+.gd-body .st-cell:is([aria-checked="true"], [aria-pressed="true"]) .ep {
+  box-shadow: 0 0 0 2px var(--hue, var(--accent));
+}
+.gd-tile {
+  height: 52px;
+}
+.gd-key,
+.gd-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.gd-body > .gd-chip {
+  flex: none;
+}
+.gd .si-row {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 4px;
+}
+.st-cell > span > svg {
+  display: inline;
+  vertical-align: -2px;
+}
+.gd-more > summary,
+.gd-changed > summary {
+  padding: 6px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+:is(.gd-more, .gd-changed) > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row);
+  list-style: none;
+  cursor: default;
+  transition: color var(--dur) var(--ease);
+}
+:is(.gd-more, .gd-changed) > summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin: 0 3px 0 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform var(--dur) var(--ease);
+}
+:is(.gd-more, .gd-changed)[open] > summary::before {
+  transform: rotate(45deg);
+}
+.gd-more > summary:hover,
+.gd-changed > summary:hover {
+  color: var(--text);
+}
+.gd-more > summary:focus-visible,
+.gd-changed > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.gd-more[open] > :not(summary) {
+  margin-top: 8px;
+}
+.gd-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gd-changed dl {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.gd-changed dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gd-changed dt {
+  color: var(--text-muted);
+}
+.gd-changed dd {
+  margin: 0;
+}
+.gd-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.gd-foot > .btn {
+  justify-content: center;
+}
+.gd-move {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.gd-roles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gd-role {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.gd-role > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gd-role > small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.gd-role:hover {
+  background: var(--fill);
+}
+.gd-role[aria-checked="true"] {
+  background: color-mix(in srgb, var(--hue) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hue);
+}
+.gd-font,
+.gd-pair {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.gd-font > [data-look-skip] {
+  font-size: 24px;
+  line-height: 32px;
+}
+.gd-pair {
+  align-items: flex-start;
+  overflow: hidden;
+  text-align: left;
+}
+.gd-pair > * {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gd-pair > b {
+  font-size: 16px;
+  line-height: 24px;
+}
+.gd-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+.gd-palette > [data-look-skip] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  font-size: 18px;
+  font-weight: 600;
+}
+.gd-palette i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.gd-palette i:first-of-type {
+  margin-left: auto;
+}
+.gd-palette[aria-checked="true"] {
+  color: var(--text);
+}
+.gd-palette[aria-checked="true"] > [data-look-skip],
+.gd-font[aria-checked="true"],
+.gd-pair[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--hue, var(--accent));
+}
+.gd-swatches {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.gd-swatch {
+  position: relative;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--field-edge);
+  cursor: pointer;
+}
+.gd-swatch[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--hue, var(--accent));
+}
+.gd :is(.gd-role, .gd-font, .gd-pair, .gd-palette, .gd-swatch, .gd-chip):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.gd-order {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A section of its own inside a step needs no second frame. */
+.gd-body > .ct-section,
+.gd-body :has(> .ct-section) {
+  margin: 0 calc(-1 * var(--pad, 16px));
+}
+@media (pointer: coarse) {
+  .gd-chip {
+    min-height: 40px;
+  }
+}
+.gd :is(.gd-chip, .gd-role, .gd-font, .gd-pair, .gd-palette, .gd-swatch) {
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}

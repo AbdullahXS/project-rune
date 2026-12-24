@@ -1,6 +1,12 @@
 /** What a format cannot keep, said before the export and not after it. */
 import { referencedAssets } from "@rune/compiler";
-import { isMediaAsset, type RuneDocument, type RuneNode, type StyleSet } from "@rune/document";
+import {
+  assetFiles,
+  isMediaAsset,
+  type RuneDocument,
+  type RuneNode,
+  type StyleSet,
+} from "@rune/document";
 import { type ExportFormat, type ExportSettings, isRaster } from "./formats.ts";
 import { outputSize } from "./raster.ts";
 
@@ -147,7 +153,13 @@ export async function missingFiles(
   for (const assetId of used) {
     const asset = doc.assets[assetId];
     if (!asset || asset.kind === "vector" || (format !== "rune" && isMediaAsset(asset))) continue;
-    if (!(await has(asset.storage.sha256))) out.push({ assetId, name: asset.name });
+    // A project file also carries what an edited picture was made from.
+    const files = format === "rune" ? assetFiles(asset) : [asset.storage];
+    for (const { sha256 } of files) {
+      if (await has(sha256)) continue;
+      out.push({ assetId, name: asset.name });
+      break;
+    }
   }
   return out;
 }

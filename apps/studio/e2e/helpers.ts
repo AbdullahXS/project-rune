@@ -8,7 +8,7 @@ export async function createProject(page: Page, name = "Landing test") {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill(name);
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("button", { name: "Insert" })).toBeVisible();
   await expect(page.locator('iframe[title="Page preview"]')).toBeVisible();
 }
@@ -17,7 +17,7 @@ export async function createProject(page: Page, name = "Landing test") {
 export async function insertSection(page: Page, name: string) {
   await page.getByRole("button", { name: "Insert" }).click();
   await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
-  await expect(page.getByRole("menuitem").first()).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "Insert" })).toBeHidden();
 }
 
 export const PATTERNS = {

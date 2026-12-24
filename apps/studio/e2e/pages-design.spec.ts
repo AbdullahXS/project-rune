@@ -76,7 +76,7 @@ test("design system: tokens, presets, brand kits across projects, and templates"
   await page.getByRole("textbox", { name: "Name" }).fill("From template");
   await page.locator(".template-card").nth(1).click();
   await page.screenshot({ path: testInfo.outputPath("new-project.png") });
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(frame.locator("h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Design system" }).click();
   await drawer.getByRole("tab", { name: "Brand kits" }).click();

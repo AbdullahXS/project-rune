@@ -5,7 +5,7 @@ import { look } from "./look.ts";
 
 const frames = (page: Page) => page.getByRole("button", { name: /^Frame / });
 
-async function fromWords(page: Page, kind: "Graphic" | "UI design" | "Website") {
+async function fromWords(page: Page, kind: "Social media" | "App and UI" | "Website") {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New project" });
@@ -32,7 +32,7 @@ async function watchTasks(page: Page) {
 test("new project from words, then other versions, other size and a style", async ({ page }) => {
   test.setTimeout(240_000);
   const problems: string[] = [];
-  const dialog = await fromWords(page, "Graphic");
+  const dialog = await fromWords(page, "Social media");
   const cards = dialog.getByRole("radiogroup", { name: "Compositions" }).getByRole("radio");
   await expect(cards.nth(3)).toBeAttached({ timeout: 30_000 });
   problems.push(...(await look(page, "gen-new-project", { widths: [390, 1440] })));
@@ -90,7 +90,7 @@ test("a design from words added to an open project, and the switch that hides it
   page,
 }) => {
   test.setTimeout(90_000);
-  const dialog = await fromWords(page, "UI design");
+  const dialog = await fromWords(page, "App and UI");
   await expect(dialog.getByRole("button", { name: "Create" })).toBeEnabled({ timeout: 30_000 });
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("button", { name: "Insert" })).toBeVisible();

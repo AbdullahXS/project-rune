@@ -24,6 +24,8 @@ export interface ProjectSummary {
   id: string;
   name: string;
   kind: RuneDocument["meta"]["kind"];
+  /** Absent on projects without one and on summaries stored before there were any. */
+  workspace?: string;
   /** ISO time of the last write through the persistence layer (not `meta.updatedAt`). */
   updatedAt: string;
   pageCount: number;

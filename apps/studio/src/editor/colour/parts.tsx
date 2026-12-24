@@ -188,7 +188,7 @@ export function AngleDial({
 /** A plain number bound to a callback instead of a style property. */
 export function Amount({
   label,
-  prefix,
+  caption,
   unit,
   value,
   effective,
@@ -198,7 +198,7 @@ export function Amount({
   onChange,
 }: {
   label: string;
-  prefix?: string;
+  caption?: string | false;
   unit?: string;
   value: number | undefined;
   effective?: string | undefined;
@@ -212,7 +212,7 @@ export function Amount({
   return (
     <NumberField<number>
       label={label}
-      {...(prefix ? { prefix } : {})}
+      {...(caption !== undefined && { caption })}
       {...(unit ? { unit } : {})}
       value={value}
       effective={effective}
@@ -250,7 +250,7 @@ export function SliderAmount({
   step?: number;
   unit?: string;
   track?: string;
-  /** Words at both ends, in place of the name. */
+  /** Words at both ends. */
   ends?: readonly [string, string];
   onChange: (value: number) => void;
 }) {
@@ -266,14 +266,15 @@ export function SliderAmount({
         step={step}
         onChange={(v) => onChange(v as number)}
       >
+        <span className="ct-slider-name" data-whole={ends ? "" : undefined}>
+          {label}
+        </span>
         {ends ? (
           <>
-            <span className="ct-slider-name">{ends[0]}</span>
-            <span className="ct-slider-name">{ends[1]}</span>
+            <span className="ct-slider-end">{ends[0]}</span>
+            <span className="ct-slider-end">{ends[1]}</span>
           </>
-        ) : (
-          <span className="ct-slider-name">{label}</span>
-        )}
+        ) : null}
         <SliderTrack
           className="ct-track"
           {...(track && { "data-scale": "" })}
@@ -289,6 +290,7 @@ export function SliderAmount({
       </Slider>
       <Amount
         label={`${label} value`}
+        caption={false}
         value={value}
         min={min}
         max={most}

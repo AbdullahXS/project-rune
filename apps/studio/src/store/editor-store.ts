@@ -63,6 +63,8 @@ export interface EditorState {
   toolLocked: boolean;
   /** Vector asset open in the vector editor, or `null`. */
   vectorAssetId: string | null;
+  /** Picture open in the photo editor, or `null`. */
+  photoAssetId: string | null;
   /** Open extension drawer (see `editor/extensions.ts`), or `null`. */
   panel: string | null;
   activePageId: string;
@@ -103,6 +105,7 @@ export interface EditorState {
   shapeId: string;
   setShape(id: string): void;
   editVector(assetId: string | null): void;
+  editPhoto(assetId: string | null): void;
   openPanel(id: string | null): void;
   selectFrames(ids: readonly string[]): void;
   setCanvasView(view: "page" | "all"): void;
@@ -174,12 +177,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     });
     const reconcile = (doc: RuneDocument) => {
       const { selected, componentId, activePageId, vectorAssetId, frames } = get();
-      const { compositionId } = get();
+      const { compositionId, photoAssetId } = get();
       const kept = selected.filter((id) => doc.nodes[id]);
       return {
         ...(kept.length === selected.length ? {} : pick(kept)),
         componentId: componentId && doc.components?.[componentId] ? componentId : null,
         vectorAssetId: vectorAssetId && doc.assets[vectorAssetId] ? vectorAssetId : null,
+        photoAssetId: photoAssetId && doc.assets[photoAssetId] ? photoAssetId : null,
         compositionId: compositionId && doc.compositions?.[compositionId] ? compositionId : null,
         frames: frames.filter((id) => doc.pages[id]),
         activePageId: doc.pages[activePageId] ? activePageId : (doc.pageOrder[0] ?? activePageId),
@@ -196,6 +200,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       tool: "select",
       toolLocked: false,
       vectorAssetId: null,
+      photoAssetId: null,
       panel: null,
       activePageId: options.doc.pageOrder[0] ?? "",
       frames: [],
@@ -287,6 +292,11 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         }),
       editVector: (id) =>
         set({ vectorAssetId: id && get().doc.assets[id]?.kind === "vector" ? id : null }),
+      editPhoto: (id) => {
+        const asset = id ? get().doc.assets[id] : undefined;
+        const still = asset?.kind === "image" && asset.storage.mime !== "image/gif";
+        set({ photoAssetId: still ? id : null });
+      },
       openPanel: (panel) => set({ panel }),
       selectFrames: (ids) => {
         const frames = ids.filter((id) => get().doc.pages[id]);

@@ -8,8 +8,8 @@ async function poster(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Tools");
-  await page.getByText("Graphic", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("Social media", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   const board = canvas(page).locator("section");
   await expect(board).toHaveCSS("width", "1080px");
   const b = (await board.boundingBox())!;

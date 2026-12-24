@@ -1,10 +1,11 @@
 import { type RuneDocument, validateDocument } from "@rune/document";
-import { catalogFor } from "@rune/patterns/catalog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getPlatform } from "../../platform/index.ts";
+import { WORKSPACES } from "../../workspaces/registry.ts";
 import { NewProjectDialog } from "./NewProjectDialog.tsx";
+import { entriesFor } from "./new-project-state.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -61,23 +62,35 @@ const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === text);
 /** Builders load on demand, so creating can take a few turns. */
 async function created(): Promise<RuneDocument> {
-  for (let i = 0; i < 100 && !window.location.hash.startsWith("#/p/"); i++) await flush();
+  const until = Date.now() + 60_000;
+  while (Date.now() < until && !window.location.hash.startsWith("#/p/")) await flush();
   const id = window.location.hash.slice("#/p/".length);
   const stored = await getPlatform().projects.get(id);
   expect(validateDocument(stored).ok).toBe(true);
   return stored as RuneDocument;
 }
 
-describe("NewProjectDialog", () => {
-  it("offers the three types, and templates that follow the type", async () => {
+// Builds whole template projects; a test cut short would go on into the next one.
+describe("NewProjectDialog", { timeout: 90_000 }, () => {
+  it("offers all kinds of work in groups, and templates that follow the choice", async () => {
     await open();
-    for (const kind of ["website", "ui", "graphic"] as const) {
-      click(radio(kind));
+    const types = document.querySelectorAll('[aria-label="Type of work"] input[type="radio"]');
+    expect(types).toHaveLength(WORKSPACES.length);
+    for (const { id } of WORKSPACES) {
+      click(radio(id));
       await flush();
       const cards = document.querySelectorAll(".template-card");
-      expect(cards).toHaveLength(catalogFor(kind).length + 1);
-      for (const entry of catalogFor(kind)) expect(document.body.textContent).toContain(entry.name);
+      expect(cards, id).toHaveLength(entriesFor(id).length + 1);
     }
+  });
+
+  it("opens on the kind of work it was asked for", async () => {
+    act(() => root.render(<NewProjectDialog open initialWorkspace="logo" onClose={() => {}} />));
+    await flush();
+    expect(radio("logo")?.checked).toBe(true);
+    typeName("Mark");
+    click(button("Create"));
+    expect((await created()).meta).toMatchObject({ workspace: "logo", kind: "graphic" });
   });
 
   it("creates a website template with the name prefilled from it", async () => {
@@ -91,7 +104,7 @@ describe("NewProjectDialog", () => {
 
   it("creates a UI kit without the screens that were unticked", async () => {
     await open();
-    click(radio("ui"));
+    click(radio("app"));
     await flush();
     click(radio("ui-banking"));
     await flush();

@@ -2,7 +2,9 @@
  * Saved export settings. The platform adapter has no key/value store, so they are kept in this
  * device's local storage; page choice is left out because pages differ between projects.
  */
-import { DEFAULT_PATTERN, type ExportSettings, FORMATS } from "./formats.ts";
+import { PAPERS } from "@rune/print";
+import { DEFAULT_PRINT, type PrintSettings } from "./print-settings.ts";
+import { DEFAULT_PATTERN, type ExportSettings, FORMATS } from "./settings.ts";
 
 export type PresetSettings = Omit<ExportSettings, "pageIds" | "selectionOnly">;
 export interface ExportPreset {
@@ -14,6 +16,39 @@ const KEY = "rune.export-presets";
 
 const side = (v: unknown) =>
   typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 16_384 ? v : undefined;
+
+const number = (v: unknown, low: number, high: number) =>
+  typeof v === "number" && Number.isFinite(v) && v >= low && v <= high ? v : undefined;
+const oneOf = <T extends string>(v: unknown, all: readonly T[]) => all.find((a) => a === v);
+const flag = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+/** Leaves out what is not there, so that the defaults hold. */
+const kept = <T extends object>(values: T) =>
+  Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined)) as {
+    [K in keyof T]?: Exclude<T[K], undefined>;
+  };
+
+function printOf(v: unknown): PrintSettings | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const p = v as Record<string, unknown>;
+  return {
+    ...DEFAULT_PRINT,
+    ...kept({
+      ppi: number(p.ppi, 36, 2400),
+      bleed: number(p.bleed, 0, 25),
+      slug: number(p.slug, 0, 50),
+      crop: flag(p.crop),
+      registration: flag(p.registration),
+      bars: flag(p.bars),
+      layout: oneOf(p.layout, ["pages", "spreads", "nup", "booklet"]),
+      paper: oneOf(p.paper, Object.keys(PAPERS) as (keyof typeof PAPERS)[]),
+      gap: number(p.gap, 0, 50),
+      repeat: flag(p.repeat),
+      colour: oneOf(p.colour, ["rgb", "cmyk"]),
+      inkLimit: number(p.inkLimit, 100, 400),
+      overprint: flag(p.overprint),
+    }),
+  };
+}
 
 /** Stored data is untrusted: anything unexpected is dropped or replaced by a default. */
 export function parsePresets(raw: string | null): ExportPreset[] {
@@ -39,6 +74,25 @@ export function parsePresets(raw: string | null): ExportPreset[] {
           height: side(s.height),
           viewportWidth: side(s.viewportWidth) ?? 1440,
           pattern: typeof s.pattern === "string" ? s.pattern.slice(0, 200) : DEFAULT_PATTERN,
+          ...kept({
+            also: Array.isArray(s.also)
+              ? s.also.filter((a) => FORMATS.some((f) => f.id === a))
+              : undefined,
+            range: typeof s.range === "string" ? s.range.slice(0, 100) : undefined,
+            quality: number(s.quality, 1, 100),
+            background:
+              typeof s.background === "string" && /^(page|none|#[0-9a-f]{6})$/i.test(s.background)
+                ? s.background
+                : undefined,
+            colour: oneOf(s.colour, ["full", "palette", "grey"]),
+            interlace: flag(s.interlace),
+            progressive: flag(s.progressive),
+            chroma: oneOf(s.chroma, ["4:4:4", "4:2:2", "4:2:0"]),
+            dpi: number(s.dpi, 1, 2400),
+            metadata: flag(s.metadata),
+            tiffColour: oneOf(s.tiffColour, ["rgb", "grey", "cmyk"]),
+            print: printOf(s.print),
+          }),
         },
       },
     ];

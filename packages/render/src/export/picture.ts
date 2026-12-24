@@ -1,3 +1,4 @@
+import { writeJpeg } from "@rune/print";
 import { Zip, ZipPassThrough } from "fflate";
 import { ExportError, type ExportQuality, type ExportRequest, SCENE_SAMPLES } from "../types.ts";
 import { openSession, readFrame, type Session, yieldToPage } from "./common.ts";
@@ -20,10 +21,21 @@ export function toBytes(pixels: Float32Array, width: number, transparent: boolea
   return out;
 }
 
-/** `quality` sets how finely 3D scenes are averaged; default `high`. */
-type StillRequest = ExportRequest & { quality?: ExportQuality };
+export type StillType = "png" | "jpeg" | "webp";
 
-async function frameBytes(
+/** `quality` sets how finely 3D scenes are averaged; default `high`. */
+type StillRequest = ExportRequest & {
+  quality?: ExportQuality;
+  /** Default PNG. */
+  image?: StillType;
+  /** 1 to 100, for JPEG and WebP. */
+  imageQuality?: number;
+};
+
+const EXTENSION: Record<StillType, string> = { png: "png", jpeg: "jpg", webp: "webp" };
+
+/** RGBA bytes of one frame. */
+export async function frameRaster(
   session: Session,
   request: StillRequest,
   time: number,
@@ -37,7 +49,38 @@ async function frameBytes(
     transparent,
     SCENE_SAMPLES[request.quality ?? "high"],
   );
-  return encodePng(toBytes(pixels, session.width, transparent), session.width, session.height);
+  const { width, height } = session;
+  return { width, height, data: toBytes(pixels, width, transparent) };
+}
+
+export async function encodeWebp(
+  { width, height, data }: { width: number; height: number; data: Uint8Array },
+  quality: number,
+): Promise<Uint8Array> {
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext("2d");
+  if (!context) throw new ExportError("failed", "This browser cannot draw the frame.");
+  const bytes = new Uint8ClampedArray(data) as Uint8ClampedArray<ArrayBuffer>;
+  context.putImageData(new ImageData(bytes, width, height), 0, 0);
+  const blob = await canvas.convertToBlob({ type: "image/webp", quality: quality / 100 });
+  if (blob.type !== "image/webp") {
+    throw new ExportError("unsupported", "This browser cannot write WebP.");
+  }
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function frameBytes(
+  session: Session,
+  request: StillRequest,
+  time: number,
+  transparent: boolean,
+) {
+  const type = request.image ?? "png";
+  // JPEG has no see-through.
+  const raster = await frameRaster(session, request, time, transparent && type !== "jpeg");
+  if (type === "png") return encodePng(raster.data, raster.width, raster.height);
+  const quality = request.imageQuality ?? 92;
+  return type === "jpeg" ? writeJpeg(raster, { quality }) : encodeWebp(raster, quality);
 }
 
 export async function exportPicture(
@@ -45,15 +88,15 @@ export async function exportPicture(
 ): Promise<Blob> {
   const session = await openSession(request, false);
   try {
-    const png = await frameBytes(session, request, request.time, request.transparent);
+    const bytes = await frameBytes(session, request, request.time, request.transparent);
     request.onProgress?.(1, 1);
-    return new Blob([png as BlobPart], { type: "image/png" });
+    return new Blob([bytes as BlobPart], { type: `image/${request.image ?? "png"}` });
   } finally {
     session.close();
   }
 }
 
-/** Numbered PNG files in one zip. PNG is already compressed, so the zip only stores. */
+/** Numbered pictures in one zip. They are already compressed, so the zip only stores. */
 export async function exportSequence(
   request: StillRequest & { transparent: boolean },
 ): Promise<Blob> {
@@ -70,7 +113,8 @@ export async function exportSequence(
     for (let n = 0; n < session.frames; n++) {
       session.check();
       const time = (session.first + n) / session.fps;
-      const file = new ZipPassThrough(`frame_${String(n).padStart(digits, "0")}.png`);
+      const extension = EXTENSION[request.image ?? "png"];
+      const file = new ZipPassThrough(`frame_${String(n).padStart(digits, "0")}.${extension}`);
       zip.add(file);
       file.push(await frameBytes(session, request, time, request.transparent), true);
       if (failure) break;

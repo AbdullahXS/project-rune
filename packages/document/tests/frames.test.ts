@@ -21,6 +21,23 @@ const svg = {
 };
 
 describe("frames on a shared canvas", () => {
+  it("keeps speaker notes with a page and its copies, and clears them", () => {
+    let doc = createDocument({ name: "Talk", kind: "graphic" });
+    const pageId = doc.pageOrder[0] as string;
+    const notes = (value: string | null) => [
+      { type: "page.update", params: { pageId, notes: value } },
+    ];
+    doc = must(doc, notes("Say hello.\nPause."));
+    expect(doc.pages[pageId]?.notes).toBe("Say hello.\nPause.");
+    const copy = must(doc, [
+      { type: "page.duplicate", params: { pageId, name: "Copy", slug: "copy" } },
+    ]);
+    expect(copy.pages[copy.pageOrder[1] as string]?.notes).toBe("Say hello.\nPause.");
+    expect(must(doc, notes("")).pages[pageId]).not.toHaveProperty("notes");
+    expect(must(doc, notes(null)).pages[pageId]).not.toHaveProperty("notes");
+    expect(run(doc, notes("x".repeat(20_001))).ok).toBe(false);
+  });
+
   it("places, moves and clears a page position; a copy never lands on its original", () => {
     let doc = createDocument({ name: "App", kind: "ui" });
     doc = must(doc, [

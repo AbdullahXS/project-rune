@@ -1,8 +1,17 @@
 import { createDocument } from "@rune/document";
 import { beforeEach, describe, expect, it } from "vitest";
-import { defaultSettings, filePath, groupsFor, quickExports, uniquePath } from "./formats.ts";
+import {
+  defaultSettings,
+  FORMATS,
+  filePath,
+  parseRange,
+  quickExports,
+  suitedTo,
+  uniquePath,
+} from "./formats.ts";
 import { loadPresets, parsePresets, removePreset, savePreset } from "./presets.ts";
 import { outputSize, unionBox } from "./raster.ts";
+import { tokenFiles } from "./tokens.ts";
 
 const values = { project: "acme", page: "home", scale: "2", width: "800", height: "600" };
 
@@ -86,13 +95,74 @@ describe("choices per kind of project", () => {
   it("leads with a website for websites and with images of every frame otherwise", () => {
     const site = project("website");
     expect(defaultSettings(site, site.pageOrder[0]!).format).toBe("website");
-    expect(groupsFor("website")[0]).toBe("code");
+    expect(suitedTo(site)[0]).toBe("website");
     for (const kind of ["ui", "graphic"] as const) {
       const doc = project(kind);
       expect(defaultSettings(doc, "").format).toBe("png");
       expect(defaultSettings(doc, "").pageIds).toEqual(doc.pageOrder);
-      expect(groupsFor(kind)[0]).toBe("image");
+      expect(suitedTo(doc)[0]).toBe("png");
       expect(quickExports(doc)[0]?.settings.format).toBe("png");
     }
   });
+});
+
+it("offers first what suits the workspace", () => {
+  const doc = createDocument({ name: "P", kind: "graphic" });
+  const as = (workspace: string) => ({ ...doc, meta: { ...doc.meta, workspace } });
+  expect(defaultSettings(as("email"), "").format).toBe("email");
+  expect(defaultSettings(as("presentation"), "").format).toBe("pptx");
+  expect(suitedTo(as("packaging"))[0]).toBe("print");
+  // Every suggestion is a format there is.
+  for (const id of ["website", "app", "logo", "print", "document", "photo", "video"]) {
+    for (const format of suitedTo(as(id))) expect(FORMATS.map((f) => f.id)).toContain(format);
+  }
+});
+
+it("reads page ranges and refuses what it cannot", () => {
+  expect(parseRange("1-3, 5", 6)).toEqual([0, 1, 2, 4]);
+  expect(parseRange("-2", 4)).toEqual([0, 1]);
+  expect(parseRange("3-", 4)).toEqual([2, 3]);
+  expect(parseRange("2,2", 4)).toEqual([1]);
+  for (const bad of ["", "0", "7", "3-1", "a", "1 2", "1,,2"])
+    expect(parseRange(bad, 6)).toBeNull();
+});
+
+it("keeps only sound choices of a stored preset", () => {
+  const [preset] = parsePresets(
+    JSON.stringify([
+      {
+        name: "Press",
+        settings: {
+          format: "print",
+          also: ["png", "exe"],
+          background: "url(x)",
+          quality: 500,
+          print: { bleed: 5, layout: "nup", paper: "a0", inkLimit: 280 },
+        },
+      },
+    ]),
+  );
+  expect(preset!.settings.also).toEqual(["png"]);
+  expect(preset!.settings).not.toHaveProperty("background");
+  expect(preset!.settings).not.toHaveProperty("quality");
+  expect(preset!.settings.print).toMatchObject({
+    bleed: 5,
+    layout: "nup",
+    paper: "a4",
+    inkLimit: 280,
+  });
+});
+
+it("writes tokens for CSS, SCSS, Tailwind and DTCG that agree", () => {
+  const { dna } = createDocument({ name: "T" });
+  const files = tokenFiles(dna);
+  const [first] = Object.keys(dna.color);
+  const value = dna.color[first!]!.value;
+  expect(files.get("tailwind.css")).toContain(`--color-${first}: ${value};`);
+  expect(files.get("tailwind.css")).toContain("@theme {");
+  expect(files.get("tokens.scss")).toMatch(/^\$[\w-]+: .+;$/m);
+  expect(files.get("tokens.scss")).not.toContain("var(--");
+  const json = JSON.parse(files.get("tokens.json")!) as Record<string, Record<string, unknown>>;
+  expect(json.color!.$type).toBe("color");
+  expect(json.color![first!]).toEqual({ $value: value });
 });

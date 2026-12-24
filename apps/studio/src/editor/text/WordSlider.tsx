@@ -1,6 +1,7 @@
 /** A slider with words at its ends. Marks on its track pull a drag that comes close. */
 import type { KeyboardEvent } from "react";
 import { Slider, SliderThumb, SliderTrack } from "react-aria-components";
+import { useSpoken } from "../controls/spoken.ts";
 
 export function WordSlider({
   label,
@@ -30,6 +31,7 @@ export function WordSlider({
   /** Arrow keys, when they mean something finer than a step of the track. */
   onNudge?: (direction: 1 | -1, large: boolean) => void;
 }) {
+  const spoken = useSpoken(shown);
   const at = (n: number) => ((n - min) / (max - min)) * 100;
   const from = origin === undefined ? 0 : at(origin);
   const to = at(value);
@@ -43,6 +45,10 @@ export function WordSlider({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keys of the slider inside it
     <div className="tx-slide" onKeyDownCapture={onKeyDownCapture}>
+      <span className="tx-name" aria-hidden>
+        {label}
+        <b>{shown}</b>
+      </span>
       <Slider
         aria-label={label}
         value={value}
@@ -63,7 +69,7 @@ export function WordSlider({
           {marks.map((m) => (
             <i key={m} style={{ left: `${at(m)}%` }} data-on={m === value ? "" : undefined} />
           ))}
-          <SliderThumb className="ct-thumb" aria-valuetext={shown} />
+          <SliderThumb className="ct-thumb" inputRef={spoken} />
         </SliderTrack>
       </Slider>
       <span className="tx-ends" aria-hidden>

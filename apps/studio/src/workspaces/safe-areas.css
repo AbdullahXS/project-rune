@@ -1,0 +1,22 @@
+.safe-areas {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* A light and a dark line, so that one of them shows on any picture. */
+.safe-areas > span {
+  position: absolute;
+  outline: calc(1px * var(--inv, 1)) solid rgb(255 255 255 / 0.9);
+  box-shadow: 0 0 0 calc(2px * var(--inv, 1)) rgb(0 0 0 / 0.55);
+}
+.comp-work {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.comp-work > .comp-stage-area {
+  flex: 1;
+  min-width: 0;
+}

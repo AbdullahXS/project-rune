@@ -89,12 +89,20 @@ async def get_project_asset(
     return blob, await storage.get(blob.storage_key)
 
 
-def document_shas(document: dict[str, Any]) -> set[str]:
+def document_shas(document: dict[str, Any], *, sources: bool = False) -> set[str]:
+    """Files a document shows. `sources` adds what edited pictures were made from, which a share
+    link must never hand out."""
     shas = set()
     for asset in (document.get("assets") or {}).values():
-        storage = asset.get("storage") if isinstance(asset, dict) else None
-        if isinstance(storage, dict) and isinstance(storage.get("sha256"), str):
-            shas.add(storage["sha256"])
+        if not isinstance(asset, dict):
+            continue
+        files = [asset.get("storage")]
+        layers = asset.get("layers")
+        if sources and isinstance(layers, dict):
+            files += [layers, layers.get("original")]
+        for file in files:
+            if isinstance(file, dict) and isinstance(file.get("sha256"), str):
+                shas.add(file["sha256"])
     return shas
 
 
@@ -106,7 +114,7 @@ async def sync_document(
     A document is client input. Naming a hash never grants access to it: a blob is linked only
     if it is the saver's own (personal) or reachable through a resource or project they can see.
     """
-    shas = document_shas(document)
+    shas = document_shas(document, sources=True)
     linked = await asset_repo.linked_shas(session, project.id)
     if project.org_id is None:
         if missing := shas - linked:

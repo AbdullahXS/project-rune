@@ -18,10 +18,28 @@
   }
 }
 
+/* The source list has roomier rows than the inspector. */
+.panel-left {
+  --row: 32px;
+  --inset: calc(var(--pad) - 8px);
+}
+[data-density="compact"] .panel-left {
+  --row: 28px;
+}
+[data-targets="large"] .panel-left {
+  --row: 40px;
+}
+@media (pointer: coarse) {
+  .panel-left,
+  [data-density="compact"] .panel-left {
+    --row: 40px;
+  }
+}
+
 /* ── the sheets ────────────────────────────────────────────────────────── */
 .editor .workspace {
-  --left: var(--left-w, clamp(240px, 17vw, 340px));
-  --right: var(--right-w, clamp(280px, 19vw, 380px));
+  --left: min(calc(var(--left-w, clamp(256px, 18.5vw, 344px)) * var(--ui-scale, 1)), 32vw);
+  --right: min(calc(var(--right-w, clamp(320px, 23vw, 420px)) * var(--ui-scale, 1)), 40vw);
   background: var(--bg-canvas);
 }
 .editor .workspace > .panel {
@@ -70,17 +88,31 @@
 /* ── pages ─────────────────────────────────────────────────────────────── */
 .panel-left .pages {
   flex: 0 1 auto;
-  gap: 6px;
+  gap: 8px;
   min-height: 92px;
   max-height: 42%;
-  padding: 10px 8px 12px;
+  padding: 12px var(--inset) 16px;
   border-bottom: 1px solid var(--border);
 }
-.pages .panel-title {
-  gap: 0;
-  padding: 0 0 0 8px;
+.panel-left > .panel-section:not(.pages) {
+  flex: none;
+  max-height: 24%;
+  padding: 12px var(--inset);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-active) transparent;
+}
+.panel-left > .panel-section > .panel-title {
+  flex: none;
+  gap: 2px;
+  min-height: 28px;
+  padding: 0 2px 0 8px;
   color: var(--text);
   font-size: 13px;
+}
+.panel-left > .panel-section > .panel-title .btn-icon {
+  width: 28px;
+  height: 28px;
 }
 .pages .panel-title > span {
   flex: 1;
@@ -96,8 +128,9 @@
 }
 .panel-left .page-row .list-item {
   height: var(--row);
-  padding: 0 32px 0 8px;
+  padding: 0 34px 0 8px;
   border-radius: 8px;
+  transition: background var(--dur) var(--ease);
 }
 .panel-left .page-row .list-item:hover {
   background: var(--bg-hover);
@@ -112,8 +145,8 @@
 }
 .page-list[data-pictures] .list-item {
   gap: 12px;
-  height: 56px;
-  padding-left: 6px;
+  height: 58px;
+  padding-left: 8px;
 }
 [data-density="compact"] .page-list[data-pictures] .list-item {
   height: 44px;
@@ -163,30 +196,35 @@
 }
 .panel-left .tab-list {
   flex: none;
-  gap: 2px;
-  margin: 12px 12px 0;
+  isolation: isolate;
+  gap: 0;
+  margin: 16px var(--pad) 0;
   padding: 2px;
   border: 0;
   border-radius: 9px;
   background: var(--fill);
 }
 .panel-left .tab {
+  position: relative;
   flex: 1 1 auto;
   margin: 0;
-  padding: 5px 6px;
+  padding: 6px 4px;
   border: 0;
   border-radius: 7px;
   outline: none;
   text-align: center;
   cursor: default;
-  transition: background var(--dur);
+  transition: color var(--dur) var(--ease);
 }
 .panel-left .tab[data-hovered] {
   color: var(--text);
 }
 .panel-left .tab[data-selected] {
-  background: var(--bg-active);
   color: var(--text);
+}
+.panel-left .tab[data-selected]:not(:has(> .glide)) {
+  background: var(--thumb);
+  box-shadow: var(--thumb-edge);
 }
 .panel-left .tab[data-focus-visible] {
   outline: 2px solid var(--focus);
@@ -195,21 +233,32 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-height: 0;
-  padding: 10px 12px 16px;
+  padding: 12px var(--pad) 28px;
   overflow: auto;
   outline: none;
+  /* The list fades out above the design system instead of being cut. */
+  mask-image: linear-gradient(to top, transparent, #000 24px);
   scrollbar-width: thin;
   scrollbar-color: var(--bg-active) transparent;
 }
 .panel-left .tab-panel > .segmented {
   flex: none;
-  background: none;
+  align-self: flex-start;
+  margin-left: -10px;
   padding: 0;
+  background: none;
 }
 .panel-left .tab-panel > .segmented .seg {
   font-size: 12px;
+}
+.panel-left .tab-panel > .segmented .seg[data-selected] {
+  color: var(--accent);
+}
+.panel-left .tab-panel > .segmented .glide {
+  background: none;
+  box-shadow: none;
 }
 .find {
   display: flex;
@@ -237,7 +286,6 @@
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
 }
 .find-row {
   display: flex;
@@ -245,28 +293,31 @@
   align-items: center;
   margin-bottom: 8px;
 }
+.find-row > .ct-icon {
+  margin-right: -6px;
+}
 
 /* A line under each open container shows what belongs together. */
 .panel-left .tree {
   gap: 0;
-  margin: 0 -4px;
+  margin: 0 -8px;
 }
 .panel-left .tree-item {
   height: var(--row);
-  border-radius: 7px;
+  border-radius: 8px;
 }
 .panel-left .tree-row {
   --step: 14px;
   height: 100%;
-  padding-left: calc(var(--level) * var(--step) + 4px);
+  padding-left: calc(var(--level) * var(--step) + 8px);
   background:
     repeating-linear-gradient(
       to right,
       transparent 0 11px,
-      var(--border) 11px 12px,
+      color-mix(in srgb, var(--border) 70%, transparent) 11px 12px,
       transparent 12px var(--step)
     )
-    0 0 / calc(var(--level) * var(--step)) 100% no-repeat;
+    4px 0 / calc(var(--level) * var(--step)) 100% no-repeat;
 }
 .panel-left .tree-row[data-top] .tree-label {
   font-weight: 600;
@@ -291,7 +342,7 @@
 .sections {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -306,7 +357,7 @@
 .sections-item {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
   width: 100%;
   padding: 0;
   border: 0;
@@ -357,7 +408,7 @@
   padding: 0;
   border-radius: 9px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .asset-add .btn[data-hovered] {
   color: var(--text);
@@ -397,16 +448,18 @@
   flex: none;
   align-items: center;
   gap: 12px;
-  height: 60px;
-  padding: 0 14px 0 12px;
+  position: relative;
+  z-index: 1;
+  height: 64px;
+  padding: 0 var(--pad);
   border: 0;
   border-top: 1px solid var(--border);
-  background: none;
+  background: var(--bg-panel);
   color: var(--text-muted);
   font: inherit;
   text-align: left;
   outline: none;
-  transition: background var(--dur);
+  transition: background var(--dur) var(--ease);
 }
 .sys:hover,
 .sys[aria-expanded="true"] {
@@ -436,13 +489,13 @@
 }
 .sys-name {
   color: var(--text);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1;
 }
 .sys-colours {
   display: flex;
-  height: 10px;
+  height: 8px;
   overflow: hidden;
   border-radius: 3px;
   box-shadow: 0 0 0 1px var(--border-strong);
@@ -470,58 +523,13 @@
 }
 
 /* ── inspector ─────────────────────────────────────────────────────────── */
-.strip {
-  position: sticky;
-  z-index: 3;
-  top: 44px;
-  display: flex;
-  gap: 2px;
-  padding: 2px calc(var(--pad) - 6px) 8px;
-  background: var(--bg-panel);
-}
-.strip::after {
-  content: "";
-  position: absolute;
-  inset: 100% 0 auto;
-  height: 12px;
-  background: linear-gradient(var(--bg-panel), transparent);
-  pointer-events: none;
-}
-.strip-item {
-  display: grid;
-  flex: 1 1 0;
-  place-items: center;
-  min-width: 0;
-  max-width: 44px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--text-muted);
-  outline: none;
-  transition:
-    background var(--dur),
-    color var(--dur);
-}
-.strip-item[data-hovered] {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-.strip-item[data-at] {
-  background: var(--accent-bg);
-  color: var(--accent);
-}
-.strip-item[data-focus-visible] {
-  outline: 2px solid var(--focus);
-}
 .path {
   display: flex;
   align-items: center;
   gap: 2px;
   padding: 2px calc(var(--pad) - 5px) 6px;
   color: var(--text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 .path svg {
   flex: none;
@@ -556,6 +564,9 @@
 }
 
 /* ── the design system, open ───────────────────────────────────────────── */
+.panel-left .dna {
+  top: 53px;
+}
 .panel-left .dna-head {
   height: 44px;
   padding: 0 8px 0 var(--pad);
@@ -563,7 +574,7 @@
 }
 .panel-left .dna-tablist {
   flex: none;
-  margin: 4px 12px 0;
+  margin: 4px var(--pad) 0;
   padding: 2px;
   border: 0;
   border-radius: 9px;
@@ -671,8 +682,13 @@
   margin-bottom: 8px;
 }
 @media (min-width: 900px) {
+  /* Placed in the workspace, not the window, so it starts under whatever bars there are. */
+  .editor .workspace > .panel-left {
+    position: static;
+  }
   .panel-left .dna {
-    top: calc(44px + var(--edge));
+    position: absolute;
+    top: var(--edge);
     bottom: var(--edge);
     left: var(--edge);
     overflow: hidden;

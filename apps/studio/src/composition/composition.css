@@ -59,7 +59,7 @@
 }
 .comp-meta {
   color: var(--text-faint);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   margin-right: auto;
   overflow: hidden;
@@ -187,12 +187,12 @@
   background: var(--material);
   backdrop-filter: blur(24px) saturate(1.6);
   border: 1px solid var(--border);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .comp-zoom .btn {
   height: 26px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 0 8px;
   color: var(--text-muted);
 }
@@ -257,7 +257,7 @@
 }
 .num-unit {
   color: var(--text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 .num-pair {
   display: inline-flex;
@@ -449,7 +449,7 @@
 }
 .tl-head-top {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 .tl-col-name {
@@ -506,7 +506,7 @@
   text-align: right;
   padding-right: 4px;
   color: var(--text-faint);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .tl-head .tl-name {
@@ -555,7 +555,7 @@
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
 }
 .tl-select:hover {
@@ -591,7 +591,7 @@
 .tl-value .num .si-input {
   width: 46px;
   height: calc(var(--tl-row) - 6px);
-  font-size: 11px;
+  font-size: 12px;
 }
 .tl-value .num-unit {
   display: none;
@@ -739,7 +739,7 @@
   height: 4px;
   border-left: 1px solid var(--border-strong);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-faint);
   white-space: nowrap;
   pointer-events: none;
@@ -835,7 +835,7 @@
 .graph-label {
   fill: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
 }
 .graph-curve > path {
   fill: none;
@@ -873,7 +873,7 @@
   flex-direction: column;
   align-items: flex-end;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   pointer-events: none;
 }
 .graph-presets {
@@ -918,7 +918,7 @@
   font-size: 12px;
 }
 .ci-section {
-  padding: 10px 10px 12px;
+  padding: 12px 12px 18px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -968,9 +968,17 @@ h2.ci-title {
   flex: none;
 }
 .ci-label {
-  width: 70px;
+  width: 78px;
   flex: none;
   color: var(--text-muted);
+}
+.ci-row:has(.ci-value .num input:not([readonly])) > .ci-label {
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.ci-value > .nt {
+  color: var(--text);
 }
 .ci-value {
   flex: 1;
@@ -1007,7 +1015,7 @@ h2.ci-title {
   flex: 1;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 textarea.input.ci-text {
@@ -1042,7 +1050,7 @@ textarea.input.ci-text {
   align-items: center;
   gap: 4px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .comp-switch {
   display: inline-flex;
@@ -1125,7 +1133,7 @@ textarea.input.ci-text {
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 .comp-presets button span {
   width: 32px;
@@ -1158,7 +1166,7 @@ textarea.input.ci-text {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
@@ -1188,7 +1196,7 @@ textarea.input.ci-text {
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 .comp-tiles button:hover {
   background: var(--bg-hover);
@@ -1296,7 +1304,7 @@ textarea.input.ci-text {
 .ci-add {
   gap: 4px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .ci-remove {
   display: grid;
@@ -1333,7 +1341,7 @@ textarea.input.ci-text {
 }
 .comp-effect-list header {
   padding: 8px 8px 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-faint);
 }
@@ -1424,7 +1432,7 @@ textarea.input.ci-text {
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   text-align: left;
 }
 .pr-apply canvas {
@@ -1511,7 +1519,7 @@ textarea.input.ci-text {
   align-items: center;
   gap: 4px 8px;
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 .comp-loses button {
@@ -1598,7 +1606,7 @@ textarea.input.ci-text {
 }
 .ov-gizmo text {
   fill: var(--axis);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-anchor: middle;
   dominant-baseline: central;
@@ -1610,4 +1618,19 @@ textarea.input.ci-text {
 .ov-gizmo [data-axis]:hover > path:not(.ov-reach),
 .ov-gizmo .ov-plane:hover {
   filter: brightness(1.35);
+}
+
+.comp-lost {
+  font-size: 11px;
+  color: var(--text-muted);
+  max-height: 120px;
+  overflow: auto;
+}
+.comp-lost p {
+  margin: 0 0 2px;
+}
+.comp-lost ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
 }

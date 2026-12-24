@@ -48,7 +48,7 @@ async function newComposition(page: Page, layers: string[]) {
   await createProject(page, "Motion");
   await page.getByRole("button", { name: "New composition" }).click();
   await page.getByRole("textbox", { name: "Seconds" }).fill("2");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   for (const layer of layers) {
     await page.getByRole("button", { name: "Add layer" }).click();
     await page.getByRole("menuitem", { name: layer, exact: true }).click();
@@ -91,8 +91,8 @@ test("masks, motion path and curves are shaped by hand", async ({ page }) => {
   await newComposition(page, ["Rectangle"]);
   await page.getByRole("button", { name: "Add mask" }).click();
   await page.getByRole("menuitem", { name: "Ellipse", exact: true }).click();
-  const edit = page.getByRole("button", { name: /^Edit Mask 1/ });
-  if (!(await page.getByTestId("vertex-1").isVisible())) await edit.click();
+  // A new mask opens for editing by itself.
+  await expect(page.getByTestId("vertex-1")).toBeVisible();
   await dragBy(page, page.getByTestId("vertex-1"), 40, 10);
   let layer = Object.values((await storedComp(page)).layers)[0];
   const moved = layer?.masks[0]?.path.v.points[1]?.p as [number, number];
@@ -105,8 +105,9 @@ test("masks, motion path and curves are shaped by hand", async ({ page }) => {
   await time.press("Enter");
   await field(page, "Position X").fill("1400");
   await field(page, "Position X").press("Enter");
+  // Short, so that the handle does not land on the one that scales the layer.
   await page.keyboard.down("Alt");
-  await dragBy(page, page.getByTestId("path-key-1"), 0, -60);
+  await dragBy(page, page.getByTestId("path-key-1"), 0, -36);
   await page.keyboard.up("Alt");
   await expect(page.getByTestId("tangent-in-1")).toBeVisible();
   await dragBy(page, page.getByTestId("tangent-in-1"), -30, 20);

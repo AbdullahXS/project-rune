@@ -1,7 +1,11 @@
 import { lazy, Suspense, useState } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { Region } from "../engine/Region.tsx";
-import { Segmented } from "../ui/primitives.tsx";
+import { Glide, Segmented } from "../ui/primitives.tsx";
+import { workspaceOf } from "../workspaces/registry.ts";
+import { type LeftTab, setupOf } from "../workspaces/setup.ts";
+import { useWorkspaceView, workspaceView } from "../workspaces/view-state.ts";
+import { startRename } from "./controls/NameTitle.tsx";
 import { LayerTree } from "./layers/LayerTree.tsx";
 import { SectionOutline } from "./layers/SectionOutline.tsx";
 import { PagesPanel } from "./pages/PagesPanel.tsx";
@@ -20,11 +24,20 @@ const ComponentsPanel = lazy(() =>
   import("./components/ComponentsPanel.tsx").then((m) => ({ default: m.ComponentsPanel })),
 );
 
+const TAB: Record<LeftTab, string> = {
+  layers: "Layers",
+  assets: "Assets",
+  components: "Components",
+};
+
 export function LeftPanel() {
   const mode = useEditor((s) => s.mode);
   const artboard = useEditor((s) => Boolean(s.doc.pages[s.activePageId]?.artboard));
   const [allLayers, setAllLayers] = useState(false);
-  const [dnaOpen, setDnaOpen] = useState(false);
+  const dnaOpen = useWorkspaceView((v) => v.swatches);
+  const setDnaOpen = (swatches: boolean) => workspaceView.setState({ swatches });
+  const workspace = useEditor((s) => workspaceOf(s.doc).id);
+  const { tabs } = setupOf(workspace);
   // A composition lists its layers in its timeline and adds pictures from "Add".
   const composing = useEditor((s) => Boolean(s.compositionId));
   // A page of sections is easier to read as pictures; free artboards have no sections.
@@ -38,17 +51,14 @@ export function LeftPanel() {
         </Region>
       </Suspense>
       {composing ? null : (
-        <Tabs className="panel-tabs">
+        <Tabs key={workspace} defaultSelectedKey={tabs[0]} className="panel-tabs">
           <TabList aria-label="Library" className="tab-list">
-            <Tab id="layers" className="tab">
-              Layers
-            </Tab>
-            <Tab id="assets" className="tab">
-              Assets
-            </Tab>
-            <Tab id="components" className="tab">
-              Components
-            </Tab>
+            {tabs.map((id) => (
+              <Tab key={id} id={id} className="tab">
+                <Glide />
+                {TAB[id]}
+              </Tab>
+            ))}
           </TabList>
           <TabPanel id="layers" className="tab-panel">
             {outline ? (
@@ -62,13 +72,7 @@ export function LeftPanel() {
                 ]}
               />
             ) : null}
-            {outline && !allLayers ? (
-              <SectionOutline
-                onRename={() => document.querySelector<HTMLInputElement>(".eh-name")?.focus()}
-              />
-            ) : (
-              <LayerTree />
-            )}
+            {outline && !allLayers ? <SectionOutline onRename={startRename} /> : <LayerTree />}
           </TabPanel>
           <TabPanel id="assets" className="tab-panel">
             <Suspense fallback={<p className="hint">Loading…</p>}>
@@ -86,7 +90,7 @@ export function LeftPanel() {
           </TabPanel>
         </Tabs>
       )}
-      <SystemBar open={dnaOpen} onToggle={() => setDnaOpen((v) => !v)} />
+      <SystemBar open={dnaOpen} onToggle={() => setDnaOpen(!dnaOpen)} />
       {dnaOpen ? (
         <Suspense fallback={null}>
           <Region name="Design system">

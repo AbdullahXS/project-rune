@@ -25,6 +25,11 @@ export const ICONS: readonly IconInfo[] = ICON_DATA.map(([name, keywords]) => ({
 export function iconAsset(name: string, options: IconOptions = {}): VectorAsset {
   const icon = byName.get(name);
   if (!icon) throw new Error(`Unknown icon: ${name}`);
+  return iconFromPath(name, icon.d, options);
+}
+
+/** An outline on the 24×24 icon grid as an asset. */
+export function iconFromPath(name: string, d: string, options: IconOptions = {}): VectorAsset {
   const ids = options.ids ?? createId;
   const id = ids("v");
   return {
@@ -36,7 +41,7 @@ export function iconAsset(name: string, options: IconOptions = {}): VectorAsset 
       [id]: {
         id,
         type: "path",
-        d: icon.d,
+        d,
         fill: "none",
         stroke: options.stroke ?? { token: "color.text" },
         strokeWidth: options.strokeWidth ?? 2,

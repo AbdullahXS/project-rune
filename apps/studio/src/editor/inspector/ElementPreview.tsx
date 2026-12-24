@@ -19,6 +19,7 @@ const HUGS = new Set(["button", "link", "icon"]);
 export function ElementPreview({
   nodeId,
   look,
+  play = "",
   style: worn,
   height = 56,
   settle = 0,
@@ -27,6 +28,8 @@ export function ElementPreview({
   nodeId: string;
   /** Values on top of what the element has now. */
   look: StyleProps;
+  /** Rules that move it, while there are any. */
+  play?: string;
   /** Shown instead of everything it wears now. */
   style?: StyleSet;
   height?: number;
@@ -50,7 +53,7 @@ export function ElementPreview({
   const forced = useRef<HTMLStyleElement | null>(null);
   const [cell, setCell] = useState(0);
   const [behind, setBehind] = useState("");
-  const css = useMemo(() => forcedCss(nodeId, look), [nodeId, look]);
+  const css = useMemo(() => `${forcedCss(nodeId, look)}\n${play}`, [nodeId, look, play]);
   const latest = useRef(css);
   latest.current = css;
 

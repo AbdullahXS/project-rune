@@ -9,6 +9,7 @@ import { bindPageLifecycle, createEditorStore, type EditorStore } from "../store
 import { dropLeftover, readLeftover } from "../store/leftover.ts";
 import { getSyncEngine } from "../sync/instance.ts";
 import { Button } from "../ui/primitives.tsx";
+import { openInWorkspace } from "../workspaces/opening.ts";
 import { Editor } from "./Editor.tsx";
 import { ReopenEditorContext } from "./reopen-context.tsx";
 import { EditorStoreContext } from "./store-context.tsx";
@@ -147,6 +148,7 @@ export function EditorRoute({ id }: { id: string }) {
       });
       void sync.notifyLocalChange(id);
       unbind = bindPageLifecycle(store, platform.beforeClose?.bind(platform));
+      openInWorkspace(store);
       setState({ status: "ready", store });
     })().catch((error) => {
       const { message } = reportError(error, "open project");

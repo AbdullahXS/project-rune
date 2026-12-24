@@ -1,11 +1,12 @@
 /** What is selected: its kind, its name, lock, hide, and everything that can be done with it. */
 import type { RuneNode } from "@rune/document";
-import { Columns2, Ellipsis, Eye, EyeOff, ListChecks, Lock, Unlock } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Columns2, Ellipsis, Eye, EyeOff, ListChecks, Lock, Pencil, Unlock } from "lucide-react";
+import { useState } from "react";
 import { Button as RacButton } from "react-aria-components";
 import { Menu, MenuItem } from "../../ui/primitives.tsx";
 import { run } from "../commands.ts";
 import { IconToggle } from "../controls/index.tsx";
+import { NameTitle, startRename } from "../controls/NameTitle.tsx";
 import { nodeActions } from "../node-actions.ts";
 import { NODE_ICON, nodeLabel, typeLabel } from "../node-meta.tsx";
 import { useEditorStore } from "../store-context.tsx";
@@ -35,7 +36,19 @@ export function ElementHeader({ nodes }: { nodes: readonly RuneNode[] }) {
             <Icon size={16} strokeWidth={1.5} aria-hidden />
             <span className="sr-only">{kind}</span>
           </span>
-          <NameField key={node.id} node={node} />
+          <NameTitle
+            key={node.id}
+            label="Name"
+            className="eh-title"
+            name={node.name ?? nodeLabel(node, "guided")}
+            onRename={(name) =>
+              run(
+                store,
+                [{ type: "node.rename", params: { nodeId: node.id, name: name || null } }],
+                "Rename",
+              )
+            }
+          />
         </>
       ) : (
         <h2 className="eh-title">{nodes.length} elements selected</h2>
@@ -80,6 +93,11 @@ function HeaderItems({ onCompare, onPaste }: { onCompare?: () => void; onPaste: 
   return (
     <>
       {onCompare ? (
+        <MenuItem id="rename" icon={Pencil} hint="F2" onAction={startRename}>
+          Rename
+        </MenuItem>
+      ) : null}
+      {onCompare ? (
         <MenuItem id="compare" icon={Columns2} onAction={onCompare}>
           Compare two looks
         </MenuItem>
@@ -101,37 +119,5 @@ function HeaderItems({ onCompare, onPaste }: { onCompare?: () => void; onPaste: 
         </MenuItem>
       ))}
     </>
-  );
-}
-
-function NameField({ node }: { node: RuneNode }) {
-  const store = useEditorStore();
-  const [draft, setDraft] = useState(node.name ?? "");
-  useEffect(() => setDraft(node.name ?? ""), [node.name]);
-  return (
-    <input
-      className="eh-name"
-      aria-label="Name"
-      value={draft}
-      maxLength={120}
-      placeholder={nodeLabel({ ...node, name: undefined } as unknown as RuneNode, "guided")}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        run(
-          store,
-          [
-            {
-              type: "node.rename",
-              params: { nodeId: node.id, name: e.target.value.trim() || null },
-            },
-          ],
-          "Rename",
-          `name:${node.id}`,
-        );
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-      }}
-    />
   );
 }

@@ -1,13 +1,40 @@
-/* Editor controls. Filled fields, one hairline between groups, no boxes inside boxes. */
+/* Editor controls. Fields look like fields, values like text; one hairline between groups. */
+[data-hue="arrange"] {
+  --hue: var(--hue-arrange);
+}
+[data-hue="text"] {
+  --hue: var(--hue-text);
+}
+[data-hue="paint"] {
+  --hue: var(--hue-paint);
+}
+[data-hue="draw"] {
+  --hue: var(--hue-draw);
+}
+[data-hue="media"] {
+  --hue: var(--hue-media);
+}
+[data-hue="motion"] {
+  --hue: var(--hue-motion);
+}
+[data-hue="parts"] {
+  --hue: var(--hue-parts);
+}
 .ct-section {
   border-top: 1px solid var(--border);
+}
+.ct-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--hue, var(--text-muted));
 }
 .ct-head {
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 42px;
-  padding: 0 calc(var(--pad) - 6px) 0 var(--pad);
+  min-height: 52px;
+  padding: 4px calc(var(--pad) - 6px) 0 var(--pad);
 }
 .ct-head h3 {
   flex: 1;
@@ -17,11 +44,12 @@
 .ct-head h3 button {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   width: 100%;
-  height: 28px;
+  min-height: 32px;
   padding: 0;
   border: 0;
+  border-radius: 6px;
   background: none;
   color: var(--text);
   font: inherit;
@@ -37,8 +65,8 @@
   color: var(--text-faint);
   opacity: 0;
   transition:
-    opacity var(--dur),
-    transform var(--dur);
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
 }
 .ct-head:hover .ct-fold,
 .ct-head h3 button:focus-visible .ct-fold,
@@ -50,13 +78,43 @@
 }
 .ct-summary {
   color: var(--text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 .ct-body {
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
-  padding: 0 var(--pad) calc(var(--pad) + 2px);
+  gap: calc(var(--gap) + 4px);
+  padding: 4px var(--pad) calc(var(--pad) + 8px);
+}
+/* Opening and closing by hand; what is merely shown with another element does not move. */
+.ct-body[data-fold] {
+  interpolate-size: allow-keywords;
+  animation: ct-fold-in calc(var(--dur) * 1.25) var(--ease) both;
+}
+.ct-body[data-fold="out"] {
+  animation-name: ct-fold-out;
+}
+@keyframes ct-fold-in {
+  from {
+    height: 0;
+    padding-block: 0;
+    overflow: clip;
+    opacity: 0;
+  }
+  to {
+    overflow: clip;
+  }
+}
+@keyframes ct-fold-out {
+  from {
+    overflow: clip;
+  }
+  to {
+    height: 0;
+    padding-block: 0;
+    overflow: clip;
+    opacity: 0;
+  }
 }
 .ct-row {
   display: flex;
@@ -65,7 +123,7 @@
 }
 .ct-caption {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .ct-cells {
   display: flex;
@@ -76,6 +134,78 @@
   flex: 1 1 0;
   min-width: 0;
 }
+.ct-named {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.ct-label {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ct-label[data-scrub] {
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.ct-label[data-scrub]:hover {
+  color: var(--text);
+}
+.ct-line {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+.ct-line > .ct-label {
+  flex: 0 0 52px;
+}
+.ct-line > :not(.ct-label) {
+  flex: 1;
+  min-width: 0;
+}
+/* A measurement: no box, so nobody tries to type into it. */
+.ct-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  min-height: var(--row);
+  padding-top: calc((var(--row) - 18px) / 2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.ct-read-value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.ct-read-note {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ct-text-action {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.ct-text-action[data-hovered] {
+  text-decoration: underline;
+}
+.ct-text-action[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 .ct-field {
   position: relative;
   display: flex;
@@ -85,16 +215,16 @@
   padding: 0 2px 0 8px;
   border-radius: var(--radius);
   background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--field-edge);
   color: var(--text-muted);
 }
 .ct-field:hover {
-  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--text-faint);
 }
 .ct-field:focus-within {
   outline: 2px solid var(--focus);
   outline-offset: -1px;
 }
-.ct-field > svg,
 .ct-prefix,
 .ct-unit {
   flex: none;
@@ -102,11 +232,11 @@
 }
 .ct-prefix {
   min-width: 10px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .ct-unit {
   padding-right: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 .ct-field .si-input {
@@ -120,9 +250,6 @@
   outline: none;
   box-shadow: none;
   font-variant-numeric: tabular-nums;
-}
-.ct-field .si-input[data-scrub]:not(:focus) {
-  cursor: ew-resize;
 }
 /* The value the element has is a value, not a hint: it reads like one, only quieter. */
 .ct-field .si-input::placeholder,
@@ -150,7 +277,7 @@
   flex: 1 0 100%;
   margin: 0 0 4px;
   color: var(--danger);
-  font-size: 11px;
+  font-size: 12px;
 }
 .ct-icons {
   display: flex;
@@ -180,8 +307,58 @@
   background: var(--bg-hover);
 }
 .ct-icon[data-on] {
+  color: var(--hue, var(--text));
+  background: color-mix(in srgb, var(--hue, var(--text)) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue, transparent) 55%, transparent);
+}
+/* The name of an icon, for those who ask for names (Settings > Appearance). */
+.ct-name {
+  display: none;
+}
+[data-names] .ct-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: auto;
+  min-height: 44px;
+  padding: 4px 3px;
+}
+[data-names] .ct-icon:not(.ct-icons > *) {
+  width: auto;
+  min-width: 28px;
+}
+[data-names] .ct-icons {
+  flex-wrap: wrap;
+}
+[data-names] .ct-icons > .ct-icon {
+  flex: 1 1 56px;
+  height: auto;
+}
+[data-names] .ct-icon .ct-name {
+  display: block;
+  max-width: 88px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 14px;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+.ct-icons[data-words] > .ct-icon {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: calc(var(--row) - 4px);
+  padding: 0 6px;
+  font: inherit;
+  font-size: 12px;
+}
+.ct-icons[data-words] .ct-name {
+  display: block;
+}
+/* The hue marks it; the word itself stays in the colour that reads best. */
+.ct-icon[data-on] .ct-name {
   color: var(--text);
-  background: var(--bg-active, var(--bg-hover));
 }
 .ct-icon.ct-icon:active {
   background: var(--bg-active);
@@ -235,7 +412,7 @@
   border-radius: 6px;
 }
 .ct-track-fill {
-  background: var(--accent);
+  background: var(--hue, var(--accent));
 }
 .ct-thumb {
   top: 50%;
@@ -261,6 +438,7 @@
   border: 0;
   border-radius: var(--radius);
   background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--field-edge);
   color: var(--text);
   font: inherit;
   font-size: 12px;
@@ -298,12 +476,19 @@
   flex-wrap: wrap;
   padding-right: 8px;
 }
+.ct-slider-name[data-whole] {
+  grid-column: 1 / -1;
+}
+.ct-slider-end {
+  grid-row: 3;
+  color: var(--text-muted);
+}
 .wf-input {
   flex: 1 1 0;
   width: 0;
   min-width: 60px;
   height: var(--row);
-  padding: 0 0 0 8px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--text);
@@ -311,18 +496,12 @@
   font-size: 12px;
   outline: none;
 }
-.wf > .wf-input:first-child {
-  padding-left: 0;
-}
 .wf-input::placeholder {
   color: var(--text-muted);
   opacity: 1;
 }
 .wf[data-lines] {
   align-items: flex-start;
-}
-.wf[data-lines] > svg {
-  margin-top: calc((var(--row) - 14px) / 2);
 }
 .wf[data-lines] > .wf-input {
   height: auto;
@@ -365,7 +544,7 @@
   width: 12px;
   border-radius: 50%;
   background: var(--text-muted);
-  transition: transform 120ms ease-out;
+  transition: transform var(--dur) var(--ease);
 }
 .sw:checked {
   background: var(--accent);
@@ -388,6 +567,7 @@
   padding: 6px;
   border-radius: var(--radius);
   background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--field-edge);
 }
 .pic-thumb {
   display: grid;
@@ -434,4 +614,75 @@
   margin-left: -24px;
   color: var(--text-faint);
   pointer-events: none;
+}
+
+/* A name: a heading until it is renamed */
+.nt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nt-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--row);
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.nt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nt-row > .nt {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Hover, press and choice move at one pace. */
+.ct-icon,
+.ct-drop,
+.ct-field,
+.ct-open,
+.ct-label,
+.ct-text-action,
+.ct-head h3 button,
+.pic-field,
+.sw {
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.ct-icon > svg {
+  transition: transform var(--dur) var(--ease);
+}
+.ct-icon[data-pressed] > svg {
+  transform: scale(0.9);
+}
+:is(.ct-open, .pic-field):hover {
+  box-shadow: inset 0 0 0 1px var(--text-faint);
+}
+.ct-head h3 button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ct-icon,
+  .ct-icon > svg,
+  .ct-fold,
+  .ct-field,
+  .ct-open {
+    transition: none;
+  }
 }

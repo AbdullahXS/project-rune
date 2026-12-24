@@ -71,6 +71,15 @@ const loopFrames = (preset: keyof typeof LOOP_MS, f: number): string =>
     sway: `0%,100%{rotate:${round(-2 * f)}deg}50%{rotate:${round(2 * f)}deg}`,
   })[preset];
 
+/** The project's intensity, made weaker or stronger for one effect. */
+const amountOf = (f: number, strength: number | undefined) =>
+  f * (finite(strength) ? Math.min(3, Math.max(0.25, strength)) : 1);
+/** Two elements with the same movement at another strength need keyframes of their own. */
+const nameOf = (preset: string, strength: number | undefined) =>
+  finite(strength) && strength !== 1
+    ? `rm-${preset}-${Math.round(strength * 100)}`
+    : `rm-${preset}`;
+
 interface Reveal {
   id: string;
   animation: string;
@@ -83,6 +92,7 @@ export function compileMotion(
   options: { mode: "canvas" | "export" },
 ): MotionOutput {
   const f = FACTOR[doc.dna.motion.intensity] ?? 0;
+  const base = f;
   const classes = new Map<string, string[]>();
   const empty = { css: "", classes, needsScript: false };
   if (f === 0) return empty;
@@ -105,8 +115,8 @@ export function compileMotion(
 
     const entrance = full ? motion.entrance : undefined;
     if (entrance) {
-      const name = `rm-${entrance.preset}`;
-      const frames = entranceFrom(entrance.preset, f);
+      const name = nameOf(entrance.preset, entrance.strength);
+      const frames = entranceFrom(entrance.preset, amountOf(f, entrance.strength));
       const delay = finite(entrance.delay) ? entrance.delay : 0;
       const stagger = finite(entrance.stagger) ? entrance.stagger : 0;
       const timing = (ms: number) =>
@@ -124,6 +134,7 @@ export function compileMotion(
 
     if (motion.hover) {
       const { preset } = motion.hover;
+      const f = amountOf(base, motion.hover.strength);
       const accent = Object.entries(doc.dna.color).find(([, c]) => c.role === "accent")?.[0];
       const effect = {
         lift: `translate:0 ${round(-4 * f)}px`,
@@ -148,8 +159,9 @@ export function compileMotion(
     if (!full) continue;
     if (motion.loop) {
       const { preset } = motion.loop;
-      const name = `rm-${preset}`;
-      keyframes.set(name, `@keyframes ${name}{${loopFrames(preset, f)}}`);
+      const name = nameOf(preset, motion.loop.strength);
+      const frames = loopFrames(preset, amountOf(f, motion.loop.strength));
+      keyframes.set(name, `@keyframes ${name}{${frames}}`);
       const curve = preset === "spin" ? "linear" : "ease-in-out";
       const animation = `${name} ${duration(motion.loop.duration, LOOP_MS[preset])} ${curve} infinite`;
       loops.set(id, animation);

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
@@ -142,8 +143,8 @@ test("artboard: PNG and SVG match the exported page", async ({ page, baseURL }) 
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Poster");
-  await page.getByText("Graphic", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("Social media", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await page.locator('iframe[title="Page preview"]').waitFor();
   // A wrapping paragraph, a shape and an icon.
   await page.getByRole("tab", { name: "Assets" }).click();
@@ -544,4 +545,165 @@ test("a PDF holds the pages as drawn, with words and links that work", async ({ 
     .join("");
   expect(text).toContain(heading.split(/\s+/).join(" "));
   expect(raw).toContain("/MediaBox [0 0 1080 ");
+});
+
+/** Opens the picture with the browser's own decoder, which had no part in writing it. */
+const decode = (page: Page, bytes: Buffer, type: string) =>
+  page.evaluate(
+    async ([data, type]) => {
+      const buffer = await (await fetch(`data:${type};base64,${data}`)).arrayBuffer();
+      const Decoder = (window as unknown as { ImageDecoder: new (o: object) => any }).ImageDecoder;
+      const decoder = new Decoder({ data: buffer, type });
+      await decoder.completed;
+      const { image } = await decoder.decode();
+      const size = [image.displayWidth, image.displayHeight];
+      image.close();
+      return { size, frames: decoder.tracks.selectedTrack.frameCount as number };
+    },
+    [bytes.toString("base64"), type!] as const,
+  );
+
+test("every other format of the dialog opens as what it says it is", async ({ page }) => {
+  test.setTimeout(240_000);
+  await createProject(page, "Formats");
+  await insertSection(page, PATTERNS.hero);
+  await waitSaved(page);
+  await openExport(page);
+  const pick = (name: string) => page.getByRole("radio", { name, exact: true }).check();
+  const width = page.getByRole("dialog").getByRole("textbox", { name: "Width", exact: true });
+
+  await pick("BMP");
+  await width.fill("300");
+  const bmp = await exportFile(page);
+  expect((await decode(page, bmp.bytes, "image/bmp")).size[0]).toBe(300);
+  await pick("WebP");
+  expect((await decode(page, (await exportFile(page)).bytes, "image/webp")).size[0]).toBe(300);
+  if (await page.getByRole("radio", { name: "AVIF", exact: true }).count()) {
+    await pick("AVIF");
+    expect((await decode(page, (await exportFile(page)).bytes, "image/avif")).size[0]).toBe(300);
+  }
+  await pick("JPEG");
+  await page.getByRole("checkbox", { name: "Progressive" }).check();
+  expect((await decode(page, (await exportFile(page)).bytes, "image/jpeg")).size[0]).toBe(300);
+  await pick("TIFF");
+  const tiff = (await exportFile(page)).bytes;
+  expect(tiff.subarray(0, 4).toString("latin1")).toBe("II*\0");
+
+  await pick("Icon set");
+  const icons = unzipSync((await exportFile(page)).bytes);
+  expect(Object.keys(icons)).toEqual(
+    expect.arrayContaining(["favicon.ico", "site.webmanifest", "head.html"]),
+  );
+  expect(
+    await page.evaluate(async (data) => {
+      const blob = await (await fetch(`data:image/x-icon;base64,${data}`)).blob();
+      return (await createImageBitmap(blob)).width;
+    }, Buffer.from(icons["favicon.ico"]!).toString("base64")),
+  ).toBeGreaterThan(0);
+
+  await pick("Sprite sheet");
+  const sprite = unzipSync((await exportFile(page)).bytes);
+  const sheet = JSON.parse(Buffer.from(sprite["sprites.json"]!).toString()) as { frames: object };
+  expect(Object.keys(sheet.frames).length).toBeGreaterThan(0);
+  await decode(page, Buffer.from(sprite["sprites.png"]!), "image/png");
+
+  await pick("Contact sheet");
+  await decode(page, (await exportFile(page)).bytes, "image/png");
+
+  await pick("Design tokens");
+  const tokens = unzipSync((await exportFile(page)).bytes);
+  expect(Object.keys(tokens).sort()).toEqual([
+    "tailwind.css",
+    "tokens.css",
+    "tokens.json",
+    "tokens.scss",
+  ]);
+
+  /** Parsed as XML by the browser: any fault shows as a parsererror element. */
+  const wellFormed = (xml: string) =>
+    page.evaluate(
+      (xml) =>
+        !new DOMParser().parseFromString(xml, "application/xml").getElementsByTagName("parsererror")
+          .length,
+      xml,
+    );
+
+  await pick("PowerPoint");
+  const deck = unzipSync((await exportFile(page)).bytes);
+  const slide = Buffer.from(deck["ppt/slides/slide1.xml"]!).toString();
+  expect(await wellFormed(slide)).toBe(true);
+  // The words are text a person can edit, not a picture of text.
+  expect(slide).toMatch(/<a:t>[^<]+<\/a:t>/);
+
+  await pick("Email HTML");
+  const mail = unzipSync((await exportFile(page)).bytes);
+  const html = Buffer.from(mail["index.html"]!).toString();
+  expect(await wellFormed(html.replace(/<!DOCTYPE[^>]*>/i, ""))).toBe(true);
+  expect(html).toContain("<table");
+  expect(html).not.toMatch(/<script|<link |class="rp-/);
+});
+
+test("a composition as GIF, animated PNG, animated WebP and Lottie", async ({ page }) => {
+  test.setTimeout(240_000);
+  await createProject(page, "Moving");
+  await page
+    .getByRole("region", { name: "Compositions" })
+    .getByRole("button", { name: "New composition" })
+    .click();
+  await page.getByRole("textbox", { name: "Seconds" }).fill("1");
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+  await expect(page.getByTestId("stage")).toBeVisible();
+  await page.getByRole("button", { name: "Add layer" }).click();
+  await page.getByRole("menuitem", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export" });
+  const choose = (name: string, label: string) =>
+    dialog.getByRole("combobox", { name, exact: true }).selectOption({ label });
+  const save = async () => {
+    const event = page.waitForEvent("download", { timeout: 90_000 });
+    await dialog.getByRole("button", { name: "Export" }).click();
+    const file = await event;
+    return readFile((await file.path())!);
+  };
+
+  await choose("Export as", "Animated picture");
+  await dialog.getByRole("combobox", { name: "Size" }).selectOption("0.25");
+  await choose("Frames a second", "10");
+  // A still shape is one picture, which a GIF holds once for the whole second.
+  const gif = await decode(page, await save(), "image/gif");
+  expect(gif.size).toEqual([480, 270]);
+  await choose("Format", "Animated PNG");
+  expect((await decode(page, await save(), "image/png")).frames).toBe(10);
+  await choose("Format", "Animated WebP");
+  expect((await decode(page, await save(), "image/webp")).frames).toBe(10);
+
+  await choose("Export as", "Lottie");
+  await expect(dialog.getByText("Everything in this composition is in the file.")).toBeVisible();
+  const json = (await save()).toString();
+
+  // Played by the reference player.
+  const player = createRequire(import.meta.url).resolve("lottie-web/build/player/lottie.min.js");
+  await page.addScriptTag({ path: player });
+  const drawn = await page.evaluate(async (json) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const lottie = (window as unknown as { lottie: any }).lottie;
+    const animation = lottie.loadAnimation({
+      container: host,
+      renderer: "svg",
+      autoplay: false,
+      animationData: JSON.parse(json),
+    });
+    await new Promise((done) =>
+      animation.isLoaded ? done(null) : animation.addEventListener("DOMLoaded", done),
+    );
+    animation.goToAndStop(0, true);
+    const paths = [...host.querySelectorAll("path")].filter((p) => p.getAttribute("d")).length;
+    const frames = animation.totalFrames as number;
+    animation.destroy();
+    host.remove();
+    return { paths, frames };
+  }, json);
+  expect(drawn.frames).toBe(30);
+  expect(drawn.paths).toBeGreaterThan(0);
 });

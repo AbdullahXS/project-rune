@@ -2,6 +2,7 @@
 import {
   type CatalogEntry,
   catalogFor,
+  entriesIn,
   entrySizes,
   getEntry,
   LOOKS,
@@ -18,9 +19,13 @@ import {
   toPx,
   type Unit,
 } from "@rune/patterns/sizes";
+import { type WorkspaceId, workspaceInfo } from "../../workspaces/registry.ts";
+import { setupOf } from "../../workspaces/setup.ts";
 import { BLANK } from "./project-builder.ts";
 
 export interface SetupState {
+  workspace: WorkspaceId;
+  /** Follows from the workspace. */
   kind: ProjectKind;
   templateId: string;
   /** Null until the person types a name of their own. */
@@ -36,9 +41,13 @@ export interface SetupState {
   orientation: Orientation | null;
   /** Frame keys left out. */
   excluded: readonly string[];
+  /** Films only. Null: the workspace's own. */
+  fps: number | null;
+  seconds: string | null;
 }
 
 export const initialState: SetupState = {
+  workspace: "website",
   kind: "website",
   templateId: BLANK,
   name: null,
@@ -50,17 +59,34 @@ export const initialState: SetupState = {
   custom: { width: "1200", height: "800", unit: "px" },
   orientation: null,
   excluded: [],
+  fps: null,
+  seconds: null,
 };
+
+/** The first choices of one kind of work. */
+export const startIn = (workspace: WorkspaceId): SetupState => ({
+  ...initialState,
+  workspace,
+  kind: workspaceInfo(workspace)?.kind ?? "graphic",
+});
 
 export const CUSTOM = "custom";
 
 /** Another type or template starts from its own size and screens; colour and font choices stay. */
 export const choose = (
   state: SetupState,
-  change: { kind: ProjectKind } | { templateId: string },
+  change: { workspace: WorkspaceId } | { templateId: string },
 ): SetupState => ({
   ...state,
-  ...("kind" in change ? { kind: change.kind, templateId: BLANK } : change),
+  ...("workspace" in change
+    ? {
+        workspace: change.workspace,
+        kind: workspaceInfo(change.workspace)?.kind ?? "graphic",
+        templateId: BLANK,
+        fps: null,
+        seconds: null,
+      }
+    : change),
   deviceId: null,
   sizeId: null,
   orientation: null,
@@ -72,8 +98,7 @@ export const entryOf = (s: SetupState): CatalogEntry | undefined =>
 
 export function defaultName(s: SetupState): string {
   const entry = entryOf(s);
-  if (entry) return entry.name;
-  return { website: "Untitled website", ui: "Untitled app", graphic: "Untitled graphic" }[s.kind];
+  return entry?.name ?? setupOf(s.workspace).untitled;
 }
 
 export const nameOf = (s: SetupState) => s.name ?? defaultName(s);
@@ -95,7 +120,7 @@ export function deviceOf(s: SetupState) {
 
 export function sizeIdOf(s: SetupState): string {
   const entry = entryOf(s);
-  return s.sizeId ?? entry?.sizes?.[0] ?? "social";
+  return s.sizeId ?? entry?.sizes?.[0] ?? setupOf(s.workspace).sizes[0] ?? "social";
 }
 
 export const templateSizes = (entry: CatalogEntry): SizePreset[] => entrySizes(entry);
@@ -123,6 +148,15 @@ export function sizeOf(s: SetupState): Size | null {
   return { width: size.width, height: size.height };
 }
 
+/** Rate and length of a film, or null while the length is not usable. */
+export function filmOf(s: SetupState): { fps: number; seconds: number } | null {
+  const film = setupOf(s.workspace).film;
+  if (!film) return null;
+  const seconds = s.seconds === null ? film.seconds : Number(s.seconds);
+  if (!(seconds >= 1 && seconds <= 3600)) return null;
+  return { fps: s.fps ?? film.fps, seconds };
+}
+
 export const includeOf = (s: SetupState): string[] | undefined => {
   const entry = entryOf(s);
   if (!entry || s.excluded.length === 0) return undefined;
@@ -141,9 +175,24 @@ export function toggleFrame(s: SetupState, key: string): SetupState {
 
 export const lookOf = (entry: CatalogEntry | undefined) => entry?.look ?? LOOKS.neutral;
 
-export function visibleEntries(kind: ProjectKind, category: string, query: string): CatalogEntry[] {
+/** Templates of a workspace: by category for graphics, everything of the kind for the others. */
+export function entriesFor(workspace: WorkspaceId): CatalogEntry[] {
+  const { categories } = setupOf(workspace);
+  return categories.length
+    ? entriesIn(categories)
+    : catalogFor(workspaceInfo(workspace)?.kind ?? "website");
+}
+export const categoriesOf = (workspace: WorkspaceId): string[] => [
+  ...new Set([...setupOf(workspace).categories, ...entriesFor(workspace).map((e) => e.category)]),
+];
+
+export function visibleEntries(
+  workspace: WorkspaceId,
+  category: string,
+  query: string,
+): CatalogEntry[] {
   const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  return catalogFor(kind).filter((e) => {
+  return entriesFor(workspace).filter((e) => {
     if (category && e.category !== category) return false;
     const text = `${e.name} ${e.category} ${e.description} ${e.keywords}`.toLocaleLowerCase();
     return words.every((w) => text.includes(w));

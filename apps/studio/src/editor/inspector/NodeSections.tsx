@@ -5,7 +5,7 @@ import {
   type RuneDocument,
   type RuneNode,
 } from "@rune/document";
-import { Accessibility, ChevronDown, Hash, Image as ImageIcon, Upload } from "lucide-react";
+import { ChevronDown, Image as ImageIcon, Upload } from "lucide-react";
 import { useState } from "react";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { IMAGE_ACCEPT, importImage } from "../../features/assets/import.ts";
@@ -117,7 +117,6 @@ export function ImageFields({ node }: { node: Of<"image"> }) {
         <WordField
           key={`${node.id}-alt`}
           label="Alt text"
-          icon={Accessibility}
           placeholder="Describe the picture"
           multiline
           value={node.a11y?.alt ?? ""}
@@ -142,7 +141,6 @@ export function NamingFields({ node }: { node: RuneNode }) {
         <WordField
           key={`${node.id}-anchor`}
           label="Anchor"
-          icon={Hash}
           value={node.anchor ?? ""}
           apply={(v) =>
             run(
@@ -157,7 +155,6 @@ export function NamingFields({ node }: { node: RuneNode }) {
         <WordField
           key={`${node.id}-label`}
           label="Accessible label"
-          icon={Accessibility}
           placeholder="Name for screen readers"
           value={node.a11y?.label ?? ""}
           apply={(label) =>

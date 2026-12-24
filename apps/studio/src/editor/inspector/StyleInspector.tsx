@@ -1,13 +1,13 @@
 import type { Operation, RuneNode, StyleKey, StyleState } from "@rune/document";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useMemo, useState } from "react";
 import { Region } from "../../engine/Region.tsx";
+import { SectionOrder } from "../../workspaces/SectionOrder.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import "./inspector.css";
 import "./inspector-shell.css";
 import { useEffective } from "./effective.ts";
 import { useStateOnCanvas } from "./live-element.ts";
 import { ArrangePanel } from "./panels/ArrangePanel.tsx";
-import { GuidedPanel } from "./panels/GuidedPanel.tsx";
 import { LayoutPanel } from "./panels/LayoutPanel.tsx";
 import { BorderPanel, EffectsPanel, FillPanel } from "./panels/PaintPanel.tsx";
 import { StatesPanel } from "./panels/StatesPanel.tsx";
@@ -17,19 +17,28 @@ import { type StyleChange, StyleContext, type StyleCtx } from "./style-context.t
 import { resolveStyleValue, resolveTarget } from "./style-target.ts";
 import { TargetBar } from "./TargetBar.tsx";
 
+const GuidedPanel = lazy(() =>
+  import("./guided/GuidedPanel.tsx").then((m) => ({ default: m.GuidedPanel })),
+);
+
 /**
  * `nodes` holds every selected node when several are edited together; `node` is the primary.
- * `picture` sits after Arrange, `children` after everything about the look.
+ * `picture` sits after Arrange, `shape`, `motion` and `children` after everything about the look.
+ * Guided puts the first three into its steps.
  */
 export function StyleInspector({
   node,
   nodes: given,
   picture,
+  shape,
+  motion,
   children,
 }: {
   node: RuneNode;
   nodes?: RuneNode[];
   picture?: ReactNode;
+  shape?: ReactNode;
+  motion?: ReactNode;
   children?: ReactNode;
 }) {
   const nodes = useMemo(() => given ?? [node], [given, node]);
@@ -91,48 +100,52 @@ export function StyleInspector({
       <div className="si" data-mode={mode}>
         <TargetBar />
         {mode === "guided" ? (
-          <>
-            <Region name="Guided">
-              <GuidedPanel />
-            </Region>
-            {picture}
-          </>
+          <Region name="Guided">
+            <Suspense fallback={null}>
+              <GuidedPanel picture={picture} shape={shape} />
+            </Suspense>
+          </Region>
         ) : (
           <>
-            {isRoot ? null : (
-              <Region name="Arrange">
-                <ArrangePanel />
-              </Region>
-            )}
+            {/* What is selected comes before what the project is for. */}
             {picture}
-            {has("size") ? (
-              <Region name="Layout">
-                <LayoutPanel />
+            <SectionOrder>
+              {isRoot ? null : (
+                <Region name="Arrange">
+                  <ArrangePanel />
+                </Region>
+              )}
+              {has("size") ? (
+                <Region name="Layout">
+                  <LayoutPanel />
+                </Region>
+              ) : null}
+              {has("typography") ? (
+                <Region name="Text">
+                  <TextPanel />
+                </Region>
+              ) : null}
+              {has("fill") ? (
+                <Region name="Fill">
+                  <FillPanel />
+                </Region>
+              ) : null}
+              {has("border") ? (
+                <Region name="Stroke">
+                  <BorderPanel />
+                </Region>
+              ) : null}
+              {has("effects") ? (
+                <Region name="Effects">
+                  <EffectsPanel />
+                </Region>
+              ) : null}
+              <Region name="States">
+                <StatesPanel />
               </Region>
-            ) : null}
-            {has("typography") ? (
-              <Region name="Text">
-                <TextPanel />
-              </Region>
-            ) : null}
-            {has("fill") ? (
-              <Region name="Fill">
-                <FillPanel />
-              </Region>
-            ) : null}
-            {has("border") ? (
-              <Region name="Stroke">
-                <BorderPanel />
-              </Region>
-            ) : null}
-            {has("effects") ? (
-              <Region name="Effects">
-                <EffectsPanel />
-              </Region>
-            ) : null}
-            <Region name="States">
-              <StatesPanel />
-            </Region>
+            </SectionOrder>
+            {shape}
+            {motion}
           </>
         )}
         {children}

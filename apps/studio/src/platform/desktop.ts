@@ -89,6 +89,7 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
     id: doc.id,
     name: doc.meta.name,
     kind: doc.meta.kind,
+    ...(doc.meta.workspace && { workspace: doc.meta.workspace }),
     updatedAt: new Date().toISOString(),
     pageCount: doc.pageOrder.length,
   });

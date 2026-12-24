@@ -74,7 +74,12 @@ export async function videoFormats(
   return all.filter((_, i) => usable[i]);
 }
 
-type VideoRequest = ExportRequest & { format: VideoFormat; quality: ExportQuality };
+type VideoRequest = ExportRequest & {
+  format: VideoFormat;
+  quality: ExportQuality;
+  /** Bits a second, instead of what the quality would take. */
+  bitrate?: number;
+};
 
 export async function exportVideo(request: VideoRequest): Promise<Blob> {
   try {
@@ -94,7 +99,7 @@ async function exportWith(request: VideoRequest, software: boolean): Promise<Blo
   let output: Output | null = null;
   let sound: Awaited<ReturnType<typeof videoSound>> = null;
   try {
-    const rate = bitrate(format, quality, width, height, fps);
+    const rate = request.bitrate ?? bitrate(format, quality, width, height, fps);
     const encodable = await canEncodeVideo(spec.codec, {
       width,
       height,

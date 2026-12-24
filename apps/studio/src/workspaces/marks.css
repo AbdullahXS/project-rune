@@ -1,0 +1,103 @@
+/* The drawings of the kinds of work, and the colours of the tool families. */
+:is(.ws-mark, .hued)[data-hue="arrange"] {
+  --hue: var(--hue-arrange);
+}
+:is(.ws-mark, .hued)[data-hue="text"] {
+  --hue: var(--hue-text);
+}
+:is(.ws-mark, .hued)[data-hue="paint"] {
+  --hue: var(--hue-paint);
+}
+:is(.ws-mark, .hued)[data-hue="draw"] {
+  --hue: var(--hue-draw);
+}
+:is(.ws-mark, .hued)[data-hue="media"] {
+  --hue: var(--hue-media);
+}
+:is(.ws-mark, .hued)[data-hue="motion"] {
+  --hue: var(--hue-motion);
+}
+:is(.ws-mark, .hued)[data-hue="parts"] {
+  --hue: var(--hue-parts);
+}
+.ws-mark {
+  display: block;
+  flex: none;
+}
+.ws-mark .a {
+  fill: var(--hue);
+}
+.ws-mark .b {
+  fill: color-mix(in srgb, var(--hue) 45%, var(--bg-panel));
+}
+.ws-mark .p {
+  fill: color-mix(in srgb, var(--text) 16%, var(--bg-panel));
+}
+.ws-mark .k {
+  fill: color-mix(in srgb, var(--text) 55%, var(--bg-panel));
+}
+.ws-mark .l {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 55%, var(--bg-panel));
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* The 16 of them, in their groups. */
+.ws-groups {
+  columns: 4 230px;
+  column-gap: 32px;
+  width: min(1180px, 100%);
+}
+.ws-groups section {
+  break-inside: avoid;
+  padding-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ws-groups h2 {
+  margin: 0 0 6px;
+  padding: 0 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ws-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 14px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  outline: none;
+  transition: background 120ms;
+}
+.ws-card:hover {
+  background: var(--bg-hover);
+}
+.ws-card:active {
+  background: var(--bg-active);
+}
+.ws-card:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ws-card strong,
+.ws-card small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-card strong {
+  font-weight: 500;
+}
+.ws-card small {
+  color: var(--text-muted);
+  font-size: 12px;
+}

@@ -148,6 +148,7 @@ test("advanced: exact values, one undo step, background removed and kept on relo
 
   // Dragging shows the change on the page at once; letting go is one step.
   const track = panel.getByRole("group", { name: "Exposure" });
+  await track.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = (await track.boundingBox())!;
   const y = box.y + box.height - 9;
   await page.mouse.move(box.x + box.width / 2, y);

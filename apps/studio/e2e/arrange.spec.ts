@@ -35,11 +35,12 @@ test("arrange: real numbers, proportions, rotation, flip, order and pins", async
   await button(page).click();
   const layout = region(page, "Layout");
   // In the layout the place is shown but belongs to the layout.
-  await expect(field(page, "X")).toHaveValue(/^\d/);
-  await expect(field(page, "X")).toHaveAttribute("readonly", "");
+  const across = page.getByRole("group", { name: "X position" });
+  await expect(across).toContainText(/\d/);
+  await expect(field(page, "X position")).toHaveCount(0);
   const before = (await button(page).boundingBox())!;
   await layout.getByRole("radio", { name: "Free" }).click();
-  await expect(field(page, "X")).not.toHaveAttribute("readonly", "");
+  await expect(field(page, "X position")).toBeEditable();
   await expect
     .poll(async () => Math.abs((await button(page).boundingBox())!.x - before.x))
     .toBeLessThan(2);
@@ -47,15 +48,16 @@ test("arrange: real numbers, proportions, rotation, flip, order and pins", async
   await expect(field(page, "Padding top")).toHaveValue("md");
   await expect(field(page, "Padding left")).toHaveValue("xl");
 
-  await enter(page, "X", "40");
-  await enter(page, "Y", "20+5");
+  await enter(page, "X position", "40");
+  await enter(page, "Y position", "20+5");
   await expect(button(page)).toHaveCSS("left", "40px");
   await expect(button(page)).toHaveCSS("top", "25px");
 
-  await enter(page, "W", "200");
-  await enter(page, "H", "50");
+  await enter(page, "Width", "200");
+  await page.getByRole("button", { name: "Set height" }).click();
+  await enter(page, "Height", "50");
   await page.getByRole("button", { name: "Lock proportions" }).click();
-  await enter(page, "W", "400");
+  await enter(page, "Width", "400");
   await expect(button(page)).toHaveCSS("height", "100px");
 
   await enter(page, "Rotation", "30");
@@ -202,10 +204,13 @@ test("guided asks, advanced measures, and nothing is lost between them", async (
   await purpose.getByRole("radio", { name: "Second choice" }).click();
   await expect(button(page)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(button(page)).toHaveCSS("border-top-width", "1px");
+  await page.getByRole("tab", { name: "Movement" }).click();
+  await page.getByRole("radio", { name: "Pointed at" }).click();
   await page
     .getByRole("radiogroup", { name: "Reaction" })
     .getByRole("radio", { name: "Lift" })
     .click();
+  await page.getByRole("tab", { name: "Space" }).click();
   await page.getByRole("slider", { name: "Space inside" }).press("ArrowRight");
   await expect(field(page, "Padding top")).toHaveCount(0);
   await advancedMode(page);
@@ -328,8 +333,8 @@ test("a pinned shape follows its frame when the frame is really resized", async 
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await field(page, "Name").fill("Pins");
-  await page.getByText("UI design", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("App and UI", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   const shape = canvas(page).locator(".rv");
   const frame = (await page.locator(".canvas-frame-box iframe").first().boundingBox())!;
   await page.keyboard.press("r");
@@ -360,7 +365,7 @@ test("a pinned shape follows its frame when the frame is really resized", async 
   expect(Math.abs((await css("width")) - wide)).toBeLessThan(1);
 
   // Moved after the frame changed: the number typed is the number it gets.
-  await enter(page, "X", "30");
+  await enter(page, "X position", "30");
   await expect.poll(() => css("left")).toBeCloseTo(30, 0);
 
   await page.getByRole("button", { name: /^Horizontal resizing/ }).click();

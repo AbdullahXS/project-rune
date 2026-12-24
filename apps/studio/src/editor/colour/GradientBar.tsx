@@ -192,7 +192,7 @@ export function GradientBar({
           <>
             <Amount
               label="Centre X"
-              prefix="X"
+              caption="Centre across"
               unit="%"
               value={value.x ?? 50}
               min={0}
@@ -201,7 +201,7 @@ export function GradientBar({
             />
             <Amount
               label="Centre Y"
-              prefix="Y"
+              caption="Centre down"
               unit="%"
               value={value.y ?? 50}
               min={0}

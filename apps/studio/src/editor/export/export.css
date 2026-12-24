@@ -3,7 +3,17 @@
   flex-direction: column;
   gap: 12px;
   max-height: min(74vh, 720px);
+}
+/* The footer stays put; what is above it scrolls. */
+.xp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
   overflow: auto;
+}
+.xp-body > * {
+  flex: none;
 }
 .xp fieldset {
   border: 0;
@@ -15,7 +25,7 @@
 .xp h3 {
   margin: 0 0 4px;
   padding: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -173,12 +183,6 @@
     border-left: 0;
   }
 }
-/* Export stays in reach when the dialog has to scroll. */
-.xp-footer {
-  position: sticky;
-  bottom: 0;
-  background: var(--bg-raised);
-}
 .xp-check {
   border-top: 1px solid var(--border);
   padding-top: 8px;
@@ -212,4 +216,50 @@
 }
 .xp-lost[data-focus-visible] {
   outline: 2px solid var(--focus);
+}
+
+.xp-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--text-muted);
+}
+.xp-search .input {
+  width: 100%;
+  min-width: 0;
+}
+.xp-list {
+  max-height: 46vh;
+  overflow: auto;
+  padding: 2px;
+}
+.xp-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  max-width: 60ch;
+}
+.xp-group input[type="range"] {
+  accent-color: var(--accent);
+}
+.xp-options > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.xp-format svg {
+  color: var(--hue-arrange);
+  flex: none;
+}
+.xp-format[data-group="web"] svg,
+.xp-format[data-group="code"] svg {
+  color: var(--hue-parts);
+}
+.xp-format[data-group="share"] svg {
+  color: var(--hue-media);
+}
+.xp-format[data-group="print"] svg,
+.xp-format[data-group="slides"] svg {
+  color: var(--hue-draw);
 }

@@ -1,0 +1,22 @@
+import type { Licence } from "./licence.ts";
+import type { SourceId } from "./sources.ts";
+
+/** What a result is once it is in the project. */
+export type ResultKind = "picture" | "icon" | "font" | "light" | "model";
+
+export interface Result {
+  source: SourceId;
+  id: string;
+  kind: ResultKind;
+  name: string;
+  author?: string;
+  licence: Licence;
+  /** The page a person can visit to check the licence. */
+  page: string;
+  /** Small picture or SVG. Fonts have none: their preview is their own file. */
+  preview?: string;
+  /** A single-colour icon, drawn in the colour of the text. */
+  mono?: boolean;
+  /** A warning the licence does not cover, such as people or trade marks. */
+  caution?: string;
+}

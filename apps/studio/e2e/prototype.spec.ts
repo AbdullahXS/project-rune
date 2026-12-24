@@ -8,8 +8,8 @@ test("prototype: link a button to a frame, see the arrow and click through it", 
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("App");
-  await page.getByText("UI design", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("App and UI", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
 
   // A second screen, and a button on the first.
   const first = await page.locator(".canvas-frame-box").first().getAttribute("data-frame");

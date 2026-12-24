@@ -1,3 +1,4 @@
+import { NameTitle } from "../editor/controls/NameTitle.tsx";
 import { useComposition, useSession, useView } from "./context.tsx";
 import { setOp, trimLayers } from "./edits.ts";
 import { Animators } from "./inspector/Animators.tsx";
@@ -69,17 +70,12 @@ export function CompInspector() {
       {layer.type === "scene" ? <ScenePanel doc={doc} comp={comp} layer={layer} /> : null}
       <Section label="Layer" title={selected.length > 1 ? `${selected.length} layers` : "Layer"}>
         <Line label="Name">
-          <input
-            key={`${layer.id}:${layer.name}`}
-            className="input"
-            aria-label="Layer name"
-            defaultValue={layer.name}
-            maxLength={120}
-            onBlur={(e) => {
-              const name = e.target.value.trim();
-              if (name && name !== layer.name) set("name", name, "Rename layer");
-            }}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          <NameTitle
+            label="Layer name"
+            level="span"
+            name={layer.name}
+            action
+            onRename={(name) => name && set("name", name, "Rename layer")}
           />
         </Line>
         <Line label="In / Out">

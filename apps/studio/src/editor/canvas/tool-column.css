@@ -1,0 +1,242 @@
+/* The tool rail: one target per tool, groups apart, icons in the colour of the family.
+   Every row, gap and hairline is an item of the same column, so a short window tightens the space
+   first, then the rows, and scrolls only after that. */
+.toolbar-wrap > .toolbar {
+  --side: 7px;
+  isolation: isolate;
+  flex: none;
+  width: calc(var(--tool) + 2 * var(--side) + 2px);
+  gap: 0;
+  padding: var(--side);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.toolbar-wrap[data-names] > .toolbar {
+  width: calc(var(--tool) + 136px);
+}
+.toolbar .tool-set {
+  display: contents;
+}
+
+/* Space between groups, with its hairline. */
+.toolbar .tool-set:not(:first-child, :empty)::before {
+  content: "";
+  flex: 0 4 calc(var(--tool-gap) + 1px);
+  align-self: stretch;
+  min-height: 7px;
+  margin-inline: 5px;
+  background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
+}
+
+/* ── a tool ── */
+.toolbar :is(.tool-slot, .tool-set > .tool) {
+  flex: 0 1 var(--tool);
+  width: var(--tool);
+  min-height: 30px;
+}
+.toolbar .tool-slot {
+  position: relative;
+}
+.toolbar .tool-slot > [role="radiogroup"] {
+  width: 100%;
+  height: 100%;
+}
+.toolbar .tool {
+  position: relative;
+  border-radius: 10px;
+  font: inherit;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    scale var(--dur) var(--ease);
+}
+.toolbar .tool-slot .tool {
+  width: 100%;
+  height: 100%;
+}
+.toolbar .tool[data-focus-visible] {
+  outline-offset: -2px;
+}
+.toolbar .tool > svg {
+  width: var(--tool-icon);
+  height: var(--tool-icon);
+  color: var(--hue, currentColor);
+  transition: color var(--dur) var(--ease);
+}
+.toolbar .tool .tool-name {
+  display: none;
+}
+.toolbar .tool[data-hovered] {
+  background: color-mix(in srgb, var(--hue, var(--text)) 15%, transparent);
+}
+.toolbar .tool[data-hovered] > svg {
+  color: color-mix(in srgb, var(--hue, var(--text)) 82%, var(--text));
+}
+.toolbar .tool[data-pressed] {
+  scale: 0.95;
+}
+.toolbar .tool.tool-switch[data-selected] {
+  background: color-mix(in srgb, var(--hue) 20%, transparent);
+  color: var(--text);
+}
+/* The tool in hand: its ground is the marker, which lies under all tools and glides. */
+.toolbar .tool[data-selected]:not(.tool-switch) {
+  background: transparent;
+  color: var(--on-accent);
+}
+.toolbar .tool[data-selected]:not(.tool-switch) > svg {
+  color: inherit;
+}
+.tool-marker {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 10px;
+  background: var(--accent-fill);
+  pointer-events: none;
+  transition-property: translate, width, height;
+  transition-duration: calc(var(--dur) * 1.4);
+  transition-timing-function: var(--ease);
+}
+.tool-slot:has(> [role="radiogroup"] > .tool[data-pressed]) > .tool-marker {
+  scale: 0.95;
+}
+
+/* ── the rest of a family ── */
+.toolbar .tool-caret {
+  right: calc(-1 * var(--side));
+  bottom: 0;
+  display: grid;
+  place-items: end;
+  width: 24px;
+  height: 22px;
+  padding: 0 11px 4px 0;
+  color: var(--text-muted);
+}
+.toolbar .tool-caret::after {
+  content: none;
+}
+.toolbar .tool-caret > svg {
+  width: 7px;
+  height: 7px;
+  transition: scale var(--dur) var(--ease);
+  transform-origin: 100% 100%;
+}
+.toolbar .tool-caret .caret-row {
+  display: none;
+}
+.toolbar .tool-caret:is([data-hovered], [aria-expanded="true"]) {
+  background: none;
+  color: var(--text);
+}
+.toolbar .tool-caret:is([data-hovered], [aria-expanded="true"]) > .caret-corner {
+  scale: 1.35;
+}
+.toolbar .tool-slot[data-on] > .tool-caret {
+  color: var(--on-accent);
+}
+.tool-popover {
+  transform-origin: 0 24px;
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.tool-popover:is([data-entering], [data-exiting]) {
+  opacity: 0;
+  transform: translateX(-6px) scale(0.97);
+}
+
+/* ── names beside the icons ── */
+.toolbar-wrap[data-names] .toolbar :is(.tool-slot, .tool-set > .tool) {
+  flex-basis: calc(var(--tool) - 4px);
+  width: 100%;
+  min-height: 28px;
+}
+.toolbar-wrap[data-names] .toolbar .tool {
+  display: grid;
+  grid-template-columns: var(--tool-icon) minmax(0, 1fr);
+  place-items: center start;
+  gap: 11px;
+  padding: 0 10px;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+.toolbar-wrap[data-names] .toolbar .tool[data-selected]:not(.tool-switch) {
+  color: var(--on-accent);
+  font-weight: 500;
+}
+.toolbar-wrap[data-names] .tool .tool-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toolbar-wrap[data-names] .toolbar .tool-slot:has(> .tool-caret) .tool {
+  padding-right: 30px;
+}
+.toolbar-wrap[data-names] .toolbar .tool-caret {
+  inset: 2px 2px 2px auto;
+  place-items: center;
+  width: 28px;
+  height: auto;
+  padding: 0;
+  border-radius: 8px;
+  transition: background var(--dur) var(--ease);
+}
+.toolbar-wrap[data-names] .toolbar .tool-caret > .caret-row {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.toolbar-wrap[data-names] .toolbar .tool-caret > .caret-corner {
+  display: none;
+}
+.toolbar-wrap[data-names] .toolbar .tool-caret:is([data-hovered], [aria-expanded="true"]) {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+/* ── what is not a tool: quieter ── */
+.toolbar-wrap .toolbar .tool-rest > .tool:not([data-hovered], .tool-switch) {
+  color: var(--text-muted);
+}
+
+/* ── a window too short for all of it: the end fades while there is more ── */
+@supports (animation-timeline: scroll()) {
+  .toolbar-wrap > .toolbar::before,
+  .toolbar-wrap > .toolbar::after {
+    content: "";
+    position: sticky;
+    z-index: 2;
+    flex: none;
+    align-self: stretch;
+    height: 28px;
+    margin-inline: calc(-1 * var(--side));
+    opacity: 0;
+    pointer-events: none;
+    animation: tool-fade linear both;
+    animation-timeline: scroll(nearest block);
+  }
+  .toolbar-wrap > .toolbar::before {
+    top: calc(-1 * var(--side));
+    margin-block: calc(-1 * var(--side)) calc(var(--side) - 28px);
+    background: linear-gradient(var(--bg-panel), transparent);
+    animation-range: 0 28px;
+  }
+  .toolbar-wrap > .toolbar::after {
+    bottom: calc(-1 * var(--side));
+    margin-block: calc(var(--side) - 28px) calc(-1 * var(--side));
+    background: linear-gradient(transparent, var(--bg-panel));
+    animation-direction: reverse;
+    animation-range: calc(100% - 28px) 100%;
+  }
+}
+@keyframes tool-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

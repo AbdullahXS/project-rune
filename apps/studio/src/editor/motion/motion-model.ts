@@ -1,4 +1,5 @@
 /** Reading and writing a node's motion presets. */
+import { compileMotion, motionPreview } from "@rune/compiler";
 import type { MotionSpec, RuneDocument } from "@rune/document";
 
 export type MotionKind = keyof MotionSpec;
@@ -72,6 +73,19 @@ export function withMotion(
     next[kind] = effect;
   }
   return Object.keys(next).length > 0 ? (next as MotionSpec) : null;
+}
+
+/** Rules that show one effect at once: nothing waits for the pointer or for scrolling. */
+export function playCss(doc: RuneDocument, nodeId: string, spec: MotionSpec): string {
+  const node = doc.nodes[nodeId];
+  if (!node) return "";
+  const { stagger: _, delay: __, ...entrance } = spec.entrance ?? { preset: "fade" };
+  const motion = { ...spec, ...(spec.entrance && { entrance }) } as MotionSpec;
+  const now = { ...doc, nodes: { ...doc.nodes, [nodeId]: { ...node, motion } } } as RuneDocument;
+  if (spec.entrance) return motionPreview(now, [nodeId]).css;
+  return compileMotion(now, [nodeId], { mode: "export" })
+    .css.replace("@media screen and ", "@media ")
+    .replaceAll(":hover", "");
 }
 
 /** True when the preview button has something to play. */

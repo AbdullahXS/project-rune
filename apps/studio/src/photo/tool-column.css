@@ -1,0 +1,171 @@
+/* The tools of the photo editor, in the measure of the other tool rails (editor/canvas/tool-column.css). */
+.workspace > .panel.ph-tools {
+  --side: 7px;
+  overflow: hidden;
+}
+.ph-tools .ph-tool-list {
+  isolation: isolate;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--side);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.ph-tools .ph-tool-group {
+  display: contents;
+}
+.ph-tools .ph-tool-group:not(:first-child)::before {
+  content: "";
+  flex: 0 4 calc(var(--tool-gap) + 1px);
+  min-height: 7px;
+  margin-inline: 5px;
+  background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
+}
+.ph-tools .ph-tool {
+  position: relative;
+  grid-template-columns: var(--tool-icon) minmax(0, 1fr) auto;
+  flex: 0 1 calc(var(--tool) - 4px);
+  gap: 11px;
+  height: auto;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  cursor: default;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    scale var(--dur) var(--ease);
+}
+.ph-tools .ph-tool > svg {
+  width: var(--tool-icon);
+  height: var(--tool-icon);
+  color: var(--hue);
+  transition: color var(--dur) var(--ease);
+}
+.ph-tools .ph-tool > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ph-tools .ph-tool[data-hovered] {
+  background: color-mix(in srgb, var(--hue) 15%, transparent);
+}
+.ph-tools .ph-tool[data-hovered] > svg {
+  color: color-mix(in srgb, var(--hue) 82%, var(--text));
+}
+.ph-tools .ph-tool[data-pressed] {
+  scale: 0.95;
+}
+.ph-tools .ph-tool[data-selected] {
+  background: none;
+  color: var(--on-accent);
+  font-weight: 500;
+}
+.ph-tools .ph-tool[data-selected] > :is(svg, kbd) {
+  color: inherit;
+}
+.ph-tools .ph-tool[data-disabled] {
+  opacity: 0.4;
+}
+.ph-marker {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 10px;
+  background: var(--accent-fill);
+  pointer-events: none;
+  transition-property: translate, width, height;
+  transition-duration: calc(var(--dur) * 1.4);
+  transition-timing-function: var(--ease);
+}
+.ph-tools .ph-inks {
+  position: static;
+  flex: none;
+  padding: 8px 10px;
+}
+.ph-fold {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .editor .workspace.ph-workspace:has(> .ph-tools) {
+    --left: calc(var(--tool) + 136px);
+  }
+  .editor .workspace.ph-workspace:has(> .ph-tools:not([data-wide])) {
+    --left: calc(var(--tool) + 16px);
+  }
+  .ph-fold {
+    display: block;
+    margin-left: auto;
+  }
+  .ph-tools:not([data-wide]) .ph-tool {
+    grid-template-columns: var(--tool-icon);
+    flex-basis: var(--tool);
+    min-height: 30px;
+    justify-content: center;
+    padding: 0;
+  }
+  .ph-tools:not([data-wide]) .ph-tool > :is(span, kbd) {
+    display: none;
+  }
+  .ph-tools:not([data-wide]) .ph-inks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    place-items: center;
+    gap: 4px 0;
+    padding: 7px 2px;
+  }
+  .ph-tools:not([data-wide]) .ph-inks :is(.ph-ink, button) {
+    width: 24px;
+    min-width: 0;
+    height: 24px;
+  }
+  .ph-tools:not([data-wide]) .ph-fold {
+    margin: 0;
+  }
+}
+@media (max-width: 899px) {
+  .workspace[data-drawer="left"] > .panel.ph-tools {
+    display: flex;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .ph-tools .ph-tool-list::before,
+  .ph-tools .ph-tool-list::after {
+    content: "";
+    position: sticky;
+    z-index: 2;
+    flex: none;
+    height: 28px;
+    margin-inline: calc(-1 * var(--side));
+    opacity: 0;
+    pointer-events: none;
+    animation: ph-tool-fade linear both;
+    animation-timeline: scroll(nearest block);
+  }
+  .ph-tools .ph-tool-list::before {
+    top: calc(-1 * var(--side));
+    margin-block: calc(-1 * var(--side)) calc(var(--side) - 28px);
+    background: linear-gradient(var(--bg-panel), transparent);
+    animation-range: 0 28px;
+  }
+  .ph-tools .ph-tool-list::after {
+    bottom: calc(-1 * var(--side));
+    margin-block: calc(var(--side) - 28px) calc(-1 * var(--side));
+    background: linear-gradient(transparent, var(--bg-panel));
+    animation-direction: reverse;
+    animation-range: calc(100% - 28px) 100%;
+  }
+}
+@keyframes ph-tool-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

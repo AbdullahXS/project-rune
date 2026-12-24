@@ -28,7 +28,18 @@ export const DEVICES: readonly Device[] = [
   { id: "watch", label: "Watch", width: 198, height: 242, family: "watch" },
 ];
 
-export type SizeGroupId = "social" | "presentation" | "print" | "ads";
+export type SizeGroupId =
+  | "social"
+  | "presentation"
+  | "print"
+  | "ads"
+  | "email"
+  | "logo"
+  | "photo"
+  | "illustration"
+  | "video"
+  | "pattern"
+  | "packaging";
 
 export interface SizeGroup {
   id: SizeGroupId;
@@ -88,6 +99,84 @@ export const SIZE_GROUPS: readonly SizeGroup[] = [
       size("ad-skyscraper", "Wide skyscraper", 160, 600),
       size("ad-mobile", "Large mobile banner", 320, 100),
       size("ad-social", "Social ad", 1200, 628),
+    ],
+  },
+  {
+    id: "email",
+    label: "Email",
+    presets: [
+      size("email", "Email, 600 wide", 600, 1400),
+      size("email-wide", "Email, 700 wide", 700, 1500),
+      size("email-phone", "Email on a phone", 375, 1240),
+      size("email-header", "Email header", 600, 200),
+    ],
+  },
+  {
+    id: "logo",
+    label: "Logo and brand",
+    presets: [
+      size("logo", "Logo", 1200, 900),
+      size("logo-square", "Square logo", 1000, 1000),
+      size("brand-sheet", "Brand sheet", 1920, 1200),
+      size("app-icon", "App icon", 1024, 1024),
+      size("avatar", "Profile picture", 400, 400),
+    ],
+  },
+  {
+    id: "photo",
+    label: "Photo",
+    presets: [
+      size("photo-32", "Photo 3:2", 2400, 1600),
+      size("photo-43", "Photo 4:3", 2400, 1800),
+      size("photo-45", "Photo 4:5", 1600, 2000),
+      size("photo-square", "Photo 1:1", 2000, 2000),
+      size("photo-pano", "Panorama 3:1", 3000, 1000),
+    ],
+  },
+  {
+    id: "illustration",
+    label: "Illustration",
+    presets: [
+      size("canvas", "Canvas 4:3", 1600, 1200),
+      size("canvas-tall", "Canvas 3:4", 1200, 1600),
+      size("canvas-square", "Square canvas", 1600, 1600),
+      size("wallpaper", "Wallpaper", 2560, 1440),
+    ],
+  },
+  {
+    id: "video",
+    label: "Video and motion",
+    presets: [
+      size("hd", "Full HD 16:9", 1920, 1080),
+      size("reel", "Vertical 9:16", 1080, 1920),
+      size("video-square", "Square 1:1", 1080, 1080),
+      size("video-portrait", "Portrait 4:5", 1080, 1350),
+      size("uhd", "4K 16:9", 3840, 2160),
+      size("cinema", "Cinema 2.39:1", 2048, 858),
+    ],
+  },
+  {
+    id: "pattern",
+    label: "Pattern and texture",
+    presets: [
+      size("tile", "Tile", 1024, 1024),
+      size("tile-small", "Small tile", 512, 512),
+      size("tile-large", "Large tile", 2048, 2048),
+      size("backdrop", "Backdrop 16:9", 1920, 1080),
+    ],
+  },
+  {
+    id: "packaging",
+    label: "Packaging",
+    note: "Print sizes are in pixels at 96 per inch. Export at 3x for about 300 dpi.",
+    presets: [
+      size("label-jar", "Jar label 210 × 70 mm", 794, 265),
+      size("label-bottle", "Bottle label 90 × 120 mm", 340, 454),
+      size("label-can", "Can wrap 211 × 92 mm", 797, 348),
+      size("label-round", "Lid label 70 mm", 265, 265),
+      size("box-front", "Box front 100 × 150 mm", 378, 567),
+      size("box-tall", "Tall box 60 × 160 mm", 227, 605),
+      size("sticker", "Sticker 100 × 50 mm", 378, 189),
     ],
   },
 ];

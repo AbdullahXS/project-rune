@@ -4,157 +4,50 @@ import {
   exportPageSvg,
   exportReact,
   exportSite,
-  exportTokens,
   googleFontsHref,
   slugify,
   validateExport,
 } from "@rune/compiler";
 import { isMediaAsset, type RuneDocument } from "@rune/document";
 import { escapeText } from "@rune/graphics";
+import type { Raster } from "@rune/print";
 import { zipSync } from "fflate";
 import { runeFileOf } from "../../features/project-files.ts";
 import { runeFileName } from "../../features/rune-file.ts";
 import { getPlatform } from "../../platform/index.ts";
+import { encode } from "./encode.ts";
 import { loadWebFonts, selfHostFonts } from "./font-cache.ts";
-import { documentText, layoutPage, loadResources, measureBoxes, measureLines } from "./layout.ts";
-import { type RasterFormat, renderPageImage } from "./raster.ts";
+import {
+  documentText,
+  layoutPage,
+  loadResources,
+  measureBoxes,
+  measureLines,
+  type Resources,
+} from "./layout.ts";
+import { DEFAULT_PRINT } from "./print-settings.ts";
+import { drawPage, renderPageImage } from "./raster.ts";
+import {
+  DEFAULT_PATTERN,
+  type ExportFormat,
+  type ExportSettings,
+  FORMATS,
+  isRaster,
+  type PictureFormat,
+  parseRange,
+  usesPages,
+} from "./settings.ts";
+import { tokenFiles } from "./tokens.ts";
+import { rasterOf } from "./vector.ts";
 
-export type ExportFormat = "website" | "react" | "svg" | "pdf" | RasterFormat | "tokens" | "rune";
-
-export type FormatGroup = "image" | "code" | "file";
-
-export const GROUP_LABEL: Record<FormatGroup, string> = {
-  image: "Images and PDF",
-  code: "Code",
-  file: "Project files",
-};
-
-export const FORMATS: { id: ExportFormat; label: string; hint: string; group: FormatGroup }[] = [
-  { id: "png", label: "PNG", hint: "Sharp, keeps transparency", group: "image" },
-  { id: "jpeg", label: "JPEG", hint: "Small files for photos", group: "image" },
-  { id: "webp", label: "WebP", hint: "Smallest, for the web", group: "image" },
-  { id: "svg", label: "SVG", hint: "Vector file of a frame", group: "image" },
-  { id: "pdf", label: "PDF", hint: "One file, text can be searched", group: "image" },
-  { id: "website", label: "Website", hint: "HTML and CSS, ready to host", group: "code" },
-  { id: "react", label: "React project", hint: "Source code for developers", group: "code" },
-  { id: "tokens", label: "Design tokens", hint: "Colours, type and spacing", group: "file" },
-  { id: "rune", label: "Rune project", hint: "Everything, to reopen in Rune", group: "file" },
-];
-
-type Kind = RuneDocument["meta"]["kind"];
-
-/** A website leads with the website; interface and graphic work leads with images. */
-export function groupsFor(kind: Kind): FormatGroup[] {
-  return kind === "website" ? ["code", "image", "file"] : ["image", "file", "code"];
-}
-
-export function defaultSettings(
-  doc: RuneDocument,
-  activePageId: string,
-  viewportWidth = 1440,
-): ExportSettings {
-  const { kind } = doc.meta;
-  return {
-    format: kind === "website" ? "website" : "png",
-    // Interface and graphic projects are sets of frames: all of them are chosen to begin with.
-    pageIds: kind === "website" ? [activePageId] : [...doc.pageOrder],
-    scales: kind === "ui" ? [2] : [1],
-    viewportWidth,
-    pattern: DEFAULT_PATTERN,
-    selectionOnly: false,
-  };
-}
-
-export interface QuickExport {
-  id: string;
-  label: string;
-  hint: string;
-  settings: Partial<ExportSettings>;
-}
-
-/** One-press starting points, for people who do not want to think about formats. */
-export function quickExports(doc: RuneDocument): QuickExport[] {
-  const all = [...doc.pageOrder];
-  const png = (id: string, label: string, hint: string, scales: number[]): QuickExport => ({
-    id,
-    label,
-    hint,
-    settings: { format: "png", scales, pageIds: all, width: undefined, height: undefined },
-  });
-  switch (doc.meta.kind) {
-    case "website":
-      return [
-        {
-          id: "host",
-          label: "Put it online",
-          hint: "Website ZIP",
-          settings: { format: "website" },
-        },
-        png("shots", "Pictures of my pages", "PNG of every page", [1]),
-        {
-          id: "dev",
-          label: "Hand to a developer",
-          hint: "React ZIP",
-          settings: { format: "react" },
-        },
-      ];
-    case "ui":
-      return [
-        png("frames", "All frames", "PNG at 2x", [2]),
-        png("handoff", "Developer handoff", "PNG at 1x, 2x and 3x", [1, 2, 3]),
-        {
-          id: "tokens",
-          label: "Design tokens",
-          hint: "CSS and JSON",
-          settings: { format: "tokens" },
-        },
-      ];
-    default:
-      return [
-        png("share", "Ready to share", "PNG at actual size", [1]),
-        {
-          id: "pdf",
-          label: "One document",
-          hint: "PDF of every frame",
-          settings: { format: "pdf", pageIds: all },
-        },
-        png("print", "Extra sharp", "PNG at 3x", [3]),
-        {
-          id: "small",
-          label: "Small for the web",
-          hint: "WebP",
-          settings: { format: "webp", scales: [1], pageIds: all },
-        },
-      ];
-  }
-}
-
-export const isRaster = (f: ExportFormat): f is RasterFormat =>
-  f === "png" || f === "jpeg" || f === "webp";
-export const usesPages = (f: ExportFormat) => isRaster(f) || f === "svg" || f === "pdf";
-
-export interface ExportSettings {
-  format: ExportFormat;
-  pageIds: string[];
-  /** Raster only: pixel densities, one file each. */
-  scales: number[];
-  /** Raster only: overrides `scales` when either side is set. */
-  width?: number | undefined;
-  height?: number | undefined;
-  /** Screen width that responsive pages are laid out for. */
-  viewportWidth: number;
-  /** Placeholders: {project} {page} {scale} {width} {height}. `/` makes folders. */
-  pattern: string;
-  /** Raster only: crop to the selected elements of the active page. */
-  selectionOnly: boolean;
-}
-
-export const DEFAULT_PATTERN = "{project}/{page}@{scale}x";
+export * from "./settings.ts";
 
 export interface ExportContext {
   selection: readonly string[];
   signal?: AbortSignal;
   onProgress?: (done: number, total: number, label: string) => void;
+  /** A printer's ICC profile the person loaded, for CMYK. */
+  profile?: Uint8Array | undefined;
 }
 
 export interface ExportOutcome {
@@ -167,21 +60,41 @@ export interface ExportOutcome {
   problems: { file: string; message: string }[];
 }
 
-const EXT: Record<RasterFormat, string> = { png: "png", jpeg: "jpg", webp: "webp" };
+const EXT: Record<PictureFormat, string> = {
+  png: "png",
+  jpeg: "jpg",
+  webp: "webp",
+  avif: "avif",
+  tiff: "tif",
+  bmp: "bmp",
+};
+
+const MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+  avif: "image/avif",
+  tif: "image/tiff",
+  bmp: "image/bmp",
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  html: "text/html",
+};
+
+type NameValues = Partial<
+  Record<"project" | "page" | "n" | "scale" | "width" | "height" | "format" | "date", string>
+>;
 
 /** A file path built from the naming pattern; each segment is safe on every system. */
-export function filePath(
-  pattern: string,
-  values: Record<"project" | "page" | "scale" | "width" | "height", string>,
-  extension: string,
-): string {
+export function filePath(pattern: string, values: NameValues, extension: string): string {
   const segments = (pattern || DEFAULT_PATTERN)
     .split(/[\\/]+/)
     .map((segment) =>
       segment
         .replace(
-          /\{(project|page|scale|width|height)\}/g,
-          (_, key: keyof typeof values) => values[key],
+          /\{(project|page|n|scale|width|height|format|date)\}/g,
+          (_, key: keyof NameValues) => values[key] ?? "",
         )
         // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are not allowed in file names
         .replace(/[<>:"|?*\u0000-\u001f]/g, "-")
@@ -229,20 +142,123 @@ function zip(files: ReadonlyMap<string, string | Uint8Array>): Blob {
 /** Lets the dialog repaint and a cancel click land between two files. */
 const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
 
-async function renderFiles(
+interface Made {
+  files: Map<string, Uint8Array | string>;
+  warnings: string[];
+  problems: ExportOutcome["problems"];
+}
+
+async function encodeRaster(
+  raster: Raster,
+  format: "png" | "jpeg" | "tiff" | "bmp",
   doc: RuneDocument,
   settings: ExportSettings,
   context: ExportContext,
-  files: Map<string, Uint8Array | string>,
-  warnings: string[],
+): Promise<Uint8Array> {
+  const dpi = settings.dpi;
+  const described = settings.metadata !== false;
+  if (format === "png") {
+    return encode(
+      {
+        kind: "png",
+        raster,
+        options: {
+          dpi,
+          colour: settings.colour ?? "full",
+          interlace: settings.interlace ?? false,
+          text: described ? { Title: doc.meta.name, Software: "Rune" } : undefined,
+        },
+      },
+      context.signal,
+    );
+  }
+  if (format === "jpeg") {
+    return encode(
+      {
+        kind: "jpeg",
+        raster,
+        options: {
+          dpi,
+          quality: settings.quality ?? 92,
+          chroma: settings.chroma ?? "4:2:0",
+          progressive: settings.progressive ?? false,
+          comment: described ? `${doc.meta.name} (Rune)` : undefined,
+        },
+      },
+      context.signal,
+    );
+  }
+  if (format === "bmp") return encode({ kind: "bmp", raster, options: { dpi } }, context.signal);
+  return encode(
+    {
+      kind: "tiff",
+      raster,
+      options: {
+        dpi,
+        colour: settings.tiffColour ?? "rgb",
+        ...(described && { text: { title: doc.meta.name, software: "Rune" } }),
+      },
+      ink: { limit: settings.print?.inkLimit ?? 300, profile: context.profile },
+    },
+    context.signal,
+  );
+}
+
+/** One picture of one page, as bytes of the wanted format. */
+async function picture(
+  doc: RuneDocument,
+  pageId: string,
+  format: PictureFormat,
+  scale: number,
+  settings: ExportSettings,
+  context: ExportContext,
+  resources: Resources,
 ) {
-  const format = settings.format as RasterFormat | "svg";
+  const options = {
+    scale,
+    resources,
+    viewportWidth: settings.viewportWidth,
+    background: settings.background ?? "page",
+    ...(settings.width && { width: settings.width }),
+    ...(settings.height && { height: settings.height }),
+    ...(settings.selectionOnly && { selection: context.selection }),
+    ...(context.signal && { signal: context.signal }),
+  };
+  if (format === "webp" || format === "avif") {
+    const image = await renderPageImage(doc, pageId, {
+      ...options,
+      format,
+      quality: (settings.quality ?? 92) / 100,
+    });
+    const bytes = new Uint8Array(await image.blob.arrayBuffer());
+    return { bytes, width: image.width, height: image.height };
+  }
+  const { canvas } = await drawPage(doc, pageId, {
+    ...options,
+    format: format === "jpeg" ? "jpeg" : "png",
+  });
+  const raster = rasterOf(canvas, canvas.width, canvas.height);
+  return {
+    bytes: await encodeRaster(raster, format, doc, settings, context),
+    width: canvas.width,
+    height: canvas.height,
+  };
+}
+
+async function makePictures(
+  doc: RuneDocument,
+  settings: ExportSettings,
+  context: ExportContext,
+  made: Made,
+) {
+  const format = settings.format as PictureFormat | "svg";
   const custom = Boolean(settings.width || settings.height);
   const scales = format === "svg" || custom ? [1] : settings.scales;
   const total = settings.pageIds.length * scales.length;
   const project = slugify(doc.meta.name, "project");
+  const date = new Date().toISOString().slice(0, 10);
   const resources = await loadResources(doc, settings.pageIds, context.signal);
-  warnings.push(...resources.warnings);
+  made.warnings.push(...resources.warnings);
   let done = 0;
   for (const pageId of settings.pageIds) {
     const page = doc.pages[pageId];
@@ -251,18 +267,25 @@ async function renderFiles(
       context.signal?.throwIfAborted();
       context.onProgress?.(done, total, page.name);
       await breathe();
-      const values = { project, page: slugify(page.name, "page"), scale: String(scale) };
+      const values = {
+        project,
+        page: slugify(page.name, "page"),
+        n: String(doc.pageOrder.indexOf(pageId) + 1),
+        scale: String(scale),
+        format,
+        date,
+      };
       if (format === "svg") {
         const layout = await layoutPage(doc, pageId, resources, settings.viewportWidth);
         try {
-          const assets = await exportAssets(doc, warnings);
+          const assets = await exportAssets(doc, made.warnings);
           const result = exportPageSvg(doc, pageId, {
             assets,
             boxes: measureBoxes(layout.document),
             lines: measureLines(layout.document),
           });
           if (!result.ok) throw new Error(`${page.name}: ${result.reason}`);
-          warnings.push(...result.warnings.map((w) => `${page.name}: ${w}`));
+          made.warnings.push(...result.warnings.map((w) => `${page.name}: ${w}`));
           // The fonts travel inside the file, so it looks the same where they are not installed.
           const svg = resources.fontCss
             ? result.svg.replace(
@@ -275,30 +298,18 @@ async function renderFiles(
             { ...values, width: String(layout.width), height: String(layout.height) },
             "svg",
           );
-          files.set(uniquePath(path, new Set(files.keys())), svg);
+          made.files.set(uniquePath(path, new Set(made.files.keys())), svg);
         } finally {
           layout.dispose();
         }
       } else {
-        const image = await renderPageImage(doc, pageId, {
-          format,
-          scale,
-          resources,
-          viewportWidth: settings.viewportWidth,
-          ...(settings.width && { width: settings.width }),
-          ...(settings.height && { height: settings.height }),
-          ...(settings.selectionOnly && { selection: context.selection }),
-          ...(context.signal && { signal: context.signal }),
-        });
+        const image = await picture(doc, pageId, format, scale, settings, context, resources);
         const path = filePath(
           settings.pattern,
           { ...values, width: String(image.width), height: String(image.height) },
           EXT[format],
         );
-        files.set(
-          uniquePath(path, new Set(files.keys())),
-          new Uint8Array(await image.blob.arrayBuffer()),
-        );
+        made.files.set(uniquePath(path, new Set(made.files.keys())), image.bytes);
       }
       done++;
     }
@@ -306,7 +317,7 @@ async function renderFiles(
   context.onProgress?.(done, total, "");
 }
 
-async function renderPdf(
+async function makePdf(
   doc: RuneDocument,
   settings: ExportSettings,
   context: ExportContext,
@@ -332,60 +343,43 @@ async function renderPdf(
     );
   }
   context.onProgress?.(pageIds.length, pageIds.length, "");
-  return writePdf(pages, doc.meta.name);
+  return writePdf(pages, settings.metadata === false ? "" : doc.meta.name);
 }
 
-const MIME: Record<RasterFormat | "svg", string> = {
-  png: "image/png",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-};
-
-/** Builds the export. Saving is left to the caller so that warnings can be shown first. */
-export async function buildExport(
+async function makeOne(
   doc: RuneDocument,
   settings: ExportSettings,
   context: ExportContext,
-): Promise<ExportOutcome> {
+): Promise<Made> {
   const project = slugify(doc.meta.name, "project");
-  const warnings: string[] = [];
-  let problems: ExportOutcome["problems"] = [];
-  const done = (fileName: string, blob: Blob, files: string[]): ExportOutcome => ({
-    fileName,
-    blob,
-    files,
-    warnings: [...new Set(warnings)],
-    problems,
-  });
+  const { format, pageIds } = settings;
+  const made: Made = { files: new Map(), warnings: [], problems: [] };
+  const { files, warnings } = made;
+  const onPage = (done: number, label: string) => context.onProgress?.(done, pageIds.length, label);
   context.signal?.throwIfAborted();
 
-  if (settings.format === "rune") {
+  if (format === "rune") {
     const { file, missing } = await runeFileOf(doc);
     if (missing) {
       warnings.push(`${missing} file(s) are not stored on this device and were left out.`);
     }
-    const name = runeFileName(doc.meta.name);
-    return done(name, file, [name]);
+    files.set(runeFileName(doc.meta.name), new Uint8Array(await file.arrayBuffer()));
+    return made;
   }
 
-  if (settings.format === "tokens") {
-    const { css, json } = exportTokens(doc.dna);
-    const files = new Map([
-      ["tokens.css", css],
-      ["tokens.json", json],
-    ]);
-    return done(`${project}-tokens.zip`, zip(files), [...files.keys()]);
+  if (format === "tokens") {
+    for (const [name, content] of tokenFiles(doc.dna)) files.set(name, content);
+    return made;
   }
 
-  if (settings.format === "website" || settings.format === "react") {
+  if (format === "website" || format === "react") {
     context.onProgress?.(0, 1, "Building files");
     await breathe();
     const assets = await exportAssets(doc, warnings);
-    const build = settings.format === "website" ? exportSite : exportReact;
+    const build = format === "website" ? exportSite : exportReact;
     const result = build(doc, { assets });
     warnings.push(...result.warnings);
-    if (settings.format === "website") {
+    if (format === "website") {
       const href = googleFontsHref(doc.dna);
       const fonts = href ? await loadWebFonts(href, documentText(doc), context.signal) : null;
       if (fonts) selfHostFonts(result.files, fonts);
@@ -394,34 +388,142 @@ export async function buildExport(
           "Fonts were not embedded because they could not be downloaded. The pages will load them from Google Fonts.",
         );
       }
-      problems = validateExport(result.files).problems;
+      made.problems = validateExport(result.files).problems;
     }
     context.signal?.throwIfAborted();
-    const suffix = settings.format === "website" ? "website" : "react";
-    return done(`${project}-${suffix}.zip`, zip(result.files), [...result.files.keys()]);
+    for (const [name, content] of result.files) files.set(name, content);
+    return made;
   }
 
-  if (settings.pageIds.length === 0) throw new Error("Choose at least one page.");
-  if (isRaster(settings.format) && !settings.width && !settings.height && !settings.scales.length) {
+  if (pageIds.length === 0) throw new Error("Choose at least one page.");
+  if (isRaster(format) && !settings.width && !settings.height && !settings.scales.length) {
     throw new Error("Choose at least one size.");
   }
-  if (settings.format === "pdf") {
-    const bytes = await renderPdf(doc, settings, context, warnings);
-    const name = `${project}.pdf`;
-    return done(name, new Blob([bytes as BlobPart], { type: "application/pdf" }), [name]);
-  }
-  const files = new Map<string, Uint8Array | string>();
-  await renderFiles(doc, settings, context, files, warnings);
-  const [first] = files;
-  if (files.size === 1 && first) {
-    const [path, content] = first;
-    return done(
-      path.split("/").at(-1) ?? path,
-      new Blob([bytesOf(content) as BlobPart], {
-        type: MIME[settings.format as RasterFormat | "svg"],
-      }),
-      [path],
+  if (isRaster(format) || format === "svg") {
+    await makePictures(doc, settings, context, made);
+  } else if (format === "pdf") {
+    files.set(`${project}.pdf`, await makePdf(doc, settings, context, warnings));
+  } else if (format === "print" || format === "pptx") {
+    const resources = await loadResources(doc, pageIds, context.signal);
+    warnings.push(...resources.warnings);
+    const shared = {
+      resources,
+      viewportWidth: settings.viewportWidth,
+      title: doc.meta.name,
+      signal: context.signal,
+      onPage,
+    };
+    if (format === "print") {
+      const { exportPrintPdf } = await import("./print-export.ts");
+      const result = await exportPrintPdf(doc, pageIds, settings.print ?? DEFAULT_PRINT, {
+        ...shared,
+        profile: context.profile,
+        metadata: settings.metadata !== false,
+      });
+      warnings.push(...result.pictured);
+      files.set(`${project}-print.pdf`, result.bytes);
+    } else {
+      const { exportPptx } = await import("./pptx-export.ts");
+      const result = await exportPptx(doc, pageIds, shared);
+      if (result.pictured) {
+        warnings.push(
+          `${result.pictured} part(s) that PowerPoint cannot draw are pictures; text and plain shapes stay editable.`,
+        );
+      }
+      warnings.push("PowerPoint uses the fonts of the computer that opens the file.");
+      files.set(`${project}.pptx`, result.bytes);
+    }
+  } else if (format === "email") {
+    const { exportEmail } = await import("./email-export.ts");
+    const resources = await loadResources(doc, pageIds, context.signal);
+    warnings.push(...resources.warnings);
+    for (const [i, pageId] of pageIds.entries()) {
+      const page = doc.pages[pageId]!;
+      onPage(i, page.name);
+      const mail = await exportEmail(doc, pageId, {
+        resources,
+        title: page.seo?.title ?? doc.meta.name,
+        signal: context.signal,
+      });
+      const folder = pageIds.length > 1 ? `${slugify(page.name, "page")}/` : "";
+      files.set(`${folder}index.html`, mail.html);
+      for (const [name, bytes] of mail.files) files.set(`${folder}${name}`, bytes);
+      warnings.push(...mail.notes);
+      if (mail.files.size) {
+        warnings.push("Put the images folder online and use those addresses before sending.");
+      }
+    }
+  } else {
+    const { makeAssembled } = await import("./assembled.ts");
+    const assembled = await makeAssembled(doc, settings, context, (raster) =>
+      encodeRaster(raster, "png", doc, settings, context),
     );
+    warnings.push(...assembled.warnings);
+    for (const [name, content] of assembled.files) files.set(name, content);
   }
-  return done(`${project}-${settings.format}.zip`, zip(files), [...files.keys()]);
+  context.signal?.throwIfAborted();
+  return made;
+}
+
+/** Formats that are a set of files, kept together however few they are. */
+const SETS: ExportFormat[] = ["website", "react", "tokens", "icons", "sprite", "email"];
+
+/** Builds the export. Saving is left to the caller so that warnings can be shown first. */
+export async function buildExport(
+  doc: RuneDocument,
+  settings: ExportSettings,
+  context: ExportContext,
+): Promise<ExportOutcome> {
+  const project = slugify(doc.meta.name, "project");
+  let pageIds = settings.pageIds;
+  if (settings.range?.trim() && usesPages(settings.format)) {
+    const found = parseRange(settings.range, doc.pageOrder.length);
+    if (!found) throw new Error(`Pages "${settings.range}" cannot be read. Write them as 1-3, 5.`);
+    pageIds = found.map((i) => doc.pageOrder[i]!);
+  }
+  const formats = [...new Set([settings.format, ...(settings.also ?? [])])];
+  const several = formats.length > 1;
+  const files = new Map<string, Uint8Array | string>();
+  const warnings: string[] = [];
+  const problems: ExportOutcome["problems"] = [];
+  for (const [i, format] of formats.entries()) {
+    const label = FORMATS.find((f) => f.id === format)?.label ?? format;
+    const made = await makeOne(
+      doc,
+      { ...settings, pageIds, format },
+      several
+        ? {
+            ...context,
+            onProgress: (done, total, what) =>
+              context.onProgress?.(
+                i + done / Math.max(1, total),
+                formats.length,
+                `${label} ${what}`,
+              ),
+          }
+        : context,
+    );
+    warnings.push(...made.warnings);
+    problems.push(...made.problems);
+    // A set keeps a folder of its own when several formats share the ZIP.
+    const own = several && SETS.includes(format) ? `${format}/` : "";
+    for (const [path, content] of made.files) {
+      files.set(uniquePath(own + path, new Set(files.keys())), content);
+    }
+  }
+  const [first] = files;
+  const done = (fileName: string, blob: Blob): ExportOutcome => ({
+    fileName,
+    blob,
+    files: [...files.keys()],
+    warnings: [...new Set(warnings)],
+    problems,
+  });
+  if (files.size === 1 && first && !SETS.includes(settings.format)) {
+    const [path, content] = first;
+    const type = MIME[path.split(".").at(-1) ?? ""] ?? "application/octet-stream";
+    return done(path.split("/").at(-1) ?? path, new Blob([bytesOf(content) as BlobPart], { type }));
+  }
+  const suffix = several ? "export" : settings.format;
+  return done(`${project}-${suffix}.zip`, zip(files));
 }

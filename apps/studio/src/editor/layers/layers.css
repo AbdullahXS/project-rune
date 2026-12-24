@@ -1,4 +1,4 @@
-/* Names come first: the tools lie over the end of the row and take no room until wanted. */
+/* Names come first: the tools lie over the end of the row, and a long name fades out under them. */
 .tree-row {
   position: relative;
   gap: 4px;
@@ -13,29 +13,28 @@
   margin: 0;
 }
 .tree-item {
-  padding-right: 2px;
+  padding-right: 5px;
 }
 .tree-tools {
   position: absolute;
   right: 0;
   display: flex;
   align-items: center;
-  padding-left: 14px;
-  border-radius: 6px;
-  background: linear-gradient(to right, transparent, var(--bg-panel) 14px);
   opacity: 0;
-}
-.tree-item[data-hovered] .tree-tools,
-.tree-item[data-selected] .tree-tools {
-  background: none;
+  transition: opacity var(--dur) var(--ease);
 }
 .tree-row:hover .tree-tools,
 .tree-row:focus-within .tree-tools,
 .tree-tools:has([aria-expanded="true"]),
 .tree-tools:has([data-on]) {
-  position: static;
-  padding: 0;
   opacity: 1;
+}
+.tree-row:is(:hover, :focus-within) .tree-label,
+.tree-row:has(.tree-tools [aria-expanded="true"]) .tree-label {
+  mask-image: linear-gradient(to left, transparent 66px, #000 88px);
+}
+.tree-row:not(:hover, :focus-within):has([data-on]) .tree-label {
+  mask-image: linear-gradient(to left, transparent 44px, #000 62px);
 }
 .tree-tools .tree-toggle {
   width: 20px;
@@ -49,10 +48,9 @@
 .tree-tools .tree-toggle[data-hovered] {
   background: var(--bg-active);
 }
-.tree-row:not(:hover, :focus-within) .tree-tools:has([data-on]) > .tree-toggle:not([data-on]) {
+.tree-row:not(:hover, :focus-within)
+  .tree-tools:has([data-on]):not(:has([aria-expanded="true"]))
+  > :is(.tree-toggle:not([data-on]), .tree-more) {
   width: 0;
   opacity: 0;
-}
-.panel-left > .panel-section:first-child {
-  padding-block: 8px;
 }

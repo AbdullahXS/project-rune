@@ -8,8 +8,8 @@ test("frames: many frames on one canvas, edited directly, moved, renamed and rem
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Screens");
-  await page.getByText("UI design", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("App and UI", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
 
   const boxes = page.locator(".canvas-frame-box");
   const iframes = page.locator(".canvas-frame-box iframe");
@@ -117,7 +117,7 @@ test("frames: a website can show all its pages at once", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Site");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await page.getByRole("button", { name: "Add page" }).click();
   await page.getByRole("menuitem", { name: "Responsive page" }).click();
 
@@ -134,8 +134,8 @@ test("the frame tool offers social, print and ad sizes, and undo takes a new siz
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
-  await page.getByText("UI design", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("App and UI", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(page.locator(".canvas-frame-box")).toHaveCount(1);
 
   await page.keyboard.press("f");
@@ -161,8 +161,8 @@ test("a frame keeps a layout grid of its own", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Grid");
-  await page.getByText("UI design", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("App and UI", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   const box = page.locator(".canvas-frame-box").first();
   const name = await box.getAttribute("data-frame");
   const select = () => page.getByRole("button", { name: `Frame ${name}` }).click();

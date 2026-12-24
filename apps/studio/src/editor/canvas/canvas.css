@@ -116,8 +116,10 @@
 .tool-options {
   top: 12px;
   left: 50%;
-  gap: 8px;
-  padding: 0 6px 0 12px;
+  gap: 12px;
+  height: 44px;
+  padding: 0 8px 0 16px;
+  border-radius: 12px;
   max-width: calc(100% - 24px);
   transform: translateX(-50%);
 }
@@ -206,6 +208,13 @@
   align-items: center;
   gap: 6px;
   color: var(--text-muted);
+}
+/* The bar writes the name before the field, not above it. */
+.opt-amount .ct-named {
+  display: contents;
+}
+.opt-amount .ct-label {
+  display: none;
 }
 .opt-amount .ct-field {
   width: 58px;

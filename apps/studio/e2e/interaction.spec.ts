@@ -9,8 +9,8 @@ async function poster(page: Page, name: string) {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill(name);
-  await page.getByText("Graphic", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("Social media", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(canvas(page).locator("section")).toHaveCSS("width", "1080px");
 }
 

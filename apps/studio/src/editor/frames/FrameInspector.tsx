@@ -1,8 +1,10 @@
 /** The selected frame's size, position and device — or the device the frame tool will place. */
+
 import { getSize, SIZE_GROUPS, SIZE_PRESETS } from "@rune/patterns/sizes";
 import {
   Columns3,
   Copy,
+  Frame,
   Laptop,
   Monitor,
   RotateCcw,
@@ -18,6 +20,7 @@ import { useEngineSettings } from "../../engine/settings.ts";
 import { Button, IconButton } from "../../ui/primitives.tsx";
 import { getBridge } from "../bridge.ts";
 import { run } from "../commands.ts";
+import { NameTitle } from "../controls/NameTitle.tsx";
 import { openDesignDialog } from "../generate/state.ts";
 import { gridFor } from "../geometry/measure.ts";
 import { DraftField } from "../inspector/DraftField.tsx";
@@ -67,22 +70,23 @@ export function FrameInspector() {
 
   return (
     <aside className="panel panel-right" aria-label="Inspector">
-      <section className="panel-section">
-        <h2 className="panel-title">
+      <section className="panel-section fi">
+        <h2 className="fi-title" data-hue="arrange">
+          <Frame size={16} strokeWidth={1.5} className="ct-mark" aria-hidden />
           {placing ? "New frame" : frames.length > 1 ? `${frames.length} frames` : "Frame"}
         </h2>
         {page && id && rect ? (
           <>
-            <DraftField
-              key={`${id}-name`}
-              label="Name"
-              value={page.name}
-              apply={(v) => {
-                if (!v.trim()) return "A frame needs a name.";
-                renameFrame(store, id, v);
-                return null;
-              }}
-            />
+            <div className="nt-row">
+              <NameTitle
+                key={id}
+                label="Name"
+                level="h3"
+                name={page.name}
+                action
+                onRename={(name) => name && renameFrame(store, id, name)}
+              />
+            </div>
             <div className="frame-fields">
               {number("X", rect.x, (x) =>
                 moveFrames(store, layout(), new Map([[id, { x, y: rect.y }]]), `frame-x:${id}`),
@@ -122,7 +126,7 @@ export function FrameInspector() {
                     if (!placing && id) resizeFrame(store, id, { w: d.width, h: d.height });
                   }}
                 >
-                  <Icon size={16} strokeWidth={1.75} aria-hidden />
+                  <Icon size={16} strokeWidth={1.5} aria-hidden />
                   <span>{d.label}</span>
                   <span className="muted">
                     {d.width} × {d.height}
@@ -163,9 +167,9 @@ export function FrameInspector() {
         {page && id && rect ? (
           <fieldset className="frame-grid">
             <legend className="field-label">Layout grid</legend>
-            <div className="row">
+            <div className="fi-actions">
               <Button aria-pressed={gridShown} onPress={() => store.getState().toggleLayoutGrid()}>
-                <Columns3 size={14} aria-hidden /> {gridShown ? "Hide" : "Show"}
+                <Columns3 size={16} strokeWidth={1.5} aria-hidden /> {gridShown ? "Hide" : "Show"}
               </Button>
               {page.grid ? (
                 <IconButton
@@ -208,24 +212,24 @@ export function FrameInspector() {
           </fieldset>
         ) : null}
         {designing && id && page ? (
-          <div className="row">
+          <div className="fi-actions">
             <Button onPress={() => openDesignDialog({ kind: "versions", pageId: id })}>
-              <Shuffle size={14} aria-hidden /> Other versions
+              <Shuffle size={16} strokeWidth={1.5} aria-hidden /> Other versions
             </Button>
             {page.artboard ? (
               <Button onPress={() => openDesignDialog({ kind: "size", pageId: id })}>
-                <Scaling size={14} aria-hidden /> Other size
+                <Scaling size={16} strokeWidth={1.5} aria-hidden /> Other size
               </Button>
             ) : null}
           </div>
         ) : null}
         {frames.length > 0 ? (
-          <div className="row">
+          <div className="fi-actions">
             <Button onPress={() => duplicateFrames(store, layout(), frames)}>
-              <Copy size={14} aria-hidden /> Duplicate
+              <Copy size={16} strokeWidth={1.5} aria-hidden /> Duplicate
             </Button>
             <Button onPress={() => deleteFrames(store, layout(), frames)}>
-              <Trash2 size={14} aria-hidden /> Delete
+              <Trash2 size={16} strokeWidth={1.5} aria-hidden /> Delete
             </Button>
           </div>
         ) : null}

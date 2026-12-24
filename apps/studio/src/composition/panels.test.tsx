@@ -62,7 +62,8 @@ describe("inspector", () => {
   it("shows the composition until a layer is picked", () => {
     expect(q('aside[aria-label="Inspector"]')?.textContent).toContain("Frame rate");
     act(() => session.view.getState().selectLayers([ids[1] as string]));
-    expect(byLabel<HTMLInputElement>("Layer name")?.value).toBe("Top");
+    expect(q(".nt")?.textContent).toBe("Top");
+    expect(byLabel("Layer name")).toBeNull();
     expect(byLabel("Animate Position")).not.toBeNull();
   });
 

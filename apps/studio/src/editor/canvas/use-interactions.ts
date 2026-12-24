@@ -587,6 +587,9 @@ export function useInteractions(options: Options) {
           if (node.props.assetId) store.getState().editVector(node.props.assetId);
           return;
         }
+        if (node.type === "image" && node.props.assetId) {
+          return store.getState().editPhoto(node.props.assetId);
+        }
         if (node.type === "instance") {
           const inner = (e.target as Element).closest<HTMLElement>(
             "[data-rune-part], [data-rune-inner]",

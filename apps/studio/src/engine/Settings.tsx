@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Switch } from "react-aria-components";
 import { updates, useUpdates } from "../features/updates.ts";
 import { getPlatform } from "../platform/index.ts";
+import { AppearanceSettings } from "../ui/AppearanceSettings.tsx";
 import { Button, Dialog, Segmented } from "../ui/primitives.tsx";
 import {
   type Effects,
@@ -58,6 +59,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Settings" isOpen onOpenChange={(open) => !open && onClose()}>
       <div className="settings">
+        <AppearanceSettings />
+        <h3>Engine</h3>
         <div className="settings-row">
           <span>Effects</span>
           <Segmented<Effects>

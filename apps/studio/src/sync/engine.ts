@@ -1,4 +1,4 @@
-import { commit, createId, isMediaAsset, loadDocument, type RuneDocument } from "@rune/document";
+import { assetFiles, commit, createId, loadDocument, type RuneDocument } from "@rune/document";
 import type { Api, RemoteProject, RemoteProjectSummary } from "../api/client.ts";
 import { type ApiError, conflictRevision } from "../api/errors.ts";
 import { errorMessage } from "../api/messages.ts";
@@ -195,11 +195,13 @@ export function createSyncEngine(options: SyncEngineOptions) {
     });
 
     if (res.ok) {
-      const media = Object.values(local.data.assets).filter(isMediaAsset);
+      const large = Object.values(local.data.assets)
+        .flatMap(assetFiles)
+        .filter((f) => f.large);
       const resend = await assets.confirm(
         cloud.remoteId,
         prepared.unconfirmed,
-        new Set(media.map((a) => a.storage.sha256)),
+        new Set(large.map((f) => f.sha256)),
       );
       if (typeof resend !== "boolean") {
         // The document is saved; stay dirty so the files are checked again.
@@ -618,12 +620,11 @@ export function createSyncEngine(options: SyncEngineOptions) {
       const local = await readLocal(id);
       if (!remoteId || !local.ok) return [];
       const reasons = ledger.localOnly(remoteId);
-      return Object.values(local.data.assets)
-        .filter(isMediaAsset)
-        .flatMap((asset) => {
-          const reason = reasons[asset.storage.sha256];
-          return reason ? [{ assetId: asset.id, name: asset.name, reason }] : [];
-        });
+      return Object.values(local.data.assets).flatMap((asset) => {
+        const file = assetFiles(asset).find((f) => f.large && reasons[f.sha256]);
+        const reason = file && reasons[file.sha256];
+        return reason ? [{ assetId: asset.id, name: asset.name, reason }] : [];
+      });
     },
     /** Push now (skips the debounce). */
     pushNow: push,

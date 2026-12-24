@@ -1,14 +1,4 @@
-import {
-  Braces,
-  Download,
-  FileArchive,
-  FileCode2,
-  FileImage,
-  FileText,
-  Globe,
-  type LucideIcon,
-  PenTool,
-} from "lucide-react";
+import { Download } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
@@ -16,47 +6,46 @@ import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { ExportCheck } from "./ExportCheck.tsx";
+import { FormatList } from "./FormatList.tsx";
+import { Check } from "./fields.tsx";
+import { buildExport, type ExportOutcome } from "./formats.ts";
+import { PrintPanel } from "./PrintPanel.tsx";
+import { type ExportPreset, loadPresets, removePreset, savePreset } from "./presets.ts";
+import { DEFAULT_PRINT } from "./print-settings.ts";
+import { SettingsPanel } from "./SettingsPanel.tsx";
 import {
-  buildExport,
+  canAvif,
   defaultSettings,
   type ExportFormat,
-  type ExportOutcome,
   type ExportSettings,
   FORMATS,
-  GROUP_LABEL,
-  groupsFor,
   isRaster,
+  parseRange,
   quickExports,
+  suitedTo,
   usesPages,
-} from "./formats.ts";
-import { type ExportPreset, loadPresets, removePreset, savePreset } from "./presets.ts";
+} from "./settings.ts";
 import "./export.css";
-
-const ICONS: Record<ExportFormat, LucideIcon> = {
-  png: FileImage,
-  jpeg: FileImage,
-  webp: FileImage,
-  svg: PenTool,
-  pdf: FileText,
-  website: Globe,
-  react: FileCode2,
-  tokens: Braces,
-  rune: FileArchive,
-};
 
 type Run =
   | { state: "idle" }
-  | { state: "working"; done: number; total: number; label: string }
+  | { state: "working"; done: number; total: number; label: string; saving: boolean }
+  | { state: "sized"; outcome: ExportOutcome }
   | { state: "done"; outcome: ExportOutcome }
   | { state: "failed"; message: string };
 
-const number = (text: string) => {
-  const n = Math.round(Number(text));
-  return text.trim() && Number.isFinite(n) && n > 0 ? n : undefined;
-};
-
 const toggle = <T,>(list: T[], value: T) =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+
+export const fileSize = (bytes: number) =>
+  bytes < 1024
+    ? `${bytes} B`
+    : bytes < 1024 ** 2
+      ? `${Math.round(bytes / 1024)} KB`
+      : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+
+/** Formats that need frames of a fixed size. */
+const FRAMES_ONLY: ExportFormat[] = ["svg"];
 
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const store = useEditorStore();
@@ -69,6 +58,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const [run, setRun] = useState<Run>({ state: "idle" });
   const [presets, setPresets] = useState<ExportPreset[]>(loadPresets);
   const [presetName, setPresetName] = useState("");
+  const [profile, setProfile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [avif] = useState(canAvif);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -77,67 +69,90 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     setRun({ state: "idle" });
   };
   const { format } = settings;
-  const raster = isRaster(format);
+  const paged = usesPages(format);
+  const frameless = !doc.pageOrder.some((id) => doc.pages[id]?.artboard);
   const pages = doc.pageOrder.flatMap((id) => {
     const page = doc.pages[id];
-    return page && (format !== "svg" || page.artboard) ? [page] : [];
+    return page && (!FRAMES_ONLY.includes(format) || page.artboard) ? [page] : [];
   });
-  const selectionOnly = raster && settings.selectionOnly && selection.length > 0;
+  const cropped = isRaster(format) || format === "sprite" || format === "icons";
+  const selectionOnly = cropped && settings.selectionOnly && selection.length > 0;
+  const range = settings.range?.trim() ?? "";
+  const ranged = range ? parseRange(range, doc.pageOrder.length) : null;
   const chosen = selectionOnly
     ? [activePageId]
-    : settings.pageIds.filter((id) => pages.some((p) => p.id === id));
+    : ranged
+      ? ranged.map((i) => doc.pageOrder[i]!)
+      : settings.pageIds.filter((id) => pages.some((p) => p.id === id));
   const custom = Boolean(settings.width || settings.height);
   const chosenKey = chosen.join();
   // The check looks at what will be exported; the same object as long as that stays the same.
   const checked = useMemo(
-    () => ({ ...settings, selectionOnly, pageIds: chosenKey ? chosenKey.split(",") : [] }),
+    () => ({
+      ...settings,
+      range: undefined,
+      selectionOnly,
+      pageIds: chosenKey ? chosenKey.split(",") : [],
+    }),
     [settings, selectionOnly, chosenKey],
   );
-  const blocked = !usesPages(format)
+  const blocked = !paged
     ? null
     : format === "svg" && pages.length === 0
       ? "SVG export works for artboards. This project has none; choose an image format instead."
-      : chosen.length === 0
-        ? "Choose at least one page."
-        : raster && !custom && settings.scales.length === 0
-          ? "Choose at least one size."
-          : null;
+      : range && !ranged
+        ? "Write the pages as 1-3, 5."
+        : chosen.length === 0
+          ? "Choose at least one page."
+          : isRaster(format) && !custom && settings.scales.length === 0
+            ? "Choose at least one size."
+            : null;
   const working = run.state === "working";
   const noun = doc.meta.kind === "website" ? "page" : "frame";
-  const count =
-    format === "pdf"
-      ? 1
-      : raster && !custom
-        ? chosen.length * settings.scales.length
-        : chosen.length;
+  const one = ["pdf", "print", "pptx", "contact", "icons", "sprite"].includes(format);
+  const count = one
+    ? 1
+    : isRaster(format) && !custom
+      ? chosen.length * settings.scales.length
+      : chosen.length;
   const summary = blocked
     ? blocked
-    : !usesPages(format)
-      ? ""
-      : `${count} ${count === 1 ? "file" : "files"}${count > 1 ? " in a ZIP" : ""}`;
+    : run.state === "sized"
+      ? fileSize(run.outcome.blob.size)
+      : !paged || format === "email"
+        ? ""
+        : `${count} ${count === 1 ? "file" : "files"}${count > 1 || settings.also?.length ? " in a ZIP" : ""}`;
 
   const save = async (outcome: ExportOutcome) => {
     await getPlatform().files.save(outcome.blob, outcome.fileName);
   };
 
-  const start = async () => {
+  /** Builds the files; `saving` false only works out how large they are. */
+  const start = async (saving: boolean) => {
+    if (saving && run.state === "sized") {
+      await save(run.outcome);
+      setRun({ state: "done", outcome: run.outcome });
+      return;
+    }
     const abort = new AbortController();
     controller.current = abort;
-    setRun({ state: "working", done: 0, total: 1, label: "" });
+    setRun({ state: "working", done: 0, total: 1, label: "", saving });
     try {
       await store.getState().flush();
       const outcome = await buildExport(
         store.getState().doc,
-        { ...settings, pageIds: chosen, selectionOnly },
+        { ...settings, range: undefined, pageIds: chosen, selectionOnly },
         {
           selection,
           signal: abort.signal,
-          onProgress: (done, total, label) => setRun({ state: "working", done, total, label }),
+          profile: profile?.bytes,
+          onProgress: (done, total, label) =>
+            setRun({ state: "working", done, total, label, saving }),
         },
       );
       abort.signal.throwIfAborted();
-      await save(outcome);
-      setRun({ state: "done", outcome });
+      if (saving) await save(outcome);
+      setRun({ state: saving ? "done" : "sized", outcome });
     } catch (error) {
       if (abort.signal.aborted) return setRun({ state: "idle" });
       reportError(error, "export");
@@ -148,241 +163,252 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const loadProfile = async (file: File | null) => {
+    setProfile(null);
+    setProfileError(null);
+    setRun({ state: "idle" });
+    if (!file) return;
+    try {
+      if (file.size > 8 * 1024 * 1024) throw new Error("This ICC profile is larger than 8 MB.");
+      const { parseIcc } = await import("@rune/print");
+      const icc = parseIcc(new Uint8Array(await file.arrayBuffer()));
+      setProfile({ name: icc.name, bytes: icc.bytes });
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : "The profile could not be read.");
+    }
+  };
+
   const close = () => {
     controller.current?.abort();
     onClose();
   };
+  const print = settings.print ?? DEFAULT_PRINT;
+  const firstFrame = doc.pages[chosen[0] ?? ""]?.artboard;
 
   return (
     <Dialog title="Export" isOpen onOpenChange={(open) => !open && close()} wide>
       <div className="xp">
-        <fieldset className="xp-quick" disabled={working}>
-          <legend className="sr-only">Quick export</legend>
-          {quickExports(doc).map((quick) => (
-            <button
-              key={quick.id}
-              type="button"
-              title={quick.hint}
-              onClick={() => set(quick.settings)}
-            >
-              {quick.label}
-            </button>
-          ))}
-          {presets.map((preset) => (
-            <span key={preset.name} className="xp-preset">
+        <div className="xp-body">
+          <fieldset className="xp-quick" disabled={working}>
+            <legend className="sr-only">Quick export</legend>
+            {quickExports(doc).map((quick) => (
               <button
+                key={quick.id}
                 type="button"
-                onClick={() => set({ ...preset.settings, selectionOnly: false })}
+                title={quick.hint}
+                onClick={() => set(quick.settings)}
               >
-                {preset.name}
+                {quick.label}
               </button>
-              <button
-                type="button"
-                className="xp-remove"
-                aria-label={`Delete saved setting ${preset.name}`}
-                onClick={() => setPresets(removePreset(preset.name))}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-        </fieldset>
-
-        <div className="xp-columns">
-          <fieldset className="xp-formats" disabled={working}>
-            <legend>Format</legend>
-            {groupsFor(doc.meta.kind).map((group) => (
-              <div key={group} className="xp-formatgroup">
-                <h3>{GROUP_LABEL[group]}</h3>
-                {FORMATS.filter((f) => f.group === group).map((f) => {
-                  const Icon = ICONS[f.id];
-                  return (
-                    <label
-                      key={f.id}
-                      className="xp-format"
-                      data-checked={format === f.id || undefined}
-                      title={f.hint}
-                    >
-                      <input
-                        type="radio"
-                        name="format"
-                        checked={format === f.id}
-                        onChange={() => set({ format: f.id })}
-                      />
-                      <Icon size={16} strokeWidth={1.5} aria-hidden />
-                      <span>
-                        <strong>{f.label}</strong>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+            ))}
+            {presets.map((preset) => (
+              <span key={preset.name} className="xp-preset">
+                <button
+                  type="button"
+                  onClick={() =>
+                    set({ also: [], range: "", ...preset.settings, selectionOnly: false })
+                  }
+                >
+                  {preset.name}
+                </button>
+                <button
+                  type="button"
+                  className="xp-remove"
+                  aria-label={`Delete saved setting ${preset.name}`}
+                  onClick={() => setPresets(removePreset(preset.name))}
+                >
+                  ×
+                </button>
+              </span>
             ))}
           </fieldset>
 
-          <div className="xp-options">
-            {usesPages(format) && pages.length > 0 ? (
-              <fieldset className="xp-group" disabled={working || selectionOnly}>
-                <legend>{noun === "page" ? "Pages" : "Frames"}</legend>
-                {pages.length > 1 ? (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={chosen.length === pages.length}
-                      onChange={(e) =>
-                        set({ pageIds: e.target.checked ? pages.map((p) => p.id) : [] })
-                      }
+          <div className="xp-columns">
+            <FormatList
+              value={format}
+              suited={suitedTo(doc)}
+              available={(f) =>
+                (f !== "avif" || avif) && (f !== "svg" || !frameless || format === f)
+              }
+              disabled={working}
+              onChange={(f) =>
+                set({ format: f, also: (settings.also ?? []).filter((a) => a !== f) })
+              }
+            />
+
+            <fieldset className="xp-options" disabled={working}>
+              <legend className="sr-only">Settings</legend>
+              {paged && pages.length > 0 ? (
+                <fieldset className="xp-group" disabled={selectionOnly}>
+                  <legend>{noun === "page" ? "Pages" : "Frames"}</legend>
+                  {pages.length > 1 ? (
+                    <>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={chosen.length === pages.length}
+                          disabled={Boolean(range)}
+                          onChange={(e) =>
+                            set({ pageIds: e.target.checked ? pages.map((p) => p.id) : [] })
+                          }
+                        />
+                        <strong>All {noun}s</strong>
+                      </label>
+                      <label>
+                        Range
+                        <input
+                          className="input xp-number"
+                          placeholder="1-3, 5"
+                          value={settings.range ?? ""}
+                          onChange={(e) => set({ range: e.target.value })}
+                        />
+                      </label>
+                    </>
+                  ) : null}
+                  <div className="xp-pages">
+                    {pages.map((page) => (
+                      <label key={page.id}>
+                        <input
+                          type="checkbox"
+                          checked={chosen.includes(page.id)}
+                          disabled={Boolean(range)}
+                          onChange={() => set({ pageIds: toggle(chosen, page.id) })}
+                        />
+                        {page.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
+
+              <SettingsPanel settings={settings} selected={selection.length} onChange={set} />
+
+              {format === "print" ? (
+                <PrintPanel
+                  print={print}
+                  page={firstFrame}
+                  profileName={profile?.name ?? null}
+                  profileError={profileError}
+                  onChange={(patch) => set({ print: { ...print, ...patch } })}
+                  onProfile={(file) => void loadProfile(file)}
+                />
+              ) : null}
+              {format === "email" ? (
+                <p className="xp-note">
+                  Tables and inline styles, 600 px wide at most, with pictures in their own folder.
+                </p>
+              ) : null}
+
+              <details className="xp-more">
+                <summary>Also export as</summary>
+                <div className="xp-group">
+                  {FORMATS.filter((f) => f.id !== format && (f.id !== "avif" || avif)).map((f) => (
+                    <Check
+                      key={f.id}
+                      label={`and ${f.label}`}
+                      checked={(settings.also ?? []).includes(f.id)}
+                      onChange={() => set({ also: toggle(settings.also ?? [], f.id) })}
                     />
-                    <strong>All {noun}s</strong>
-                  </label>
-                ) : null}
-                <div className="xp-pages">
-                  {pages.map((page) => (
-                    <label key={page.id}>
-                      <input
-                        type="checkbox"
-                        checked={chosen.includes(page.id)}
-                        onChange={() => set({ pageIds: toggle(chosen, page.id) })}
-                      />
-                      {page.name}
-                    </label>
                   ))}
                 </div>
-              </fieldset>
-            ) : null}
+              </details>
 
-            {raster ? (
-              <fieldset className="xp-group" disabled={working}>
-                <legend>Size</legend>
-                {[1, 2, 3].map((scale) => (
-                  <label key={scale} className="xp-chip">
-                    <input
-                      type="checkbox"
-                      disabled={custom}
-                      checked={!custom && settings.scales.includes(scale)}
-                      onChange={() => set({ scales: toggle(settings.scales, scale).sort() })}
-                    />
-                    {scale}x
-                  </label>
-                ))}
-                <label>
-                  Width
-                  <input
-                    className="input xp-number"
-                    inputMode="numeric"
-                    placeholder="auto"
-                    value={settings.width ?? ""}
-                    onChange={(e) => set({ width: number(e.target.value) })}
-                  />
-                </label>
-                <label>
-                  Height
-                  <input
-                    className="input xp-number"
-                    inputMode="numeric"
-                    placeholder="auto"
-                    value={settings.height ?? ""}
-                    onChange={(e) => set({ height: number(e.target.value) })}
-                  />
-                </label>
-                {selection.length > 0 ? (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={settings.selectionOnly}
-                      onChange={(e) => set({ selectionOnly: e.target.checked })}
-                    />
-                    Only the selected elements
-                  </label>
-                ) : null}
-              </fieldset>
-            ) : null}
-
-            {usesPages(format) ? (
-              <details className="xp-more">
-                <summary>Advanced</summary>
-                <label className="xp-field">
-                  Web page width
-                  <select
-                    className="input"
-                    disabled={working}
-                    value={settings.viewportWidth}
-                    onChange={(e) => set({ viewportWidth: Number(e.target.value) })}
-                  >
-                    <option value={VIEWPORT_WIDTH.desktop}>Desktop (1440)</option>
-                    <option value={VIEWPORT_WIDTH.tablet}>Tablet (834)</option>
-                    <option value={VIEWPORT_WIDTH.mobile}>Phone (390)</option>
-                  </select>
-                </label>
-                {format === "pdf" ? null : (
+              {paged ? (
+                <details className="xp-more">
+                  <summary>Advanced</summary>
                   <label className="xp-field">
-                    File names
+                    Web page width
+                    <select
+                      className="input"
+                      value={settings.viewportWidth}
+                      onChange={(e) => set({ viewportWidth: Number(e.target.value) })}
+                    >
+                      <option value={VIEWPORT_WIDTH.desktop}>Desktop (1440)</option>
+                      <option value={VIEWPORT_WIDTH.tablet}>Tablet (834)</option>
+                      <option value={VIEWPORT_WIDTH.mobile}>Phone (390)</option>
+                    </select>
+                  </label>
+                  {isRaster(format) || format === "svg" ? (
+                    <label className="xp-field">
+                      File names
+                      <input
+                        className="input"
+                        value={settings.pattern}
+                        title="{project} {page} {n} {scale} {width} {height} {format} {date}; a slash makes a folder"
+                        onChange={(e) => set({ pattern: e.target.value })}
+                      />
+                    </label>
+                  ) : null}
+                </details>
+              ) : null}
+
+              <details className="xp-more">
+                <summary>Save settings</summary>
+                <div className="xp-row">
+                  <label className="xp-field xp-grow">
+                    Name
                     <input
                       className="input"
-                      disabled={working}
-                      value={settings.pattern}
-                      title="{project} {page} {scale} {width} {height}; a slash makes a folder"
-                      onChange={(e) => set({ pattern: e.target.value })}
+                      maxLength={60}
+                      value={presetName}
+                      onChange={(e) => setPresetName(e.target.value)}
+                      placeholder="e.g. Social pack"
                     />
                   </label>
-                )}
+                  <Button
+                    isDisabled={!presetName.trim()}
+                    onPress={() => {
+                      setPresets(savePreset(presetName.trim(), settings));
+                      setPresetName("");
+                    }}
+                  >
+                    Save
+                  </Button>
+                </div>
               </details>
-            ) : null}
-
-            <details className="xp-more">
-              <summary>Save settings</summary>
-              <div className="xp-row">
-                <label className="xp-field xp-grow">
-                  Name
-                  <input
-                    className="input"
-                    maxLength={60}
-                    value={presetName}
-                    onChange={(e) => setPresetName(e.target.value)}
-                    placeholder="e.g. Social pack"
-                  />
-                </label>
-                <Button
-                  isDisabled={!presetName.trim()}
-                  onPress={() => {
-                    setPresets(savePreset(presetName.trim(), settings));
-                    setPresetName("");
-                  }}
-                >
-                  Save
-                </Button>
-              </div>
-            </details>
+            </fieldset>
           </div>
+
+          {(run.state === "idle" || run.state === "sized") && !blocked ? (
+            <ExportCheck
+              settings={checked}
+              profile={profile?.bytes}
+              onChange={set}
+              onLeave={close}
+            />
+          ) : null}
+          {run.state === "working" ? (
+            <div className="xp-status" role="status">
+              <progress max={run.total} value={run.done} />
+              <span>
+                {run.saving ? "Exporting" : "Working out the size of"} {run.label}…
+              </span>
+            </div>
+          ) : null}
+          {run.state === "failed" ? (
+            <p className="field-error" role="alert">
+              {run.message}
+            </p>
+          ) : null}
+          {run.state === "done" ? <Outcome outcome={run.outcome} onSave={save} /> : null}
         </div>
 
-        {run.state === "idle" && !blocked ? (
-          <ExportCheck settings={checked} onChange={set} onLeave={close} />
-        ) : null}
-        {run.state === "working" ? (
-          <div className="xp-status" role="status">
-            <progress max={run.total} value={run.done} />
-            <span>Exporting {run.label}…</span>
-          </div>
-        ) : null}
-        {run.state === "failed" ? (
-          <p className="field-error" role="alert">
-            {run.message}
-          </p>
-        ) : null}
-        {run.state === "done" ? <Outcome outcome={run.outcome} onSave={save} /> : null}
-
         <div className="xp-footer">
-          <span className="xp-summary">{summary}</span>
+          <output className="xp-summary">{summary}</output>
           {working ? (
             <Button onPress={() => controller.current?.abort()}>Cancel export</Button>
           ) : (
-            <Button onPress={close}>Close</Button>
+            <>
+              <Button onPress={close}>Close</Button>
+              <Button isDisabled={Boolean(blocked)} onPress={() => void start(false)}>
+                Check size
+              </Button>
+            </>
           )}
           <Button
             variant="primary"
             isDisabled={working || Boolean(blocked)}
-            onPress={() => void start()}
+            onPress={() => void start(true)}
           >
             <Download size={14} aria-hidden /> Export file
           </Button>
@@ -403,7 +429,7 @@ function Outcome({
     <div className="xp-status" role="status">
       <p>
         <strong>{outcome.fileName}</strong> is ready ({outcome.files.length}{" "}
-        {outcome.files.length === 1 ? "file" : "files"}).
+        {outcome.files.length === 1 ? "file" : "files"}, {fileSize(outcome.blob.size)}).
       </p>
       {outcome.problems.length > 0 ? (
         <>

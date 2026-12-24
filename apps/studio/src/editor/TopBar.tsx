@@ -1,7 +1,7 @@
+/** The top of the editor window: the menu bar, and under it the toolbar. */
 import {
   ArrowLeft,
   Download,
-  Ellipsis,
   Monitor,
   PanelLeft,
   PanelRight,
@@ -10,8 +10,8 @@ import {
   Tablet,
   Undo2,
 } from "lucide-react";
-import { useState } from "react";
-import { Button as RacButton, Tooltip, TooltipTrigger } from "react-aria-components";
+import { lazy, Suspense, useRef, useState } from "react";
+import { Tooltip, TooltipTrigger } from "react-aria-components";
 import { navigate } from "../app/router.ts";
 import { Region } from "../engine/Region.tsx";
 import { useEnabled } from "../engine/settings.ts";
@@ -19,6 +19,7 @@ import { AccountMenu } from "../features/auth/AccountMenu.tsx";
 import { useAuthDialog } from "../features/auth/auth-dialog-store.ts";
 import { exportProject } from "../features/project-files.ts";
 import { EditorSyncStatus } from "../features/sync/EditorSyncStatus.tsx";
+import { HelpHost } from "../help/HelpHost.tsx";
 import {
   type EditorMode,
   selectCanRedo,
@@ -26,12 +27,32 @@ import {
   type Viewport,
 } from "../store/editor-store.ts";
 import { useSession } from "../sync/hooks.ts";
-import { Button, IconButton, Menu, MenuItem, Segmented } from "../ui/primitives.tsx";
-import { ThemeToggle } from "../ui/ThemeToggle.tsx";
+import { Button, IconButton, Segmented } from "../ui/primitives.tsx";
 import { useTheme } from "../ui/theme.ts";
+import { ArrangeMenu } from "../workspaces/ArrangeMenu.tsx";
+import { WorkspaceSwitcher } from "../workspaces/WorkspaceSwitcher.tsx";
 import { editorExtensions } from "./extensions.ts";
 import { InsertPicker } from "./InsertPicker.tsx";
+import { MenuBar } from "./menubar/MenuBar.tsx";
+import { MoreMenu } from "./menubar/MoreMenu.tsx";
+import type { MenuHost } from "./menubar/menus.ts";
+import { useFold } from "./menubar/use-fold.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
+import "./topbar.css";
+
+const About = lazy(() => import("../features/about/About.tsx"));
+const Settings = lazy(() =>
+  import("../engine/Settings.tsx").then((m) => ({ default: m.Settings })),
+);
+const ErrorLog = lazy(() =>
+  import("../engine/ErrorLog.tsx").then((m) => ({ default: m.ErrorLog })),
+);
+const ExportDialog = lazy(() =>
+  import("./export/ExportDialog.tsx").then((m) => ({ default: m.ExportDialog })),
+);
+
+/** Opened from the menu bar as well as here; on a small window only from there. */
+const ROOMY = new Set(["create", "find"]);
 
 const SAVE_TEXT = { saved: "Saved", saving: "Saving…", error: "Save failed" } as const;
 
@@ -47,13 +68,16 @@ export function TopBar() {
   const canRedo = useEditor(selectCanRedo);
   const get = store.getState;
   const panels = useEnabled(editorExtensions.panels);
-  const session = useSession();
+  const signedIn = useSession().status === "signedIn";
   const signIn = useAuthDialog((s) => s.show);
   const [theme, toggleTheme] = useTheme();
+  const [dialog, setDialog] = useState<"export" | "about" | "settings" | "log" | null>(null);
+  const closeDialog = () => setDialog(null);
   // Screen sizes belong to responsive pages; the insert library suits pages and artboards alike.
   const inComponent = useEditor((s) => Boolean(s.componentId));
   // The composition workspace brings its own insert, sizes and export.
   const composing = useEditor((s) => Boolean(s.compositionId));
+  const vector = useEditor((s) => Boolean(s.vectorAssetId));
   const pageTools = useEditor(
     (s) => !s.componentId && !s.compositionId && !s.doc.pages[s.activePageId]?.artboard,
   );
@@ -72,182 +96,202 @@ export function TopBar() {
     }
   };
 
+  const bar = useRef<HTMLDivElement>(null);
+  useFold(bar);
+  const back = () =>
+    void get()
+      .flush()
+      .finally(() => navigate({ name: "home" }));
+  const host: MenuHost = {
+    panels,
+    dark: theme === "dark",
+    signedIn,
+    toggleTheme,
+    back,
+    exportProject: () => setDialog("export"),
+    exportRune: () => void exportRune(),
+    about: () => setDialog("about"),
+    settings: () => setDialog("settings"),
+    errorLog: () => setDialog("log"),
+    account: () => {
+      if (signedIn) window.location.hash = "#/b/account/profile";
+      else signIn("signIn");
+    },
+  };
+
   return (
-    <header className="topbar">
-      <IconButton
-        icon={ArrowLeft}
-        label="Back to projects"
-        onPress={() =>
-          void get()
-            .flush()
-            .finally(() => navigate({ name: "home" }))
-        }
-      />
-      <IconButton
-        icon={PanelLeft}
-        label="Sidebar"
-        shortcut="Ctrl+\\"
-        onPress={() => get().togglePanel("left")}
-      />
-      <span className="project-title" title={name}>
-        {name}
-      </span>
-      <div className="topbar-wide" hidden={composing}>
-        <Segmented<EditorMode>
-          label="Editing mode"
-          value={mode}
-          onChange={(m) => get().setMode(m)}
-          options={[
-            { id: "guided", label: "Guided" },
-            { id: "advanced", label: "Advanced" },
-          ]}
-        />
-      </div>
-      {inComponent || composing ? null : <InsertPicker />}
-      <div className="spacer" />
-      {pageTools ? (
-        <div className="topbar-wide">
-          <Segmented<Viewport>
-            label="Viewport"
-            value={viewport}
-            onChange={(v) => get().setViewport(v)}
-            iconOnly
-            options={[
-              { id: "desktop", label: "Desktop", icon: Monitor, title: "Desktop 1440" },
-              { id: "tablet", label: "Tablet", icon: Tablet, title: "Tablet 834" },
-              { id: "mobile", label: "Mobile", icon: Smartphone, title: "Mobile 390" },
-            ]}
-          />
-        </div>
-      ) : null}
-      <div className="spacer" />
-      <IconButton
-        icon={Undo2}
-        label="Undo"
-        shortcut="Ctrl+Z"
-        isDisabled={!canUndo}
-        onPress={() => get().undo()}
-      />
-      <div className="topbar-wide">
-        <IconButton
-          icon={Redo2}
-          label="Redo"
-          shortcut="Ctrl+Shift+Z"
-          isDisabled={!canRedo}
-          onPress={() => get().redo()}
-        />
-      </div>
-      <span
-        className="save-state"
-        data-state={saveState}
-        role="status"
-        title={SAVE_TEXT[saveState]}
-      >
-        <span className="save-dot" aria-hidden />
-        <span className={saveState === "error" ? undefined : "sr-only"}>
-          {SAVE_TEXT[saveState]}
-        </span>
-      </span>
-      {saveState === "error" ? (
-        <>
-          <Button variant="ghost" onPress={() => void get().flush()}>
-            Retry
-          </Button>
-          {saveProblem?.code === "storage-full" ? (
-            <Button variant="ghost" onPress={() => void exportRune()}>
-              Download
-            </Button>
-          ) : null}
-        </>
-      ) : null}
-      <EditorSyncStatus
-        projectId={projectId}
-        projectName={name}
-        unsaved={saveState !== "saved"}
-        flush={() => get().flush()}
-      />
-      <div className="topbar-wide">
-        <IconButton icon={Download} label="Export .rune" onPress={() => void exportRune()} />
-      </div>
-      {problem ? (
-        <span className="field-error" role="alert">
-          {problem}
-        </span>
-      ) : null}
-      <div className="topbar-wide">
-        {(composing ? [] : panels).map((p) => (
-          <TooltipTrigger key={p.id} delay={400} closeDelay={0}>
-            <Button variant="ghost" onPress={() => store.getState().openPanel(p.id)}>
-              {p.icon ? <p.icon size={16} aria-hidden /> : null}
-              <span className={p.icon ? "sr-only" : undefined}>{p.title}</span>
-              {p.badge ? <p.badge /> : null}
-            </Button>
-            <Tooltip className="tooltip" offset={6}>
-              {p.title}
-            </Tooltip>
-          </TooltipTrigger>
-        ))}
-      </div>
-      {(composing ? [] : editorExtensions.topBar).map(({ id, Component }) => (
-        <Region key={id} name={id}>
-          <Component />
-        </Region>
-      ))}
-      <div className="topbar-wide">
-        <ThemeToggle />
-      </div>
-      <div className="topbar-wide">
-        <AccountMenu />
-      </div>
-      <div className="topbar-narrow">
-        <Menu
-          trigger={
-            <RacButton className="btn btn-icon" aria-label="More">
-              <Ellipsis size={16} aria-hidden />
-            </RacButton>
-          }
-        >
-          {composing ? null : (
-            <MenuItem
-              id="mode"
-              onAction={() => get().setMode(mode === "guided" ? "advanced" : "guided")}
+    <header className="window-bar">
+      <MenuBar host={host} />
+      <div className="topbar" ref={bar}>
+        <div className="tb-side">
+          <div className="tb-group">
+            <IconButton icon={ArrowLeft} label="Back to projects" onPress={back} />
+            <IconButton
+              icon={PanelLeft}
+              label="Sidebar"
+              shortcut="Ctrl+\\"
+              onPress={() => get().togglePanel("left")}
+            />
+          </div>
+          <div className="tb-group tb-project">
+            <span className="project-title" title={name}>
+              {name}
+            </span>
+            <span
+              className="save-state"
+              data-state={saveState}
+              role="status"
+              title={SAVE_TEXT[saveState]}
             >
-              {mode === "guided" ? "Advanced" : "Guided"}
-            </MenuItem>
+              <span className="save-dot" aria-hidden />
+              <span className={saveState === "error" ? undefined : "sr-only"}>
+                {SAVE_TEXT[saveState]}
+              </span>
+            </span>
+            {saveState === "error" ? (
+              <>
+                <Button variant="ghost" onPress={() => void get().flush()}>
+                  Retry
+                </Button>
+                {saveProblem?.code === "storage-full" ? (
+                  <Button variant="ghost" onPress={() => void exportRune()}>
+                    Download
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
+            <EditorSyncStatus
+              projectId={projectId}
+              projectName={name}
+              unsaved={saveState !== "saved"}
+              flush={() => get().flush()}
+            />
+          </div>
+          <WorkspaceSwitcher />
+        </div>
+
+        <div className="tb-middle">
+          {composing ? null : (
+            <div className="topbar-wide">
+              <Segmented<EditorMode>
+                label="Editing mode"
+                value={mode}
+                onChange={(m) => get().setMode(m)}
+                options={[
+                  { id: "guided", label: "Guided" },
+                  { id: "advanced", label: "Advanced" },
+                ]}
+              />
+            </div>
           )}
-          {pageTools
-            ? (["desktop", "tablet", "mobile"] as const).map((v) => (
-                <MenuItem key={v} id={v} onAction={() => get().setViewport(v)}>
-                  {`${v[0]?.toUpperCase()}${v.slice(1)}`}
-                </MenuItem>
-              ))
-            : null}
-          <MenuItem id="redo" icon={Redo2} isDisabled={!canRedo} onAction={() => get().redo()}>
-            Redo
-          </MenuItem>
-          {(composing ? [] : panels).map((p) => (
-            <MenuItem key={p.id} id={p.id} onAction={() => get().openPanel(p.id)}>
-              {p.title}
-            </MenuItem>
-          ))}
-          <MenuItem
-            id="account"
-            onAction={() => {
-              if (session.status !== "signedIn") signIn("signIn");
-              else window.location.hash = "#/b/account/profile";
-            }}
-          >
-            {session.status === "signedIn" ? "Account" : "Sign in"}
-          </MenuItem>
-          <MenuItem id="rune" icon={Download} onAction={() => void exportRune()}>
-            Export .rune
-          </MenuItem>
-          <MenuItem id="theme" onAction={toggleTheme}>
-            {theme === "dark" ? "Light theme" : "Dark theme"}
-          </MenuItem>
-        </Menu>
+          {inComponent || composing ? null : <InsertPicker />}
+          {pageTools ? (
+            <div className="topbar-wide">
+              <Segmented<Viewport>
+                label="Viewport"
+                value={viewport}
+                onChange={(v) => get().setViewport(v)}
+                iconOnly
+                options={[
+                  { id: "desktop", label: "Desktop", icon: Monitor, title: "Desktop 1440" },
+                  { id: "tablet", label: "Tablet", icon: Tablet, title: "Tablet 834" },
+                  { id: "mobile", label: "Mobile", icon: Smartphone, title: "Mobile 390" },
+                ]}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        <div className="tb-side tb-end">
+          {problem ? (
+            <span className="field-error tb-problem" role="alert" title={problem}>
+              {problem}
+            </span>
+          ) : null}
+          <div className="tb-group">
+            <IconButton
+              icon={Undo2}
+              label="Undo"
+              shortcut="Ctrl+Z"
+              isDisabled={!canUndo}
+              onPress={() => get().undo()}
+            />
+            <div className="topbar-wide">
+              <IconButton
+                icon={Redo2}
+                label="Redo"
+                shortcut="Ctrl+Shift+Z"
+                isDisabled={!canRedo}
+                onPress={() => get().redo()}
+              />
+            </div>
+          </div>
+          {composing ? null : (
+            <div className="topbar-wide">
+              <div className="tb-group">
+                {panels.map((p) => (
+                  <TooltipTrigger key={p.id} delay={400} closeDelay={0}>
+                    <Button
+                      variant="ghost"
+                      className={ROOMY.has(p.id) ? "tb-panel tb-roomy" : "tb-panel"}
+                      onPress={() => get().openPanel(p.id)}
+                    >
+                      {p.icon ? <p.icon size={18} strokeWidth={1.5} aria-hidden /> : null}
+                      <span className={p.icon ? "sr-only" : undefined}>{p.title}</span>
+                      {p.badge ? <p.badge /> : null}
+                    </Button>
+                    <Tooltip className="tooltip" offset={6}>
+                      {p.title}
+                    </Tooltip>
+                  </TooltipTrigger>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="tb-group">
+            <div className="topbar-wide">
+              <span className="tb-roomy">
+                <IconButton
+                  icon={Download}
+                  label="Export .rune"
+                  onPress={() => void exportRune()}
+                />
+              </span>
+            </div>
+            {(composing ? [] : editorExtensions.topBar).map(({ id, Component }) => (
+              <Region key={id} name={id}>
+                <Component />
+              </Region>
+            ))}
+          </div>
+          <div className="tb-group">
+            <div className="topbar-wide topbar-account">
+              <AccountMenu />
+            </div>
+            <div className="topbar-narrow">
+              <MoreMenu host={host} />
+            </div>
+            <span className="tb-roomy">
+              <ArrangeMenu />
+            </span>
+            <IconButton
+              icon={PanelRight}
+              label="Inspector"
+              onPress={() => get().togglePanel("right")}
+            />
+          </div>
+        </div>
       </div>
-      <IconButton icon={PanelRight} label="Inspector" onPress={() => get().togglePanel("right")} />
+      {dialog ? (
+        <Suspense fallback={null}>
+          {dialog === "export" ? <ExportDialog onClose={closeDialog} /> : null}
+          {dialog === "about" ? <About onClose={closeDialog} /> : null}
+          {dialog === "settings" ? <Settings onClose={closeDialog} /> : null}
+          {dialog === "log" ? <ErrorLog onClose={closeDialog} /> : null}
+        </Suspense>
+      ) : null}
+      {/* The canvas brings Help along; these two screens are shown in its place. */}
+      {composing || vector ? <HelpHost /> : null}
     </header>
   );
 }

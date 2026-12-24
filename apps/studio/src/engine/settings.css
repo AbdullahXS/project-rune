@@ -45,3 +45,40 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+.settings {
+  max-height: min(68vh, 640px);
+  padding-right: 4px;
+  overflow: auto;
+}
+.settings h3 {
+  margin: 0;
+  padding: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.settings-group > h3 {
+  padding-top: 0;
+}
+.settings-row small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.settings-size {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-size .ct-track {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 24px;
+  margin: 0 12px;
+}
+.settings-size .react-aria-SliderOutput {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}

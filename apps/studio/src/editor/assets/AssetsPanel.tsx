@@ -1,6 +1,7 @@
 import { tokenVar } from "@rune/compiler";
 import { type Asset, isMediaAsset } from "@rune/document";
 import {
+  Brush,
   ImagePlus,
   MoreHorizontal,
   Pencil,
@@ -206,6 +207,7 @@ export function AssetsPanel() {
                           onAction={async (key) => {
                             if (key === "insert") insert(asset);
                             else if (key === "edit") store.getState().editVector(asset.id);
+                            else if (key === "photo") store.getState().editPhoto(asset.id);
                             else if (key === "rename") setRenaming(asset);
                             else if (key === "uses") setUses(asset.id);
                             else if (key === "replace") {
@@ -228,6 +230,11 @@ export function AssetsPanel() {
                           {asset.kind === "vector" && editorExtensions.vectorEditor ? (
                             <MenuItem id="edit" icon={PenTool}>
                               Edit shape
+                            </MenuItem>
+                          ) : null}
+                          {asset.kind === "image" && asset.storage.mime !== "image/gif" ? (
+                            <MenuItem id="photo" icon={Brush}>
+                              Edit photo
                             </MenuItem>
                           ) : null}
                           <MenuItem id="rename" icon={Pencil}>

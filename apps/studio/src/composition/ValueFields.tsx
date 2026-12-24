@@ -1,14 +1,20 @@
 import type { Vec2, Vec3 } from "@rune/document";
 import { keyAt, resolveColor, snapToFrame } from "@rune/motion";
 import { ChevronLeft, ChevronRight, Diamond, Link2, Spline, Timer, Unlink2 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   DialogTrigger,
   Popover,
   Button as RacButton,
   Dialog as RacDialog,
 } from "react-aria-components";
-import { DraftInput } from "../editor/inspector/DraftInput.tsx";
+import { DraftInput, scrubFrom } from "../editor/inspector/DraftInput.tsx";
 import { ColorPicker } from "../editor/inspector/fields.tsx";
 import { StyleContext, type StyleCtx } from "../editor/inspector/style-context.tsx";
 import { type NumberRules, parseNumber, stepNumber } from "../editor/inspector/units.ts";
@@ -68,6 +74,17 @@ export function useEdit(label: string) {
   return { begin, press, finish: () => end.current(true), apply };
 }
 
+const presses = new WeakMap<Element, () => void>();
+
+/** Drags the first number of a row by the row's name. */
+export function scrubRow(e: ReactPointerEvent<HTMLElement>): void {
+  const num = e.currentTarget.parentElement?.querySelector(".ci-value .num");
+  const press = num && presses.get(num);
+  if (!press || e.button !== 0) return;
+  press();
+  scrubFrom(e, num.querySelector("input"));
+}
+
 export function NumberField({
   label,
   value,
@@ -90,17 +107,23 @@ export function NumberField({
   onValue: (stored: number, edit: ReturnType<typeof useEdit>) => void;
   disabled?: boolean;
 }) {
+  const box = useRef<HTMLSpanElement>(null);
   const edit = useEdit(label);
   const [error, setError] = useState<string | null>(null);
   const rules: NumberRules = { min: min * scale, max: max * scale };
   const show = (n: number) => String(round(n * scale, 2));
   const stored = (n: number) => round(n / scale, 6);
+  // The name of the row is dragged; the press there makes the whole drag one undo step.
+  const press = useRef(edit.press);
+  press.current = edit.press;
+  useEffect(() => {
+    const el = box.current;
+    if (!el || disabled) return;
+    presses.set(el, () => press.current());
+    return () => void presses.delete(el);
+  }, [disabled]);
   return (
-    <span
-      className="num"
-      onPointerDown={disabled ? undefined : edit.press}
-      title={error ?? undefined}
-    >
+    <span ref={box} className="num" title={error ?? undefined}>
       <DraftInput<number>
         label={label}
         value={value}

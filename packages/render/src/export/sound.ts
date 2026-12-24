@@ -1,6 +1,6 @@
 import { AudioSample, AudioSampleSource, canEncodeAudio, Quality } from "mediabunny";
 import { clipsBetween, openSoundtrack, SAMPLE_RATE, type Soundtrack } from "../audio/offline.ts";
-import { MAX_WAV_FRAMES, wavHeader, wavSamples } from "../audio/wav.ts";
+import { maxWavFrames, type WavDepth, wavHeader, wavSamples } from "../audio/wav.ts";
 import { ExportError, type ExportQuality, type ExportRequest } from "../types.ts";
 
 const BITRATE: Record<ExportQuality, number> = {
@@ -13,6 +13,7 @@ async function soundtrack(
   request: ExportRequest,
   start: number,
   duration: number,
+  rate = SAMPLE_RATE,
 ): Promise<Soundtrack> {
   const sound = await openSoundtrack(
     request.doc,
@@ -21,6 +22,7 @@ async function soundtrack(
     start,
     duration,
     request.signal,
+    rate,
   );
   if (sound.missing.length) {
     sound.close();
@@ -97,24 +99,28 @@ export async function videoSound(
   };
 }
 
-/** The sound of a composition alone, as a 16-bit, 48 kHz stereo WAV file. */
-export async function exportSound(request: ExportRequest): Promise<Blob> {
+/** The sound of a composition alone, as a stereo WAV file: 16-bit at 48 kHz unless asked. */
+export async function exportSound(
+  request: ExportRequest & { rate?: 44100 | 48000 | 96000; depth?: WavDepth },
+): Promise<Blob> {
   const comp = request.doc.compositions?.[request.compositionId];
   if (!comp) throw new ExportError("missing", "This composition no longer exists.");
   const start = Math.max(0, request.range?.start ?? 0);
   const end = Math.min(comp.duration, request.range?.end ?? comp.duration);
-  const sound = await soundtrack(request, start, Math.max(0, end - start));
+  const rate = request.rate ?? SAMPLE_RATE;
+  const depth = request.depth ?? 16;
+  const sound = await soundtrack(request, start, Math.max(0, end - start), rate);
   try {
-    if (sound.frames > MAX_WAV_FRAMES) {
+    if (sound.frames > maxWavFrames(depth)) {
       throw new ExportError(
         "too-large",
         "This is too long for one WAV file. Export a shorter part.",
       );
     }
-    const parts: Blob[] = [new Blob([wavHeader(sound.frames, SAMPLE_RATE) as BlobPart])];
+    const parts: Blob[] = [new Blob([wavHeader(sound.frames, rate, depth) as BlobPart])];
     for await (const { data, at } of sound.chunks()) {
       // A Blob can live on disk; a list of arrays stays in memory.
-      parts.push(new Blob([wavSamples(data) as BlobPart]));
+      parts.push(new Blob([wavSamples(data, depth) as BlobPart]));
       request.onProgress?.(at + data[0].length, sound.frames);
     }
     return new Blob(parts, { type: "audio/wav" });

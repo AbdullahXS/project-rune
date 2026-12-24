@@ -53,7 +53,7 @@ test("create, animate, undo, play, export and reopen a composition", async ({ pa
   await createProject(page, "Motion");
   await panel(page).getByRole("button", { name: "New composition" }).click();
   await page.getByRole("textbox", { name: "Seconds" }).fill("2");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(page.getByTestId("stage")).toBeVisible();
 
   await addLayer(page, "Rectangle");
@@ -153,7 +153,7 @@ test("page as layers, bar drag and trim, still and sequence export", async ({ pa
   await insertSection(page, PATTERNS.hero);
   await panel(page).getByRole("button", { name: "New composition" }).click();
   await page.getByRole("textbox", { name: "Seconds" }).fill("1");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
 
   await addLayer(page, "Page as layers…");
   await page.getByRole("dialog").getByRole("button", { name: "Home" }).click();
@@ -180,12 +180,12 @@ test("page as layers, bar drag and trim, still and sequence export", async ({ pa
     .toBeLessThan(box.width - 100);
 
   for (const [kind, name] of [
-    ["PNG", /\.png$/],
-    ["PNG sequence", /\.zip$/],
+    ["Still frame", /\.png$/],
+    ["Picture sequence", /\.zip$/],
   ] as const) {
     await page.getByRole("button", { name: "Export", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Export" });
-    await dialog.getByRole("radio", { name: kind, exact: true }).click();
+    await dialog.getByRole("combobox", { name: "Export as" }).selectOption({ label: kind });
     await dialog.getByRole("combobox", { name: "Size" }).selectOption("0.5");
     const download = page.waitForEvent("download", { timeout: 60_000 });
     await dialog.getByRole("button", { name: "Export" }).click();

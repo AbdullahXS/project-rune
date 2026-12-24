@@ -3,13 +3,17 @@
  * panels, vector editing). Register by adding to these lists; empty lists render nothing.
  */
 import type { RuneNode } from "@rune/document";
-import { History, type LucideIcon, ShieldCheck } from "lucide-react";
+import { History, LibraryBig, type LucideIcon, ShieldCheck, Wand2 } from "lucide-react";
 import { type ComponentType, createElement, type LazyExoticComponent, lazy, Suspense } from "react";
+import { Openers } from "../create/Openers.tsx";
+import { RecipeSection } from "../create/RecipeSection.tsx";
 import { ExportButton } from "./export/ExportButton.tsx";
 import { QualityBadge } from "./quality/QualityBadge.tsx";
 import { AssetActions } from "./vector/AssetActions.tsx";
 
 // Only small triggers are imported directly; everything behind them loads on first use.
+const CreatePanel = lazy(() => import("../create/CreatePanel.tsx"));
+const FindPanel = lazy(() => import("../stock/FindPanel.tsx"));
 const HistoryPanel = lazy(() => import("./history/HistoryPanel.tsx"));
 const Matches = lazy(() => import("./generate/Matches.tsx"));
 const MotionSection = lazy(() => import("./motion/MotionSection.tsx"));
@@ -52,6 +56,8 @@ export interface EditorExtensions {
     Component: ComponentType<{ onClose: () => void }>;
     /** Shown inside the panel's top bar button, e.g. a count. */
     badge?: ComponentType | undefined;
+    /** Draws its own dialog over the whole window instead of a drawer. */
+    full?: boolean;
   }[];
   /** Controls above the asset list (Import SVG, shapes and icons…), with their own dialogs. */
   assets: { id: string; Component: ComponentType }[];
@@ -82,9 +88,16 @@ export const editorExtensions: EditorExtensions = {
         (node.type === "vector" || node.type === "icon") && Boolean(node.props.assetId),
       Component: lazily(ShapeSection),
     },
+    {
+      id: "recipe",
+      applies: (node) => Boolean((node.props as { assetId?: string | null }).assetId),
+      Component: RecipeSection,
+    },
     { id: "motion", applies, Component: lazily(MotionSection) },
   ],
   panels: [
+    { id: "create", title: "Create", icon: Wand2, full: true, Component: lazily(CreatePanel) },
+    { id: "find", title: "Find", icon: LibraryBig, full: true, Component: lazily(FindPanel) },
     { id: "history", title: "History", icon: History, Component: lazily(HistoryPanel) },
     {
       id: "quality",
@@ -96,6 +109,7 @@ export const editorExtensions: EditorExtensions = {
   ],
   assets: [
     { id: "vector", Component: AssetActions },
+    { id: "material", Component: Openers },
     { id: "matches", Component: lazily(Matches) },
   ],
   vectorEditor: lazily(VectorEditor),

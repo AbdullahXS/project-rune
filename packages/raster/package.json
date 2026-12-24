@@ -1,0 +1,31 @@
+{
+  "name": "@rune/raster",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Pixel engine: tiled layers, masks, blend modes, adjustments, filters, selections, brushes and transforms. The main entry needs no browser; ./gpu does.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./gpu": "./src/gpu/compositor.ts",
+    "./psd": "./src/psd.ts",
+    "./settings": "./src/settings.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@rune/document": "workspace:*",
+    "@rune/render": "workspace:*",
+    "ag-psd": "34.2.8",
+    "three": "0.188.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/three": "0.188.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

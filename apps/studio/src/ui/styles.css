@@ -1,38 +1,40 @@
 @import "tailwindcss";
 
-/* Interface language: docs/design/interface.md. Black or white ground, hairlines, one blue. */
+/* Interface language: docs/design/interface.md. Black or white ground, hairlines, verdigris. */
 :root {
   color-scheme: dark;
   --bg: #000000;
   --bg-panel: #000000;
-  --bg-raised: #161617;
-  --bg-hover: rgb(255 255 255 / 0.07);
-  --bg-active: rgb(255 255 255 / 0.13);
-  --bg-canvas: #0c0c0d;
-  --fill: rgb(255 255 255 / 0.09);
-  --material: rgb(28 28 30 / 0.82);
-  --border: rgb(255 255 255 / 0.1);
-  --border-strong: rgb(255 255 255 / 0.17);
-  --text: #f5f5f7;
-  --text-muted: #a1a1a6;
-  --text-faint: #86868b;
-  --accent: #409cff;
-  --accent-strong: #6cb2ff;
-  --accent-fill: #0071e3;
-  --accent-bg: rgb(10 132 255 / 0.22);
-  --on-accent: #ffffff;
+  --bg-raised: #141817;
+  --bg-hover: rgb(222 242 235 / 0.07);
+  --bg-active: rgb(222 242 235 / 0.13);
+  --bg-canvas: #0a0d0c;
+  --fill: rgb(222 242 235 / 0.09);
+  --material: rgb(24 29 27 / 0.84);
+  --border: rgb(222 242 235 / 0.11);
+  --border-strong: rgb(222 242 235 / 0.19);
+  /* The edge of anything that can be typed into. */
+  --field-edge: rgb(222 242 235 / 0.25);
+  --text: #f1f6f4;
+  --text-muted: #a5b0ab;
+  --text-faint: #87938d;
+  --accent: #5fdcc0;
+  --accent-strong: #93ecd7;
+  --accent-fill: #5fdcc0;
+  --accent-bg: rgb(95 220 192 / 0.17);
+  --on-accent: #00231c;
   --danger: #ff6961;
   --danger-bg: rgb(255 69 58 / 0.14);
   --ok: #30d158;
-  --focus: #409cff;
+  --focus: #93ecd7;
   /* What a tool or section is about. Rules: docs/design/interface.md, Colour. */
-  --hue-arrange: #6cb2ff;
-  --hue-text: #ffb340;
-  --hue-paint: #ff7eb6;
-  --hue-draw: #5ddb8a;
-  --hue-media: #b79bff;
-  --hue-motion: #ff8f6b;
-  --hue-parts: #4fd6d2;
+  --hue-arrange: #86b4ff;
+  --hue-text: #f2c14e;
+  --hue-paint: #ff8ab8;
+  --hue-draw: #b2d765;
+  --hue-media: #bfa2ff;
+  --hue-motion: #ff8069;
+  --hue-parts: #dba077;
   --shadow: 0 0 0 0.5px rgb(0 0 0 / 0.6), 0 16px 48px rgb(0 0 0 / 0.6);
   --font-ui:
     "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
@@ -41,39 +43,45 @@
   --control: 28px;
   --radius: 7px;
   --gutter: clamp(16px, 2.2vw, 40px);
-  --dur: 120ms;
+  --dur: 160ms;
+  --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+  /* The tools on either side: target, icon, space between groups. */
+  --tool: 40px;
+  --tool-icon: 20px;
+  --tool-gap: 12px;
 }
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #ffffff;
   --bg-panel: #ffffff;
   --bg-raised: #ffffff;
-  --bg-hover: rgb(0 0 0 / 0.045);
-  --bg-active: rgb(0 0 0 / 0.09);
-  --bg-canvas: #f0f0f2;
-  --fill: rgb(0 0 0 / 0.055);
-  --material: rgb(250 250 252 / 0.84);
-  --border: rgb(0 0 0 / 0.1);
-  --border-strong: rgb(0 0 0 / 0.17);
-  --text: #1d1d1f;
-  --text-muted: #5f5f64;
-  --text-faint: #6e6e73;
-  --accent: #0066cc;
-  --accent-strong: #0055ab;
-  --accent-fill: #0066cc;
-  --accent-bg: rgb(0 102 204 / 0.12);
+  --bg-hover: rgb(10 40 32 / 0.05);
+  --bg-active: rgb(10 40 32 / 0.1);
+  --bg-canvas: #edf1ef;
+  --fill: rgb(10 40 32 / 0.06);
+  --material: rgb(250 252 251 / 0.86);
+  --border: rgb(10 40 32 / 0.12);
+  --border-strong: rgb(10 40 32 / 0.2);
+  --field-edge: rgb(10 40 32 / 0.28);
+  --text: #14201c;
+  --text-muted: #53605a;
+  --text-faint: #5f6c66;
+  --accent: #006b59;
+  --accent-strong: #005446;
+  --accent-fill: #00705d;
+  --accent-bg: rgb(0 112 93 / 0.13);
   --on-accent: #ffffff;
   --danger: #c9251b;
   --danger-bg: rgb(201 37 27 / 0.08);
   --ok: #1c7c3a;
-  --focus: #0066cc;
-  --hue-arrange: #0062c4;
-  --hue-text: #8f5200;
-  --hue-paint: #b8246b;
-  --hue-draw: #14713a;
-  --hue-media: #6a3fd0;
-  --hue-motion: #b3401a;
-  --hue-parts: #0b6b70;
+  --focus: #00705d;
+  --hue-arrange: #1d57b8;
+  --hue-text: #7d5600;
+  --hue-paint: #ad2260;
+  --hue-draw: #4c6a00;
+  --hue-media: #6840c4;
+  --hue-motion: #b0341c;
+  --hue-parts: #8a4b1f;
   --shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 16px 48px rgb(0 0 0 / 0.18);
 }
 @media (prefers-color-scheme: light) {
@@ -82,32 +90,33 @@
     --bg: #ffffff;
     --bg-panel: #ffffff;
     --bg-raised: #ffffff;
-    --bg-hover: rgb(0 0 0 / 0.045);
-    --bg-active: rgb(0 0 0 / 0.09);
-    --bg-canvas: #f0f0f2;
-    --fill: rgb(0 0 0 / 0.055);
-    --material: rgb(250 250 252 / 0.84);
-    --border: rgb(0 0 0 / 0.1);
-    --border-strong: rgb(0 0 0 / 0.17);
-    --text: #1d1d1f;
-    --text-muted: #5f5f64;
-    --text-faint: #6e6e73;
-    --accent: #0066cc;
-    --accent-strong: #0055ab;
-    --accent-fill: #0066cc;
-    --accent-bg: rgb(0 102 204 / 0.12);
+    --bg-hover: rgb(10 40 32 / 0.05);
+    --bg-active: rgb(10 40 32 / 0.1);
+    --bg-canvas: #edf1ef;
+    --fill: rgb(10 40 32 / 0.06);
+    --material: rgb(250 252 251 / 0.86);
+    --border: rgb(10 40 32 / 0.12);
+    --border-strong: rgb(10 40 32 / 0.2);
+    --field-edge: rgb(10 40 32 / 0.28);
+    --text: #14201c;
+    --text-muted: #53605a;
+    --text-faint: #5f6c66;
+    --accent: #006b59;
+    --accent-strong: #005446;
+    --accent-fill: #00705d;
+    --accent-bg: rgb(0 112 93 / 0.13);
     --on-accent: #ffffff;
     --danger: #c9251b;
     --danger-bg: rgb(201 37 27 / 0.08);
     --ok: #1c7c3a;
-    --focus: #0066cc;
-    --hue-arrange: #0062c4;
-    --hue-text: #8f5200;
-    --hue-paint: #b8246b;
-    --hue-draw: #14713a;
-    --hue-media: #6a3fd0;
-    --hue-motion: #b3401a;
-    --hue-parts: #0b6b70;
+    --focus: #00705d;
+    --hue-arrange: #1d57b8;
+    --hue-text: #7d5600;
+    --hue-paint: #ad2260;
+    --hue-draw: #4c6a00;
+    --hue-media: #6840c4;
+    --hue-motion: #b0341c;
+    --hue-parts: #8a4b1f;
     --shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 16px 48px rgb(0 0 0 / 0.18);
   }
 }
@@ -115,9 +124,13 @@
 @media (pointer: coarse) {
   :root {
     --control: 40px;
+    --tool: 48px;
   }
 }
 
+:root {
+  accent-color: var(--accent-fill);
+}
 html,
 body,
 #root {
@@ -176,6 +189,25 @@ button {
   animation: none;
 }
 
+/* The filled shape under a choice: raised like a key on light ground, lit on dark. */
+:root {
+  --thumb: #37403d;
+  --thumb-edge: 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 1px 3px rgb(0 0 0 / 0.4);
+}
+:root[data-theme="light"] {
+  --thumb: #ffffff;
+  --thumb-edge: 0 0 0 0.5px rgb(10 40 32 / 0.16), 0 1px 3px rgb(10 40 32 / 0.16);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --thumb: #ffffff;
+    --thumb-edge: 0 0 0 0.5px rgb(10 40 32 / 0.16), 0 1px 3px rgb(10 40 32 / 0.16);
+  }
+}
+:root[data-contrast="more"] {
+  --thumb-edge: 0 0 0 1.5px var(--text);
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -183,7 +215,7 @@ button {
   justify-content: center;
   gap: 6px;
   height: var(--control);
-  padding: 0 12px;
+  padding: 0 14px;
   border-radius: var(--radius);
   border: 0;
   background: var(--fill);
@@ -192,14 +224,16 @@ button {
   font-weight: 500;
   white-space: nowrap;
   transition:
-    background var(--dur),
-    border-color var(--dur);
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
 }
 .btn[data-hovered] {
   background: var(--bg-active);
 }
 .btn[data-pressed] {
   background: var(--bg-active);
+  transform: scale(0.97);
 }
 .btn[data-disabled] {
   opacity: 0.4;
@@ -228,6 +262,9 @@ button {
   padding: 0;
   background: transparent;
   color: var(--text-muted);
+}
+.btn-icon[data-pressed] {
+  transform: scale(0.92);
 }
 .btn-icon[data-hovered] {
   background: var(--bg-hover);
@@ -264,10 +301,14 @@ button {
   padding: 0 8px;
   border-radius: var(--radius);
   width: 100%;
-  border: 1px solid transparent;
+  border: 1px solid var(--field-edge);
   background: var(--fill);
   color: var(--text);
   font: inherit;
+  transition: border-color var(--dur) var(--ease);
+}
+.input:hover:not(:focus, [data-focused], [data-invalid], :disabled) {
+  border-color: var(--text-faint);
 }
 textarea.input {
   height: auto;
@@ -296,6 +337,8 @@ textarea.input {
 
 /* Segmented */
 .segmented {
+  /* The gliding shape lies between the ground and every label. */
+  isolation: isolate;
   display: inline-flex;
   padding: 2px;
   gap: 2px;
@@ -303,6 +346,7 @@ textarea.input {
   background: var(--fill);
 }
 .seg {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -314,30 +358,58 @@ textarea.input {
   background: transparent;
   font: inherit;
   font-weight: 500;
-  transition:
-    background var(--dur),
-    color var(--dur);
+  transition: color var(--dur) var(--ease);
+}
+.glide {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--thumb);
+  box-shadow: var(--thumb-edge);
+  transition-property: translate, width, height;
+  transition-duration: calc(var(--dur) * 1.25);
+  transition-timing-function: var(--ease);
 }
 .seg[data-hovered] {
   color: var(--text);
 }
 .seg[data-selected] {
-  background: var(--bg-active);
   color: var(--text);
+}
+.seg[data-selected]:not(:has(> .glide)) {
+  background: var(--thumb);
+  box-shadow: var(--thumb-edge);
 }
 .seg[data-focus-visible] {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 
-/* Menu & dialog */
+/* Menu & dialog: both grow out of what opened them and leave a little faster. */
+.react-aria-Popover {
+  transform-origin: var(--trigger-anchor-point, 50% 0);
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.react-aria-Popover[data-entering],
+.react-aria-Popover[data-exiting] {
+  opacity: 0;
+  transform: scale(0.96);
+}
+.react-aria-Popover[data-exiting],
+.overlay[data-exiting],
+.overlay[data-exiting] > .react-aria-Modal {
+  transition-duration: calc(var(--dur) * 0.6);
+}
 .menu {
   min-width: 200px;
-  padding: 5px;
+  padding: 6px;
   background: var(--material);
   backdrop-filter: blur(30px) saturate(1.8);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: var(--shadow);
   outline: none;
 }
@@ -345,9 +417,9 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: var(--control);
-  padding: 0 8px;
-  border-radius: 6px;
+  min-height: max(30px, var(--control));
+  padding: 0 10px;
+  border-radius: 7px;
   outline: none;
   color: var(--text);
 }
@@ -358,13 +430,21 @@ textarea.input {
 .menu-item[data-focused] small {
   color: inherit;
 }
+.menu-item > svg {
+  flex: none;
+}
+.menu-item[data-pressed] {
+  background: color-mix(in srgb, var(--accent-fill) 88%, black);
+}
 .menu-item[data-disabled] {
   opacity: 0.4;
 }
 .menu-item small {
   margin-left: auto;
+  padding-left: 16px;
   color: var(--text-faint);
-  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .overlay {
   position: fixed;
@@ -374,15 +454,26 @@ textarea.input {
   place-items: center;
   background: rgb(0 0 0 / 0.5);
 }
-.overlay[data-entering] {
-  animation: fade 120ms ease-out;
+.overlay,
+.overlay > .react-aria-Modal {
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.overlay[data-entering],
+.overlay[data-exiting] {
+  opacity: 0;
+}
+.overlay[data-entering] > .react-aria-Modal,
+.overlay[data-exiting] > .react-aria-Modal {
+  transform: scale(0.96);
 }
 .dialog {
   width: min(440px, calc(100vw - 32px));
   background: var(--bg-raised);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 20px;
+  padding: 24px;
   box-shadow: var(--shadow);
   outline: none;
   display: flex;
@@ -551,7 +642,7 @@ textarea.input {
 .editor {
   height: 100%;
   display: grid;
-  grid-template-rows: 44px 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
   background: var(--bg);
 }
 .topbar {
@@ -634,7 +725,7 @@ textarea.input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   font-weight: 600;
   margin: 0;
@@ -834,7 +925,7 @@ textarea.input {
   backdrop-filter: blur(24px) saturate(1.6);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .canvas-zoom .btn {
@@ -903,7 +994,7 @@ textarea.input {
   left: -2px;
   background: var(--accent-fill);
   color: var(--on-accent);
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 3px 3px 0 0;
   white-space: nowrap;
@@ -1001,7 +1092,7 @@ textarea.input {
   position: absolute;
   background: var(--bg-panel);
   color: var(--text-faint);
-  font-size: 9px;
+  font-size: 12px;
   overflow: hidden;
   user-select: none;
   touch-action: none;
@@ -1138,7 +1229,7 @@ select.input {
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   white-space: nowrap;
 }
@@ -1193,7 +1284,7 @@ select.input {
 }
 .drop-hint {
   margin: 6px 4px 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--danger);
 }
 .tree-row {
@@ -1212,8 +1303,8 @@ select.input {
   flex: none;
 }
 .tree-more {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
   border: 0;
@@ -1234,6 +1325,12 @@ select.input {
 }
 .tree-more[data-hovered] {
   background: var(--bg-active);
+  color: var(--text);
+}
+@media (pointer: coarse) {
+  .tree-more {
+    opacity: 1;
+  }
 }
 .tree-rename {
   flex: 1;
@@ -1350,7 +1447,7 @@ select.input {
   min-width: 0;
 }
 .page-slug {
-  font-size: 11px;
+  font-size: 12px;
 }
 .tab-list {
   display: flex;
@@ -1375,7 +1472,7 @@ select.input {
 }
 .asset-heading {
   margin: 0 0 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -1420,12 +1517,8 @@ select.input {
 .asset-meta .tree-label {
   flex: 1;
 }
-.page-row .tree-more,
-.asset-meta .tree-more {
-  opacity: 0.6;
-}
-.page-row:hover .tree-more,
-.asset-meta:hover .tree-more {
+:is(.page-row, .asset-meta):is(:hover, :focus-within) .tree-more,
+.tree-more[aria-expanded="true"] {
   opacity: 1;
 }
 
@@ -1532,7 +1625,7 @@ select.input {
   background: transparent;
   padding: 2px 0 4px;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
   cursor: default;
@@ -1635,6 +1728,14 @@ input.frame-title-input {
 .topbar-narrow {
   display: none;
 }
+@media (max-width: 899.98px) {
+  .topbar-wide {
+    display: none;
+  }
+  .topbar-narrow {
+    display: contents;
+  }
+}
 .drawer-shade {
   display: none;
 }
@@ -1677,6 +1778,10 @@ input.frame-title-input {
   .workspace[data-drawer="right"] > .panel-right {
     display: block;
   }
+  /* A column, so that the layers scroll above the design system here too. */
+  .workspace[data-drawer="left"] > .panel-left {
+    display: flex;
+  }
   .drawer-shade {
     display: block;
     position: absolute;
@@ -1694,12 +1799,6 @@ input.frame-title-input {
   }
 }
 @media (max-width: 640px) {
-  .topbar-wide {
-    display: none;
-  }
-  .topbar-narrow {
-    display: contents;
-  }
   .canvas-size,
   .sync-status {
     font-size: 0;
@@ -1994,6 +2093,6 @@ input[data-scrub]:not(:focus) {
   border-radius: 3px;
   background: #ff3b30;
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }

@@ -84,6 +84,7 @@ export function TrackEditor({ axis }: { axis: "columns" | "rows" }) {
                 <div className="tk-edit">
                   <NumberField<Track>
                     label={`${name} ${i + 1} size`}
+                    caption={false}
                     value={track}
                     toText={trackText}
                     parse={parseTrack}

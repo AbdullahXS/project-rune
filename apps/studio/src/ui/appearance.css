@@ -1,0 +1,164 @@
+/* What Settings > Appearance changes. Each choice is an attribute on the root (ui/appearance.ts). */
+
+/* Interface size. The design on the canvas keeps its own zoom, and a floating layer keeps its
+   place because only what is inside it grows. */
+:root[data-scaled]
+  :is(
+    .topbar,
+    .menubar,
+    .rail,
+    .panel,
+    .toolbar,
+    .menu,
+    .ct-dialog,
+    .dialog,
+    .home,
+    .insert-popover
+  ) {
+  zoom: var(--ui-scale);
+}
+:root[data-scaled] :is(.tooltip, .canvas-zoom) {
+  font-size: calc(12px * var(--ui-scale));
+}
+/* Dialogs size themselves by the window, which is smaller for something enlarged. */
+:root[data-scaled] .dialog {
+  max-width: calc((100vw - 32px) / var(--ui-scale)) !important;
+  max-height: calc((100vh - 32px) / var(--ui-scale)) !important;
+  overflow: auto;
+}
+:root[data-scaled] .insert-popover {
+  max-width: calc((100vw - 16px) / var(--ui-scale));
+  max-height: calc((100vh - 72px) / var(--ui-scale));
+}
+:root[data-scaled] .insert-dialog {
+  max-height: calc((100vh - 72px) / var(--ui-scale));
+}
+:root[data-scaled] .ct-dialog {
+  max-height: calc(90vh / var(--ui-scale));
+}
+
+:root[data-tight] :is(.topbar-wide, .project-title) {
+  display: none;
+}
+:root[data-tight] .topbar-narrow {
+  display: contents;
+}
+
+:root[data-tight] .home-bar {
+  flex-wrap: wrap;
+}
+:root[data-tight] .home-bar .home-search {
+  flex: 1 0 200px;
+}
+
+/* Higher contrast */
+:root[data-contrast="more"] {
+  --text: #ffffff;
+  --text-muted: #d6d6db;
+  --text-faint: #c2c2c8;
+  --border: rgb(255 255 255 / 0.34);
+  --border-strong: rgb(255 255 255 / 0.55);
+  --field-edge: rgb(255 255 255 / 0.6);
+  --fill: rgb(255 255 255 / 0.1);
+  --accent: #8ff5dc;
+  --accent-strong: #bdfbea;
+  --focus: #ffd60a;
+  --material: #181d1b;
+}
+:root[data-theme="light"][data-contrast="more"] {
+  --text: #000000;
+  --text-muted: #36363a;
+  --text-faint: #444449;
+  --border: rgb(0 0 0 / 0.42);
+  --border-strong: rgb(0 0 0 / 0.62);
+  --field-edge: rgb(0 0 0 / 0.66);
+  --fill: rgb(0 0 0 / 0.05);
+  --accent: #004f42;
+  --accent-strong: #003d33;
+  --accent-fill: #004f42;
+  --focus: #b3008c;
+  --material: #fafafc;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme])[data-contrast="more"] {
+    --text: #000000;
+    --text-muted: #36363a;
+    --text-faint: #444449;
+    --border: rgb(0 0 0 / 0.42);
+    --border-strong: rgb(0 0 0 / 0.62);
+    --field-edge: rgb(0 0 0 / 0.66);
+    --fill: rgb(0 0 0 / 0.05);
+    --accent: #004f42;
+    --accent-strong: #003d33;
+    --accent-fill: #004f42;
+    --focus: #b3008c;
+    --material: #fafafc;
+  }
+}
+
+/* Hues after Okabe and Ito, made light or dark enough to read. They differ in lightness as well,
+   and red against green never carries a meaning. */
+:root[data-hues="safe"] {
+  --hue-arrange: #7cc4f2;
+  --hue-text: #f5e663;
+  --hue-paint: #e59ac4;
+  --hue-draw: #3fc7a0;
+  --hue-media: #a9b4ff;
+  --hue-motion: #f0a030;
+  --hue-parts: #d9d9de;
+}
+:root[data-theme="light"][data-hues="safe"] {
+  --hue-arrange: #005a96;
+  --hue-text: #6b5d00;
+  --hue-paint: #9c3a72;
+  --hue-draw: #00674d;
+  --hue-media: #3f3fa8;
+  --hue-motion: #a34700;
+  --hue-parts: #4a4a50;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme])[data-hues="safe"] {
+    --hue-arrange: #005a96;
+    --hue-text: #6b5d00;
+    --hue-paint: #9c3a72;
+    --hue-draw: #00674d;
+    --hue-media: #3f3fa8;
+    --hue-motion: #a34700;
+    --hue-parts: #4a4a50;
+  }
+}
+
+/* Stillness on request, as the system setting does. */
+:root[data-motion="reduced"] {
+  --dur: 0ms;
+}
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+
+/* Large targets: what a finger gets, for any pointer. */
+:root[data-targets="large"],
+:root[data-targets="large"][data-density] {
+  --control: 40px;
+  --row: 40px;
+  --tool: 48px;
+}
+:root[data-targets="large"] :is(.ct-icon, .ct-drop, .strip-item, .tb-sizes button, .tree-more) {
+  min-width: 36px;
+  min-height: 40px;
+}
+:root[data-targets="large"] :is(.ct-thumb) {
+  width: 24px;
+  height: 24px;
+}
+:root[data-targets="large"] .ct-track {
+  height: 28px;
+}
+:root[data-targets="large"] :is(.ct-track::before, .ct-track-fill) {
+  top: 12px;
+}

@@ -1,6 +1,8 @@
 import { createId, type Operation, type RuneDocument } from "@rune/document";
 import { artboardSection, backgroundToken } from "../../features/projects/artboards.ts";
 import type { EditorStore } from "../../store/editor-store.ts";
+import { workspaceOf } from "../../workspaces/registry.ts";
+import { setupOf } from "../../workspaces/setup.ts";
 import { run } from "../commands.ts";
 
 export function slugify(text: string): string {
@@ -31,11 +33,23 @@ export function freeName(doc: RuneDocument, base: string): string {
   return `${base} ${n}`;
 }
 
+/** What a page of this project is called: "Slide", "Screen", "Label". */
+export const pageNoun = (doc: RuneDocument) => setupOf(workspaceOf(doc).id).page;
+
+/** The size of the page on screen, for one more of the same. */
+export const pageLikeThis = (store: EditorStore) => {
+  const { doc, activePageId } = store.getState();
+  const board = doc.pages[activePageId]?.artboard;
+  return board && { width: board.width, height: board.height };
+};
+
 export function addPage(store: EditorStore, size?: { width: number; height: number }): void {
   const { doc, setActivePage } = store.getState();
   const pageId = createId("p");
   const rootId = createId("n");
-  const name = freeName(doc, size ? "Artboard" : "Page");
+  const { one } = pageNoun(doc);
+  // Responsive pages are pages everywhere, and a website may hold an artboard.
+  const name = freeName(doc, !size ? "Page" : one === "Page" ? "Artboard" : one);
   const ops: Operation[] = [
     {
       type: "page.add",
@@ -49,7 +63,7 @@ export function addPage(store: EditorStore, size?: { width: number; height: numb
     },
   ];
   if (size) ops.push(artboardSection(rootId, size, backgroundToken(doc)));
-  if (run(store, ops, "Add page")) setActivePage(pageId);
+  if (run(store, ops, `Add ${one.toLowerCase()}`)) setActivePage(pageId);
 }
 
 export function duplicatePage(store: EditorStore, pageId: string): void {

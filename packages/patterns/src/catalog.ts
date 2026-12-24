@@ -33,6 +33,8 @@ export interface CatalogEntry {
   /** The sizes above are used on their side. */
   landscape?: boolean;
   sizes?: readonly string[];
+  /** Made as a composition of this many seconds rather than as artboards. */
+  seconds?: number;
 }
 
 const slug = (name: string) =>
@@ -446,6 +448,212 @@ export const GRAPHIC_ENTRIES: readonly CatalogEntry[] = [
     ["a4", "a3", "a5"],
     "Drinks and bakes in bold columns.",
   ),
+  gfx(
+    "gfx-report",
+    "Annual report",
+    "Documents",
+    LOOKS.pine,
+    ["a4", "letter"],
+    "A bold cover and a page of figures.",
+    ["Cover", "Summary"],
+  ),
+  gfx(
+    "gfx-email-news",
+    "Newsletter",
+    "Emails",
+    LOOKS.harbor,
+    ["email", "email-wide", "email-phone"],
+    "One main story and two short ones.",
+    ["Email"],
+  ),
+  gfx(
+    "gfx-email-offer",
+    "Seasonal offer",
+    "Emails",
+    LOOKS.ember,
+    ["email", "email-wide", "email-phone"],
+    "A clear offer, three products, one button.",
+    ["Email"],
+  ),
+  gfx(
+    "gfx-logo-geometric",
+    "Geometric logo",
+    "Logos",
+    LOOKS.cobalt,
+    ["logo", "logo-square"],
+    "Mark, name, version on colour and app icon.",
+    ["Logo", "On colour", "Icon"],
+  ),
+  gfx(
+    "gfx-logo-monogram",
+    "Monogram logo",
+    "Logos",
+    LOOKS.swiss,
+    ["logo", "logo-square"],
+    "A letter as the mark, in three arrangements.",
+    ["Logo", "Horizontal", "One colour"],
+  ),
+  gfx(
+    "gfx-brand-sheet",
+    "Brand sheet",
+    "Brand sheets",
+    LOOKS.cobalt,
+    ["brand-sheet", "a4"],
+    "Logo, colours, type and pattern on one sheet.",
+    ["Sheet"],
+  ),
+  gfx(
+    "gfx-photo-print",
+    "Print with caption",
+    "Photo layouts",
+    LOOKS.paper,
+    ["photo-32", "photo-43", "photo-45", "photo-square"],
+    "One photo, a paper edge and a line of text.",
+    ["Photo"],
+  ),
+  gfx(
+    "gfx-photo-pair",
+    "Before and after",
+    "Photo layouts",
+    LOOKS.swiss,
+    ["photo-32", "photo-square", "photo-45"],
+    "Two photos side by side.",
+    ["Comparison"],
+  ),
+  gfx(
+    "gfx-photo-sheet",
+    "Contact sheet",
+    "Photo layouts",
+    LOOKS.paper,
+    ["photo-32", "photo-43", "a4"],
+    "Twelve photos to choose from.",
+    ["Sheet"],
+  ),
+  gfx(
+    "gfx-art-landscape",
+    "Mountain morning",
+    "Illustrations",
+    LOOKS.sky,
+    ["canvas", "canvas-tall", "canvas-square", "wallpaper"],
+    "Layered hills, ready to redraw.",
+    ["Drawing"],
+  ),
+  gfx(
+    "gfx-art-still-life",
+    "Still life",
+    "Illustrations",
+    LOOKS.ember,
+    ["canvas", "canvas-square"],
+    "A bowl, a plant and a window.",
+    ["Drawing"],
+  ),
+  gfx(
+    "gfx-art-city",
+    "City at night",
+    "Illustrations",
+    LOOKS.midnightGold,
+    ["canvas", "canvas-tall", "canvas-square", "wallpaper"],
+    "Lit windows under a moon.",
+    ["Drawing"],
+  ),
+  gfx(
+    "gfx-pattern-scales",
+    "Scales",
+    "Patterns",
+    LOOKS.sky,
+    ["tile", "tile-small", "tile-large"],
+    "Overlapping rings, row on row.",
+    ["Tile"],
+  ),
+  gfx(
+    "gfx-pattern-terrazzo",
+    "Terrazzo",
+    "Patterns",
+    LOOKS.blush,
+    ["tile", "tile-small", "tile-large"],
+    "Scattered chips of stone.",
+    ["Tile"],
+  ),
+  gfx(
+    "gfx-pattern-ribbons",
+    "Ribbons",
+    "Patterns",
+    LOOKS.pine,
+    ["tile", "tile-small", "tile-large"],
+    "Curves that join from tile to tile.",
+    ["Tile"],
+  ),
+  gfx(
+    "gfx-pattern-arches",
+    "Arches",
+    "Patterns",
+    LOOKS.ember,
+    ["tile", "tile-small", "tile-large"],
+    "Rounded arches in a grid.",
+    ["Tile"],
+  ),
+  gfx(
+    "gfx-pack-jar",
+    "Jam jar label",
+    "Packaging",
+    LOOKS.grape,
+    ["label-jar", "label-can", "sticker"],
+    "Front, story and facts in one band.",
+    ["Label"],
+  ),
+  gfx(
+    "gfx-pack-box",
+    "Cosmetics box",
+    "Packaging",
+    LOOKS.blush,
+    ["box-front", "box-tall"],
+    "Front and back of a carton.",
+    ["Front", "Back"],
+  ),
+  gfx(
+    "gfx-pack-bottle",
+    "Juice bottle label",
+    "Packaging",
+    LOOKS.pine,
+    ["label-bottle", "label-round"],
+    "Fruit, a name and the volume.",
+    ["Label"],
+  ),
+];
+
+// ── films ─────────────────────────────────────────────────────────────────────
+
+const film = (
+  id: string,
+  name: string,
+  category: string,
+  look: Look,
+  seconds: number,
+  description: string,
+): CatalogEntry => ({
+  id,
+  kind: "graphic",
+  name,
+  category,
+  description,
+  keywords: "",
+  look,
+  appearance: true,
+  sizes: ["hd", "reel", "video-square", "video-portrait", "uhd"],
+  seconds,
+  frames: frames("Film"),
+});
+
+/** Compositions: `./film` builds the flat ones, the Studio the ones with a 3D scene. */
+export const FILM_ENTRIES: readonly CatalogEntry[] = [
+  film("film-travel", "Travel story", "Video", LOOKS.sky, 12, "Three shots, titles, an end card."),
+  film("film-talk", "Interview", "Video", LOOKS.harbor, 10, "Name, captions and a progress bar."),
+  film("film-logo", "Logo reveal", "Motion", LOOKS.cobalt, 4, "The mark builds, the name follows."),
+  film("film-words", "Moving words", "Motion", LOOKS.citrus, 6, "One idea, word by word."),
+  film("film-countdown", "Countdown", "Motion", LOOKS.volt, 5, "Three, two, one, go."),
+  film("film-3d-title", "Solid title", "3D", LOOKS.midnightGold, 5, "Gold letters, a slow camera."),
+  film("film-3d-product", "Product stage", "3D", LOOKS.blush, 6, "A pack on a plinth, turning."),
+  film("film-3d-shapes", "Floating shapes", "3D", LOOKS.iris, 6, "Glass, metal and paint."),
 ];
 
 // ── websites ──────────────────────────────────────────────────────────────────
@@ -466,14 +674,18 @@ export const CATALOG: readonly CatalogEntry[] = [
   ...SITE_ENTRIES,
   ...UI_ENTRIES,
   ...GRAPHIC_ENTRIES,
+  ...FILM_ENTRIES,
 ];
 
 export const getEntry = (id: string): CatalogEntry | undefined => CATALOG.find((e) => e.id === id);
 export const catalogFor = (kind: ProjectKind): CatalogEntry[] =>
-  CATALOG.filter((e) => e.kind === kind);
+  CATALOG.filter((e) => e.kind === kind && !e.seconds);
 export const categoriesFor = (kind: ProjectKind): string[] => [
   ...new Set(catalogFor(kind).map((e) => e.category)),
 ];
+/** Everything in some categories, films included. */
+export const entriesIn = (categories: readonly string[]): CatalogEntry[] =>
+  CATALOG.filter((e) => categories.includes(e.category));
 /** The sizes a graphic template offers, as presets. */
 export const entrySizes = (entry: CatalogEntry): SizePreset[] =>
   (entry.sizes ?? [])

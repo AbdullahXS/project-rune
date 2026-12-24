@@ -7,7 +7,7 @@ import { type NumberRules, parseNumber, stepNumber } from "../units.ts";
 
 function PartField({
   label,
-  prefix,
+  caption,
   prop,
   part,
   rules,
@@ -17,7 +17,7 @@ function PartField({
   base,
 }: {
   label: string;
-  prefix: string;
+  caption: string;
   prop: StyleKey;
   part: string;
   rules: NumberRules;
@@ -38,7 +38,7 @@ function PartField({
   return (
     <NumberField<number>
       label={label}
-      prefix={prefix}
+      caption={caption}
       {...(unit ? { unit } : {})}
       value={own}
       effective={ctx.mixed(prop) ? "Mixed" : text(neutral)}
@@ -79,8 +79,8 @@ export function FocalPointRows() {
   const shared = { prop: "objectPosition", rules: PERCENT, base: CENTRE, neutral: 50 } as const;
   return (
     <Row label="Focal point">
-      <PartField label="Focal point X" prefix="X" part="x" unit="%" {...shared} />
-      <PartField label="Focal point Y" prefix="Y" part="y" unit="%" {...shared} />
+      <PartField label="Focal point X" caption="Across" part="x" unit="%" {...shared} />
+      <PartField label="Focal point Y" caption="Down" part="y" unit="%" {...shared} />
     </Row>
   );
 }
@@ -92,11 +92,11 @@ export function TransformRows() {
   const shared = { prop: "transform", neutral: 0 } as const;
   return (
     <Row label="Shift and scale">
-      <PartField label="Offset X" prefix="X" part="translateX" rules={OFFSET} {...shared} />
-      <PartField label="Offset Y" prefix="Y" part="translateY" rules={OFFSET} {...shared} />
+      <PartField label="Offset X" caption="Across" part="translateX" rules={OFFSET} {...shared} />
+      <PartField label="Offset Y" caption="Down" part="translateY" rules={OFFSET} {...shared} />
       <PartField
         label="Scale"
-        prefix="×"
+        caption="Scale"
         prop="transform"
         part="scale"
         rules={{ min: 10, max: 400 }}

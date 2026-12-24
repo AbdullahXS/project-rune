@@ -5,7 +5,7 @@
 import type { RuneDocument } from "@rune/document";
 import { type Box, layoutPage, loadResources, measureBoxes, type Resources } from "./layout.ts";
 
-export type RasterFormat = "png" | "jpeg" | "webp";
+export type RasterFormat = "png" | "jpeg" | "webp" | "avif";
 
 export interface RenderImageOptions {
   format?: RasterFormat;
@@ -19,6 +19,8 @@ export interface RenderImageOptions {
   /** Crop to the union of these nodes. */
   selection?: readonly string[];
   quality?: number;
+  /** `page` keeps the design's own, `none` leaves it see-through, or a colour as #rrggbb. */
+  background?: string;
   resources?: Resources;
   signal?: AbortSignal;
 }
@@ -65,11 +67,19 @@ export function outputSize(
   return { width, height };
 }
 
-export function pageSvg(doc: Document, width: number, height: number): string {
+/** CSS that replaces the page's own background, or nothing to keep it. */
+export function backgroundCss(background = "page"): string {
+  if (background === "none") return "html,body{background:none!important}";
+  return /^#[0-9a-f]{6}$/i.test(background)
+    ? `html{background:none!important}body{background:${background}!important}`
+    : "";
+}
+
+export function pageSvg(doc: Document, width: number, height: number, extra = ""): string {
   const html = doc.documentElement.cloneNode(true) as Element;
   // The page's own background has to reach the bottom edge.
   const style = doc.createElement("style");
-  style.textContent = `html,body{min-height:${height}px}`;
+  style.textContent = `html,body{min-height:${height}px}${extra}`;
   html.querySelector("head")?.append(style);
   const xhtml = new XMLSerializer().serializeToString(html);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}">${xhtml}</foreignObject></svg>`;
@@ -84,11 +94,11 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-export async function renderPageImage(
+export async function drawPage(
   doc: RuneDocument,
   pageId: string,
   options: RenderImageOptions = {},
-): Promise<RenderedImage> {
+): Promise<{ canvas: HTMLCanvasElement; warnings: string[] }> {
   const { signal, format = "png" } = options;
   const resources = options.resources ?? (await loadResources(doc, [pageId], signal));
   signal?.throwIfAborted();
@@ -104,7 +114,12 @@ export async function renderPageImage(
       crop = union;
     }
     const size = outputSize(crop, options);
-    const svg = pageSvg(layout.document, layout.width, layout.height);
+    const svg = pageSvg(
+      layout.document,
+      layout.width,
+      layout.height,
+      backgroundCss(options.background),
+    );
     const image = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
     // Images and fonts inside the SVG may decode after `load`.
     await image.decode().catch(() => undefined);
@@ -115,7 +130,8 @@ export async function renderPageImage(
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("The browser could not create a drawing surface.");
     if (format === "jpeg") {
-      ctx.fillStyle = "#ffffff";
+      // JPEG has no see-through.
+      ctx.fillStyle = /^#/.test(options.background ?? "") ? options.background! : "#ffffff";
       ctx.fillRect(0, 0, size.width, size.height);
     }
     const k = Math.min(size.width / crop.width, size.height / crop.height);
@@ -126,13 +142,23 @@ export async function renderPageImage(
     ctx.clip();
     // The destination is given in full so that the vector content is drawn at output resolution.
     ctx.drawImage(image, dx - crop.x * k, dy - crop.y * k, layout.width * k, layout.height * k);
-    const type = `image/${format}`;
-    const blob = await new Promise<Blob | null>((done) =>
-      canvas.toBlob(done, type, options.quality ?? 0.92),
-    );
-    if (blob?.type !== type) throw new Error(`This browser cannot write ${format.toUpperCase()}.`);
-    return { blob, ...size, warnings: resources.warnings };
+    return { canvas, warnings: resources.warnings };
   } finally {
     layout.dispose();
   }
+}
+
+export async function renderPageImage(
+  doc: RuneDocument,
+  pageId: string,
+  options: RenderImageOptions = {},
+): Promise<RenderedImage> {
+  const { canvas, warnings } = await drawPage(doc, pageId, options);
+  const format = options.format ?? "png";
+  const type = `image/${format}`;
+  const blob = await new Promise<Blob | null>((done) =>
+    canvas.toBlob(done, type, options.quality ?? 0.92),
+  );
+  if (blob?.type !== type) throw new Error(`This browser cannot write ${format.toUpperCase()}.`);
+  return { blob, width: canvas.width, height: canvas.height, warnings };
 }

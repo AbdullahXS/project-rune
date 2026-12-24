@@ -2,7 +2,19 @@
 
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
-## [0.1.0-alpha.4]
+## [0.2.0-alpha.1]
+### Added
+- **A new look:** a menu bar with every command, a calmer toolbar, and roomy tools on both sides. Rune now has colours of its own: verdigris on black or white, with a mineral colour for each kind of tool.
+- **Workspaces:** 16 kinds of work, from websites to packaging, each with its own tools, sizes and templates.
+- **Photo editor:** layers, masks, selections, brushes, healing, clone, curves and other adjustments that stay editable. Opens and saves PSD.
+- **More exports:** print PDF with bleed, marks and CMYK, plus TIFF, GIF, AVIF, ICO, PowerPoint and more.
+- **Guided mode** for every kind of element, and a user guide inside the app.
+- **Appearance settings:** interface size, density, higher contrast, colour-blind-safe colours, larger targets, names on icons.
+- **Create:** make patterns, shapes, scenes, logo marks and textures by rule. Change them live, compare 12 variations, and open them again later with their settings.
+- **Find:** built-in gradients, textures, drawings, icons, shapes, sounds, colour looks and 3D light, all offline.
+- Search Wikimedia Commons, The Met, Iconify and Fontsource when you ask for it. The Windows app also searches Poly Haven for textures, 3D light and models, and tells it only that Rune is asking. Licences and credits stay with what you use, and a credits list can be copied.
+
+## [0.1.0-alpha.4] - 2026-12-24
 ### Added
 - **Small updates:** from this version on, Rune fetches only what changed, a few megabytes instead of the whole installer. Every other file is checked first; if one is not as delivered, nothing is changed and Rune fetches the whole installer instead.
 - **About Rune** in the start page's menu: the version, what is new in each version, and details to copy when you ask for help.

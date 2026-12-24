@@ -1,27 +1,47 @@
 /**
- * The tool column. Each family has one slot that shows the tool used last; the corner mark opens
+ * The tool column: the tools of the workspace first, everything else under "All tools". Each family has one slot that shows the tool used last; the corner mark opens
  * the rest. Double-click keeps a tool in hand after use.
  */
 import { SHAPES, toPathNode } from "@rune/graphics";
-import { Command, type LucideIcon, PenTool, Shapes } from "lucide-react";
-import { lazy, memo, Suspense, useEffect, useState } from "react";
 import {
+  ChevronRight,
+  Command,
+  Ellipsis,
+  type LucideIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PenTool,
+} from "lucide-react";
+import { lazy, memo, Suspense, useEffect } from "react";
+import {
+  Header,
+  MenuSection,
   MenuTrigger,
   Popover,
   Button as RacButton,
   Menu as RacMenu,
   Separator,
+  SharedElement,
+  SharedElementTransition,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
   TooltipTrigger,
 } from "react-aria-components";
 import { Region } from "../../engine/Region.tsx";
+import { useEngineSettings } from "../../engine/settings.ts";
 import type { Tool } from "../../store/editor-store.ts";
 import { MenuItem } from "../../ui/primitives.tsx";
+import { setNames, useNames } from "../../workspaces/arrangement.ts";
+import { workspaceOf } from "../../workspaces/registry.ts";
+import { type ColumnItem, setupOf } from "../../workspaces/setup.ts";
+import { useWorkspaceView, workspaceView } from "../../workspaces/view-state.ts";
+import "../../workspaces/marks.css";
 import { placeArmedTool, placeArtwork, startDrawing } from "../insert.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { actionsFor, type Hue, type ToolAction } from "./tool-actions.ts";
 import { toolState, useToolState } from "./tool-state.ts";
+import "./tool-column.css";
 import { FAMILIES, familyOf, type ToolFamily, type ToolInfo } from "./tools.ts";
 
 const LibraryDialog = lazy(() => import("../vector/LibraryDialog.tsx"));
@@ -40,26 +60,120 @@ function Tip({ label, shortcut }: { label: string; shortcut?: string | undefined
 
 function Action({
   label,
+  short,
   shortcut,
   icon: Icon,
+  hue,
+  on,
   onPress,
 }: {
   label: string;
-  shortcut?: string;
+  short?: string | undefined;
+  shortcut?: string | undefined;
   icon: LucideIcon;
+  hue?: Hue;
+  /** Left out for buttons that are never down. */
+  on?: boolean | undefined;
   onPress: () => void;
 }) {
+  const face = (
+    <>
+      <Icon size={20} strokeWidth={1.5} aria-hidden />
+      <span className="tool-name">{short ?? label}</span>
+    </>
+  );
   return (
     <TooltipTrigger delay={300} closeDelay={0}>
-      <RacButton className="tool" aria-label={label} onPress={onPress}>
-        <Icon size={16} strokeWidth={1.5} aria-hidden />
-      </RacButton>
+      {on === undefined ? (
+        <RacButton className="tool hued" data-hue={hue} aria-label={label} onPress={onPress}>
+          {face}
+        </RacButton>
+      ) : (
+        <ToggleButton
+          className="tool tool-switch hued"
+          data-hue={hue}
+          aria-label={label}
+          isSelected={on}
+          onChange={onPress}
+        >
+          {face}
+        </ToggleButton>
+      )}
       <Tip label={label} shortcut={shortcut} />
     </TooltipTrigger>
   );
 }
 
-function Slot({ family, tools }: { family: ToolFamily; tools: ToolInfo[] }) {
+function ActionSlot({ action }: { action: ToolAction }) {
+  const store = useEditorStore();
+  const grid = useEditor((s) => s.layoutGrid);
+  const on = useWorkspaceView((v) => action.on?.(v, grid));
+  return (
+    <Action
+      label={action.label}
+      short={action.short}
+      shortcut={action.hint}
+      icon={action.icon}
+      hue={action.hue}
+      on={on}
+      onPress={() => action.run(store)}
+    />
+  );
+}
+
+/** What the workspace leaves out of the column, by family. */
+function AllTools({ slots, actions }: { slots: SlotInfo[]; actions: ToolAction[] }) {
+  const store = useEditorStore();
+  return (
+    <MenuTrigger>
+      <RacButton className="tool" aria-label="All tools">
+        <Ellipsis size={20} strokeWidth={1.5} aria-hidden />
+        <span className="tool-name">All tools</span>
+      </RacButton>
+      <Popover className="tool-popover" placement="right top" offset={10}>
+        <RacMenu className="menu tool-menu all-tools" aria-label="All tools">
+          {slots.map(({ family, tools }) => (
+            <MenuSection key={family.id} className="hued" data-hue={family.hue}>
+              <Header>{family.label}</Header>
+              {tools.map((t) => (
+                <MenuItem
+                  key={t.id}
+                  id={t.id}
+                  icon={t.icon}
+                  hint={t.key}
+                  onAction={() => store.getState().setTool(t.id)}
+                >
+                  {t.label}
+                </MenuItem>
+              ))}
+            </MenuSection>
+          ))}
+          <MenuSection>
+            <Header>More</Header>
+            {actions.map((a) => (
+              <MenuItem
+                key={a.id}
+                id={`action-${a.id}`}
+                icon={a.icon}
+                {...(a.hint && { hint: a.hint })}
+                onAction={() => a.run(store)}
+              >
+                {a.label}
+              </MenuItem>
+            ))}
+          </MenuSection>
+        </RacMenu>
+      </Popover>
+    </MenuTrigger>
+  );
+}
+
+interface SlotInfo {
+  family: ToolFamily;
+  tools: ToolInfo[];
+}
+
+function Slot({ family, tools }: SlotInfo) {
   const store = useEditorStore();
   const tool = useEditor((s) => s.tool);
   const locked = useEditor((s) => s.toolLocked);
@@ -84,6 +198,7 @@ function Slot({ family, tools }: { family: ToolFamily; tools: ToolInfo[] }) {
         if (on) store.getState().setTool(id, id !== "select");
       }}
     >
+      <SharedElement name="tool" className="tool-marker" isVisible={active} />
       <ToggleButtonGroup
         aria-label={family.label}
         selectionMode="single"
@@ -96,12 +211,18 @@ function Slot({ family, tools }: { family: ToolFamily; tools: ToolInfo[] }) {
         <TooltipTrigger delay={300} closeDelay={0}>
           <ToggleButton
             id={id}
-            className="tool"
+            className="tool hued"
+            data-hue={family.hue}
             aria-label={label}
             data-tool-id={id}
             data-locked={active && locked ? "" : undefined}
           >
-            {shape ? <ShapeMark id={shape.id} /> : <Icon size={16} strokeWidth={1.5} aria-hidden />}
+            {shape ? (
+              <ShapeMark id={shape.id} size={20} />
+            ) : (
+              <Icon size={20} strokeWidth={1.5} aria-hidden />
+            )}
+            <span className="tool-name">{label}</span>
           </ToggleButton>
           <Tip label={label} shortcut={shape ? undefined : info.key} />
         </TooltipTrigger>
@@ -113,8 +234,13 @@ function Slot({ family, tools }: { family: ToolFamily; tools: ToolInfo[] }) {
             aria-label={
               family.id === "shape" ? "More shapes" : `More ${family.label.toLowerCase()}`
             }
-          />
-          <Popover placement="right top" offset={6}>
+          >
+            <ChevronRight className="caret-row" aria-hidden />
+            <svg className="caret-corner" viewBox="0 0 7 7" fill="currentColor" aria-hidden>
+              <path d="M7 1v5a1 1 0 0 1-1 1H1z" />
+            </svg>
+          </RacButton>
+          <Popover className="tool-popover" placement="right top" offset={10}>
             <RacMenu className="menu tool-menu" aria-label={family.label}>
               {family.id === "draw" ? (
                 <MenuItem id="pen" icon={PenTool} hint="P" onAction={() => startDrawing(store)}>
@@ -193,10 +319,13 @@ const MARKS = new Map(
 export const Toolbar = memo(function Toolbar() {
   const store = useEditorStore();
   const tool = useEditor((s) => s.tool);
-  // Buttons, dividers and sections are parts of pages and screens, not of printed graphics.
-  const graphic = useEditor((s) => s.doc.meta.kind === "graphic");
+  const workspace = useEditor((s) => workspaceOf(s.doc).id);
   const sections = useEditor((s) => !s.doc.pages[s.activePageId]?.artboard && !s.componentId);
-  const [library, setLibrary] = useState(false);
+  const artboard = useEditor((s) => Boolean(s.doc.pages[s.activePageId]?.artboard));
+  const designing = !useEngineSettings().off.includes("generate");
+  const library = useWorkspaceView((v) => v.dialog === "library");
+  const closeLibrary = () => workspaceView.setState({ dialog: null });
+  const names = useNames();
 
   // The slot keeps what was used last, however it was chosen.
   useEffect(() => {
@@ -210,13 +339,21 @@ export const Toolbar = memo(function Toolbar() {
     if (tool === "select") toolState.setState((s) => ({ last: { ...s.last, pointer: "select" } }));
   }, [tool]);
 
-  const slots = FAMILIES.filter((f) => !(graphic && f.id === "parts")).map((family) => ({
+  const slots: SlotInfo[] = FAMILIES.map((family) => ({
     family,
     tools: family.tools.filter((t) => t.id !== "section" || sections),
   }));
-  const slot = (id: string) => {
+  const actions = actionsFor(workspace, { artboard, designing });
+  const groups = setupOf(workspace).tools;
+  const listed = new Set<ColumnItem>(groups.flat());
+  // The tool in hand always has a place, wherever it was taken from.
+  const inHand = familyOf(tool);
+  const visitor = inHand && !listed.has(inHand.id) ? inHand.id : null;
+  const item = (id: ColumnItem) => {
     const found = slots.find((s) => s.family.id === id);
-    return found ? <Slot {...found} /> : null;
+    if (found) return <Slot key={id} {...found} />;
+    const action = actions.find((a) => a.id === id);
+    return action ? <ActionSlot key={id} action={action} /> : null;
   };
 
   return (
@@ -224,6 +361,7 @@ export const Toolbar = memo(function Toolbar() {
     // biome-ignore lint/a11y/noStaticElementInteractions: delegates from the toolbar buttons
     <div
       className="toolbar-wrap"
+      data-names={names ? "" : undefined}
       onKeyDownCapture={(e) => {
         const on = (e.target as Element).getAttribute("data-tool-id");
         if (e.key !== "Enter" || on !== tool) return;
@@ -234,33 +372,41 @@ export const Toolbar = memo(function Toolbar() {
       }}
     >
       <div className="toolbar" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-        {slot("pointer")}
-        <hr />
-        {slot("frame")}
-        {slot("shape")}
-        {slot("draw")}
-        {slot("text")}
-        {slot("image")}
-        {slot("parts")}
-        <hr />
-        <Action label="Shapes and icons" icon={Shapes} onPress={() => setLibrary(true)} />
-        {slot("eyedropper")}
+        <SharedElementTransition>
+          {groups.map((group) => (
+            <div key={group.join()} className="tool-set">
+              {group.map(item)}
+            </div>
+          ))}
+          {visitor ? <div className="tool-set">{item(visitor)}</div> : null}
+        </SharedElementTransition>
         <span className="toolbar-gap" />
-        <Action
-          label="Commands"
-          shortcut="Ctrl+K"
-          icon={Command}
-          onPress={() => toolState.setState({ commands: true })}
-        />
+        <div className="tool-set tool-rest">
+          <AllTools
+            slots={slots.filter((s) => !listed.has(s.family.id))}
+            actions={actions.filter((a) => !listed.has(a.id))}
+          />
+          <Action
+            label="Commands"
+            shortcut="Ctrl+K"
+            icon={Command}
+            onPress={() => toolState.setState({ commands: true })}
+          />
+          <Action
+            label={names ? "Hide names" : "Show names"}
+            icon={names ? PanelLeftClose : PanelLeftOpen}
+            onPress={() => setNames(!names)}
+          />
+        </div>
       </div>
       {library ? (
         <Region name="Shapes and icons">
           <Suspense fallback={null}>
             <LibraryDialog
-              onClose={() => setLibrary(false)}
+              onClose={closeLibrary}
               onPick={(asset) => {
                 placeArtwork(store, asset);
-                setLibrary(false);
+                closeLibrary();
               }}
             />
           </Suspense>

@@ -40,17 +40,19 @@ function broken(doc: RuneDocument, seed: number): RuneDocument {
   return copy;
 }
 
+/** Drawings, tiles, photo frames and logos are not typeset pages, so there is nothing to compare. */
+const WORDLESS = new Set(["Illustrations", "Patterns", "Photo layouts", "Logos"]);
+const graphics = catalogFor("graphic").filter((e) => !WORDLESS.has(e.category));
+const kits = catalogFor("ui");
 const projects = [
-  ...catalogFor("graphic").map((e) =>
-    createGraphicProject(e.id, { name: "t", ids: sequentialIds() }),
-  ),
-  ...catalogFor("ui").map((e) => createUiProject(e.id, { name: "t", ids: sequentialIds() })),
+  ...graphics.map((e) => createGraphicProject(e.id, { name: "t", ids: sequentialIds() })),
+  ...kits.map((e) => createUiProject(e.id, { name: "t", ids: sequentialIds() })),
 ];
 
 describe("scores against our own templates", () => {
   const rows: { name: string; good: number; bad: number; parts: string }[] = [];
   projects.forEach((doc, i) => {
-    const name = catalogFor(doc.meta.kind).find((_, k) => k === (i < 28 ? i : i - 28))?.id ?? "";
+    const name = [...graphics, ...kits][i]?.id ?? "";
     let good = 0;
     let bad = 0;
     const parts = Object.fromEntries(METRICS.map((k) => [k, [0, 0]]));

@@ -24,7 +24,7 @@ test("auto layout grid, sizing, corners, scrubbing and copying a style", async (
   ).toBeChecked();
   const width = () => action.evaluate((el) => getComputedStyle(el).width);
   expect(Math.abs(Number.parseFloat(await width()) - Number.parseFloat(hugged))).toBeLessThan(1);
-  await page.getByRole("textbox", { name: "W", exact: true }).fill("240");
+  await page.getByRole("textbox", { name: "Width", exact: true }).fill("240");
   await expect.poll(width).toBe("240px");
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const border = inspector.getByRole("button", { name: "Stroke", exact: true });
@@ -39,14 +39,17 @@ test("auto layout grid, sizing, corners, scrubbing and copying a style", async (
     .toBe("12px");
   await heading.click();
 
-  // Dragging across a number field changes it.
+  // Dragging the name of a number changes it.
   const size = page.getByRole("textbox", { name: "Size", exact: true });
   await size.fill("20");
   await heading.click();
   await size.blur();
   // Clear of the panel header, which stays in place while the fields scroll under it.
   await size.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  const box = (await size.boundingBox())!;
+  const box = (await inspector
+    .locator(".ct-label[data-scrub]")
+    .filter({ hasText: /^Size$/ })
+    .boundingBox())!;
   await page.mouse.move(box.x + 10, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + 50, box.y + box.height / 2, { steps: 5 });

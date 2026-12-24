@@ -1,6 +1,5 @@
 /** A button's icon: pick, side, remove, or show the icon alone (which needs a spoken name). */
 import type { Operation, RuneNode, VectorAsset } from "@rune/document";
-import { Accessibility } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { Region } from "../../engine/Region.tsx";
 import { Button, Segmented } from "../../ui/primitives.tsx";
@@ -89,7 +88,6 @@ export function ButtonIconFields({ node }: { node: RuneNode }) {
         <WordField
           key={`${node.id}-spoken`}
           label="Accessible name"
-          icon={Accessibility}
           placeholder="Name for screen readers"
           value={node.a11y?.label ?? ""}
           apply={(text) => {

@@ -1,18 +1,20 @@
 /** The Insert button and its picker. The library itself is loaded the first time it opens. */
 import { LayoutTemplate, Plus } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import { DialogTrigger, Popover, Dialog as RacDialog } from "react-aria-components";
 import { useEngineSettings } from "../engine/settings.ts";
 import { Button } from "../ui/primitives.tsx";
+import { useWorkspaceView, workspaceView } from "../workspaces/view-state.ts";
 import { openDesignDialog } from "./generate/state.ts";
 
 const InsertPanel = lazy(() => import("./InsertPanel.tsx"));
 
 export function InsertPicker() {
-  const [open, setOpen] = useState(false);
+  const insert = useWorkspaceView((v) => v.insert);
+  const setOpen = (open: boolean) => workspaceView.setState({ insert: open || null });
   const designing = !useEngineSettings().off.includes("generate");
   return (
-    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
+    <DialogTrigger isOpen={insert !== null} onOpenChange={setOpen}>
       <Button variant="ghost">
         <Plus size={15} aria-hidden /> Insert
       </Button>
@@ -31,7 +33,7 @@ export function InsertPicker() {
             </Button>
           ) : null}
           <Suspense fallback={<p className="insert-empty">Loading…</p>}>
-            <InsertPanel onDone={() => setOpen(false)} />
+            <InsertPanel start={insert === true ? null : insert} onDone={() => setOpen(false)} />
           </Suspense>
         </RacDialog>
       </Popover>

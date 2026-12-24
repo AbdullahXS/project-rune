@@ -9,12 +9,12 @@ import {
 import { BLOCKS, type BlockDefinition } from "@rune/patterns/blocks";
 import { type KeyboardEvent, useMemo, useState } from "react";
 import { FrameThumb } from "../features/projects/FrameThumb.tsx";
+import { workspaceOf } from "../workspaces/registry.ts";
+import { setupOf, type InsertTab as Tab } from "../workspaces/setup.ts";
 import { blockPreview, insertBlock, insertPattern } from "./insert-pattern.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
 import "../features/projects/projects.css";
 import "./insert-picker.css";
-
-type Tab = "sections" | "ui" | "graphic";
 
 const TAB_LABEL: Record<Tab, string> = {
   sections: "Sections",
@@ -89,17 +89,23 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
   items[next]?.focus();
 }
 
-export default function InsertPanel({ onDone }: { onDone: () => void }) {
+export default function InsertPanel({
+  start,
+  onDone,
+}: {
+  /** The tab that was asked for; null opens the first of the workspace. */
+  start: Tab | null;
+  onDone: () => void;
+}) {
   const store = useEditorStore();
   const dna = useEditor((s) => s.doc.dna);
-  const kind = useEditor((s) => s.doc.meta.kind);
+  const first = setupOf(useEditor((s) => workspaceOf(s.doc).id)).insert;
   const onArtboard = useEditor((s) => Boolean(s.doc.pages[s.activePageId]?.artboard));
-  const tabs: Tab[] = !onArtboard
-    ? ["sections", "ui", "graphic"]
-    : kind === "graphic"
-      ? ["graphic"]
-      : ["ui", "graphic"];
-  const [tab, setTab] = useState<Tab>(tabs[0] as Tab);
+  // Whole sections belong to pages that flow; everything else can be used anywhere.
+  const tabs = [...new Set<Tab>([...first, "ui", "graphic", "sections"])].filter(
+    (t) => t !== "sections" || !onArtboard,
+  );
+  const [tab, setTab] = useState<Tab>(start && tabs.includes(start) ? start : (tabs[0] as Tab));
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [problem, setProblem] = useState<string | null>(null);

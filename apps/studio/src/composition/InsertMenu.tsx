@@ -33,13 +33,14 @@ import { reportError } from "../engine/errors.ts";
 import { useAssetUrls } from "../features/assets/asset-urls.ts";
 import { IMAGE_ACCEPT, importImage } from "../features/assets/import.ts";
 import { Button, Dialog, Menu, MenuItem } from "../ui/primitives.tsx";
+import type { LayerId } from "../workspaces/setup.ts";
 import * as act from "./actions.ts";
 import { useEditor, useSession } from "./context.tsx";
 import { MediaPicker } from "./MediaPicker.tsx";
 import { SHAPE_NAMES, SHAPES } from "./scene/build.ts";
 import { insert3d, SceneFileDialog } from "./scene/SceneInsert.tsx";
 import { FLUID_LOOKS, fluidLayer } from "./simulation/fluid-looks.ts";
-import { PARTICLE_LOOKS, particleLayer } from "./simulation/particle-looks.ts";
+import { PARTICLE_LOOKS, type ParticleLook, particleLayer } from "./simulation/particle-looks.ts";
 
 type Picking = "image" | "vector" | "comp" | "page" | null;
 
@@ -49,7 +50,8 @@ function ink(doc: RuneDocument, background: unknown): string {
   return a > 0.5 && 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 ? "#000000" : "#ffffff";
 }
 
-export function InsertMenu() {
+/** What adds each kind of layer, and the dialogs some of them ask with. */
+export function useLayers() {
   const session = useSession();
   const [picking, setPicking] = useState<Picking>(null);
   const [media, setMedia] = useState<"video" | "audio" | null>(null);
@@ -60,6 +62,34 @@ export function InsertMenu() {
   const shape = (kind: "rect" | "ellipse" | "polygon" | "star", name: string) =>
     act.addLayer(session, { type: "shape", name, props: { shape: kind, fill: fill() } as never });
 
+  const add: Record<LayerId, () => void> = {
+    text: () => act.addLayer(session, { type: "text", props: { fill: fill() } as never }),
+    rect: () => shape("rect", "Rectangle"),
+    ellipse: () => shape("ellipse", "Ellipse"),
+    image: () => setPicking("image"),
+    vector: () => setPicking("vector"),
+    video: () => setMedia("video"),
+    audio: () => setMedia("audio"),
+    particles: () =>
+      act.addLayer(session, particleLayer(PARTICLE_LOOKS[0] as ParticleLook, session.comp())),
+    text3d: () => void insert3d(session, { type: "text" }),
+    shape3d: () => void insert3d(session, { type: "shape", shape: "box" }),
+    logo3d: () => setSolid("logo"),
+    model3d: () => setSolid("model"),
+    adjustment: () => act.addLayer(session, { type: "adjustment" }),
+  };
+  const dialogs = (
+    <>
+      {picking ? <Picker kind={picking} onClose={() => setPicking(null)} /> : null}
+      {media ? <MediaPicker kind={media} onClose={() => setMedia(null)} /> : null}
+      {solid ? <SceneFileDialog kind={solid} onClose={() => setSolid(null)} /> : null}
+    </>
+  );
+  return { session, add, dialogs, fill, shape, setPicking };
+}
+
+export function InsertMenu() {
+  const { session, add, dialogs, fill, shape, setPicking } = useLayers();
   return (
     <>
       <Menu
@@ -70,17 +100,13 @@ export function InsertMenu() {
           </RacButton>
         }
       >
-        <MenuItem
-          id="text"
-          icon={Type}
-          onAction={() => act.addLayer(session, { type: "text", props: { fill: fill() } as never })}
-        >
+        <MenuItem id="text" icon={Type} onAction={add.text}>
           Text
         </MenuItem>
-        <MenuItem id="rect" icon={Square} onAction={() => shape("rect", "Rectangle")}>
+        <MenuItem id="rect" icon={Square} onAction={add.rect}>
           Rectangle
         </MenuItem>
-        <MenuItem id="ellipse" icon={Circle} onAction={() => shape("ellipse", "Ellipse")}>
+        <MenuItem id="ellipse" icon={Circle} onAction={add.ellipse}>
           Ellipse
         </MenuItem>
         <MenuItem id="polygon" icon={Hexagon} onAction={() => shape("polygon", "Polygon")}>
@@ -89,16 +115,16 @@ export function InsertMenu() {
         <MenuItem id="star" icon={Star} onAction={() => shape("star", "Star")}>
           Star
         </MenuItem>
-        <MenuItem id="image" icon={Image} onAction={() => setPicking("image")}>
+        <MenuItem id="image" icon={Image} onAction={add.image}>
           Picture…
         </MenuItem>
-        <MenuItem id="vector" icon={PenTool} onAction={() => setPicking("vector")}>
+        <MenuItem id="vector" icon={PenTool} onAction={add.vector}>
           Drawing…
         </MenuItem>
-        <MenuItem id="video" icon={Film} onAction={() => setMedia("video")}>
+        <MenuItem id="video" icon={Film} onAction={add.video}>
           Footage…
         </MenuItem>
-        <MenuItem id="audio" icon={AudioLines} onAction={() => setMedia("audio")}>
+        <MenuItem id="audio" icon={AudioLines} onAction={add.audio}>
           Sound…
         </MenuItem>
         <SubmenuTrigger>
@@ -153,7 +179,7 @@ export function InsertMenu() {
             </RacMenu>
           </Popover>
         </SubmenuTrigger>
-        <MenuItem id="text3d" icon={Type} onAction={() => insert3d(session, { type: "text" })}>
+        <MenuItem id="text3d" icon={Type} onAction={add.text3d}>
           3D text
         </MenuItem>
         <SubmenuTrigger>
@@ -174,10 +200,10 @@ export function InsertMenu() {
             </RacMenu>
           </Popover>
         </SubmenuTrigger>
-        <MenuItem id="logo3d" icon={PenTool} onAction={() => setSolid("logo")}>
+        <MenuItem id="logo3d" icon={PenTool} onAction={add.logo3d}>
           3D logo…
         </MenuItem>
-        <MenuItem id="model3d" icon={Rotate3d} onAction={() => setSolid("model")}>
+        <MenuItem id="model3d" icon={Rotate3d} onAction={add.model3d}>
           3D model…
         </MenuItem>
         <MenuItem id="comp" icon={Box} onAction={() => setPicking("comp")}>
@@ -186,11 +212,7 @@ export function InsertMenu() {
         <MenuItem id="page" icon={Frame} onAction={() => setPicking("page")}>
           Page as layers…
         </MenuItem>
-        <MenuItem
-          id="adjustment"
-          icon={SlidersHorizontal}
-          onAction={() => act.addLayer(session, { type: "adjustment" })}
-        >
+        <MenuItem id="adjustment" icon={SlidersHorizontal} onAction={add.adjustment}>
           Adjustment
         </MenuItem>
         <MenuItem
@@ -201,9 +223,7 @@ export function InsertMenu() {
           Controller
         </MenuItem>
       </Menu>
-      {picking ? <Picker kind={picking} onClose={() => setPicking(null)} /> : null}
-      {media ? <MediaPicker kind={media} onClose={() => setMedia(null)} /> : null}
-      {solid ? <SceneFileDialog kind={solid} onClose={() => setSolid(null)} /> : null}
+      {dialogs}
     </>
   );
 }

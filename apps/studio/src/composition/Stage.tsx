@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Button as RacButton } from "react-aria-components";
 import { IconButton, Menu, MenuItem } from "../ui/primitives.tsx";
+import { SafeAreas } from "../workspaces/SafeAreas.tsx";
 import { useComposition, useSession, useStillTime, useView } from "./context.tsx";
 import { drag } from "./gesture.ts";
 import { type Guide, moveDrag, type Screen, StageOverlay, toScreen } from "./StageOverlay.tsx";
@@ -244,6 +245,7 @@ export function Stage() {
       <div ref={wrap} className="comp-stage" data-testid="stage" onPointerDown={onPointerDown}>
         <div className="comp-paper" data-grid={grid || undefined} style={paper}>
           <canvas ref={canvas} role="img" aria-label={`${comp.name} preview`} />
+          <SafeAreas width={comp.width} height={comp.height} />
         </div>
         <svg className="comp-overlay" aria-hidden="true">
           {model && !playing ? (

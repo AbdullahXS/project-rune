@@ -60,6 +60,8 @@ export const PageSchema = z.strictObject({
   guides: GuidesSchema.optional(),
   grid: LayoutGridSchema.optional(),
   position: PagePositionSchema.optional(),
+  /** What the speaker says while this page is shown. Never part of an export. */
+  notes: z.string().max(20_000).optional(),
 });
 export type Page = z.infer<typeof PageSchema>;
 

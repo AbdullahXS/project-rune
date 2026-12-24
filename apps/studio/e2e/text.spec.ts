@@ -168,8 +168,11 @@ test("advanced: exact type for several texts at once, at one screen size", async
   await page.getByRole("radio", { name: "Desktop 1440" }).click();
   await expect(h1).toHaveCSS("font-size", "40px");
 
-  await type.getByRole("radio", { name: "Small capitals" }).click();
+  await type.getByRole("button", { name: "More type settings" }).click();
+  const more = page.getByRole("dialog", { name: "More type settings" });
+  await more.getByRole("radio", { name: "Small capitals" }).click();
   await expect(h1).toHaveCSS("font-variant-caps", "small-caps");
+  await page.keyboard.press("Escape");
   await type.getByRole("textbox", { name: "Letter spacing" }).fill("10");
   await expect(p).toHaveCSS("letter-spacing", "4px");
 });
@@ -428,8 +431,8 @@ test("formatted text, lists and set type look the same in website, PNG and SVG",
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Rich export");
-  await page.getByText("Graphic", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("Social media", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await page.locator('iframe[title="Page preview"]').waitFor();
   await advancedMode(page);
   const frame = canvas(page);

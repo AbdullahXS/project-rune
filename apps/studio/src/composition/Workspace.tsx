@@ -5,11 +5,14 @@ import { LeftPanel } from "../editor/LeftPanel.tsx";
 import { useEditor, useEditorStore } from "../editor/store-context.tsx";
 import { Region } from "../engine/Region.tsx";
 import { Button } from "../ui/primitives.tsx";
+import { areaStyle, useArrangement } from "../workspaces/arrangement.ts";
+import { workspaceOf } from "../workspaces/registry.ts";
 import { CompInspector } from "./CompInspector.tsx";
 import { SessionContext } from "./context.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
 import { drag } from "./gesture.ts";
 import { InsertMenu } from "./InsertMenu.tsx";
+import { LayerColumn } from "./LayerColumn.tsx";
 import { PresetPanel } from "./presets/PresetPanel.tsx";
 import { Stage } from "./Stage.tsx";
 import { createSession } from "./session.ts";
@@ -34,6 +37,7 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
   const comp = useEditor((s) => s.doc.compositions?.[compositionId]);
   const drawer = useEditor((s) => s.drawer);
   const hidden = useEditor((s) => s.hidden);
+  const arrangement = useArrangement(useEditor((s) => workspaceOf(s.doc).id));
   const [exporting, setExporting] = useState(false);
   const panel = useStore(session.view, (s) => s.panel);
   const [height, setHeight] = useState(storedHeight);
@@ -100,7 +104,11 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
         data-drawer={drawer ?? undefined}
         data-hide-left={hidden.left ? "" : undefined}
         data-hide-right={hidden.right ? "" : undefined}
-        style={{ "--comp-timeline": `${height}%` } as React.CSSProperties}
+        data-layers={arrangement.side.left}
+        data-inspector={arrangement.side.right}
+        style={
+          { "--comp-timeline": `${height}%`, ...areaStyle(arrangement) } as React.CSSProperties
+        }
       >
         <Region name="Layers">
           <LeftPanel />
@@ -118,7 +126,10 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
                 <span className="comp-wide">Export</span>
               </Button>
             </div>
-            <Stage />
+            <div className="comp-work">
+              <LayerColumn />
+              <Stage />
+            </div>
           </div>
         </Region>
         <Region name="Inspector">

@@ -46,6 +46,7 @@ import { CommandMenu } from "./CommandMenu.tsx";
 import { Connectors } from "./Connectors.tsx";
 import { ContextMenu } from "./ContextMenu.tsx";
 import "./canvas.css";
+import { SafeAreas } from "../../workspaces/SafeAreas.tsx";
 import { elementRect, layoutBox, nodeElement, nodeIndex, visualBox } from "./dom.ts";
 import { fitToContent } from "./edit-commands.ts";
 import { FrameTitle } from "./FrameTitle.tsx";
@@ -985,7 +986,12 @@ export function Canvas() {
                           </Region>
                         ) : null}
                         {live && !component ? (
-                          <GridLayer pageId={id} w={rect.w} h={rect.h} />
+                          <>
+                            <GridLayer pageId={id} w={rect.w} h={rect.h} />
+                            {doc.pages[id]?.artboard ? (
+                              <SafeAreas width={rect.w} height={rect.h} />
+                            ) : null}
+                          </>
                         ) : null}
                         {current && !chosen ? (
                           <Overlay

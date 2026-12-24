@@ -17,6 +17,7 @@ import {
   MenuItem as RacMenuItem,
   TextField as RacTextField,
   type TextFieldProps as RacTextFieldProps,
+  SelectionIndicator,
   Text,
   TextArea,
   ToggleButton,
@@ -171,6 +172,14 @@ export function MenuItem({
   );
 }
 
+// Without the Web Animations API (tests, old browsers) the choice is filled in place instead.
+const CAN_GLIDE = typeof Element !== "undefined" && "getAnimations" in Element.prototype;
+
+/** The filled shape behind the chosen segment or tab; it glides to the next one. */
+export function Glide() {
+  return CAN_GLIDE ? <SelectionIndicator className="glide" /> : null;
+}
+
 export interface SegmentOption<T extends string> {
   id: T;
   label: string;
@@ -210,6 +219,7 @@ export function Segmented<T extends string>({
           className="seg"
           aria-label={iconOnly ? (title ?? text) : undefined}
         >
+          <Glide />
           {Icon ? <Icon size={14} strokeWidth={1.5} aria-hidden /> : null}
           {iconOnly ? null : text}
         </ToggleButton>

@@ -7,7 +7,9 @@
   "description": "Vector assets: SVG export/import, path and geometry editing, shape and icon library, recolouring.",
   "exports": {
     ".": "./src/index.ts",
-    "./boolean": "./src/boolean.ts"
+    "./boolean": "./src/boolean.ts",
+    "./icon-data": "./src/icons.data.ts",
+    "./icons-more-data": "./src/icons.more.data.ts"
   },
   "scripts": {
     "test": "vitest run",

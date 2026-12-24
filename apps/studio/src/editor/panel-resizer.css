@@ -12,10 +12,16 @@
   touch-action: none;
 }
 .panel-resizer[data-side="left"] {
-  left: calc(var(--left) + var(--edge) - 4px);
+  --reach: var(--reach-left);
 }
 .panel-resizer[data-side="right"] {
-  right: calc(var(--right) + var(--edge) - 4px);
+  --reach: var(--reach-right);
+}
+.panel-resizer[data-at="left"] {
+  left: var(--reach);
+}
+.panel-resizer[data-at="right"] {
+  right: var(--reach);
 }
 .panel-resizer::after {
   content: "";

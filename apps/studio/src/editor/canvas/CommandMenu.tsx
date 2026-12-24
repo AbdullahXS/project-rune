@@ -1,9 +1,11 @@
 /** Every action by name. Type, arrow to it, Enter. */
 import {
+  CircleHelp,
   Columns3,
   Frame,
   Grid2x2,
   Keyboard,
+  LibraryBig,
   type LucideIcon,
   Maximize,
   PanelLeft,
@@ -12,6 +14,7 @@ import {
   Redo2,
   Search,
   Undo2,
+  Wand2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -25,14 +28,18 @@ import {
   ModalOverlay,
   SearchField,
 } from "react-aria-components";
+import { engineSettings } from "../../engine/settings.ts";
+import { HelpHost, openHelp } from "../../help/HelpHost.tsx";
 import type { EditorStore } from "../../store/editor-store.ts";
 import { MenuItem } from "../../ui/primitives.tsx";
+import { workspaceOf } from "../../workspaces/registry.ts";
 import { getBridge } from "../bridge.ts";
 import { tidyFrames } from "../frames/frame-commands.ts";
 import { startDrawing } from "../insert.ts";
 import { nodeActions } from "../node-actions.ts";
 import { viewArtboard } from "../selection.ts";
 import { useEditorStore } from "../store-context.tsx";
+import { actionsFor } from "./tool-actions.ts";
 import { toolState, useToolState } from "./tool-state.ts";
 import { TOOLS } from "./tools.ts";
 import { getView } from "./view.ts";
@@ -49,7 +56,6 @@ interface Command {
 /** What can be done right now: the selection first, then tools, view and project. */
 export function commandList(store: EditorStore): Command[] {
   const s = store.getState();
-  const graphic = s.doc.meta.kind === "graphic";
   const view = getView(store);
   const layout = getBridge(store)?.frames();
   const out: Command[] = nodeActions(store).map(({ id, label, icon, hint, under, run }) => ({
@@ -69,9 +75,15 @@ export function commandList(store: EditorStore): Command[] {
     out.push({ id: `${group}-${label}`, label, icon, group, run, ...(hint && { hint }) });
   add("Tool", "Pen", PenTool, () => startDrawing(store), "P");
   for (const t of TOOLS) {
-    if (graphic && (t.id === "button" || t.id === "divider")) continue;
     if (t.id === "section" && viewArtboard(s)) continue;
     add("Tool", t.label, t.icon, () => s.setTool(t.id), t.key);
+  }
+  const artboard = Boolean(s.doc.pages[s.activePageId]?.artboard);
+  const designing = !engineSettings.getState().off.includes("generate");
+  for (const a of actionsFor(workspaceOf(s.doc).id, { artboard, designing })) {
+    // These two have a place of their own below and above.
+    if (a.id === "pen" || a.id === "grid" || a.id === "preview") continue;
+    add("Tool", a.label, a.icon, () => a.run(store));
   }
   if (view) {
     add("View", "Zoom in", ZoomIn, view.zoomIn, "Ctrl+=");
@@ -86,9 +98,12 @@ export function commandList(store: EditorStore): Command[] {
   if (layout && layout.size > 1) {
     add("View", "Tidy up frames", Grid2x2, () => tidyFrames(store, layout));
   }
+  add("Material", "Create by rule", Wand2, () => s.openPanel("create"));
+  add("Material", "Find material", LibraryBig, () => s.openPanel("find"));
   add("Project", "Undo", Undo2, s.undo, "Ctrl+Z");
   add("Project", "Redo", Redo2, s.redo, "Ctrl+Shift+Z");
   add("Project", "Shortcuts", Keyboard, () => s.showShortcuts(true), "?");
+  add("Project", "Help", CircleHelp, openHelp);
   for (const id of s.doc.pageOrder) {
     const page = s.doc.pages[id];
     if (page && id !== s.activePageId) {
@@ -116,8 +131,12 @@ export function matchCommand(name: string, query: string): boolean {
 export function CommandMenu() {
   const store = useEditorStore();
   const open = useToolState((s) => s.commands);
-  if (!open) return null;
-  return <Commands store={store} />;
+  return (
+    <>
+      {open ? <Commands store={store} /> : null}
+      <HelpHost />
+    </>
+  );
 }
 
 function Commands({ store }: { store: EditorStore }) {

@@ -86,6 +86,7 @@ export function SizingChoice({ axis, main }: { axis: Axis; main: boolean }) {
   return (
     <IconChoice<Sizing>
       label={`${axis} sizing`}
+      words
       value={now}
       onChange={(to) => {
         const box = bridge?.box(ctx.node.id);

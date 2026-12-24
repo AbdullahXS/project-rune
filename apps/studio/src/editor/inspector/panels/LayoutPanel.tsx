@@ -8,8 +8,6 @@ import {
   LayoutGrid,
   Move,
   Pin,
-  Scissors,
-  Space,
   StretchHorizontal,
   StretchVertical,
   WholeWord,
@@ -20,6 +18,8 @@ import { getBridge } from "../../bridge.ts";
 import {
   IconChoice,
   IconToggle,
+  Line,
+  Named,
   NumberField,
   PanelSection,
   PopoverButton,
@@ -55,7 +55,16 @@ export function LayoutPanel() {
   const kind = layoutKind(ctx.resolve("display").value, ctx.resolve("flexDirection").value);
   const image = nodes.every((n) => n.type === "image");
   return (
-    <PanelSection id="layout" title="Layout" actions={<More container={container} />}>
+    <PanelSection
+      id="layout"
+      title="Layout"
+      actions={
+        <More
+          container={container}
+          inFlow={!isRoot && !free && (parent === "row" || parent === "column")}
+        />
+      }
+    >
       {holds ? <Direction kind={kind} /> : null}
       <BoxModel margin={!free && !isRoot}>
         {holds && kind !== "none" ? <AlignGrid kind={kind} /> : <Size />}
@@ -68,14 +77,14 @@ export function LayoutPanel() {
         </>
       ) : null}
       {isRoot ? null : (
-        <div className="lo-pair">
-          <Row label="Width">
+        <>
+          <Line label="Width">
             <SizingChoice axis="width" main={parent === "row"} />
-          </Row>
-          <Row label="Height">
+          </Line>
+          <Line label="Height">
             <SizingChoice axis="height" main={parent === "column"} />
-          </Row>
-        </div>
+          </Line>
+        </>
       )}
       {image ? <Fit /> : null}
       {isRoot || free || parent === "none" ? null : <InParent parent={parent} />}
@@ -106,29 +115,32 @@ function Direction({ kind }: { kind: LayoutKind }) {
   };
   const mixed = ctx.mixed("display") || ctx.mixed("flexDirection");
   return (
-    <div className="lo-mode">
-      <IconChoice<LayoutKind>
-        label="Auto layout"
-        value={mixed ? null : kind}
-        onChange={choose}
-        options={[
-          { id: "none", label: "Free placement", icon: Move },
-          { id: "row", label: "Horizontal", icon: ArrowRight },
-          { id: "column", label: "Vertical", icon: ArrowDown },
-          { id: "grid", label: "Grid", icon: LayoutGrid },
-        ]}
-      />
-      {kind === "row" || kind === "column" ? (
-        <IconToggle
-          label="Wrap onto new lines"
-          icon={WrapText}
-          isOn={wrap}
-          onChange={(on) =>
-            ctx.apply({ set: { flexWrap: on ? "wrap" : "nowrap" } }, "Wrap", "flexWrap")
-          }
+    <Named label="Arrangement of what is inside">
+      <div className="lo-mode">
+        <IconChoice<LayoutKind>
+          words
+          label="Auto layout"
+          value={mixed ? null : kind}
+          onChange={choose}
+          options={[
+            { id: "none", label: "Free placement", short: "Free", icon: Move },
+            { id: "row", label: "Horizontal", short: "Row", icon: ArrowRight },
+            { id: "column", label: "Vertical", short: "Column", icon: ArrowDown },
+            { id: "grid", label: "Grid", icon: LayoutGrid },
+          ]}
         />
-      ) : null}
-    </div>
+        {kind === "row" || kind === "column" ? (
+          <IconToggle
+            label="Wrap onto new lines"
+            icon={WrapText}
+            isOn={wrap}
+            onChange={(on) =>
+              ctx.apply({ set: { flexWrap: on ? "wrap" : "nowrap" } }, "Wrap", "flexWrap")
+            }
+          />
+        ) : null}
+      </div>
+    </Named>
   );
 }
 
@@ -143,23 +155,11 @@ function Gaps({ kind }: { kind: LayoutKind }) {
     <div className="lo-gaps">
       {wraps && split ? (
         <>
-          <LengthField
-            label="Row gap"
-            prefix="↕"
-            keys={["rowGap"]}
-            rules={SPACE_RULES}
-            tokens="space"
-          />
-          <LengthField
-            label="Column gap"
-            prefix="↔"
-            keys={["columnGap"]}
-            rules={SPACE_RULES}
-            tokens="space"
-          />
+          <LengthField label="Row gap" keys={["rowGap"]} rules={SPACE_RULES} tokens="space" />
+          <LengthField label="Column gap" keys={["columnGap"]} rules={SPACE_RULES} tokens="space" />
         </>
       ) : (
-        <LengthField label="Gap" icon={Space} keys={["gap"]} rules={SPACE_RULES} tokens="space" />
+        <LengthField label="Gap" keys={["gap"]} rules={SPACE_RULES} tokens="space" />
       )}
       {kind === "grid" ? null : (
         <IconToggle
@@ -224,35 +224,20 @@ const ACROSS = [
 function InParent({ parent }: { parent: LayoutKind }) {
   const whole = { min: 1, max: 24, int: true };
   return (
-    <Row label="In parent">
+    <>
+      <Row>
+        {parent === "grid" ? (
+          <KeywordField label="Across in parent" prop="justifySelf" options={ACROSS} />
+        ) : null}
+        <KeywordField label="Align in parent" prop="alignSelf" options={SELF} />
+      </Row>
       {parent === "grid" ? (
-        <KeywordField label="Across in parent" prop="justifySelf" options={ACROSS} />
+        <Row>
+          <CountField label="Column span" prop="gridColumnSpan" rules={whole} fallback="1" />
+          <CountField label="Row span" prop="gridRowSpan" rules={whole} fallback="1" />
+        </Row>
       ) : null}
-      <KeywordField label="Align in parent" prop="alignSelf" options={SELF} />
-      {parent === "grid" ? (
-        <>
-          <CountField
-            label="Column span"
-            prop="gridColumnSpan"
-            prefix="↔"
-            rules={whole}
-            fallback="1"
-          />
-          <CountField label="Row span" prop="gridRowSpan" prefix="↕" rules={whole} fallback="1" />
-        </>
-      ) : (
-        <CountField
-          label="Order"
-          prop="order"
-          prefix="#"
-          rules={{ min: -99, max: 99, int: true }}
-          presets={[
-            { id: "first", label: "First", value: -1 },
-            { id: "last", label: "Last", value: 1 },
-          ]}
-        />
-      )}
-    </Row>
+    </>
   );
 }
 
@@ -260,12 +245,11 @@ function Place() {
   const ctx = useStyleCtx();
   const store = useEditorStore();
   const position = keyword(ctx, "position");
-  const overflow = keyword(ctx, "overflow");
-  const clips = overflow === "hidden" || overflow === "clip";
   return (
     <>
-      <div className="lo-mode">
+      <Named label="Position">
         <IconChoice<"flow" | "free" | "sticky">
+          words
           label="Position"
           value={
             position === undefined
@@ -278,29 +262,16 @@ function Place() {
           }
           onChange={(place) => setPlacement(store, place)}
           options={[
-            { id: "flow", label: "In the layout", icon: WrapText },
+            { id: "flow", label: "In the layout", short: "In layout", icon: WrapText },
             { id: "free", label: "Free", icon: Move },
-            { id: "sticky", label: "Stays in view", icon: Pin },
+            { id: "sticky", label: "Stays in view", short: "Sticky", icon: Pin },
           ]}
         />
-        <IconToggle
-          label="Clip content"
-          icon={Scissors}
-          isOn={clips}
-          onChange={(on) =>
-            ctx.apply({ set: { overflow: on ? "hidden" : "visible" } }, "Clip content", "overflow")
-          }
-        />
-      </div>
+      </Named>
       {position === "sticky" ? (
         <Row>
-          <LengthField label="Distance from top" prefix="T" keys={["top"]} rules={OFFSET_RULES} />
-          <LengthField
-            label="Distance from bottom"
-            prefix="B"
-            keys={["bottom"]}
-            rules={OFFSET_RULES}
-          />
+          <LengthField label="Distance from top" keys={["top"]} rules={OFFSET_RULES} />
+          <LengthField label="Distance from bottom" keys={["bottom"]} rules={OFFSET_RULES} />
         </Row>
       ) : null}
     </>
@@ -317,9 +288,7 @@ const FIT = [
 function Fit() {
   return (
     <>
-      <Row label="Image fit">
-        <KeywordField label="Image fit" prop="objectFit" options={FIT} />
-      </Row>
+      <KeywordField label="Image fit" prop="objectFit" options={FIT} />
       <FocalPointRows />
     </>
   );
@@ -373,7 +342,7 @@ export function parseAspect(text: string) {
 }
 
 /** Everything few designs need, one press away. */
-function More({ container }: { container: boolean }) {
+function More({ container, inFlow }: { container: boolean; inFlow: boolean }) {
   const ctx = useStyleCtx();
   const store = useEditorStore();
   const kind = layoutKind(ctx.resolve("display").value, ctx.resolve("flexDirection").value);
@@ -386,8 +355,8 @@ function More({ container }: { container: boolean }) {
     const px = (name: string) => Number.parseFloat(css?.getPropertyValue(name) ?? "") || 0;
     ctx.apply({ set: { rowGap: px("row-gap"), columnGap: px("column-gap") } }, "Gap", "gap");
   };
-  const side = (label: string, prefix: string, key: StyleKey) => (
-    <LengthField label={label} prefix={prefix} keys={[key]} rules={OFFSET_RULES} />
+  const side = (label: string, key: StyleKey) => (
+    <LengthField label={label} keys={[key]} rules={OFFSET_RULES} />
   );
   return (
     <PopoverButton
@@ -395,53 +364,59 @@ function More({ container }: { container: boolean }) {
       className="ct-icon"
       button={<Ellipsis size={16} strokeWidth={1.5} aria-hidden />}
     >
-      <Row label="Least and most">
-        <LengthField label="Min width" prefix="W ≥" keys={["minWidth"]} rules={AUTO_RULES} />
-        <LengthField label="Max width" prefix="W ≤" keys={["maxWidth"]} rules={SIZE_RULES} />
+      <Row>
+        <LengthField label="Min width" keys={["minWidth"]} rules={AUTO_RULES} />
+        <LengthField label="Max width" keys={["maxWidth"]} rules={SIZE_RULES} />
       </Row>
       <Row>
-        <LengthField label="Min height" prefix="H ≥" keys={["minHeight"]} rules={AUTO_RULES} />
-        <LengthField label="Max height" prefix="H ≤" keys={["maxHeight"]} rules={SIZE_RULES} />
+        <LengthField label="Min height" keys={["minHeight"]} rules={AUTO_RULES} />
+        <LengthField label="Max height" keys={["maxHeight"]} rules={SIZE_RULES} />
       </Row>
-      <Row label="Proportions">
-        <NumberField<string>
-          label="Aspect ratio"
-          value={ratio.state === "set" ? (ratio.value as string) : undefined}
-          effective={ctx.effective("aspectRatio") ?? "auto"}
-          error={error}
-          toText={(v) => v}
-          parse={parseAspect}
-          presets={["1/1", "4/3", "3/2", "16/9", "4/5", "9/16"].map((v) => ({
-            id: v,
-            label: v.replace("/", ":"),
-            value: v,
-          }))}
-          onReset={() => setError(ctx.apply({ unset: ["aspectRatio"] }, "Reset", "aspectRatio"))}
-          onCommit={(v) =>
-            setError(
-              ctx.apply(
-                v === undefined ? { unset: ["aspectRatio"] } : { set: { aspectRatio: v } },
-                "Aspect ratio",
-                "aspectRatio",
-              ),
-            )
-          }
+      <NumberField<string>
+        label="Aspect ratio"
+        value={ratio.state === "set" ? (ratio.value as string) : undefined}
+        effective={ctx.effective("aspectRatio") ?? "auto"}
+        error={error}
+        toText={(v) => v}
+        parse={parseAspect}
+        presets={["1/1", "4/3", "3/2", "16/9", "4/5", "9/16"].map((v) => ({
+          id: v,
+          label: v.replace("/", ":"),
+          value: v,
+        }))}
+        onReset={() => setError(ctx.apply({ unset: ["aspectRatio"] }, "Reset", "aspectRatio"))}
+        onCommit={(v) =>
+          setError(
+            ctx.apply(
+              v === undefined ? { unset: ["aspectRatio"] } : { set: { aspectRatio: v } },
+              "Aspect ratio",
+              "aspectRatio",
+            ),
+          )
+        }
+      />
+      <KeywordField
+        label="Overflow"
+        caption="Content outside the edges"
+        prop="overflow"
+        options={OVERFLOW}
+      />
+      {inFlow ? (
+        <CountField
+          label="Order"
+          prop="order"
+          rules={{ min: -99, max: 99, int: true }}
+          presets={[
+            { id: "first", label: "First", value: -1 },
+            { id: "last", label: "Last", value: 1 },
+          ]}
         />
-      </Row>
-      <Row label="Content outside the edges">
-        <KeywordField label="Overflow" prop="overflow" options={OVERFLOW} />
-      </Row>
-      {container ? (
-        <Row label="Display">
-          <KeywordField label="Display" prop="display" options={DISPLAY} />
-        </Row>
       ) : null}
+      {container ? <KeywordField label="Display" prop="display" options={DISPLAY} /> : null}
       {flex ? (
         <>
-          <Row label="Direction">
-            <KeywordField label="Direction" prop="flexDirection" options={DIRECTIONS} />
-          </Row>
-          <Row label="Along and across">
+          <KeywordField label="Direction" prop="flexDirection" options={DIRECTIONS} />
+          <Row>
             <KeywordField label="Justify" prop="justifyContent" options={JUSTIFY} />
             <KeywordField label="Align" prop="alignItems" options={ITEMS} />
           </Row>
@@ -449,55 +424,48 @@ function More({ container }: { container: boolean }) {
       ) : null}
       {flex || kind === "grid" ? (
         <>
-          <Row label="Lines">
-            <KeywordField
-              label="Align content"
-              prop="alignContent"
-              options={words(ALIGN_CONTENT_VALUES)}
-            />
-          </Row>
-          <Row label="Gap">
-            <PickField<"one" | "two">
-              label="Gap directions"
-              value={ctx.resolve("rowGap").value === undefined ? "one" : "two"}
-              options={[
-                { id: "one", label: "Same both ways" },
-                { id: "two", label: "Rows and columns" },
-              ]}
-              onChange={(v) =>
-                v === "two"
-                  ? splitGap()
-                  : ctx.apply({ unset: ["rowGap", "columnGap"] }, "Gap", "gap")
-              }
-            />
-          </Row>
+          <KeywordField
+            label="Align content"
+            caption="Lines"
+            prop="alignContent"
+            options={words(ALIGN_CONTENT_VALUES)}
+          />
+          <PickField<"one" | "two">
+            label="Gap directions"
+            value={ctx.resolve("rowGap").value === undefined ? "one" : "two"}
+            options={[
+              { id: "one", label: "Same both ways" },
+              { id: "two", label: "Rows and columns" },
+            ]}
+            onChange={(v) =>
+              v === "two" ? splitGap() : ctx.apply({ unset: ["rowGap", "columnGap"] }, "Gap", "gap")
+            }
+          />
         </>
       ) : null}
       <Row label="Share of free space">
-        <CountField label="Grow" prop="flexGrow" prefix="+" rules={{ min: 0, max: 100 }} />
-        <CountField label="Shrink" prop="flexShrink" prefix="−" rules={{ min: 0, max: 100 }} />
+        <CountField label="Grow" prop="flexGrow" rules={{ min: 0, max: 100 }} />
+        <CountField label="Shrink" prop="flexShrink" rules={{ min: 0, max: 100 }} />
       </Row>
       {placed ? (
         <>
           <Row label="Distance from the edges">
-            {side("Top", "T", "top")}
-            {side("Right", "R", "right")}
+            {side("Top", "top")}
+            {side("Right", "right")}
           </Row>
           <Row>
-            {side("Bottom", "B", "bottom")}
-            {side("Left", "L", "left")}
+            {side("Bottom", "bottom")}
+            {side("Left", "left")}
           </Row>
         </>
       ) : null}
-      <Row label="Stacking">
-        <CountField
-          label="Z-index"
-          prop="zIndex"
-          prefix="Z"
-          rules={{ min: -100, max: 1000, int: true }}
-          fallback="auto"
-        />
-      </Row>
+      <CountField
+        label="Z-index"
+        caption="Z-index (stacking)"
+        prop="zIndex"
+        rules={{ min: -100, max: 1000, int: true }}
+        fallback="auto"
+      />
       <TransformRows />
     </PopoverButton>
   );

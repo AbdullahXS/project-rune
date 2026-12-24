@@ -354,6 +354,9 @@ function Picture({ node, asset }: { node: ImageNode; asset: ImageAsset }) {
 
   const tools = (
     <>
+      {moving ? null : (
+        <Button onPress={() => store.getState().editPhoto(asset.id)}>Edit photo</Button>
+      )}
       <div className="picture-tools">
         <IconButton
           icon={CropIcon}

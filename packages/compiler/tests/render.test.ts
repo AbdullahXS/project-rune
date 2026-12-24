@@ -47,6 +47,32 @@ describe("motion", () => {
   const ids = pageNodeIds(doc, [home]);
   const { css, classes, needsScript } = compileMotion(doc, ids, { mode: "export" });
 
+  it("moves further or less far with an effect's own strength", () => {
+    const moving = (strength?: number) =>
+      compileMotion(
+        apply(doc, [
+          {
+            type: "node.updateMotion",
+            params: {
+              nodeId: "n_heading00001",
+              motion: {
+                loop: { preset: "float", ...(strength && { strength }) },
+                hover: { preset: "lift", ...(strength && { strength }) },
+              },
+            },
+          },
+        ]),
+        ids,
+        { mode: "export" },
+      ).css;
+    const usual = moving();
+    const strong = moving(2);
+    const far = (css: string, name: string) =>
+      Number(new RegExp(`@keyframes ${name}\\{50%\\{translate:0 (-?[\\d.]+)px`).exec(css)?.[1]);
+    expect(far(strong, "rm-float-200")).toBe(far(usual, "rm-float") * 2);
+    expect(strong).not.toContain("@keyframes rm-float{");
+  });
+
   it("only hides content behind the script class, on screen, without reduced motion", () => {
     expect(css.startsWith("@media screen and (prefers-reduced-motion:no-preference){")).toBe(true);
     expect(css).toContain(".rm .r-n_heading00001.rm-e{animation:rm-float");

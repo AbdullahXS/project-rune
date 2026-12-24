@@ -4,6 +4,7 @@ import { editableText } from "../canvas/inline-edit.ts";
 import { IconChoice } from "../controls/index.tsx";
 import { cssFamily } from "../dna/fonts-loader.ts";
 import { ColorRow } from "../inspector/fields.tsx";
+import { RadioGrid } from "../inspector/guided/RadioGrid.tsx";
 import { useEditorStore } from "../store-context.tsx";
 import { ALIGNS, MatchAction } from "./AdvancedText.tsx";
 import { airOf, looksFor, wears, withAir } from "./balance.ts";
@@ -50,7 +51,7 @@ function Looks({ ctx, size }: { ctx: TypeCtx; size: number }) {
   const ids = ctx.nodes.map((n) => n.id);
   const words = editableText(ctx.node)?.value.trim().slice(0, 80) || "Aa";
   return (
-    <div className="gd-grid" role="radiogroup" aria-label="Type look">
+    <RadioGrid label="Type look">
       {looks.map((l) => {
         const font = ctx.dna.font[l.font];
         const show = () => previewLooks(ids.map((nodeId) => ({ nodeId, look: l.look })));
@@ -95,7 +96,7 @@ function Looks({ ctx, size }: { ctx: TypeCtx; size: number }) {
           </button>
         );
       })}
-    </div>
+    </RadioGrid>
   );
 }
 
@@ -125,6 +126,7 @@ function Size({ ctx, size }: { ctx: TypeCtx; size: number }) {
         ctx={ctx}
         prop="fontSize"
         label="Custom size"
+        caption="Exact"
         resets={false}
         rules={{ min: 6, max: 400 }}
         unit="px"

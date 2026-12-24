@@ -79,36 +79,10 @@ aside:has(> .eh) {
   flex: none;
   color: var(--text-muted);
 }
-.eh-name {
-  flex: 1;
-  min-width: 0;
-  height: var(--row, 28px);
-  margin: 0 4px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-.eh-name::placeholder {
-  color: var(--text);
-  opacity: 1;
-}
-.eh-name:hover {
-  background: var(--fill);
-}
-.eh-name:focus {
-  background: var(--fill);
-  outline: 2px solid var(--focus);
-  outline-offset: -1px;
-}
 .eh-title {
   flex: 1;
-  margin: 0;
+  min-width: 0;
+  margin: 0 4px;
   font-size: 13px;
   font-weight: 600;
 }
@@ -116,7 +90,7 @@ aside:has(> .eh) {
   margin: 0;
   padding: 8px var(--pad, 16px) 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* what an edit lands on */
@@ -182,7 +156,7 @@ aside:has(> .eh) {
   background: none;
   color: var(--accent-strong);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 .tb-count[data-hovered],
@@ -195,7 +169,7 @@ aside:has(> .eh) {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 11px;
+  font-size: 12px;
 }
 .df li {
   display: flex;
@@ -245,7 +219,7 @@ aside:has(> .eh) {
   background: none;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 .ar-against[data-hovered] {
@@ -257,7 +231,7 @@ aside:has(> .eh) {
   margin: 0 -4px;
 }
 .ar-align .ct-icon {
-  flex: 1 1 0;
+  flex: 0 1 38px;
   width: auto;
   min-width: 0;
 }
@@ -270,15 +244,8 @@ aside:has(> .eh) {
 }
 .ar-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--row, 28px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--gap, 8px);
-}
-.ar-flip {
-  display: flex;
-}
-.ct-field:has(input[readonly]) {
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--border);
 }
 .pick .pick-value {
   flex: 1;
@@ -424,7 +391,7 @@ aside:has(> .eh) {
   top: 6px;
   left: 8px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 12px;
   pointer-events: none;
 }
 .bm-link {
@@ -458,16 +425,13 @@ aside:has(> .eh) {
 .bm-side .ct-field {
   min-height: 22px;
   padding: 0;
-  background: none;
-}
-.bm-side .ct-field:hover {
-  background: var(--bg-hover);
+  background: var(--bg-panel);
 }
 .bm-side .ct-field .si-input {
   min-width: 0;
   height: 22px;
   padding: 0 2px;
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 /* The menu lies over the number's edge, so the number keeps the middle. */
@@ -519,7 +483,7 @@ aside:has(> .eh) {
 }
 .bm-size {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -637,7 +601,7 @@ aside:has(> .eh) {
   background: var(--fill);
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -706,7 +670,7 @@ aside:has(> .eh) {
   background: none;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
   cursor: pointer;
 }

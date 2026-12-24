@@ -1,0 +1,60 @@
+.ws-switch {
+  gap: 7px;
+  padding: 0 8px;
+  color: var(--text);
+}
+.ws-menu {
+  columns: 2;
+  column-gap: 8px;
+  max-height: min(80vh, 640px);
+  overflow: auto;
+}
+.ws-menu > section {
+  break-inside: avoid;
+  padding-bottom: 6px;
+}
+:is(.ws-menu, .all-tools) header {
+  padding: 6px 8px 3px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ws-menu .menu-item[data-selected] {
+  background: var(--bg-active);
+}
+.all-tools .hued .menu-item > svg {
+  color: var(--hue);
+}
+.all-tools > section + section {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 1199px) {
+  .ws-switch-name {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .ws-menu {
+    columns: 1;
+  }
+}
+@media (max-width: 899px) {
+  .ws-arrange {
+    display: none;
+  }
+}
+/* Everything stays in the bar of a tablet; what has an icon goes without its word. */
+@media (max-width: 1023px) {
+  .topbar {
+    gap: 2px;
+  }
+  .ws-switch > svg:last-child {
+    display: none;
+  }
+  .topbar-account .btn {
+    gap: 0;
+    padding: 0 7px;
+    font-size: 0;
+  }
+}

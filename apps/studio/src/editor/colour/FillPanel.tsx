@@ -368,7 +368,7 @@ export function FillEditor({
       ) : null}
       <PickField
         label="Fill blend"
-        prefix="Blend"
+        caption="Blend"
         value={fill.blend ?? "normal"}
         options={BLENDS}
         onChange={(blend) => {
@@ -387,7 +387,7 @@ const SIZES = [
   { id: "auto", label: "Actual" },
 ] as const;
 
-function PictureFill({
+export function PictureFill({
   fill,
   urls,
   onChange,

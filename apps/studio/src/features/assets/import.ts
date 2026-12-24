@@ -21,6 +21,8 @@ export const MAX_INPUT_BYTES = 50 * 1024 * 1024;
 /** Larger images are scaled down on import. */
 export const MAX_DIMENSION = 4096;
 const REENCODE_ABOVE = 8 * 1024 * 1024;
+/** What the photo editor can hold (MAX_SIDE and MAX_PIXELS of @rune/raster). */
+const WHOLE = { side: 16_384, pixels: 100_000_000 };
 export const IMAGE_ACCEPT = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
 export const FONT_ACCEPT = [".woff2", ".woff", ".ttf", ".otf"];
 
@@ -69,8 +71,14 @@ async function encode(bitmap: ImageBitmap, width: number, height: number, mime: 
   return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type as ImageMime };
 }
 
-/** Sniffs, decodes, shrinks if needed and stores an image. The caller adds the asset. */
-export async function importImage(file: File): Promise<ImportResult<ImageAsset>> {
+/**
+ * Sniffs, decodes, shrinks if needed and stores an image. The caller adds the asset. `whole` keeps
+ * every pixel, for a photo that is going to be worked on.
+ */
+export async function importImage(
+  file: File,
+  { whole = false }: { whole?: boolean } = {},
+): Promise<ImportResult<ImageAsset>> {
   const fail = (message: string) => ({ ok: false, message: `${file.name}: ${message}` }) as const;
   if (file.size > MAX_INPUT_BYTES) return fail("is larger than 50 MB.");
   let bytes = new Uint8Array(await file.arrayBuffer());
@@ -83,7 +91,11 @@ export async function importImage(file: File): Promise<ImportResult<ImageAsset>>
     return fail("could not be decoded. The file may be damaged.");
   }
   let { width, height } = bitmap;
-  if (width > MAX_DIMENSION || height > MAX_DIMENSION || bytes.byteLength > REENCODE_ABOVE) {
+  const keep = whole && Math.max(width, height) <= WHOLE.side && width * height <= WHOLE.pixels;
+  if (
+    !keep &&
+    (width > MAX_DIMENSION || height > MAX_DIMENSION || bytes.byteLength > REENCODE_ABOVE)
+  ) {
     if (mime === "image/gif") {
       bitmap.close();
       return fail("is too large. Animated images are not resized; use a smaller GIF.");

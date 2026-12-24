@@ -30,7 +30,29 @@ export const AssetCreditSchema = z.strictObject({
     .regex(/^https:\/\/[^\s<>"']+$/)
     .optional(),
   license: z.string().max(200).optional(),
+  /** The day the file was downloaded, as YYYY-MM-DD. */
+  retrieved: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
 });
+
+/** How a generator made an asset, so that it can be opened and changed again. */
+export const RecipeSchema = z.strictObject({
+  generator: z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),
+  version: z.number().int().min(1).max(1000),
+  seed: z.number().int().min(0).max(0xffffffff),
+  settings: z.record(
+    z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/),
+    z.union([z.number(), z.boolean(), z.string().max(200)]),
+  ),
+  /** Hex colours or `color.<key>` tokens, in the order the generator takes them. */
+  colors: z
+    .array(z.string().regex(/^(#[0-9a-fA-F]{6}|color\.[a-zA-Z][a-zA-Z0-9_-]{0,47})$/))
+    .min(1)
+    .max(8),
+});
+export type Recipe = z.infer<typeof RecipeSchema>;
 
 const Signed = z.number().min(-100).max(100);
 const Share = z.number().min(0).max(100);
@@ -61,6 +83,20 @@ export const PictureAdjustSchema = z.strictObject({
 });
 export type PictureAdjust = z.infer<typeof PictureAdjustSchema>;
 
+/** The layers behind a picture, in a file of their own (`@rune/raster`), and the picture before them. */
+export const PictureLayersSchema = z.strictObject({
+  key: StorageRefSchema.shape.key,
+  mime: z.literal("application/vnd.rune.layers"),
+  bytes: z
+    .number()
+    .int()
+    .min(1)
+    .max(1024 * 1024 * 1024),
+  sha256: StorageRefSchema.shape.sha256,
+  /** The file as it was before it was edited; parts of it are used by the layers. */
+  original: StorageRefSchema,
+});
+
 export const ImageAssetSchema = z.strictObject({
   id: AssetIdSchema,
   kind: z.literal("image"),
@@ -68,8 +104,11 @@ export const ImageAssetSchema = z.strictObject({
   storage: StorageRefSchema,
   /** How this picture was made from another one, so that it can be adjusted again. */
   edit: z.strictObject({ source: AssetIdSchema, adjust: PictureAdjustSchema }).optional(),
+  /** Edited with layers: `storage` is what they add up to. */
+  layers: PictureLayersSchema.optional(),
   origin: z.enum(["upload", "generated", "library"]),
   credit: AssetCreditSchema.optional(),
+  recipe: RecipeSchema.optional(),
 });
 
 /** Uploaded brand font, referenced by a `font` token with `source: "asset"`. */
@@ -357,6 +396,7 @@ export const VectorAssetSchema = z.strictObject({
   rootIds: z.array(VectorNodeIdSchema).max(5000),
   origin: z.enum(["drawn", "generated", "imported"]),
   credit: AssetCreditSchema.optional(),
+  recipe: RecipeSchema.optional(),
 });
 
 export const AssetSchema = z.discriminatedUnion("kind", [
@@ -385,3 +425,25 @@ export const isMediaAsset = (asset: Asset | undefined): asset is MediaAsset =>
   asset?.kind === "audio" ||
   asset?.kind === "model" ||
   asset?.kind === "environment";
+
+export interface AssetFile {
+  sha256: string;
+  mime: string;
+  bytes: number;
+  /** Too large to hold whole, so read and sent in pieces: footage, sound and picture layers. */
+  large: boolean;
+}
+
+/** Every stored file an asset needs. What it shows comes first. */
+export function assetFiles(asset: Asset): AssetFile[] {
+  if (asset.kind === "vector") return [];
+  const { sha256, mime, bytes } = asset.storage;
+  const own = { sha256, mime, bytes, large: isMediaAsset(asset) };
+  if (asset.kind !== "image" || !asset.layers) return [own];
+  const { original, ...layers } = asset.layers;
+  return [
+    own,
+    { sha256: layers.sha256, mime: layers.mime, bytes: layers.bytes, large: true },
+    { sha256: original.sha256, mime: original.mime, bytes: original.bytes, large: false },
+  ];
+}

@@ -1,6 +1,5 @@
 /** Numbers and choices of a style property, in the editor's own controls. */
 import type { StyleKey, StyleProps } from "@rune/document";
-import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { NumberField, type Preset } from "../controls/index.tsx";
 import type { StyleCtx } from "../inspector/style-context.tsx";
@@ -29,8 +28,7 @@ export function PropNumber({
   /** Shown value = stored value × scale. */
   scale?: number;
   unit?: string;
-  prefix?: string;
-  icon?: LucideIcon;
+  caption?: string | false;
   presets?: readonly Preset<number>[];
   /** Shown when the canvas has no number to tell. */
   usual?: string;

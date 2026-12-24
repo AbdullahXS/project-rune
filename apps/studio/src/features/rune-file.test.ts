@@ -3,7 +3,7 @@ import { createDocument, sequentialIds } from "@rune/document";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { sha256Hex } from "../platform/hash.ts";
-import { packRune, readRunePackage } from "./rune-file.ts";
+import { documentBlobs, packRune, readRunePackage } from "./rune-file.ts";
 
 const doc = createDocument({ name: "Pack", ids: sequentialIds() });
 const manifest = (v: unknown) => strToU8(JSON.stringify(v));
@@ -13,6 +13,56 @@ describe("rune package", () => {
     const r = await readRunePackage(await packRune(doc));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.doc).toEqual(doc);
+  });
+
+  it("carries the layers of a picture and its untouched original", async () => {
+    const files = [1, 2, 3].map((n) => new Uint8Array(40).fill(n));
+    const [shown, original, layers] = (await Promise.all(files.map(sha256Hex))) as [
+      string,
+      string,
+      string,
+    ];
+    const picture = (sha256: string) => ({
+      key: `local/${sha256}`,
+      mime: "image/png" as const,
+      bytes: 40,
+      width: 4,
+      height: 4,
+      sha256,
+    });
+    const asset = {
+      id: "a_picture0001",
+      kind: "image" as const,
+      name: "Picture",
+      origin: "upload" as const,
+      storage: picture(shown),
+      layers: {
+        key: `local/${layers}`,
+        mime: "application/vnd.rune.layers" as const,
+        bytes: 40,
+        sha256: layers,
+        original: picture(original),
+      },
+    };
+    const layered = { ...doc, assets: { [asset.id]: asset } };
+    expect(documentBlobs(layered).size).toBe(3);
+    const r = await readRunePackage(
+      await packRune(
+        layered,
+        new Map<string, Uint8Array | Blob>([
+          [shown, files[0] as Uint8Array],
+          [original, files[1] as Uint8Array],
+          [layers, new Blob([files[2] as BlobPart])],
+        ]),
+      ),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.doc.assets).toEqual(layered.assets);
+    expect(r.blobs.get(original)).toEqual(files[1]);
+    expect([...new Uint8Array((await r.media.get(layers)?.arrayBuffer()) as ArrayBuffer)]).toEqual([
+      ...(files[2] as Uint8Array),
+    ]);
   });
 
   it("rejects non-zip bytes", async () => {

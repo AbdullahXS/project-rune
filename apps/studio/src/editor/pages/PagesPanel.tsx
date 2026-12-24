@@ -1,4 +1,5 @@
 import type { Operation, Page } from "@rune/document";
+import { getDevice, getSize } from "@rune/patterns/sizes";
 import {
   ArrowDown,
   ArrowUp,
@@ -21,6 +22,8 @@ import {
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { ARTBOARD_PRESETS, MAX_ARTBOARD, validSize } from "../../features/projects/artboards.ts";
 import { FrameThumb } from "../../features/projects/FrameThumb.tsx";
+import { workspaceOf } from "../../workspaces/registry.ts";
+import { setupOf } from "../../workspaces/setup.ts";
 import "../../features/projects/projects.css";
 import { Button, Dialog, Menu, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { DisplayMenu } from "../panels/DisplayMenu.tsx";
@@ -28,7 +31,7 @@ import { usePanelView, useSettled } from "../panels/view.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { addPage, deletePage, duplicatePage, movePage, resizeArtboard } from "./page-commands.ts";
 
-function PageSettings({ page, onClose }: { page: Page; onClose: () => void }) {
+function PageSettings({ page, one, onClose }: { page: Page; one: string; onClose: () => void }) {
   const store = useEditorStore();
   const web = useEditor((s) => s.doc.meta.kind === "website");
   const [name, setName] = useState(page.name);
@@ -72,7 +75,7 @@ function PageSettings({ page, onClose }: { page: Page; onClose: () => void }) {
   };
 
   return (
-    <Dialog title="Page settings" isOpen onOpenChange={(o) => !o && onClose()}>
+    <Dialog title={`${one} settings`} isOpen onOpenChange={(o) => !o && onClose()}>
       <Form
         className="stack"
         onSubmit={(e) => {
@@ -80,7 +83,13 @@ function PageSettings({ page, onClose }: { page: Page; onClose: () => void }) {
           save();
         }}
       >
-        <TextField label="Page name" value={name} onChange={setName} autoFocus maxLength={120} />
+        <TextField
+          label={`${one} name`}
+          value={name}
+          onChange={setName}
+          autoFocus
+          maxLength={120}
+        />
         {web ? (
           <>
             <TextField label="Slug" value={slug} onChange={setSlug} />
@@ -150,24 +159,37 @@ export function PagesPanel() {
   const activeId = useEditor((s) => (s.compositionId ? "" : s.activePageId));
   const [settings, setSettings] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
+  const setup = setupOf(useEditor((s) => workspaceOf(s.doc).id));
+  const { one, many } = setup.page;
+  const noun = one.toLowerCase();
+  const own = setup.sizes.flatMap((id) => getSize(id) ?? getDevice(id) ?? []);
+  const presets = [
+    ...own,
+    ...ARTBOARD_PRESETS.filter(
+      (p) => !own.some((o) => o.width === p.width && o.height === p.height),
+    ),
+  ];
+  const responsive = (
+    <MenuItem id="web" icon={FileText} onAction={() => addPage(store)}>
+      Responsive page
+    </MenuItem>
+  );
   const editing = settings ? pages[settings] : undefined;
 
   return (
-    <section className="panel-section pages" aria-label="Pages">
+    <section className="panel-section pages" aria-label={many}>
       <h2 className="panel-title">
-        <span>Pages</span>
+        <span>{many}</span>
         <DisplayMenu />
         <Menu
           trigger={
-            <RacButton className="ct-icon" aria-label="Add page">
+            <RacButton className="ct-icon" aria-label={`Add ${noun}`}>
               <Plus size={14} aria-hidden />
             </RacButton>
           }
         >
-          <MenuItem id="web" icon={FileText} onAction={() => addPage(store)}>
-            Responsive page
-          </MenuItem>
-          {ARTBOARD_PRESETS.map((p) => (
+          {web ? responsive : null}
+          {presets.map((p) => (
             <MenuItem
               key={p.id}
               id={p.id}
@@ -178,6 +200,7 @@ export function PagesPanel() {
               {p.label}
             </MenuItem>
           ))}
+          {web ? null : responsive}
         </Menu>
       </h2>
       <ul className="page-list" data-pictures={pictures ? "" : undefined}>
@@ -233,7 +256,7 @@ export function PagesPanel() {
                 </span>
               </button>
               <MenuTrigger>
-                <RacButton className="tree-more" aria-label={`Page actions for ${page.name}`}>
+                <RacButton className="tree-more" aria-label={`${one} actions for ${page.name}`}>
                   <MoreHorizontal size={14} aria-hidden />
                 </RacButton>
                 <Popover placement="bottom end" offset={4}>
@@ -256,7 +279,7 @@ export function PagesPanel() {
                       Rename and settings
                     </MenuItem>
                     <MenuItem id="duplicate" icon={CopyPlus}>
-                      Duplicate page
+                      {`Duplicate ${noun}`}
                     </MenuItem>
                     <MenuItem id="up" icon={ArrowUp} hint="Alt+↑">
                       Move up
@@ -265,7 +288,7 @@ export function PagesPanel() {
                       Move down
                     </MenuItem>
                     <MenuItem id="delete" icon={Trash2}>
-                      Delete page
+                      {`Delete ${noun}`}
                     </MenuItem>
                   </RacMenu>
                 </Popover>
@@ -275,7 +298,7 @@ export function PagesPanel() {
         })}
       </ul>
       {editing ? (
-        <PageSettings key={editing.id} page={editing} onClose={() => setSettings(null)} />
+        <PageSettings key={editing.id} page={editing} one={one} onClose={() => setSettings(null)} />
       ) : null}
     </section>
   );

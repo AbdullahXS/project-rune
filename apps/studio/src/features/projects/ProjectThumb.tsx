@@ -3,7 +3,9 @@ import { loadDocument, type RuneDocument } from "@rune/document";
 import { useCallback, useEffect, useState } from "react";
 import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
+import { filmWorkspace } from "../../workspaces/setup.ts";
 import { useAssetUrls } from "../assets/asset-urls.ts";
+import { FilmThumb } from "./FilmThumb.tsx";
 import { FrameThumb } from "./FrameThumb.tsx";
 import { useSeen } from "./use-seen.ts";
 
@@ -11,6 +13,9 @@ function Frames({ doc }: { doc: RuneDocument }) {
   const urls = useAssetUrls(doc.assets);
   const assetUrl = useCallback((id: string) => urls.get(id), [urls]);
   const stored = Object.values(doc.assets).some((a) => "storage" in a);
+  if (filmWorkspace(doc.meta.workspace ?? "") && Object.keys(doc.compositions ?? {}).length) {
+    return <FilmThumb doc={doc} />;
+  }
   // App kits are recognised by their screens side by side; everything else by its first page.
   const pages = doc.pageOrder.slice(0, doc.meta.kind === "ui" ? 3 : 1);
   return pages.map((pageId) => (

@@ -2,12 +2,7 @@
  * The `.rune` package: a zip with the document and the files it refers to. Pictures and fonts are
  * small and handled in memory; footage and sound can be far larger and are only ever streamed.
  */
-import {
-  isMediaAsset,
-  type LoadResult,
-  parseDocumentJson,
-  type RuneDocument,
-} from "@rune/document";
+import { assetFiles, type LoadResult, parseDocumentJson, type RuneDocument } from "@rune/document";
 import { strFromU8, strToU8 } from "fflate";
 import { sha256File, sha256Hex } from "../platform/hash.ts";
 import {
@@ -60,19 +55,19 @@ const fail = (reason: PackageFailureReason, message: string): Failure => ({
 /** Every stored file the document refers to, with its declared type. */
 export function documentBlobs(doc: RuneDocument): Map<string, string> {
   const out = new Map<string, string>();
-  for (const asset of Object.values(doc.assets)) {
-    if ("storage" in asset) out.set(asset.storage.sha256, asset.storage.mime);
+  for (const file of Object.values(doc.assets).flatMap(assetFiles)) {
+    out.set(file.sha256, file.mime);
   }
   return out;
 }
 
-/** Files used only as footage or sound, with the size the document declares. */
+/** Files used only as footage, sound or picture layers, with the size the document declares. */
 export function documentMedia(doc: RuneDocument): Map<string, number> {
   const out = new Map<string, number>();
   const other = new Set<string>();
-  for (const asset of Object.values(doc.assets)) {
-    if (isMediaAsset(asset)) out.set(asset.storage.sha256, asset.storage.bytes);
-    else if (asset.kind !== "vector") other.add(asset.storage.sha256);
+  for (const file of Object.values(doc.assets).flatMap(assetFiles)) {
+    if (file.large) out.set(file.sha256, file.bytes);
+    else other.add(file.sha256);
   }
   for (const sha of other) out.delete(sha);
   return out;

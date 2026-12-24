@@ -1,21 +1,27 @@
 import { validateDocument } from "@rune/document";
 import { catalogFor } from "@rune/patterns/catalog";
+import { getDevice, getSize } from "@rune/patterns/sizes";
 import { describe, expect, it } from "vitest";
+import { WORKSPACES } from "../../workspaces/registry.ts";
+import { setupOf } from "../../workspaces/setup.ts";
 import {
   CUSTOM,
   choose,
   devicesFor,
+  entriesFor,
+  filmOf,
   includeOf,
   initialState,
   nameOf,
   type SetupState,
   sizeOf,
+  startIn,
   toggleFrame,
   visibleEntries,
 } from "./new-project-state.ts";
 import { BLANK, buildProject } from "./project-builder.ts";
 
-const graphic: SetupState = { ...initialState, kind: "graphic" };
+const graphic = startIn("social");
 const custom = (width: string, height: string, unit: SetupState["custom"]["unit"]): SetupState => ({
   ...graphic,
   sizeId: CUSTOM,
@@ -25,7 +31,7 @@ const custom = (width: string, height: string, unit: SetupState["custom"]["unit"
 describe("sizes", () => {
   it("has a default per type", () => {
     expect(sizeOf(initialState)).toBeNull();
-    expect(sizeOf({ ...initialState, kind: "ui" })).toEqual({ width: 393, height: 852 });
+    expect(sizeOf(startIn("app"))).toEqual({ width: 393, height: 852 });
     expect(sizeOf(graphic)).toEqual({ width: 1080, height: 1080 });
   });
   it("converts physical units at 96 px per inch and turns the sheet", () => {
@@ -64,13 +70,14 @@ describe("choices", () => {
   });
   it("keeps colours and fonts when the type changes, but not size or screens", () => {
     const state: SetupState = {
-      ...initialState,
-      kind: "ui",
+      ...startIn("app"),
       palette: "midnight",
       deviceId: "android",
       excluded: ["card"],
     };
-    expect(choose(state, { kind: "graphic" })).toMatchObject({
+    expect(choose(state, { workspace: "print" })).toMatchObject({
+      workspace: "print",
+      kind: "graphic",
       templateId: BLANK,
       palette: "midnight",
       deviceId: null,
@@ -78,7 +85,7 @@ describe("choices", () => {
     });
   });
   it("leaves screens out but never the last one", () => {
-    let state = choose({ ...initialState, kind: "graphic" }, { templateId: "gfx-deck-pitch" });
+    let state = choose(startIn("presentation"), { templateId: "gfx-deck-pitch" });
     expect(includeOf(state)).toBeUndefined();
     state = toggleFrame(state, "problem");
     expect(includeOf(state)).toEqual(["title", "solution", "traction", "team", "ask"]);
@@ -87,11 +94,78 @@ describe("choices", () => {
     expect(includeOf(state)).toHaveLength(1);
   });
   it("searches and filters within a type", () => {
-    expect(visibleEntries("ui", "", "bank").map((e) => e.id)).toEqual(["ui-banking"]);
-    expect(visibleEntries("graphic", "Posters", "").every((e) => e.category === "Posters")).toBe(
+    expect(visibleEntries("app", "", "bank").map((e) => e.id)).toEqual(["ui-banking"]);
+    expect(visibleEntries("print", "Posters", "").every((e) => e.category === "Posters")).toBe(
       true,
     );
     expect(visibleEntries("website", "", "zzzz")).toEqual([]);
+  });
+});
+
+describe("workspaces", () => {
+  it("have two starting points of their own, sizes that exist and a blank start", async () => {
+    for (const { id, kind } of WORKSPACES) {
+      const setup = setupOf(id);
+      expect(entriesFor(id).length, id).toBeGreaterThanOrEqual(2);
+      for (const c of setup.categories) {
+        if (c === "Business cards" && id === "logo") continue;
+        expect(visibleEntries(id, c, "").length, `${id}: ${c}`).toBeGreaterThan(0);
+      }
+      for (const s of setup.sizes) expect(getSize(s) ?? getDevice(s), `${id}: ${s}`).toBeDefined();
+      const state = startIn(id);
+      const film = filmOf(state);
+      const doc = await buildProject({
+        workspace: id,
+        kind: state.kind,
+        templateId: BLANK,
+        name: nameOf(state),
+        size: sizeOf(state) ?? undefined,
+        ...film,
+      });
+      expect(validateDocument(doc), id).toMatchObject({ ok: true });
+      expect(doc.meta).toMatchObject({ workspace: id, kind });
+      const comps = Object.values(doc.compositions ?? {});
+      expect(comps.length, id).toBe(setup.film ? 1 : 0);
+      if (setup.film) expect(comps[0]).toMatchObject({ fps: film?.fps, duration: film?.seconds });
+      expect(Object.keys(doc.scenes ?? {}).length, id).toBe(id === "three-d" ? 1 : 0);
+      const drawings = Object.values(doc.assets).filter((a) => a.kind === "vector");
+      expect(drawings.length, id).toBe(id === "logo" || id === "illustration" ? 1 : 0);
+    }
+  });
+
+  it("make every film template, with light, a camera and something solid in 3D", async () => {
+    for (const id of ["video", "motion", "three-d"] as const) {
+      for (const entry of entriesFor(id)) {
+        for (const sizeId of ["hd", "reel"]) {
+          const state = { ...choose(startIn(id), { templateId: entry.id }), sizeId };
+          const size = sizeOf(state) ?? undefined;
+          const doc = await buildProject({
+            workspace: id,
+            kind: "graphic",
+            templateId: entry.id,
+            name: entry.name,
+            size,
+            fps: 30,
+          });
+          expect(validateDocument(doc), entry.id).toMatchObject({ ok: true });
+          const comp = Object.values(doc.compositions ?? {})[0];
+          expect(comp, entry.id).toMatchObject({ ...size, fps: 30, duration: entry.seconds });
+          if (id !== "three-d") continue;
+          const types = Object.values(Object.values(doc.scenes ?? {})[0]?.objects ?? {}).map(
+            (o) => o.type,
+          );
+          expect(types).toEqual(expect.arrayContaining(["camera", "light"]));
+          expect(types.some((t) => t === "shape" || t === "text")).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("refuse a film without a usable length", () => {
+    expect(filmOf(startIn("website"))).toBeNull();
+    expect(filmOf({ ...startIn("video"), seconds: "12" })).toEqual({ fps: 25, seconds: 12 });
+    for (const seconds of ["", "0", "abc", "4000"])
+      expect(filmOf({ ...startIn("video"), seconds })).toBeNull();
   });
 });
 

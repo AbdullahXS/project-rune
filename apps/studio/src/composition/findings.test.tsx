@@ -209,8 +209,10 @@ describe("export", () => {
       );
     await act(async () => button("Export")?.click());
     expect(document.querySelector("progress")).not.toBeNull();
-    await act(async () => button("PNG")?.click());
-    expect(document.querySelector("progress")).not.toBeNull();
+    // The choice of what to export is locked, so no second export can start.
+    expect(document.querySelector<HTMLSelectElement>('[aria-label="Export as"]')?.disabled).toBe(
+      true,
+    );
     expect(engine.exportVideo).toHaveBeenCalledTimes(1);
     act(() => root.unmount());
     host.remove();

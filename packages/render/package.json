@@ -7,6 +7,9 @@
   "description": "GPU compositor for compositions, and export to video and pictures. Browser only.",
   "exports": {
     ".": "./src/index.ts",
+    "./blend": "./src/blend.ts",
+    "./curves": "./src/curves.ts",
+    "./gpu": "./src/gpu/index.ts",
     "./media": "./src/media/probe.ts",
     "./scene-files": "./src/scene/files.ts"
   },
@@ -19,6 +22,7 @@
     "@rune/document": "workspace:*",
     "@rune/graphics": "workspace:*",
     "@rune/motion": "workspace:*",
+    "@rune/print": "workspace:*",
     "clipper2-ts": "3.0.1",
     "fflate": "0.8.4",
     "fontkit": "3.1.1",

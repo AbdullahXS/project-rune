@@ -3,18 +3,24 @@ import { lazy, Suspense, useEffect } from "react";
 import { Region } from "../engine/Region.tsx";
 import { useEnabled } from "../engine/settings.ts";
 import { IconButton } from "../ui/primitives.tsx";
+import { columnStyle, useArrangement, useRememberedPanels } from "../workspaces/arrangement.ts";
+import { workspaceOf } from "../workspaces/registry.ts";
+import { useWorkspaceView, workspaceView } from "../workspaces/view-state.ts";
+import "../workspaces/arrangement.css";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { editorExtensions } from "./extensions.ts";
 import { DesignDialogs } from "./generate/DesignDialogs.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { LeftPanel } from "./LeftPanel.tsx";
-import { PanelResizer, usePanelWidths } from "./PanelResizer.tsx";
+import { PanelResizer } from "./PanelResizer.tsx";
 import { Present } from "./Present.tsx";
 import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
 import { handleEditorKey } from "./shortcuts.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
 import { TopBar } from "./TopBar.tsx";
 
+const WorkspaceDialogs = lazy(() => import("../workspaces/WorkspaceDialogs.tsx"));
+const PhotoEditor = lazy(() => import("../photo/PhotoEditor.tsx"));
 const CompositionWorkspace = lazy(() => import("../composition/Workspace.tsx"));
 
 export function Editor() {
@@ -25,6 +31,8 @@ export function Editor() {
       // The vector editor has its own keys; only history stays global there.
       const history = (e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase());
       if (store.getState().vectorAssetId && !history) return;
+      // So has the photo editor, with a history of its own.
+      if (store.getState().photoAssetId) return;
       // The preview window is for clicking through, not for editing.
       if (store.getState().presenting) return;
       // The composition workspace has its own keys; the page editor's stay out of it.
@@ -45,15 +53,43 @@ export function Editor() {
   const drawer = useEditor((s) => s.drawer);
   const presenting = useEditor((s) => s.presenting);
   const hidden = useEditor((s) => s.hidden);
-  const widths = usePanelWidths();
+  const workspace = useEditor((s) => workspaceOf(s.doc).id);
+  const arrangement = useArrangement(workspace);
+  useRememberedPanels(store, workspace);
+  const dialog = useWorkspaceView((v) => v.dialog);
   const closePanel = () => store.getState().openPanel(null);
   const compositionId = useEditor((s) => s.compositionId);
+  // The library is opened by the tool column itself.
+  const dialogs =
+    dialog && dialog !== "library" ? (
+      <Region name="Workspace">
+        <Suspense fallback={null}>
+          <WorkspaceDialogs
+            name={dialog}
+            onClose={() => workspaceView.setState({ dialog: null })}
+          />
+        </Suspense>
+      </Region>
+    ) : null;
+  const photoAssetId = useEditor((s) => s.photoAssetId);
+  if (photoAssetId) {
+    return (
+      <div className="editor">
+        <Region name="Photo editor" key={photoAssetId}>
+          <Suspense fallback={<p className="hint">Loading…</p>}>
+            <PhotoEditor assetId={photoAssetId} />
+          </Suspense>
+        </Region>
+      </div>
+    );
+  }
   if (compositionId) {
     return (
       <div className="editor">
         <Region name="Toolbar">
           <TopBar />
         </Region>
+        {dialogs}
         <Region name="Composition" key={compositionId}>
           <Suspense fallback={<p className="hint">Loading…</p>}>
             <CompositionWorkspace compositionId={compositionId} />
@@ -65,13 +101,20 @@ export function Editor() {
   return (
     <div className="editor">
       <DesignDialogs />
+      {dialogs}
       <Region name="Toolbar">
         <TopBar />
       </Region>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the drawer from anywhere inside it */}
       <div
         className="workspace"
-        style={widths}
+        // The vector editor brings its own inspector in place of the page's.
+        style={columnStyle(arrangement, {
+          left: hidden.left,
+          right: hidden.right || Boolean(VectorEditor && vectorAssetId),
+        })}
+        data-layers={arrangement.side.left}
+        data-inspector={arrangement.side.right}
         data-drawer={drawer ?? undefined}
         data-hide-left={hidden.left ? "" : undefined}
         data-hide-right={hidden.right ? "" : undefined}
@@ -96,8 +139,8 @@ export function Editor() {
         <Region name="Inspector">
           <Inspector />
         </Region>
-        <PanelResizer side="left" />
-        <PanelResizer side="right" />
+        <PanelResizer side="left" workspace={workspace} />
+        {vectorAssetId ? null : <PanelResizer side="right" workspace={workspace} />}
         {shortcuts ? (
           <ShortcutsDialog onClose={() => store.getState().showShortcuts(false)} />
         ) : null}
@@ -114,7 +157,11 @@ export function Editor() {
             onClick={() => store.getState().closeDrawer()}
           />
         ) : null}
-        {panel ? (
+        {panel?.full ? (
+          <Region key={panel.id} name={panel.title}>
+            <panel.Component onClose={closePanel} />
+          </Region>
+        ) : panel ? (
           <aside
             className="extension-panel"
             aria-label={panel.title}

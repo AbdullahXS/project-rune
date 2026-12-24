@@ -1,3 +1,5 @@
+import { workspaceInfo } from "../../workspaces/registry.ts";
+
 export function timeAgo(iso: string, now = Date.now()): string {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return "";
@@ -10,3 +12,9 @@ export function timeAgo(iso: string, now = Date.now()): string {
 }
 
 export const KIND_LABEL = { website: "Website", ui: "UI design", graphic: "Graphic" } as const;
+
+/** What a project is, by its workspace; projects from before there were any go by their kind. */
+export const typeLabel = (p: { kind: string; workspace?: string | undefined }): string =>
+  workspaceInfo(p.workspace ?? "")?.label ??
+  KIND_LABEL[p.kind as keyof typeof KIND_LABEL] ??
+  p.kind;

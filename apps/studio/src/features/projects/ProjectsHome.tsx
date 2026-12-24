@@ -1,6 +1,7 @@
 import { commit, createId, loadDocument } from "@rune/document";
 import {
   Building2,
+  CircleHelp,
   Cloud,
   CloudUpload,
   Copy,
@@ -20,6 +21,7 @@ import { Form, Menu, MenuTrigger, Popover, Button as RacButton } from "react-ari
 import { api, type RemoteProjectSummary } from "../../api/client.ts";
 import { navigate } from "../../app/router.ts";
 import { reportError } from "../../engine/errors.ts";
+import { HelpHost, openHelp } from "../../help/HelpHost.tsx";
 import { getPlatform, type ProjectSummary } from "../../platform/index.ts";
 import { dropLeftover } from "../../store/leftover.ts";
 import { useSession } from "../../sync/hooks.ts";
@@ -28,12 +30,15 @@ import { mergeProjects, type ProjectRow } from "../../sync/status.ts";
 import { Wordmark } from "../../ui/Brand.tsx";
 import { Button, Dialog, MenuItem, Segmented, TextField } from "../../ui/primitives.tsx";
 import { ThemeToggle } from "../../ui/ThemeToggle.tsx";
+import { WORKSPACES, type WorkspaceId } from "../../workspaces/registry.ts";
+import { WorkspaceCards } from "../../workspaces/WorkspaceCards.tsx";
+import { WorkspaceMark } from "../../workspaces/WorkspaceMark.tsx";
 import { AccountMenu } from "../auth/AccountMenu.tsx";
 import { importProject } from "../project-files.ts";
 import { ConflictDialog } from "../sync/ConflictDialog.tsx";
 import { SyncBadge } from "../sync/SyncBadge.tsx";
 import { updates, useUpdates } from "../updates.ts";
-import { KIND_LABEL, timeAgo } from "./format.ts";
+import { timeAgo, typeLabel } from "./format.ts";
 import { ProjectThumb } from "./ProjectThumb.tsx";
 import { StorageNote } from "./StorageNote.tsx";
 import "./projects.css";
@@ -52,7 +57,8 @@ const NewProjectDialog = lazy(() =>
 
 type View = "grid" | "list";
 type Sort = "edited" | "name";
-type Kind = "all" | keyof typeof KIND_LABEL;
+
+const rowType = (row: ProjectRow) => typeLabel({ kind: row.kind, workspace: row.local?.workspace });
 
 const VIEW_KEY = "rune.home.view";
 const storedView = (): View => {
@@ -168,7 +174,7 @@ function RenameDialog({
 
 export function ProjectsHome() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<WorkspaceId | true | false>(false);
   const [logOpen, setLogOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -181,7 +187,7 @@ export function ProjectsHome() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("edited");
-  const [kind, setKind] = useState<Kind>("all");
+  const [kind, setKind] = useState("all");
   const [view, setViewState] = useState<View>(storedView);
   const [menu, setMenu] = useState<string | null>(null);
   const narrow = useNarrow();
@@ -236,12 +242,18 @@ export function ProjectsHome() {
   const shown = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     const found = rows.filter(
-      (r) => r.name.toLocaleLowerCase().includes(needle) && (kind === "all" || r.kind === kind),
+      (r) => r.name.toLocaleLowerCase().includes(needle) && (kind === "all" || rowType(r) === kind),
     );
     return sort === "name"
       ? found.sort((a, b) => a.name.localeCompare(b.name))
       : found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }, [rows, query, sort, kind]);
+
+  // Only the types there are; one that has just gone is not kept as an empty filter.
+  const types = useMemo(() => [...new Set(rows.map(rowType))].sort(), [rows]);
+  useEffect(() => {
+    if (kind !== "all" && !types.includes(kind)) setKind("all");
+  }, [kind, types]);
 
   /** A copy under a new id. Assets are content-addressed, so the files are shared. */
   const duplicate = async (p: ProjectSummary) => {
@@ -319,13 +331,46 @@ export function ProjectsHome() {
   };
 
   return (
-    <main className="home">
+    <main className="home" data-empty={empty ? "" : undefined}>
+      <aside className="home-list">
+        <span className="home-logo">
+          <Wordmark height={16} />
+        </span>
+        {!loaded ? null : empty ? (
+          <WorkspaceCards onPick={setCreating} />
+        ) : (
+          <nav aria-label="Projects by type">
+            {["all", ...types].map((k) => {
+              const mark = WORKSPACES.find((w) => w.label === k);
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  className="home-source"
+                  aria-current={kind === k ? "true" : undefined}
+                  onClick={() => setKind(k)}
+                >
+                  {mark ? (
+                    <WorkspaceMark id={mark.id} size={24} />
+                  ) : (
+                    <LayoutGrid size={16} strokeWidth={1.5} aria-hidden />
+                  )}
+                  <span>{k === "all" ? "All projects" : k}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+      </aside>
       <header className="home-bar">
-        <Wordmark height={16} />
+        <span className="home-logo">
+          <Wordmark height={16} />
+        </span>
         {empty ? (
           <span className="spacer" />
         ) : (
           <>
+            <h1 className="home-title">{kind === "all" ? "Projects" : kind}</h1>
             <input
               type="search"
               className="input home-search"
@@ -334,16 +379,15 @@ export function ProjectsHome() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <span className="spacer" />
             <select
-              className="input home-select home-wide"
+              className="input home-select home-type home-wide"
               aria-label="Type"
               value={kind}
-              onChange={(e) => setKind(e.target.value as Kind)}
+              onChange={(e) => setKind(e.target.value)}
             >
               <option value="all">All types</option>
-              {Object.entries(KIND_LABEL).map(([value, label]) => (
-                <option key={value} value={value}>
+              {types.map((label) => (
+                <option key={label} value={label}>
                   {label}
                 </option>
               ))}
@@ -396,6 +440,9 @@ export function ProjectsHome() {
           <MenuItem icon={ScrollText} onAction={() => setLogOpen(true)}>
             Error log
           </MenuItem>
+          <MenuItem icon={CircleHelp} onAction={openHelp}>
+            Help
+          </MenuItem>
           <MenuItem icon={Info} onAction={() => setAboutOpen(true)}>
             About Rune
           </MenuItem>
@@ -410,11 +457,11 @@ export function ProjectsHome() {
               <MenuItem onAction={() => setSort(sort === "edited" ? "name" : "edited")}>
                 {sort === "edited" ? "Sort by name" : "Sort by date"}
               </MenuItem>
-              {(["all", ...Object.keys(KIND_LABEL)] as Kind[])
+              {["all", ...types]
                 .filter((k) => k !== kind)
                 .map((k) => (
                   <MenuItem key={k} onAction={() => setKind(k)}>
-                    {k === "all" ? "All types" : `Only ${KIND_LABEL[k]}`}
+                    {k === "all" ? "All types" : `Only ${k}`}
                   </MenuItem>
                 ))}
             </>
@@ -438,14 +485,18 @@ export function ProjectsHome() {
         {projects === null ? null : <StorageNote revision={projects.length} />}
         {!loaded ? null : empty ? (
           <div className="home-empty">
+            <span className="home-art" aria-hidden>
+              {(["logo", "website", "illustration"] as const).map((id) => (
+                <WorkspaceMark key={id} id={id} size={96} />
+              ))}
+            </span>
             <h1>No projects</h1>
-            <Button variant="primary" onPress={() => setCreating(true)}>
+            <Button variant="primary" className="home-start" onPress={() => setCreating(true)}>
               New project
             </Button>
           </div>
         ) : (
           <>
-            <h1 className="sr-only">Projects</h1>
             {shown.length === 0 ? <p className="home-note">No matches</p> : null}
             <ul className="home-items" data-view={view}>
               {shown.map((row) => (
@@ -473,9 +524,7 @@ export function ProjectsHome() {
                     )}
                     <span className="project-name">{row.name}</span>
                     <span className="project-meta">
-                      <span className="home-kind">
-                        {KIND_LABEL[row.kind as keyof typeof KIND_LABEL] ?? row.kind}
-                      </span>
+                      <span className="home-kind">{rowType(row)}</span>
                       <span>
                         {busyKey === row.key && !row.local
                           ? "Downloading…"
@@ -511,9 +560,14 @@ export function ProjectsHome() {
           <ErrorLog onClose={() => setLogOpen(false)} />
         </Suspense>
       ) : null}
+      <HelpHost />
       {creating ? (
         <Suspense fallback={null}>
-          <NewProjectDialog open onClose={() => setCreating(false)} />
+          <NewProjectDialog
+            open
+            initialWorkspace={creating === true ? undefined : creating}
+            onClose={() => setCreating(false)}
+          />
         </Suspense>
       ) : null}
       <RenameDialog

@@ -36,6 +36,7 @@ import {
   IconAction,
   IconChoice,
   IconToggle,
+  Named,
   NumberField,
   PanelSection,
   PopoverButton,
@@ -71,29 +72,6 @@ export const SPACINGS = [
   { id: "8", label: "Wider", hint: "8", value: 0.08 },
 ];
 const SIZES = [12, 14, 16, 18, 20, 24, 32, 40, 48, 64, 80, 96, 128];
-
-/** Two lines of different length with the space between them, and letters set apart. */
-const icon = (paths: ReactNode) =>
-  (({ size = 14 }: { size?: number }) => (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths}
-    </svg>
-  )) as unknown as LucideIcon;
-const LineHeightIcon = icon(<path d="M4 3h16M4 21h16M8.5 16.5 12 7.5l3.5 9M9.7 13.5h4.6" />);
-const SpacingIcon = icon(<path d="M3 4v16M21 4v16M8 16.5l4-9.5 4 9.5M9.4 13.2h5.2" />);
-const ParagraphIcon = icon(<path d="M4 4h16M4 8h10M4 16h16M4 20h10M18 11l0 2" />);
-const ColumnsIcon = icon(<path d="M4 5h6M4 10h6M4 15h6M4 20h6M14 5h6M14 10h6M14 15h6M14 20h4" />);
-const ClampIcon = icon(<path d="M4 5h16M4 10h16M4 15h7M15 15h.01M18 15h.01M21 15h.01" />);
 
 export const ALIGNS = [
   { id: "left", label: "Left", icon: AlignLeft },
@@ -359,6 +337,7 @@ function Outline({ ctx }: { ctx: TypeCtx }) {
     <Row label="Outline">
       <NumberField<number>
         label="Outline width"
+        caption={false}
         value={now?.width}
         effective={ctx.mixed("textStroke") ? "Mixed" : "0"}
         unit="px"
@@ -428,6 +407,8 @@ function GradientLetters({ ctx }: { ctx: TypeCtx }) {
 }
 
 const RARE = [
+  "textTransform",
+  "fontCaps",
   "paragraphSpacing",
   "textColumns",
   "lineClamp",
@@ -458,42 +439,38 @@ function Rare({ ctx }: { ctx: TypeCtx }) {
   const words = ctx.nodes.every(isWords);
   return (
     <>
+      <Named label="Case">
+        <Case ctx={ctx} />
+      </Named>
       {words ? (
         <div className="tx-three">
-          <Row label="Paragraphs">
-            <PropNumber
-              ctx={ctx}
-              prop="paragraphSpacing"
-              label="Paragraph spacing"
-              icon={ParagraphIcon}
-              usual="0"
-              rules={{ min: 0, max: 5 }}
-              step={0.1}
-              resets={false}
-            />
-          </Row>
-          <Row label="Columns">
-            <PropNumber
-              ctx={ctx}
-              prop="textColumns"
-              label="Columns"
-              icon={ColumnsIcon}
-              usual="1"
-              rules={{ min: 1, max: 6, int: true }}
-              resets={false}
-            />
-          </Row>
-          <Row label="Cut after">
-            <PropNumber
-              ctx={ctx}
-              prop="lineClamp"
-              label="Cut after lines"
-              icon={ClampIcon}
-              usual="Never"
-              rules={{ min: 1, max: 50, int: true }}
-              resets={false}
-            />
-          </Row>
+          <PropNumber
+            ctx={ctx}
+            prop="paragraphSpacing"
+            label="Paragraph spacing"
+            caption="Paragraphs"
+            usual="0"
+            rules={{ min: 0, max: 5 }}
+            step={0.1}
+            resets={false}
+          />
+          <PropNumber
+            ctx={ctx}
+            prop="textColumns"
+            label="Columns"
+            usual="1"
+            rules={{ min: 1, max: 6, int: true }}
+            resets={false}
+          />
+          <PropNumber
+            ctx={ctx}
+            prop="lineClamp"
+            label="Cut after lines"
+            caption="Cut after"
+            usual="Never"
+            rules={{ min: 1, max: 50, int: true }}
+            resets={false}
+          />
         </div>
       ) : null}
       {line === "underline" || line === "line-through" ? (
@@ -523,7 +500,7 @@ function Rare({ ctx }: { ctx: TypeCtx }) {
               ctx={ctx}
               prop="decorationThickness"
               label="Line thickness"
-              prefix="T"
+              caption="Thickness"
               usual="Auto"
               rules={{ min: 1, max: 100 }}
               scale={100}
@@ -532,7 +509,7 @@ function Rare({ ctx }: { ctx: TypeCtx }) {
               ctx={ctx}
               prop="decorationOffset"
               label="Line offset"
-              prefix="Y"
+              caption="Offset"
               usual="Auto"
               rules={{ min: -50, max: 100 }}
               scale={100}
@@ -584,10 +561,18 @@ export function AdvancedText() {
                 </>
               }
             >
-              {ctx.ranged ? null : <StyleButton ctx={ctx} />}
-              <FontButton ctx={ctx} />
+              {ctx.ranged ? null : (
+                <Named label="Text style">
+                  <StyleButton ctx={ctx} />
+                </Named>
+              )}
+              <Named label="Font">
+                <FontButton ctx={ctx} />
+              </Named>
               <Row>
-                <WeightMenu ctx={ctx} />
+                <Named label="Weight">
+                  <WeightMenu ctx={ctx} />
+                </Named>
                 <SizeNumber ctx={ctx} />
               </Row>
               <Row>
@@ -595,7 +580,6 @@ export function AdvancedText() {
                   ctx={ctx}
                   prop="lineHeight"
                   label="Line height"
-                  icon={LineHeightIcon}
                   rules={{ min: 0.5, max: 4 }}
                   step={0.05}
                   presets={LINE_HEIGHTS}
@@ -604,7 +588,6 @@ export function AdvancedText() {
                   ctx={ctx}
                   prop="letterSpacing"
                   label="Letter spacing"
-                  icon={SpacingIcon}
                   unit="%"
                   rules={{ min: -20, max: 100 }}
                   scale={100}
@@ -614,54 +597,56 @@ export function AdvancedText() {
               </Row>
               <Row>
                 <Cell grow={4}>
-                  <IconChoice
-                    label="Align"
-                    value={chosen<(typeof ALIGNS)[number]["id"]>(ctx, "textAlign")}
-                    options={ALIGNS}
-                    onChange={(v) => ctx.apply(one("textAlign", v), "Align text", "textAlign")}
-                  />
-                </Cell>
-                {fit === "fixed" ? (
-                  <Cell grow={3}>
+                  <Named label="Alignment">
                     <IconChoice
-                      label="Align vertically"
-                      value={
-                        ctx.mixed("alignContent")
-                          ? null
-                          : ((ctx.resolve("alignContent").value as "center") ?? "flex-start")
-                      }
-                      options={VERTICAL}
-                      onChange={(v) =>
-                        ctx.apply(one("alignContent", v), "Align text", "alignContent")
-                      }
+                      label="Align"
+                      value={chosen<(typeof ALIGNS)[number]["id"]>(ctx, "textAlign")}
+                      options={ALIGNS}
+                      onChange={(v) => ctx.apply(one("textAlign", v), "Align text", "textAlign")}
                     />
-                  </Cell>
-                ) : null}
-              </Row>
-              <Row>
+                  </Named>
+                </Cell>
                 <Cell grow={3}>
-                  <Lines ctx={ctx} />
-                </Cell>
-                <Cell grow={5}>
-                  <Case ctx={ctx} />
+                  <Named label="Lines">
+                    <Lines ctx={ctx} />
+                  </Named>
                 </Cell>
               </Row>
-              {words ? (
+              {fit === "fixed" || texts ? (
                 <Row>
-                  {texts ? (
-                    <Cell grow={3}>
-                      <ListToggles ctx={ctx} />
-                    </Cell>
+                  {fit === "fixed" ? (
+                    <Named label="In the box">
+                      <IconChoice
+                        label="Align vertically"
+                        value={
+                          ctx.mixed("alignContent")
+                            ? null
+                            : ((ctx.resolve("alignContent").value as "center") ?? "flex-start")
+                        }
+                        options={VERTICAL}
+                        onChange={(v) =>
+                          ctx.apply(one("alignContent", v), "Align text", "alignContent")
+                        }
+                      />
+                    </Named>
                   ) : null}
-                  <Cell grow={5}>
-                    <IconChoice
-                      label="Text box"
-                      value={fit}
-                      options={FITS}
-                      onChange={(v) => setFit(store, ctx.nodes, ctx.target, v)}
-                    />
-                  </Cell>
+                  {texts ? (
+                    <Named label="List">
+                      <ListToggles ctx={ctx} />
+                    </Named>
+                  ) : null}
                 </Row>
+              ) : null}
+              {words ? (
+                <Named label="Text box">
+                  <IconChoice
+                    label="Text box"
+                    words
+                    value={fit}
+                    options={FITS}
+                    onChange={(v) => setFit(store, ctx.nodes, ctx.target, v)}
+                  />
+                </Named>
               ) : null}
               <ColorRow label="Colour" prop="color" />
               <ReadLine ctx={ctx} />

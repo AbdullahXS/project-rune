@@ -7,7 +7,7 @@ import {
 } from "@rune/document";
 import { contrastRatio, parseColor } from "@rune/graphics";
 import { describe, expect, it } from "vitest";
-import { clampWidth, parseWidths } from "../PanelResizer.tsx";
+import { clampWidth, parseWidths } from "../../workspaces/arrangement.ts";
 import { sizingChange, sizingOf, stretchOf } from "./AutoLayout.tsx";
 import { answerOf, prominenceFor, purposesFor, scaleAir, tellingKeys } from "./guided-model.ts";
 import { wornLook } from "./LooksBar.tsx";

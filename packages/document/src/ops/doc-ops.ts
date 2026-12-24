@@ -8,6 +8,7 @@ import {
   GuidesSchema,
   LayoutGridSchema,
   PagePositionSchema,
+  PageSchema,
   SeoSchema,
   SlugSchema,
 } from "../schema/document.ts";
@@ -232,7 +233,7 @@ const getPage = (draft: DocDraft, id: string) => {
 export const pageUpdate = defineOp({
   type: "page.update",
   summary:
-    "Rename a page, change its slug, or set its SEO metadata, artboard size, canvas position, guides or layout grid (null clears).",
+    "Rename a page, change its slug, or set its SEO metadata, artboard size, canvas position, guides, layout grid or speaker notes (null clears).",
   params: z.strictObject({
     pageId: PageIdSchema,
     name: z.string().min(1).max(120).optional(),
@@ -242,6 +243,7 @@ export const pageUpdate = defineOp({
     guides: GuidesSchema.nullable().optional(),
     grid: LayoutGridSchema.nullable().optional(),
     position: PagePositionSchema.nullable().optional(),
+    notes: PageSchema.shape.notes.nullable(),
   }),
   actors: ALL_ACTORS,
   apply(draft, p) {
@@ -257,6 +259,8 @@ export const pageUpdate = defineOp({
     else if (p.position !== undefined) page.position = { ...p.position };
     if (p.guides === null) delete page.guides;
     else if (p.guides !== undefined) page.guides = structuredClone(p.guides);
+    if (p.notes === null || p.notes === "") delete page.notes;
+    else if (p.notes !== undefined) page.notes = p.notes;
     if (p.grid === null) delete page.grid;
     else if (p.grid !== undefined) page.grid = { ...p.grid };
     if (p.seo === null) delete page.seo;

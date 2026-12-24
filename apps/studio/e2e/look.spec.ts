@@ -66,7 +66,7 @@ test("the insert library follows the interface language", async ({ page }) => {
   for (const width of [390, 768, 1440, 2560]) {
     await page.setViewportSize({ width, height: 900 });
     await page.getByRole("button", { name: "Insert" }).click();
-    await expect(page.getByRole("menuitem").first()).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Insert" })).toBeVisible();
     problems.push(...(await look(page, "insert", { widths: [width] })));
     await page.keyboard.press("Escape");
   }
@@ -105,8 +105,8 @@ test("the frames canvas follows the interface language", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Screens");
-  await page.getByText("UI design", { exact: true }).click();
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("dialog").getByText("App and UI", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await page.getByRole("button", { name: "New frame" }).click();
   expect((await look(page, "editor-frames", { fills: ".editor" })).join("\n")).toBe("");
 });

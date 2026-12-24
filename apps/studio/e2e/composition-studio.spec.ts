@@ -55,7 +55,7 @@ test("animators, a path and presets", async ({ page }) => {
   await createProject(page, "Motion");
   await compositions(page).getByRole("button", { name: "New composition" }).click();
   await page.getByRole("textbox", { name: "Seconds" }).fill("4");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await page.getByRole("button", { name: "Add layer" }).click();
   await page.getByRole("menuitem", { name: "Text", exact: true }).click();
 

@@ -6,11 +6,11 @@ import {
   type StyleProps,
   type TokenGroup,
 } from "@rune/document";
-import { Check, ChevronDown, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Button as RacButton } from "react-aria-components";
 import { Menu, MenuItem } from "../../ui/primitives.tsx";
-import { NumberField, type Preset } from "../controls/index.tsx";
+import { Named, NumberField, type Preset } from "../controls/index.tsx";
 import { type StyleCtx, useStyleCtx } from "./style-context.tsx";
 import { listTokens, tokenName } from "./tokens-list.ts";
 import {
@@ -61,16 +61,14 @@ export const toAll = (keys: readonly StyleKey[], value: unknown): StyleProps =>
 export function LengthField({
   label,
   keys,
-  prefix,
-  icon,
+  caption,
   rules,
   tokens,
   presets = [],
 }: {
   label: string;
   keys: readonly StyleKey[];
-  prefix?: string;
-  icon?: LucideIcon;
+  caption?: string | false;
   rules: LengthRules;
   tokens?: Extract<TokenGroup, "space" | "radius">;
   presets?: readonly Preset<LengthValue>[];
@@ -87,8 +85,7 @@ export function LengthField({
   return (
     <NumberField<Value>
       label={label}
-      {...(prefix ? { prefix } : {})}
-      {...(icon ? { icon } : {})}
+      {...(caption !== undefined && { caption })}
       value={value as Value | undefined}
       effective={seen}
       error={error}
@@ -129,16 +126,14 @@ export function LengthField({
 export function CountField({
   label,
   prop,
-  prefix,
-  icon,
+  caption,
   rules,
   presets = [],
   fallback,
 }: {
   label: string;
   prop: StyleKey;
-  prefix?: string;
-  icon?: LucideIcon;
+  caption?: string | false;
   rules: NumberRules;
   presets?: readonly Preset<number>[];
   /** Shown when the canvas has no number for it. */
@@ -151,8 +146,7 @@ export function CountField({
   return (
     <NumberField<number>
       label={label}
-      {...(prefix ? { prefix } : {})}
-      {...(icon ? { icon } : {})}
+      {...(caption !== undefined && { caption })}
       value={value as number | undefined}
       effective={seen}
       error={error}
@@ -188,20 +182,20 @@ export function PickField<T extends string>({
   value,
   options,
   onChange,
-  prefix,
+  caption = label,
 }: {
   label: string;
   value: T | null;
   options: readonly PickOption<T>[];
   onChange: (value: T) => void;
-  prefix?: string;
+  /** The visible name; false where the row above already says it. */
+  caption?: string | false;
 }) {
   const current = options.find((o) => o.id === value);
-  return (
+  const menu = (
     <Menu
       trigger={
         <RacButton className="ct-open pick" aria-label={`${label}: ${current?.label ?? "Mixed"}`}>
-          {prefix ? <span className="pick-prefix">{prefix}</span> : null}
           <span className="pick-value">{current?.label ?? "Mixed"}</span>
           <ChevronDown size={12} strokeWidth={1.5} aria-hidden />
         </RacButton>
@@ -219,6 +213,7 @@ export function PickField<T extends string>({
       ))}
     </Menu>
   );
+  return caption === false ? menu : <Named label={caption}>{menu}</Named>;
 }
 
 /** `PickField` for a property whose values are keywords. */
@@ -226,19 +221,19 @@ export function KeywordField<T extends string>({
   label,
   prop,
   options,
-  prefix,
+  caption,
 }: {
   label: string;
   prop: StyleKey;
   options: readonly PickOption<T>[];
-  prefix?: string;
+  caption?: string | false;
 }) {
   const ctx = useStyleCtx();
   const shown = keyword(ctx, prop);
   return (
     <PickField
       label={label}
-      {...(prefix ? { prefix } : {})}
+      {...(caption !== undefined && { caption })}
       value={options.some((o) => o.id === shown) ? (shown as T) : null}
       options={options}
       onChange={(v) => ctx.apply({ set: { [prop]: v } as StyleProps }, `Style ${label}`, prop)}

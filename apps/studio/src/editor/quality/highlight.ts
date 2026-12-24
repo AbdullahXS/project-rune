@@ -15,7 +15,7 @@ export function highlight(nodeIds: readonly string[]) {
     if (!selector) continue;
     const style = doc.createElement("style");
     style.id = ID;
-    style.textContent = `${selector}{outline:3px solid #0a84ff !important;outline-offset:2px !important}`;
+    style.textContent = `${selector}{outline:3px solid #00a88b !important;outline-offset:2px !important}`;
     doc.head.append(style);
   }
 }

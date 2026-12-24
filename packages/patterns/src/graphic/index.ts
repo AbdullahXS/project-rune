@@ -5,11 +5,26 @@ import { type ProjectOptions, planFrames } from "../options.ts";
 import { Scene, token } from "../scene.ts";
 import { resolveTheme } from "../theme.ts";
 import { adApp, adCoffee } from "./ads.ts";
+import { brandSheet, logoGeometric, logoMonogram } from "./brand.ts";
 import { pitch } from "./decks.ts";
 import { bistro, cafeMenu, certificate, invoice, letterhead } from "./documents.ts";
+import { newsletter, offer } from "./emails.ts";
 import { createGraphicKit, type Design } from "./kit.ts";
 import { proposal, review } from "./more-decks.ts";
 import { pinRecipe, thumbCode, thumbTalk, tips } from "./more-social.ts";
+import { boxPack, jarLabel, marketLabel, report } from "./packaging.ts";
+import {
+  contactSheet,
+  landscape,
+  nightCity,
+  patternArches,
+  patternRibbons,
+  patternScales,
+  patternTerrazzo,
+  photoPair,
+  photoPrint,
+  stillLife,
+} from "./pictures.ts";
 import { jazz } from "./posters.ts";
 import { cardClassic, cardStudio, gym, market, openHouse, show } from "./print.ts";
 import { event, launch, quote, sale } from "./social.ts";
@@ -44,6 +59,25 @@ export const DESIGNS: Readonly<Record<string, Design>> = {
   "gfx-certificate": certificate,
   "gfx-menu-bistro": bistro,
   "gfx-menu-cafe": cafeMenu,
+  "gfx-report": report,
+  "gfx-email-news": newsletter,
+  "gfx-email-offer": offer,
+  "gfx-logo-geometric": logoGeometric,
+  "gfx-logo-monogram": logoMonogram,
+  "gfx-brand-sheet": brandSheet,
+  "gfx-photo-print": photoPrint,
+  "gfx-photo-pair": photoPair,
+  "gfx-photo-sheet": contactSheet,
+  "gfx-art-landscape": landscape,
+  "gfx-art-still-life": stillLife,
+  "gfx-art-city": nightCity,
+  "gfx-pattern-scales": patternScales,
+  "gfx-pattern-terrazzo": patternTerrazzo,
+  "gfx-pattern-ribbons": patternRibbons,
+  "gfx-pattern-arches": patternArches,
+  "gfx-pack-jar": jarLabel,
+  "gfx-pack-box": boxPack,
+  "gfx-pack-bottle": marketLabel,
 };
 
 const GAP = 160;

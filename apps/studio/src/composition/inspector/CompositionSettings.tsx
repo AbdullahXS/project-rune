@@ -1,5 +1,6 @@
 import type { Composition } from "@rune/document";
 import { useState } from "react";
+import { NameTitle } from "../../editor/controls/NameTitle.tsx";
 import { useSession } from "../context.tsx";
 import { ColorField, NumberField } from "../ValueFields.tsx";
 import { Line, Section, Toggle } from "./parts.tsx";
@@ -36,17 +37,12 @@ export function CompositionSettings({ comp }: { comp: Composition }) {
   return (
     <Section label="Composition" title="Composition">
       <Line label="Name">
-        <input
-          key={comp.name}
-          className="input"
-          aria-label="Composition name"
-          defaultValue={comp.name}
-          maxLength={120}
-          onBlur={(e) => {
-            const name = e.target.value.trim();
-            if (name && name !== comp.name) update({ name });
-          }}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        <NameTitle
+          label="Composition name"
+          level="span"
+          name={comp.name}
+          action
+          onRename={(name) => name && update({ name })}
         />
       </Line>
       {field("Width", "width", 16, 16384, "px")}

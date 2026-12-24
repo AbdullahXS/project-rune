@@ -1,0 +1,266 @@
+/* The top of the editor window: menu bar and toolbar on one ground, one hairline below them. */
+.window-bar {
+  min-width: 0;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Menu bar */
+.menubar {
+  height: 30px;
+  padding: 0 8px;
+}
+.mb-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  width: max-content;
+}
+.mb-item {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  transition: background var(--dur) var(--ease);
+}
+.mb-item:hover {
+  background: var(--bg-hover);
+}
+.mb-item[data-open] {
+  background: var(--bg-active);
+}
+.mb-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.mb-item .wordmark {
+  display: block;
+}
+/* Takes the press that closes a menu, over the design as well. */
+.mb-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+.mb-shade + .mb-row {
+  z-index: 91;
+}
+
+/* The menus themselves */
+.mb-menu {
+  min-width: 232px;
+  max-height: min(82vh, 720px);
+  overflow: auto;
+}
+.mb-menu .menu-item {
+  gap: 7px;
+  padding: 0 10px;
+}
+.mb-checks .menu-item {
+  padding-left: 7px;
+}
+.mb-checks .menu-item:not([data-selected]) > svg {
+  visibility: hidden;
+}
+.mb-menu .menu-item small {
+  padding-left: 28px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.mb-menu .menu-item[data-focused] small {
+  color: inherit;
+}
+.mb-menu .menu-item[data-has-submenu]::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
+  opacity: 0.6;
+}
+
+/* Toolbar */
+.window-bar .topbar {
+  gap: 20px;
+  height: calc(var(--tb) + 16px);
+  padding: 0 12px;
+  border: 0;
+}
+.window-bar {
+  --tb: 36px;
+}
+:root[data-targets="large"] .window-bar {
+  --tb: 42px;
+}
+/* The sides are equally wide, so the middle is in the middle while there is room. */
+.tb-side,
+.tb-middle,
+.tb-group {
+  display: flex;
+  align-items: center;
+}
+.tb-side {
+  flex: 1 1 0;
+  min-width: max-content;
+  gap: 16px;
+}
+.tb-end {
+  justify-content: flex-end;
+}
+.tb-middle {
+  flex: none;
+  gap: 16px;
+}
+.tb-group {
+  gap: 4px;
+}
+.tb-group:empty {
+  display: none;
+}
+.tb-project {
+  gap: 8px;
+}
+span.tb-roomy {
+  display: contents;
+}
+.window-bar .topbar .btn {
+  height: var(--tb);
+  border-radius: 9px;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    scale var(--dur) var(--ease);
+}
+.window-bar .topbar .btn[data-pressed] {
+  scale: 0.96;
+}
+.window-bar .topbar .btn-icon {
+  width: var(--tb);
+}
+.window-bar .topbar .btn > svg:not(.ws-switch > svg:last-child) {
+  flex: none;
+}
+.window-bar .topbar .btn-icon > svg {
+  width: 18px;
+  height: 18px;
+}
+.window-bar .topbar .btn-primary {
+  height: 32px;
+  margin: 0 4px;
+  padding: 0 16px;
+}
+.window-bar .topbar .tb-panel {
+  min-width: var(--tb);
+  padding: 0 9px;
+  gap: 2px;
+  color: var(--text-muted);
+}
+.window-bar .topbar .tb-panel[data-hovered] {
+  color: var(--text);
+}
+.window-bar .topbar .segmented {
+  padding: 3px;
+  border-radius: 10px;
+}
+.window-bar .topbar .seg {
+  height: calc(var(--tb) - 8px);
+  padding: 0 13px;
+  border-radius: 7px;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.window-bar .topbar .seg > svg {
+  width: 17px;
+  height: 17px;
+}
+.window-bar .project-title {
+  max-width: clamp(96px, 14vw, 280px);
+  padding: 0;
+  font-size: 14px;
+}
+.tb-problem {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Less room (menubar/use-fold.ts): gaps and names go first, then what the menu bar has as well. */
+.topbar[data-fold]:not([data-fold="0"]) {
+  gap: 12px;
+}
+.topbar[data-fold]:not([data-fold="0"]) :is(.tb-side, .tb-middle) {
+  gap: 10px;
+}
+.topbar[data-fold]:not([data-fold="0"]) .tb-group {
+  gap: 2px;
+}
+.topbar[data-fold]:not([data-fold="0"]) .sync-status {
+  font-size: 0;
+}
+.topbar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"]) .tb-roomy {
+  display: none;
+}
+.window-bar
+  .topbar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"])
+  .topbar-account
+  .btn {
+  width: var(--tb);
+  gap: 0;
+  padding: 0;
+  font-size: 0;
+}
+.window-bar .topbar-account .btn > svg {
+  width: 18px;
+  height: 18px;
+}
+.window-bar .topbar:is([data-fold="3"], [data-fold="4"], [data-fold="5"]) {
+  gap: 6px;
+  padding: 0 8px;
+}
+.topbar:is([data-fold="3"], [data-fold="4"], [data-fold="5"]) :is(.tb-side, .tb-middle) {
+  gap: 4px;
+}
+.topbar:is([data-fold="3"], [data-fold="4"], [data-fold="5"])
+  :is(.ws-switch-name, .ws-switch > svg:last-child) {
+  display: none;
+}
+.window-bar .topbar:is([data-fold="3"], [data-fold="4"], [data-fold="5"]) .project-title {
+  max-width: 88px;
+}
+.window-bar .topbar:is([data-fold="3"], [data-fold="4"], [data-fold="5"]) .seg {
+  padding: 0 9px;
+}
+.window-bar .topbar:is([data-fold="3"], [data-fold="4"], [data-fold="5"]) .btn-primary {
+  margin: 0 2px;
+  padding: 0 12px;
+}
+.window-bar .topbar:is([data-fold="4"], [data-fold="5"]) .tb-panel {
+  display: none;
+}
+.topbar[data-fold="5"] .topbar-wide {
+  display: none;
+}
+.topbar[data-fold="5"] .topbar-narrow {
+  display: contents;
+}
+@media (max-width: 899.98px) {
+  .menubar {
+    display: none;
+  }
+}
+:root[data-tight] .menubar {
+  display: none;
+}

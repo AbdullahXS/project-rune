@@ -11,6 +11,7 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpToLine,
+  Brush,
   ClipboardPaste,
   Component,
   Copy,
@@ -154,6 +155,12 @@ export function nodeActions(store: EditorStore): NodeAction[] {
   ) {
     const { assetId } = node.props;
     add("edit-shape", "Edit shape", PenTool, () => store.getState().editVector(assetId));
+  }
+
+  const picture =
+    ids.length === 1 && node.type === "image" ? doc.assets[node.props.assetId ?? ""] : undefined;
+  if (picture?.kind === "image" && picture.storage.mime !== "image/gif") {
+    add("edit-photo", "Edit photo", Brush, () => store.getState().editPhoto(picture.id));
   }
 
   const words = ids.length === 1 && editableText(node);

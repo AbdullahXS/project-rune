@@ -30,7 +30,11 @@ test("the sidebar shows the page as it looks, and its sections can be put in ord
   await expect.poll(tags).toEqual(["H2", "nav", "H1"]);
 
   await sections.getByRole("button", { name: "Hero", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Hero");
+  await expect(
+    page
+      .getByRole("complementary", { name: "Inspector" })
+      .getByRole("heading", { name: "Hero", exact: true }),
+  ).toBeVisible();
   await page.getByRole("radio", { name: "Everything" }).click();
   await expect(page.getByRole("treegrid", { name: "Layers" })).toBeVisible();
 });
@@ -48,7 +52,11 @@ test("the inspector says where the element sits and jumps to a section", async (
   await expect(page.getByRole("textbox", { name: "Size", exact: true })).toBeInViewport();
 
   await page.getByRole("navigation", { name: "Inside" }).getByRole("button").last().click();
-  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Hero copy");
+  await expect(
+    page
+      .getByRole("complementary", { name: "Inspector" })
+      .getByRole("heading", { name: "Hero copy" }),
+  ).toBeVisible();
 });
 
 test("spacing, pictures and closed sections are remembered", async ({ page }) => {

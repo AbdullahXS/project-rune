@@ -109,6 +109,8 @@ export interface ExportRequest {
   scale: number;
   /** Seconds. Default: the whole composition. */
   range?: { start: number; end: number };
+  /** Frames a second. Default: the composition's own. */
+  fps?: number;
   signal?: AbortSignal;
   onProgress?(done: number, total: number): void;
 }

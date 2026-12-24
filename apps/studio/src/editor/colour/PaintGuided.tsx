@@ -1,61 +1,33 @@
 /** The look, answered in pictures of the person's own element and in words. */
-import { resolveToken, type StyleProps, type VisualDNA } from "@rune/document";
+import { resolveToken } from "@rune/document";
+import { BookOpenCheck } from "lucide-react";
 import { useMemo } from "react";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { getBridge } from "../bridge.ts";
 import { PopoverButton } from "../controls/index.tsx";
 import { ElementPreview } from "../inspector/ElementPreview.tsx";
+import { RadioGrid } from "../inspector/guided/RadioGrid.tsx";
 import { useStyleCtx } from "../inspector/style-context.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { alike } from "./alike.ts";
 import { DepthEditor, useEffects } from "./EffectsPanel.tsx";
 import { type Depth, type Effect, FIRST_DEPTH, type Layer, shadowCss } from "./effects.ts";
-import { FillEditor, FillFace, useFills } from "./FillPanel.tsx";
-import { type Fill, fillName, moodsOf } from "./fills.ts";
-import { contrastOf, parseAny, type Rgba } from "./maths.ts";
+import { FillEditor, FillFace, PictureFill, useFills } from "./FillPanel.tsx";
+import { type Fill, fillImage, fillName, moodsOf, solidOf } from "./fills.ts";
+import { parseAny, type Rgba } from "./maths.ts";
+import { groundsOf } from "./palettes.ts";
 import { SliderAmount } from "./parts.tsx";
 import { CORNER_KEYS } from "./stroke.ts";
 
 const LETTERED = new Set(["button", "link", "text", "heading"]);
 const HOLDERS = new Set(["root", "section", "frame"]);
 
-interface Palette {
-  key: string;
-  look: StyleProps;
-}
-
-/** Colours of the design system as grounds, each with letters that can be read on it. */
-function palettesOf(dna: VisualDNA, letters: readonly Rgba[] | null): Palette[] {
-  const colours = Object.entries(dna.color).flatMap(([key, t]) => {
-    const rgba = parseAny(t.value);
-    return rgba && rgba.a === 1 ? [{ key, rgba, role: t.role }] : [];
-  });
-  return colours.flatMap(({ key, rgba, role }) => {
-    if (role === "on-accent" || role === "border") return [];
-    const ground: StyleProps = { backgroundColor: { token: `color.${key}` } };
-    if (letters) {
-      // The words inside keep their colours, so only grounds that suit them are offered.
-      const fits = letters.every(
-        (l) => contrastOf(l, { role: "text", behind: [rgba], need: 3 }) >= 3,
-      );
-      return fits ? [{ key, look: ground }] : [];
-    }
-    const best = colours
-      .filter((c) => c.key !== key)
-      .map((c) => ({
-        ...c,
-        ratio: contrastOf(c.rgba, { role: "text", behind: [rgba], need: 4.5 }),
-        // The pair the design system means to be together comes first.
-        meant: Number(role === "accent" ? c.role === "on-accent" : c.role === "text"),
-      }))
-      .filter((c) => c.ratio >= 4.5)
-      .sort((a, b) => b.meant - a.meant || b.ratio - a.ratio)[0];
-    return best ? [{ key, look: { ...ground, color: { token: `color.${best.key}` } } }] : [];
-  });
-}
+const GROUND: Record<string, string> = { bg: "Page", surface: "Surface", text: "Ink" };
+const groundName = (key: string) =>
+  GROUND[key] ?? key.charAt(0).toUpperCase() + key.slice(1).replace(/[-_]+/g, " ");
 
 /** Colours of the words inside that stand directly on this element's ground. */
-function useLetters(): Rgba[] | null {
+export function useLetters(): Rgba[] | null {
   const store = useEditorStore();
   const { node } = useStyleCtx();
   const doc = useEditor((s) => s.doc);
@@ -86,15 +58,20 @@ export function FillGuided() {
   const { node, nodes, dna } = ctx;
   if (!nodes.every((n) => LETTERED.has(n.type) || HOLDERS.has(n.type))) return null;
   const holder = HOLDERS.has(node.type);
-  const palettes = palettesOf(dna, letters).slice(0, 6);
+  const palettes = groundsOf(dna, letters).slice(0, 12);
   const bottom = fills.at(-1);
   const ground = bottom?.type === "solid" ? bottom.color : undefined;
   const above = ground === undefined ? fills : fills.slice(0, -1);
   const top = fills[0];
   return (
     <>
+      {palettes.some((p) => p.readable) ? (
+        <p className="gd-key">
+          <BookOpenCheck size={12} aria-hidden /> Easy to read
+        </p>
+      ) : null}
       {palettes.length > 1 ? (
-        <div className="gd-moods" role="radiogroup" aria-label="Colours">
+        <RadioGrid className="gd-moods" label="Colours">
           {palettes.map((p) => (
             // biome-ignore lint/a11y/useSemanticElements: a picture of the element in a single choice
             <button
@@ -103,16 +80,25 @@ export function FillGuided() {
               role="radio"
               className="st-cell"
               aria-checked={!mixed && alike(ground, p.look.backgroundColor)}
+              aria-label={groundName(p.key)}
+              aria-description={p.readable ? "Easy to read" : undefined}
+              title={p.readable ? "Easy to read" : undefined}
               onClick={() => setError(ctx.apply({ set: p.look }, "Colours", "palette"))}
             >
-              <ElementPreview nodeId={node.id} look={p.look} height={52} />
-              <span>{p.key}</span>
+              {node.type === "root" ? (
+                <Tile background={solidOf(dna, p.look.backgroundColor as { token: string })} />
+              ) : (
+                <ElementPreview nodeId={node.id} look={p.look} height={52} />
+              )}
+              <span>
+                {p.readable ? <BookOpenCheck size={12} aria-hidden /> : null} {groundName(p.key)}
+              </span>
             </button>
           ))}
-        </div>
+        </RadioGrid>
       ) : null}
       {holder ? (
-        <div className="gd-moods" role="radiogroup" aria-label="Background mood">
+        <RadioGrid className="gd-moods" label="Background mood">
           {moodsOf(dna).map((m) => (
             // biome-ignore lint/a11y/useSemanticElements: a picture of the element in a single choice
             <button
@@ -128,11 +114,46 @@ export function FillGuided() {
                 )
               }
             >
-              <ElementPreview nodeId={node.id} look={{ backgroundLayers: m.layers }} height={52} />
+              {node.type === "root" ? (
+                <Tile
+                  background={[
+                    ...m.layers.map((l) => fillImage(dna, l)),
+                    ground ? solidOf(dna, ground) : "#ffffff",
+                  ].join(", ")}
+                />
+              ) : (
+                <ElementPreview
+                  nodeId={node.id}
+                  look={{ backgroundLayers: m.layers }}
+                  height={52}
+                />
+              )}
               <span>{m.label}</span>
             </button>
           ))}
-        </div>
+        </RadioGrid>
+      ) : null}
+      {holder ? (
+        <details className="gd-more">
+          <summary>Picture behind</summary>
+          <PictureFill
+            fill={top?.type === "image" ? top : { type: "solid", color: "transparent" }}
+            urls={urls}
+            onChange={(next) =>
+              write([next, ...(top?.type === "image" ? fills.slice(1) : fills)], "Picture behind")
+            }
+            onError={setError}
+          />
+          {top?.type === "image" ? (
+            <button
+              type="button"
+              className="gd-chip"
+              onClick={() => write(fills.slice(1), "No picture behind")}
+            >
+              Remove picture
+            </button>
+          ) : null}
+        </details>
       ) : null}
       {top && !mixed ? (
         <Exact label="Exact fill" fill={top} name={nameOf(top, assets)} url={urlOf(top, urls)}>
@@ -153,6 +174,11 @@ export function FillGuided() {
     </>
   );
 }
+
+/** A whole page is too much for a small picture; its ground says enough. */
+const Tile = ({ background }: { background: string }) => (
+  <span className="ep gd-tile" aria-hidden data-look-skip style={{ background }} />
+);
 
 const nameOf = (f: Fill, assets: Record<string, { name: string }>) =>
   fillName(f, f.type === "image" ? assets[f.assetId]?.name : undefined);

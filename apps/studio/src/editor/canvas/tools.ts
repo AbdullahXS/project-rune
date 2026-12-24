@@ -21,6 +21,8 @@ import {
   ZoomIn,
 } from "lucide-react";
 import type { Tool } from "../../store/editor-store.ts";
+import type { FamilyId } from "../../workspaces/setup.ts";
+import type { Hue } from "./tool-actions.ts";
 
 export interface ToolInfo {
   id: Tool;
@@ -29,8 +31,9 @@ export interface ToolInfo {
   icon: LucideIcon;
 }
 export interface ToolFamily {
-  id: string;
+  id: FamilyId;
   label: string;
+  hue: Hue;
   tools: ToolInfo[];
 }
 
@@ -38,6 +41,7 @@ export const FAMILIES: ToolFamily[] = [
   {
     id: "pointer",
     label: "Pointer tools",
+    hue: "arrange",
     tools: [
       { id: "select", label: "Select", key: "V", icon: MousePointer2 },
       { id: "scale", label: "Scale", key: "K", icon: Scaling },
@@ -48,6 +52,7 @@ export const FAMILIES: ToolFamily[] = [
   {
     id: "frame",
     label: "Frame tools",
+    hue: "arrange",
     tools: [
       { id: "frame", label: "Frame", key: "F", icon: Frame },
       { id: "section", label: "Section", key: "Shift+S", icon: LayoutPanelTop },
@@ -56,6 +61,7 @@ export const FAMILIES: ToolFamily[] = [
   {
     id: "shape",
     label: "Shape tools",
+    hue: "draw",
     tools: [
       { id: "rectangle", label: "Rectangle", key: "R", icon: Square },
       { id: "ellipse", label: "Ellipse", key: "O", icon: Circle },
@@ -68,21 +74,25 @@ export const FAMILIES: ToolFamily[] = [
   {
     id: "draw",
     label: "Drawing tools",
+    hue: "draw",
     tools: [{ id: "pencil", label: "Pencil", key: "Shift+P", icon: Pencil }],
   },
   {
     id: "text",
     label: "Text tool",
+    hue: "text",
     tools: [{ id: "text", label: "Text", key: "T", icon: Type }],
   },
   {
     id: "image",
     label: "Picture tool",
+    hue: "media",
     tools: [{ id: "image", label: "Image", key: "I", icon: ImageIcon }],
   },
   {
     id: "parts",
     label: "Page parts",
+    hue: "parts",
     tools: [
       { id: "button", label: "Button", key: "B", icon: RectangleHorizontal },
       { id: "divider", label: "Divider", key: "D", icon: SeparatorHorizontal },
@@ -91,6 +101,7 @@ export const FAMILIES: ToolFamily[] = [
   {
     id: "eyedropper",
     label: "Colour tool",
+    hue: "paint",
     tools: [{ id: "eyedropper", label: "Eyedropper", key: "E", icon: Pipette }],
   },
 ];

@@ -40,8 +40,12 @@ export async function openSession(request: ExportRequest, even: boolean): Promis
   }
   const start = Math.max(0, request.range?.start ?? 0);
   const end = Math.min(comp.duration, request.range?.end ?? comp.duration);
-  const first = Math.round(start * comp.fps);
-  const frames = Math.round(end * comp.fps) - first;
+  const fps = request.fps ?? comp.fps;
+  if (!(fps >= 1 && fps <= 240)) {
+    throw new ExportError("unsupported", "The frame rate must be between 1 and 240.");
+  }
+  const first = Math.round(start * fps);
+  const frames = Math.round(end * fps) - first;
   const canvas = new OffscreenCanvas(1, 1);
   const renderer = new CompositionRenderer(canvas, request.assets);
   const close = () => {
@@ -75,7 +79,7 @@ export async function openSession(request: ExportRequest, even: boolean): Promis
     renderer,
     width,
     height,
-    fps: comp.fps,
+    fps,
     first,
     frames: Math.max(1, frames),
     check,

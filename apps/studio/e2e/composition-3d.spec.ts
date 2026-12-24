@@ -31,7 +31,7 @@ async function start(page: Page) {
   await createProject(page, "Solid");
   await page.getByRole("button", { name: "New composition" }).click();
   await page.getByRole("textbox", { name: "Seconds" }).fill("2");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await add(page, "3D text");
   await expect(page.getByTestId("object-box")).toBeVisible({ timeout: 20_000 });
 }

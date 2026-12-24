@@ -9,7 +9,7 @@
  * Footage and sound above the server's upload limit (or refused by it) stay on this device: the
  * project syncs without them, and the ledger remembers which they are.
  */
-import { isMediaAsset, type RuneDocument } from "@rune/document";
+import { type AssetFile, assetFiles, type RuneDocument } from "@rune/document";
 import type { Api } from "../api/client.ts";
 import type { ApiError } from "../api/errors.ts";
 import { sha256Hex } from "../platform/hash.ts";
@@ -107,6 +107,15 @@ export function createAssetLedger(storage: LedgerStorage | undefined) {
 
 export type AssetLedger = ReturnType<typeof createAssetLedger>;
 
+/** Every file once; one that something needs whole is not counted as large. */
+function storedFiles(doc: RuneDocument): AssetFile[] {
+  const files = new Map<string, AssetFile>();
+  for (const file of Object.values(doc.assets).flatMap(assetFiles)) {
+    if (!files.get(file.sha256) || !file.large) files.set(file.sha256, file);
+  }
+  return [...files.values()];
+}
+
 type StoredAsset = Extract<RuneDocument["assets"][string], { storage: unknown }>;
 
 function storedAssets(doc: RuneDocument): StoredAsset[] {
@@ -128,13 +137,18 @@ export function createAssetSync(api: Api, platform: PlatformAdapter, ledger: Ass
   const rewrite = (remoteId: string, doc: RuneDocument): RuneDocument => {
     let changed = false;
     const assets = { ...doc.assets };
-    for (const asset of storedAssets(doc)) {
-      const file = ledger.file(remoteId, asset.storage.sha256);
-      if (!file || file.sha256 === asset.storage.sha256) continue;
+    const moved = <T extends { sha256: string }>(storage: T): T => {
+      const file = ledger.file(remoteId, storage.sha256);
+      if (!file || file.sha256 === storage.sha256) return storage;
       changed = true;
+      return { ...storage, ...file, key: `local/${file.sha256}` };
+    };
+    for (const asset of storedAssets(doc)) {
+      const layers = asset.kind === "image" ? asset.layers : undefined;
       assets[asset.id] = {
         ...asset,
-        storage: { ...asset.storage, ...file, key: `local/${file.sha256}` },
+        storage: moved(asset.storage),
+        ...(layers && { layers: { ...layers, original: moved(layers.original) } }),
       } as StoredAsset;
     }
     return changed ? { ...doc, assets } : doc;
@@ -189,12 +203,10 @@ export function createAssetSync(api: Api, platform: PlatformAdapter, ledger: Ass
     async push(remoteId: string, doc: RuneDocument): Promise<Prepared> {
       const tenant = ledger.tenantOf(remoteId);
       const unconfirmed: string[] = [];
-      const files = new Map(storedAssets(doc).map((a) => [a.storage.sha256, a]));
-      for (const [sha, asset] of files) {
-        const media = isMediaAsset(asset);
+      for (const { sha256: sha, bytes, large: media } of storedFiles(doc)) {
         if (ledger.file(remoteId, sha)) continue;
         if (media) {
-          if (asset.storage.bytes > (await uploadLimit())) {
+          if (bytes > (await uploadLimit())) {
             ledger.setLocalOnly(remoteId, sha, "too-large");
             continue;
           }
@@ -247,8 +259,7 @@ export function createAssetSync(api: Api, platform: PlatformAdapter, ledger: Ass
     ): Promise<{ ok: true; missing: number } | { ok: false; error: ApiError }> {
       let missing = 0;
       const tenant = ledger.tenantOf(remoteId);
-      for (const asset of storedAssets(doc)) {
-        const { sha256, mime } = asset.storage;
+      for (const { sha256, mime, large } of storedFiles(doc)) {
         if (await platform.blobs.has(sha256)) {
           ledger.know(tenant, sha256);
           continue;
@@ -271,7 +282,7 @@ export function createAssetSync(api: Api, platform: PlatformAdapter, ledger: Ass
             },
           };
         }
-        if (isMediaAsset(asset)) {
+        if (large) {
           await platform.blobs.putFile(new Blob([bytes]), mime, { sha256 });
         } else await platform.blobs.put(bytes, mime);
         ledger.record(remoteId, sha256, { sha256, mime, bytes: bytes.byteLength });

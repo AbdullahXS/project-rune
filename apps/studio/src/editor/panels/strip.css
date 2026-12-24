@@ -1,0 +1,134 @@
+/* The rail of the inspector: one tool per section, the counterpart of the tools on the left.
+   The panel keeps a column free for it; the rail itself takes no room and stays while it scrolls. */
+.panel-right {
+  --rail: calc(var(--tool) + 14px);
+}
+[data-names] .panel-right {
+  --rail: calc(var(--tool) + 40px);
+}
+.workspace > .panel.panel-right:has(> .strip) {
+  container-type: size;
+  padding-right: var(--rail);
+  /* Painted on the panel, so the hairline stays put and runs its whole height. */
+  background-image: linear-gradient(var(--border), var(--border));
+  background-position: right calc(var(--rail) - 1px) top 0;
+  background-size: 1px 100%;
+  background-repeat: no-repeat;
+}
+.strip {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  height: 0;
+}
+.strip-rail {
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--rail));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(var(--rail) - 1px);
+  max-height: 100cqh;
+  padding: 8px 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.strip-marker {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  right: 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--hue, var(--accent)) 17%, transparent);
+  pointer-events: none;
+  transition:
+    transform calc(var(--dur) * 1.4) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+.strip-marker::after {
+  content: "";
+  position: absolute;
+  inset: 11px auto 11px -4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--hue, var(--accent));
+}
+:root[data-contrast="more"] .strip-marker {
+  box-shadow: inset 0 0 0 1px var(--hue, var(--accent));
+}
+.strip-item {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tool);
+  height: var(--tool);
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--hue, var(--text-muted));
+  outline: none;
+  cursor: default;
+  transition: background-color var(--dur) var(--ease);
+}
+.strip-marker + .strip-item {
+  margin-top: 0;
+}
+.strip-item[data-group] {
+  margin-top: var(--tool-gap);
+}
+.strip-item > svg {
+  width: var(--tool-icon);
+  height: var(--tool-icon);
+  transition: transform var(--dur) var(--ease);
+}
+.strip-item[data-hovered]:not([data-at]) {
+  background: var(--bg-hover);
+}
+.strip-item[data-pressed] {
+  background: var(--bg-active);
+}
+.strip-item[data-pressed] > svg {
+  transform: scale(0.9);
+}
+.strip-item[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+[data-names] .strip-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  width: calc(var(--rail) - 9px);
+  height: auto;
+  min-height: 52px;
+  padding: 5px 0;
+}
+[data-names] .strip-item .ct-name {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+[data-names] .strip-item[data-at] .ct-name {
+  color: var(--text);
+}
+
+/* An inspector on the left carries its rail on that side. Drawers have no sides to choose. */
+@media (min-width: 900px) {
+  .workspace[data-inspector="left"] > .panel.panel-right:has(> .strip) {
+    padding-right: 0;
+    padding-left: var(--rail);
+    background-position: left calc(var(--rail) - 1px) top 0;
+  }
+  .workspace[data-inspector="left"] .strip-rail {
+    right: auto;
+    left: calc(-1 * var(--rail));
+  }
+}

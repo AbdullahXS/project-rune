@@ -1,9 +1,10 @@
 import { expect, test } from "./fixtures.ts";
-import { canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
+import { advancedMode, canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
 
 test("choose an entrance, preview it, and be told about reduced motion", async ({ page }) => {
   await createProject(page, "Motion");
   await insertSection(page, PATTERNS.hero);
+  await advancedMode(page);
   const heading = canvas(page).locator("h1").first();
   await heading.click();
   const motion = page.getByRole("region", { name: "Motion" });

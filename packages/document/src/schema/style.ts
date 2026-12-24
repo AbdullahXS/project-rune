@@ -430,6 +430,9 @@ export const StyleSetSchema = z.strictObject({
 });
 export type StyleSet = z.infer<typeof StyleSetSchema>;
 
+/** How far a movement goes, as a share of what the project's intensity gives it. */
+const StrengthSchema = z.number().min(0.25).max(3);
+
 export const MotionSpecSchema = z.strictObject({
   entrance: z
     .strictObject({
@@ -438,6 +441,7 @@ export const MotionSpecSchema = z.strictObject({
       delay: z.number().int().min(0).max(5000).optional(),
       easing: EasingValueSchema.optional(),
       stagger: z.number().int().min(0).max(1000).optional(),
+      strength: StrengthSchema.optional(),
     })
     .optional(),
   hover: z
@@ -445,6 +449,7 @@ export const MotionSpecSchema = z.strictObject({
       preset: z.enum(["lift", "grow", "shrink", "glow", "tilt", "brighten"]),
       duration: DurationValueSchema.optional(),
       easing: EasingValueSchema.optional(),
+      strength: StrengthSchema.optional(),
     })
     .optional(),
   scroll: z
@@ -457,6 +462,7 @@ export const MotionSpecSchema = z.strictObject({
     .strictObject({
       preset: z.enum(["float", "pulse", "spin", "sway"]),
       duration: DurationValueSchema.optional(),
+      strength: StrengthSchema.optional(),
     })
     .optional(),
 });

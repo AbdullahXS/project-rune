@@ -7,9 +7,9 @@ test("artboard: draw, move with snapping, nudge, cancel, duplicate and undo", as
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Poster");
-  await page.getByText("Graphic", { exact: true }).click();
+  await page.getByRole("dialog").getByText("Social media", { exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Size" })).toHaveValue("social");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
 
   const frame = canvas(page);
   const board = frame.locator("section");

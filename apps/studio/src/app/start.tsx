@@ -5,8 +5,10 @@ import { installErrorHandlers, reportError } from "../engine/errors.ts";
 import { startPerformance } from "../engine/performance.ts";
 import { registerServiceWorker } from "../offline/register.ts";
 import { getPlatform } from "../platform/index.ts";
+import "../ui/appearance.ts";
 import "../ui/fonts.ts";
 import "../ui/styles.css";
+import "../ui/appearance.css";
 import { App } from "./App.tsx";
 
 export function start(container: HTMLElement) {

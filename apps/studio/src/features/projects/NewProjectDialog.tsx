@@ -1,7 +1,6 @@
 import type { RuneDocument } from "@rune/document";
-import { categoriesFor, type ProjectKind } from "@rune/patterns/catalog";
 import { resolveTheme } from "@rune/patterns/theme";
-import { AppWindow, ArrowLeft, Palette, Plus, Smartphone, Type } from "lucide-react";
+import { ArrowLeft, Plus, Type } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Form, Radio, RadioGroup } from "react-aria-components";
 import { navigate } from "../../app/router.ts";
@@ -11,17 +10,23 @@ import { reportError } from "../../engine/errors.ts";
 import { useEngineSettings } from "../../engine/settings.ts";
 import { type BrandKit, getPlatform } from "../../platform/index.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
+import { markFresh } from "../../workspaces/fresh.ts";
+import { GROUPS, WORKSPACES, type WorkspaceId, workspaceInfo } from "../../workspaces/registry.ts";
+import { setupOf } from "../../workspaces/setup.ts";
+import { WorkspaceMark } from "../../workspaces/WorkspaceMark.tsx";
+import { FilmThumb } from "./FilmThumb.tsx";
 import { FrameThumb } from "./FrameThumb.tsx";
-import { KIND_LABEL } from "./format.ts";
 import {
+  categoriesOf,
   choose,
   entryOf,
+  filmOf,
   includeOf,
-  initialState,
   lookOf,
   nameOf,
   type SetupState,
   sizeOf,
+  startIn,
   visibleEntries,
 } from "./new-project-state.ts";
 import { BLANK, type BuildInput, buildProject } from "./project-builder.ts";
@@ -31,22 +36,17 @@ import { useSeen } from "./use-seen.ts";
 
 const FromWords = lazy(() => import("../../editor/generate/FromWords.tsx"));
 
-const TYPES: { kind: ProjectKind; icon: typeof AppWindow }[] = [
-  { kind: "website", icon: AppWindow },
-  { kind: "ui", icon: Smartphone },
-  { kind: "graphic", icon: Palette },
-];
-
 /** Gallery previews are built once per session; they always show the template's own look. */
 const gallery = new Map<string, Promise<RuneDocument>>();
-function galleryDoc(kind: ProjectKind, id: string): Promise<RuneDocument> {
+function galleryDoc(workspace: WorkspaceId, id: string): Promise<RuneDocument> {
   let doc = gallery.get(id);
   if (!doc) {
+    const state = { ...startIn(workspace), templateId: id };
     doc = buildProject({
-      kind,
+      kind: state.kind,
       templateId: id,
       name: "Preview",
-      size: sizeOf({ ...initialState, kind, templateId: id }) ?? undefined,
+      size: sizeOf(state) ?? undefined,
     });
     gallery.set(id, doc);
     doc.catch(() => gallery.delete(id));
@@ -54,24 +54,29 @@ function galleryDoc(kind: ProjectKind, id: string): Promise<RuneDocument> {
   return doc;
 }
 
-function GalleryThumb({ kind, id }: { kind: ProjectKind; id: string }) {
+function GalleryThumb({ workspace, id }: { workspace: WorkspaceId; id: string }) {
   const [ref, seen] = useSeen<HTMLDivElement>();
   const [doc, setDoc] = useState<RuneDocument | null>(null);
   useEffect(() => {
     if (!seen) return;
     let live = true;
-    galleryDoc(kind, id).then(
+    galleryDoc(workspace, id).then(
       (d) => live && setDoc(d),
       (error) => reportError(error, "template preview"),
     );
     return () => {
       live = false;
     };
-  }, [seen, kind, id]);
+  }, [seen, workspace, id]);
+  const kind = setupOf(workspace).film ? "film" : workspaceInfo(workspace)?.kind;
   const pages = doc ? doc.pageOrder.slice(0, kind === "ui" ? 3 : 1) : [];
   return (
     <div ref={ref} className="template-preview" data-kind={kind} aria-hidden>
-      {doc ? pages.map((pageId) => <FrameThumb key={pageId} doc={doc} pageId={pageId} />) : null}
+      {doc?.compositions && Object.keys(doc.compositions).length ? (
+        <FilmThumb doc={doc} />
+      ) : doc ? (
+        pages.map((pageId) => <FrameThumb key={pageId} doc={doc} pageId={pageId} />)
+      ) : null}
     </div>
   );
 }
@@ -80,17 +85,16 @@ function GalleryThumb({ kind, id }: { kind: ProjectKind; id: string }) {
 export function NewProjectDialog({
   open,
   onClose,
-  initialKind,
+  initialWorkspace,
   initialTemplate,
 }: {
   open: boolean;
   onClose: () => void;
-  initialKind?: ProjectKind | undefined;
+  initialWorkspace?: WorkspaceId | undefined;
   initialTemplate?: string | undefined;
 }) {
   const [state, setState] = useState<SetupState>(() => ({
-    ...initialState,
-    kind: initialKind ?? "website",
+    ...startIn(initialWorkspace ?? "website"),
     templateId: initialTemplate ?? BLANK,
   }));
   const [category, setCategory] = useState("");
@@ -103,7 +107,12 @@ export function NewProjectDialog({
   const [words, setWords] = useState(NO_WORDS);
   const [composed, setComposed] = useState<RuneDocument | null>(null);
   const designing = !useEngineSettings().off.includes("generate");
-  const composing = fromWords && designing;
+  const film = filmOf(state);
+  const films = setupOf(state.workspace).film !== undefined;
+  // Words compose pages; films, photos and drawings start from pictures.
+  const wordy =
+    designing && !films && !["photo", "logo", "illustration", "pattern"].includes(state.workspace);
+  const composing = fromWords && wordy;
 
   useEffect(() => {
     if (!open) return;
@@ -118,7 +127,7 @@ export function NewProjectDialog({
 
   const entry = entryOf(state);
   const size = sizeOf(state);
-  const sizeOk = state.kind === "website" || size !== null;
+  const sizeOk = (state.kind === "website" || size !== null) && (!films || film !== null);
 
   const look = useMemo(() => {
     const kit = state.palette.startsWith("kit:")
@@ -136,25 +145,28 @@ export function NewProjectDialog({
 
   const input = useCallback(
     (name: string): BuildInput => ({
+      workspace: state.workspace,
       kind: state.kind,
       templateId: state.templateId,
       name,
       ...look,
       size: size ?? undefined,
       include: includeOf(state),
+      ...(film && { fps: film.fps, seconds: film.seconds }),
     }),
-    [state, look, size],
+    [state, look, size, film],
   );
 
   // The preview is the real document that would be created, rebuilt when a choice changes it.
   const signature = JSON.stringify([
-    state.kind,
+    state.workspace,
     state.templateId,
     state.palette,
     state.pairingId,
     state.mode,
     size,
     state.excluded,
+    film,
     kits.length,
   ]);
   const inputRef = useRef(input);
@@ -186,6 +198,7 @@ export function NewProjectDialog({
           ? { ...structuredClone(composed), id: made.id, meta: made.meta }
           : made;
       await getPlatform().projects.put(doc);
+      markFresh(doc.id);
       navigate({ name: "editor", id: doc.id });
     } catch (e) {
       reportError(e, "new project");
@@ -194,8 +207,8 @@ export function NewProjectDialog({
     }
   };
 
-  const categories = categoriesFor(state.kind);
-  const entries = visibleEntries(state.kind, category, query);
+  const categories = categoriesOf(state.workspace);
+  const entries = visibleEntries(state.workspace, category, query);
   const galleryRef = useRef<HTMLDivElement>(null);
 
   return (
@@ -212,35 +225,27 @@ export function NewProjectDialog({
             <RadioGroup
               aria-label="Type of work"
               className="np-types"
-              value={state.kind}
+              value={state.workspace}
               onChange={(v) => {
-                setState((s) => choose(s, { kind: v as ProjectKind }));
+                setState((s) => choose(s, { workspace: v as WorkspaceId }));
                 setComposed(null);
                 setCategory("");
                 setQuery("");
                 galleryRef.current?.scrollTo?.({ top: 0 });
               }}
             >
-              {TYPES.map(({ kind, icon: Icon }) => (
-                <Radio key={kind} value={kind} className="np-type">
-                  <Icon size={16} strokeWidth={1.5} aria-hidden />
-                  <span>{KIND_LABEL[kind]}</span>
-                </Radio>
+              {GROUPS.map((group) => (
+                <div key={group.id} className="np-group">
+                  <span className="np-group-name">{group.label}</span>
+                  {WORKSPACES.filter((w) => w.group === group.id).map((w) => (
+                    <Radio key={w.id} value={w.id} className="np-type">
+                      <WorkspaceMark id={w.id} size={24} />
+                      <span>{w.label}</span>
+                    </Radio>
+                  ))}
+                </div>
               ))}
             </RadioGroup>
-            <fieldset className="np-categories">
-              <legend className="sr-only">Category</legend>
-              {["", ...categories].map((c) => (
-                <button
-                  key={c || "all"}
-                  type="button"
-                  aria-pressed={category === c}
-                  onClick={() => setCategory(c)}
-                >
-                  {c || "All"}
-                </button>
-              ))}
-            </fieldset>
           </div>
 
           <section className="np-browse" aria-label="Templates">
@@ -275,15 +280,32 @@ export function NewProjectDialog({
               </>
             ) : (
               <>
-                <input
-                  type="search"
-                  className="input np-search"
-                  aria-label="Search templates"
-                  placeholder="Search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-                />
+                <div className="np-filter">
+                  <input
+                    type="search"
+                    className="input np-search"
+                    aria-label="Search templates"
+                    placeholder="Search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+                  />
+                  {categories.length > 1 ? (
+                    <fieldset className="np-categories">
+                      <legend className="sr-only">Category</legend>
+                      {["", ...categories].map((c) => (
+                        <button
+                          key={c || "all"}
+                          type="button"
+                          aria-pressed={category === c}
+                          onClick={() => setCategory(c)}
+                        >
+                          {c || "All"}
+                        </button>
+                      ))}
+                    </fieldset>
+                  ) : null}
+                </div>
                 {/* Enter on a card creates the project (a radio has no implicit submit). */}
                 {/* biome-ignore lint/a11y/noStaticElementInteractions: key handler delegates for the radio cards inside */}
                 <div
@@ -296,7 +318,7 @@ export function NewProjectDialog({
                     }
                   }}
                 >
-                  {designing ? (
+                  {wordy ? (
                     <Button
                       className="np-words"
                       onPress={() => {
@@ -316,7 +338,7 @@ export function NewProjectDialog({
                     <Radio value={BLANK} className="template-card">
                       <div
                         className="template-preview template-blank"
-                        data-kind={state.kind}
+                        data-kind={films ? "film" : state.kind}
                         aria-hidden
                       >
                         <span>
@@ -327,7 +349,7 @@ export function NewProjectDialog({
                     </Radio>
                     {entries.map((e) => (
                       <Radio key={e.id} value={e.id} className="template-card" data-template={e.id}>
-                        <GalleryThumb kind={e.kind} id={e.id} />
+                        <GalleryThumb workspace={state.workspace} id={e.id} />
                         <span className="template-name">{e.name}</span>
                       </Radio>
                     ))}
@@ -341,7 +363,9 @@ export function NewProjectDialog({
           <SetupPanel
             state={state}
             setState={setState}
-            preview={composing ? composed : preview?.meta.kind === state.kind ? preview : null}
+            preview={
+              composing ? composed : preview?.meta.workspace === state.workspace ? preview : null
+            }
             theme={theme}
             kits={kits}
           />

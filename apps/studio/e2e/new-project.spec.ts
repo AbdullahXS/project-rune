@@ -3,13 +3,13 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 
 interface Stored {
-  meta: { name: string; kind: string };
+  meta: { name: string; kind: string; workspace?: string };
   dna: { color: Record<string, { value: string; role: string }> };
   pageOrder: string[];
   pages: Record<string, { name: string; artboard?: { width: number; height: number } }>;
 }
 
-async function openDialog(page: Page, kind: "Website" | "UI design" | "Graphic") {
+async function openDialog(page: Page, kind: string) {
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New project" });
@@ -19,7 +19,7 @@ async function openDialog(page: Page, kind: "Website" | "UI design" | "Graphic")
 
 /** Creates from the open dialog and returns the document that was saved. */
 async function create(page: Page): Promise<Stored> {
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("button", { name: "Insert" })).toBeVisible();
   const id = page.url().split("#/p/")[1] ?? "";
   return page.evaluate(
@@ -66,7 +66,7 @@ test("website: a template with other colours and one page left out", async ({ pa
 });
 
 test("UI design: a kit on another device, in the dark", async ({ page }) => {
-  const dialog = await openDialog(page, "UI design");
+  const dialog = await openDialog(page, "App and UI");
   await dialog.locator('.template-card[data-template="ui-banking"]').click();
   await dialog.getByRole("combobox", { name: "Device" }).selectOption("android");
   await dialog.getByRole("radio", { name: "Dark" }).click();
@@ -84,7 +84,7 @@ test("UI design: a kit on another device, in the dark", async ({ page }) => {
 });
 
 test("graphic: a deck keeps its slides and takes the chosen palette", async ({ page }) => {
-  const dialog = await openDialog(page, "Graphic");
+  const dialog = await openDialog(page, "Presentation");
   await dialog.locator('.template-card[data-template="gfx-deck-pitch"]').click();
   await dialog
     .getByRole("radio", { name: /^Colours:/ })
@@ -97,7 +97,7 @@ test("graphic: a deck keeps its slides and takes the chosen palette", async ({ p
 });
 
 test("blank UI screens take the size of the chosen device", async ({ page }) => {
-  const dialog = await openDialog(page, "UI design");
+  const dialog = await openDialog(page, "App and UI");
   await dialog.getByRole("combobox", { name: "Device" }).selectOption("watch");
   const label = await dialog.locator("select option:checked").first().textContent();
   const size = /(\d+) × (\d+)/.exec(label ?? "");
@@ -106,7 +106,7 @@ test("blank UI screens take the size of the chosen device", async ({ page }) => 
 });
 
 test("blank graphic: a custom size in millimetres is converted at 96 dpi", async ({ page }) => {
-  const dialog = await openDialog(page, "Graphic");
+  const dialog = await openDialog(page, "Social media");
   await dialog.getByRole("combobox", { name: "Size" }).selectOption("custom");
   await dialog.getByRole("combobox", { name: "Unit" }).selectOption("mm");
   await dialog.getByRole("textbox", { name: "Width" }).fill("100");

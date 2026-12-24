@@ -23,7 +23,7 @@ async function start(page: Page, name: string) {
   await createProject(page, name);
   await page.getByRole("button", { name: "New composition" }).click();
   await page.getByRole("textbox", { name: "Seconds" }).fill("4");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("button", { name: "Add layer" })).toBeVisible();
 }
 

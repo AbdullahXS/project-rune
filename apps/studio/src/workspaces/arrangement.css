@@ -1,0 +1,42 @@
+/* Panels on either side. Below 900 px they are drawers and none of this applies. */
+@media (min-width: 900px) {
+  .editor .workspace:not(.comp-ws),
+  .editor .workspace:not(.comp-ws)[data-hide-left],
+  .editor .workspace:not(.comp-ws)[data-hide-right],
+  .editor .workspace:not(.comp-ws)[data-hide-left][data-hide-right] {
+    grid-template-columns: var(--columns);
+  }
+  /* On a shared side the layers are the outer panel. */
+  .editor .workspace > .panel-left {
+    order: -2;
+  }
+  .editor .workspace > .panel-right {
+    order: 1;
+  }
+  .editor .workspace[data-inspector="left"] > .panel-right {
+    order: -1;
+  }
+  .editor .workspace[data-layers="right"] > .panel-left {
+    order: 2;
+  }
+  .editor .workspace:not(.comp-ws) > .ve {
+    grid-column: auto;
+  }
+  .editor .workspace.comp-ws {
+    grid-template-columns: var(--columns);
+    grid-template-areas: var(--areas);
+  }
+  .editor .workspace[data-layers="right"] > .panel-left {
+    border-right: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+  }
+  /* The design system opens over the layers, wherever they are. */
+  .workspace[data-layers="right"] .panel-left .dna {
+    right: var(--edge);
+    left: auto;
+  }
+  .workspace[data-inspector="left"][data-layers="left"] > .extension-panel,
+  .workspace[data-inspector="left"][data-layers="right"] > .extension-panel {
+    inset: var(--edge) auto var(--edge) var(--edge);
+  }
+}

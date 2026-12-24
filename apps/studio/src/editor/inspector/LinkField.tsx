@@ -1,5 +1,4 @@
 import type { RuneDocument } from "@rune/document";
-import { Link2 } from "lucide-react";
 import { useMemo } from "react";
 import { useEditor } from "../store-context.tsx";
 import { WordField } from "./words.tsx";
@@ -45,7 +44,6 @@ export function LinkField({
   return (
     <WordField
       label={label}
-      icon={Link2}
       value={value}
       placeholder={placeholder || "Page or address"}
       apply={apply}

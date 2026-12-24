@@ -1,7 +1,8 @@
 import { motionPreview } from "@rune/compiler";
 import { isTokenRef, type MotionSpec, type RuneNode } from "@rune/document";
-import { Gauge, ListOrdered, Play, Timer } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useStillness } from "../../ui/appearance.ts";
 import { IconAction, NumberField, PanelSection, Row, SliderField } from "../controls/index.tsx";
 import { durationOf } from "../inspector/states/state-model.ts";
 import { parseNumber, stepNumber } from "../inspector/units.ts";
@@ -17,18 +18,6 @@ import {
 } from "./motion-model.ts";
 import "./motion.css";
 
-const query = "(prefers-reduced-motion: reduce)";
-function useReducedMotion() {
-  return useSyncExternalStore(
-    (notify) => {
-      const media = window.matchMedia?.(query);
-      media?.addEventListener("change", notify);
-      return () => media?.removeEventListener("change", notify);
-    },
-    () => window.matchMedia?.(query).matches ?? false,
-  );
-}
-
 const TIME = { min: 0, max: 5000, int: true };
 const INTENSITY = [
   { id: "none", label: "Off" },
@@ -39,7 +28,7 @@ const INTENSITY = [
 export default function MotionSection({ node }: { node: RuneNode }) {
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
-  const reduced = useReducedMotion();
+  const reduced = useStillness();
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const stop = useRef<() => void>(() => {});
@@ -85,7 +74,6 @@ export default function MotionSection({ node }: { node: RuneNode }) {
     return (
       <NumberField<number>
         label={label}
-        icon={field === "delay" ? Timer : ListOrdered}
         unit="ms"
         value={value}
         effective="0"
@@ -104,7 +92,6 @@ export default function MotionSection({ node }: { node: RuneNode }) {
     return (
       <NumberField<number>
         label="Duration"
-        icon={Gauge}
         unit="ms"
         value={value === undefined ? undefined : ms}
         effective="Default"
@@ -147,7 +134,7 @@ export default function MotionSection({ node }: { node: RuneNode }) {
     const spec = motion[kind] as Record<string, unknown> | undefined;
     return (
       <div key={kind} className="motion-effect">
-        <Row label={KIND_LABEL[kind]}>
+        <Row>
           <PickField
             label={KIND_LABEL[kind]}
             value={(spec?.preset as string | undefined) ?? ""}
@@ -169,6 +156,19 @@ export default function MotionSection({ node }: { node: RuneNode }) {
             {time(kind, "delay", "Delay", 5000)}
             {node.children.length > 1 ? time(kind, "stagger", "Stagger", 1000) : null}
           </Row>
+        ) : null}
+        {spec && kind !== "scroll" ? (
+          <SliderField
+            label="Strength"
+            value={Math.round(((spec.strength as number | undefined) ?? 1) * 100)}
+            min={25}
+            max={300}
+            step={25}
+            format={(v) => `${v}%`}
+            onChange={(v) =>
+              apply(kind, { strength: v === 100 ? undefined : v / 100 }, `${kind}-strength`)
+            }
+          />
         ) : null}
         {spec && kind === "scroll" ? (
           <SliderField
@@ -206,9 +206,10 @@ export default function MotionSection({ node }: { node: RuneNode }) {
           {error}
         </p>
       ) : null}
-      <Row label="In the whole project">
+      <Row>
         <PickField
           label="Motion in the whole project"
+          caption="In the whole project"
           value={intensity}
           options={INTENSITY}
           onChange={(v) => {

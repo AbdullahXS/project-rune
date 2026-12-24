@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { Switch } from "react-aria-components";
 import type { Prop } from "../properties.ts";
 import { propName } from "../properties.ts";
-import { KeyNav, PropValue, Stopwatch } from "../ValueFields.tsx";
+import { KeyNav, PropValue, Stopwatch, scrubRow } from "../ValueFields.tsx";
 
 /** The pieces every part of the inspector is made of. */
 
@@ -35,7 +35,9 @@ export function Line({ label, children }: { label: string; children: ReactNode }
   return (
     <div className="ci-row">
       <span className="ci-watch" />
-      <span className="ci-label">{label}</span>
+      <span className="ci-label" onPointerDown={scrubRow}>
+        {label}
+      </span>
       <div className="ci-value">{children}</div>
     </div>
   );
@@ -55,7 +57,7 @@ export function PropLine({
       <span className="ci-watch">
         <Stopwatch layerId={layerId} prop={prop} />
       </span>
-      <span className="ci-label" title={prop.label}>
+      <span className="ci-label" title={prop.label} onPointerDown={scrubRow}>
         {prop.label}
       </span>
       <div className="ci-value">

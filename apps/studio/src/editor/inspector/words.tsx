@@ -1,10 +1,9 @@
-/** Words in the inspector: one line or several, with an icon that says what they are for. */
-import type { LucideIcon } from "lucide-react";
+/** Words in the inspector: one line or several. */
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { Named } from "../controls/index.tsx";
 
 export function WordField({
   label,
-  icon: Icon,
   value,
   apply,
   multiline,
@@ -13,9 +12,8 @@ export function WordField({
   hint,
   children,
 }: {
-  /** The accessible name; also shown in the empty field unless `placeholder` says otherwise. */
+  /** The name, above the field and for screen readers. */
   label: string;
-  icon?: LucideIcon;
   value: string;
   /** Returns why the words were refused, or null. */
   apply: (next: string) => string | null;
@@ -41,45 +39,46 @@ export function WordField({
     "aria-invalid": error ? true : undefined,
     "aria-describedby": error || hint ? `${id}-note` : undefined,
     value: draft,
-    placeholder: placeholder ?? label,
+    placeholder,
     onChange: (e: { target: { value: string } }) => {
       setDraft(e.target.value);
       setError(apply(e.target.value));
     },
   };
   return (
-    <div className="ct-field wf" title={label} data-lines={multiline ? "" : undefined}>
-      {Icon ? <Icon size={14} strokeWidth={1.5} aria-hidden /> : null}
-      {multiline ? (
-        <textarea rows={2} {...input} />
-      ) : (
-        <input
-          type="text"
-          autoComplete="off"
-          {...(suggestions && { list: `${id}-list`, spellCheck: false })}
-          {...input}
-        />
-      )}
-      {suggestions ? (
-        <datalist id={`${id}-list`}>
-          {suggestions.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </datalist>
-      ) : null}
-      {children}
-      {error ? (
-        <p className="ct-error" id={`${id}-note`} role="alert">
-          {error}
-        </p>
-      ) : hint ? (
-        <span className="sr-only" id={`${id}-note`}>
-          {hint}
-        </span>
-      ) : null}
-    </div>
+    <Named label={label}>
+      <div className="ct-field wf" data-lines={multiline ? "" : undefined}>
+        {multiline ? (
+          <textarea rows={2} {...input} />
+        ) : (
+          <input
+            type="text"
+            autoComplete="off"
+            {...(suggestions && { list: `${id}-list`, spellCheck: false })}
+            {...input}
+          />
+        )}
+        {suggestions ? (
+          <datalist id={`${id}-list`}>
+            {suggestions.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </datalist>
+        ) : null}
+        {children}
+        {error ? (
+          <p className="ct-error" id={`${id}-note`} role="alert">
+            {error}
+          </p>
+        ) : hint ? (
+          <span className="sr-only" id={`${id}-note`}>
+            {hint}
+          </span>
+        ) : null}
+      </div>
+    </Named>
   );
 }
 

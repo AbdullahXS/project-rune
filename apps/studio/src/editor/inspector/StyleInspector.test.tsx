@@ -118,14 +118,21 @@ describe("style inspector", () => {
     expect(byLabel<HTMLInputElement>("Padding top")?.value).toBe("md");
   });
 
-  it("keeps everything when the level changes", () => {
+  it("keeps everything when the level changes", async () => {
     type(byLabel<HTMLInputElement>("Padding top") as HTMLInputElement, "24");
     const before = store.getState().doc;
     act(() => store.getState().setMode("guided"));
     expect(byLabel("Padding top")).toBeNull();
-    expect(byLabel("What is it for?")).not.toBeNull();
+    // Guided is loaded when it is first asked for.
+    await vi.waitFor(
+      async () => {
+        await act(async () => {});
+        expect(q("[role=tablist][aria-label=Steps]")).not.toBeNull();
+      },
+      { timeout: 15_000 },
+    );
     act(() => store.getState().setMode("advanced"));
     expect(byLabel<HTMLInputElement>("Padding top")?.value).toBe("24");
     expect(store.getState().doc).toBe(before);
-  });
+  }, 20_000);
 });

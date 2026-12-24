@@ -540,7 +540,6 @@ export function DepthEditor({
         />
         <Amount
           label="Light angle"
-          prefix="Light"
           unit="°"
           value={depth.light}
           min={0}
@@ -605,7 +604,7 @@ function ShadowEditor({
         <div className="ct-cells">
           <Amount
             label="Shadow X"
-            prefix="X"
+            caption="Across"
             value={layer.x}
             min={-200}
             max={200}
@@ -613,7 +612,7 @@ function ShadowEditor({
           />
           <Amount
             label="Shadow Y"
-            prefix="Y"
+            caption="Down"
             value={layer.y}
             min={-200}
             max={200}

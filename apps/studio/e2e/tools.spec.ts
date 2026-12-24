@@ -7,8 +7,8 @@ test("tools: library shapes, the pen, shapes and icons, and tools that follow th
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("textbox", { name: "Name" }).fill("Poster");
-  await page.getByText("Graphic", { exact: true }).click();
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByText("Social media", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   const shapes = canvas(page).locator(".rv");
 
   // Buttons and dividers belong to pages and screens.

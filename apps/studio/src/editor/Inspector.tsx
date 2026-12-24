@@ -1,5 +1,7 @@
 import type { Operation, RuneNode } from "@rune/document";
+import { File } from "lucide-react";
 import { Region } from "../engine/Region.tsx";
+import { NameTitle } from "./controls/NameTitle.tsx";
 import { editorExtensions, SeveralPattern } from "./extensions.ts";
 import { FrameInspector } from "./frames/FrameInspector.tsx";
 import { ContentPanel } from "./inspector/ContentPanel.tsx";
@@ -19,6 +21,7 @@ export function Inspector() {
   const selected = useEditor((s) => s.selected);
   const frames = useEditor((s) => s.frames);
   const tool = useEditor((s) => s.tool);
+  const mode = useEditor((s) => s.mode);
   const node = selection ? doc.nodes[selection] : undefined;
 
   const run = (ops: Operation[], label: string, coalesceKey?: string): string | null => {
@@ -35,42 +38,43 @@ export function Inspector() {
     const rootNode = page && doc.nodes[page.rootId];
     return (
       <aside className="panel panel-right" aria-label="Inspector">
+        {mode === "advanced" ? <SectionStrip /> : null}
         <header className="eh">
-          <h2 className="eh-title">Page</h2>
-        </header>
-        <section className="panel-section">
+          <span className="eh-kind">
+            <File size={16} strokeWidth={1.5} aria-hidden />
+            <span className="sr-only">Page</span>
+          </span>
           {page ? (
-            <>
-              <DraftField
-                key={page.id + page.name}
-                label="Name"
-                value={page.name}
-                apply={(v) =>
-                  run(
-                    [{ type: "page.update", params: { pageId: page.id, name: v } }],
-                    "Rename page",
-                    `page:${page.id}`,
-                  )
-                }
-              />
-              {doc.meta.kind !== "website" ? null : (
-                <DraftField
-                  key={`${page.id}slug${page.slug}`}
-                  label="Slug"
-                  value={page.slug}
-                  placeholder="Home"
-                  apply={(v) =>
-                    run(
-                      [{ type: "page.update", params: { pageId: page.id, slug: v } }],
-                      "Change slug",
-                      `slug:${page.id}`,
-                    )
-                  }
-                />
-              )}
-            </>
+            <NameTitle
+              key={page.id}
+              label="Name"
+              className="eh-title"
+              name={page.name}
+              action
+              onRename={(name) =>
+                name &&
+                run([{ type: "page.update", params: { pageId: page.id, name } }], "Rename page")
+              }
+            />
           ) : null}
-        </section>
+        </header>
+        {page && doc.meta.kind === "website" ? (
+          <section className="panel-section">
+            <DraftField
+              key={`${page.id}slug${page.slug}`}
+              label="Slug"
+              value={page.slug}
+              placeholder="Home"
+              apply={(v) =>
+                run(
+                  [{ type: "page.update", params: { pageId: page.id, slug: v } }],
+                  "Change slug",
+                  `slug:${page.id}`,
+                )
+              }
+            />
+          </section>
+        ) : null}
         {rootNode ? <StyleInspector key={rootNode.id} node={rootNode} /> : null}
       </aside>
     );
@@ -80,8 +84,8 @@ export function Inspector() {
   if (nodes.length > 1) {
     return (
       <aside className="panel panel-right" aria-label="Inspector">
+        {mode === "advanced" ? <SectionStrip /> : null}
         <ElementHeader nodes={nodes} />
-        <SectionStrip />
         <StyleInspector key={selected.join()} node={node} nodes={nodes} />
         <Region key={`pattern:${selected.join()}`} name="pattern">
           <SeveralPattern />
@@ -90,23 +94,32 @@ export function Inspector() {
     );
   }
 
-  const extension = (which: (id: string) => boolean) =>
-    editorExtensions.inspector
+  const PLACED = ["picture", "shape", "motion"];
+  const extension = (which: (id: string) => boolean) => {
+    const list = editorExtensions.inspector
       .filter((e) => which(e.id) && e.applies(node))
       .map(({ id, Component }) => (
         <Region key={`${id}:${node.id}`} name={id}>
           <Component node={node} />
         </Region>
       ));
+    return list.length > 0 ? list : null;
+  };
   return (
     <aside className="panel panel-right" aria-label="Inspector">
+      {mode === "advanced" ? <SectionStrip /> : null}
       <ElementHeader nodes={nodes} />
-      <SectionStrip />
       <ElementPath node={node} />
       {node.locked ? <p className="eh-note">This element is locked.</p> : null}
       <LooksBar node={node} />
-      <StyleInspector key={node.id} node={node} picture={extension((id) => id === "picture")}>
-        {extension((id) => id !== "picture")}
+      <StyleInspector
+        key={node.id}
+        node={node}
+        picture={extension((id) => id === "picture")}
+        shape={extension((id) => id === "shape")}
+        motion={extension((id) => id === "motion")}
+      >
+        {extension((id) => !PLACED.includes(id))}
         <ContentPanel node={node} />
       </StyleInspector>
     </aside>

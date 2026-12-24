@@ -302,13 +302,14 @@ test("guided: colours and moods on the element, words on the sliders", async ({ 
   await page.getByRole("radio", { name: "Guided" }).click();
   const button = canvas(page).getByRole("link", { name: "Get started" });
   await button.click();
-  const ask = page.locator("details").filter({ hasText: "Colour, corners and shadow" });
-  await ask.locator("summary").click();
+  const ask = page.getByRole("tabpanel", { name: /Colour|Shape/ });
+  await page.getByRole("tab", { name: "Shape" }).click();
   await ask.getByRole("slider", { name: "Corners" }).focus();
   await page.keyboard.press("Home");
   await expect(button).toHaveCSS("border-top-left-radius", "0px");
   await ask.getByRole("textbox", { name: "Depth value" }).fill("30");
   await expect(button).toHaveCSS("box-shadow", /0px 30px/);
+  await page.getByRole("tab", { name: "Colour" }).click();
   const before = await css(button, "background-color");
   await ask
     .getByRole("radiogroup", { name: "Colours" })

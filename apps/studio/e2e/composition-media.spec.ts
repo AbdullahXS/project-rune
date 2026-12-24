@@ -90,7 +90,7 @@ test("sound and footage from import to export", async ({ page }, info) => {
     .getByRole("button", { name: "New composition" })
     .click();
   await page.getByRole("textbox", { name: "Seconds" }).fill("3");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   const add = async (item: string) => {
     await page.getByRole("button", { name: "Add layer" }).click();
     await page.getByRole("menuitem", { name: item }).click();

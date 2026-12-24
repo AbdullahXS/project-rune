@@ -2,6 +2,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type Ref,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -25,6 +26,13 @@ export interface DraftInputProps<T> {
   inputRef?: Ref<HTMLInputElement>;
   className?: string;
   inputMode?: "decimal" | "text";
+}
+
+const scrubs = new WeakMap<HTMLInputElement, (e: ReactPointerEvent) => void>();
+
+/** Drags the number of the field beside a name. A click without a drag goes on to typing. */
+export function scrubFrom(e: ReactPointerEvent, input: HTMLInputElement | null | undefined): void {
+  if (input) scrubs.get(input)?.(e);
 }
 
 /** Text input with a local draft. Invalid text shows an error and is never dispatched. */
@@ -80,11 +88,11 @@ export function DraftInput<T>(props: DraftInputProps<T>) {
     }
   };
 
-  // Drag sideways across a number to change it, before clicking in to type.
-  const scrub = (e: ReactPointerEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
+  const own = useRef<HTMLInputElement | null>(null);
+  const scrub = (e: ReactPointerEvent) => {
+    const input = own.current;
     const { step, readOnly } = latest.current;
-    if (!step || readOnly || e.button !== 0 || input.ownerDocument.activeElement === input) return;
+    if (!input || !step || readOnly || e.button !== 0) return;
     // Without this the browser may start dragging selected text and swallow the gesture.
     e.preventDefault();
     (input.ownerDocument.activeElement as HTMLElement | null)?.blur();
@@ -127,9 +135,21 @@ export function DraftInput<T>(props: DraftInputProps<T>) {
     update(shown);
   };
 
+  const { inputRef } = props;
+  const hold = useCallback(
+    (el: HTMLInputElement | null) => {
+      own.current = el;
+      if (el) scrubs.set(el, (e) => begin.current(e));
+      if (typeof inputRef === "function") inputRef(el);
+      else if (inputRef) inputRef.current = el;
+    },
+    [inputRef],
+  );
+  const begin = useRef(scrub);
+  begin.current = scrub;
   return (
     <input
-      ref={props.inputRef}
+      ref={hold}
       className={`input si-input ${props.className ?? ""}`}
       aria-label={props.label}
       value={draft}
@@ -141,8 +161,6 @@ export function DraftInput<T>(props: DraftInputProps<T>) {
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
-      onPointerDown={scrub}
-      data-scrub={props.step ? "" : undefined}
     />
   );
 }

@@ -3,7 +3,13 @@
  * wherever it appears. Rules: docs/design/editor-tools.md.
  */
 import { ChevronDown, type LucideIcon, Plus } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Dialog,
   DialogTrigger,
@@ -18,8 +24,10 @@ import {
   TooltipTrigger,
 } from "react-aria-components";
 import { Menu, MenuItem } from "../../ui/primitives.tsx";
-import { DraftInput, type DraftInputProps } from "../inspector/DraftInput.tsx";
+import { DraftInput, type DraftInputProps, scrubFrom } from "../inspector/DraftInput.tsx";
 import { openSections, shownSections, usePanelView, useShownSection } from "../panels/view.ts";
+import { markOf } from "./marks.ts";
+import { useSpoken } from "./spoken.ts";
 import "./controls.css";
 
 /** An icon with its tooltip; the label is the accessible name. */
@@ -53,8 +61,22 @@ export function PanelSection({
 }) {
   const open = usePanelView((v) => v.sections[id]) ?? startOpen;
   const ref = useShownSection(id, title);
+  const mark = markOf(id);
+  const [shown, setShown] = useState(open);
+  /** The body stays until it has folded away. */
+  const [fold, setFold] = useState<"in" | "out" | null>(null);
+  if (shown !== open) {
+    setShown(open);
+    setFold(open ? "in" : "out");
+  }
   return (
-    <section ref={ref} className="ct-section" aria-label={title} data-open={open ? "" : undefined}>
+    <section
+      ref={ref}
+      className="ct-section"
+      aria-label={title}
+      data-hue={mark?.hue}
+      data-open={open ? "" : undefined}
+    >
       <header className="ct-head">
         <h3>
           <button
@@ -65,6 +87,7 @@ export function PanelSection({
               openSections(e.altKey ? shownSections.getState().list.map((s) => s.id) : [id], !open)
             }
           >
+            {mark ? <mark.icon size={15} className="ct-mark" aria-hidden /> : null}
             {title}
             <ChevronDown size={12} strokeWidth={1.75} className="ct-fold" aria-hidden />
           </button>
@@ -72,7 +95,18 @@ export function PanelSection({
         {!open && summary ? <span className="ct-summary">{summary}</span> : null}
         {actions}
       </header>
-      {open && children ? <div className="ct-body">{children}</div> : null}
+      {(open || fold === "out") && children ? (
+        <div
+          className="ct-body"
+          data-fold={fold ?? undefined}
+          inert={fold === "out"}
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget) setFold(null);
+          }}
+        >
+          {children}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -87,6 +121,74 @@ export function Row({ label, children }: { label?: string; children: ReactNode }
   );
 }
 
+/** A name on the left and its control on the right, for a choice that needs the width. */
+export const Line = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="ct-line">
+    <span className="ct-label" aria-hidden>
+      {label}
+    </span>
+    {children}
+  </div>
+);
+
+/** A control with its name in words above it. The control itself carries the accessible name. */
+export function Named({
+  label,
+  onScrub,
+  children,
+}: {
+  label: string;
+  onScrub?: ((e: ReactPointerEvent) => void) | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div className="ct-named">
+      <span
+        className="ct-label"
+        aria-hidden
+        title={onScrub ? "Drag to change" : undefined}
+        data-scrub={onScrub ? "" : undefined}
+        onPointerDown={onScrub}
+      >
+        {label}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/** A value that follows from something else: plain text, with at most one action beside it. */
+export function Readout({
+  label,
+  value,
+  note,
+  action,
+}: {
+  label: string;
+  value: ReactNode;
+  /** Why it is not a field, such as "automatic". */
+  note?: string | undefined;
+  action?: { label: string; onPress: () => void } | undefined;
+}) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: one line in a flex row, which a fieldset cannot be
+    <div className="ct-named ct-readout" role="group" aria-label={label}>
+      <span className="ct-label" aria-hidden>
+        {label}
+      </span>
+      <span className="ct-read">
+        <span className="ct-read-value">{value}</span>
+        {note ? <span className="ct-read-note">{note}</span> : null}
+        {action ? (
+          <RacButton className="ct-text-action" onPress={action.onPress}>
+            {action.label}
+          </RacButton>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
 export interface Preset<T> {
   id: string;
   label: string;
@@ -95,12 +197,12 @@ export interface Preset<T> {
 }
 
 /**
- * A number with its letter or icon inside. Drag the field to change it, type sums ("64*1.5"), use
- * the arrow keys (Shift for tens), or choose a preset. Shows the value the element really has.
+ * A number under its name. Drag the name to change it, type sums ("64*1.5"), use the arrow keys
+ * (Shift for tens), or choose a preset. Shows the value the element really has.
  */
 export function NumberField<T>({
+  caption,
   prefix,
-  icon: Icon,
   unit,
   effective,
   presets,
@@ -108,9 +210,10 @@ export function NumberField<T>({
   error,
   ...input
 }: Omit<DraftInputProps<T>, "placeholder" | "onError" | "className"> & {
-  /** One or two letters, such as X or W. */
+  /** The visible name; false where a drawing or a slider beside it already names the field. */
+  caption?: string | false;
+  /** One or two letters, for a field without a caption. */
   prefix?: string;
-  icon?: LucideIcon;
   unit?: string;
   /** The value on the canvas while nothing is set, or "Mixed". */
   effective?: string | undefined;
@@ -120,11 +223,10 @@ export function NumberField<T>({
 }) {
   const [typed, setTyped] = useState<string | null>(null);
   const problem = error ?? typed;
-  return (
-    <div className="ct-field" data-set={input.value !== undefined ? "" : undefined}>
-      {Icon ? (
-        <Icon size={14} strokeWidth={1.5} aria-hidden />
-      ) : prefix ? (
+  const box = useRef<HTMLDivElement>(null);
+  const field = (
+    <div ref={box} className="ct-field" data-set={input.value !== undefined ? "" : undefined}>
+      {prefix && caption === false ? (
         <span className="ct-prefix" aria-hidden>
           {prefix}
         </span>
@@ -167,6 +269,19 @@ export function NumberField<T>({
       ) : null}
     </div>
   );
+  if (caption === false) return field;
+  return (
+    <Named
+      label={caption ?? input.label}
+      onScrub={
+        input.step && !input.readOnly
+          ? (e) => scrubFrom(e, box.current?.querySelector("input"))
+          : undefined
+      }
+    >
+      {field}
+    </Named>
+  );
 }
 
 export interface IconOption<T extends string> {
@@ -174,6 +289,8 @@ export interface IconOption<T extends string> {
   label: string;
   icon: LucideIcon;
   hint?: string;
+  /** A part of the label that fits where the whole does not. */
+  short?: string;
 }
 
 /** One of several, as icons. `value` null: none, or the selection disagrees. */
@@ -182,15 +299,19 @@ export function IconChoice<T extends string>({
   value,
   options,
   onChange,
+  words = false,
 }: {
   label: string;
   value: T | null;
   options: readonly IconOption<T>[];
   onChange: (value: T) => void;
+  /** Where there is room, the choices are words instead of pictures. */
+  words?: boolean;
 }) {
   return (
     <ToggleButtonGroup
       className="ct-icons"
+      data-words={words ? "" : undefined}
       aria-label={label}
       selectionMode="single"
       disallowEmptySelection={value !== null}
@@ -208,7 +329,10 @@ export function IconChoice<T extends string>({
             aria-label={o.label}
             data-on={value === o.id ? "" : undefined}
           >
-            <o.icon size={16} strokeWidth={1.5} aria-hidden />
+            {words ? null : <o.icon size={16} strokeWidth={1.5} aria-hidden />}
+            <span className="ct-name" aria-hidden>
+              {o.short ?? o.label}
+            </span>
           </ToggleButton>
         </Tipped>
       ))}
@@ -240,6 +364,9 @@ export function IconToggle({
         data-on={isOn ? "" : undefined}
       >
         <Icon size={16} strokeWidth={1.5} aria-hidden />
+        <span className="ct-name" aria-hidden>
+          {label}
+        </span>
       </ToggleButton>
     </Tipped>
   );
@@ -268,6 +395,9 @@ export function IconAction({
         isDisabled={isDisabled ?? false}
       >
         <Icon size={16} strokeWidth={1.5} aria-hidden />
+        <span className="ct-name" aria-hidden>
+          {label}
+        </span>
       </RacButton>
     </Tipped>
   );
@@ -301,6 +431,7 @@ export function SliderField({
   /** CSS background of the track, for hue and similar scales. */
   track?: string;
 }) {
+  const spoken = useSpoken(format(value));
   return (
     <RacSlider
       className="ct-slider"
@@ -326,7 +457,7 @@ export function SliderField({
           hidden={Boolean(track)}
           style={{ width: `${((value - min) / (max - min)) * 100}%` }}
         />
-        <SliderThumb className="ct-thumb" />
+        <SliderThumb className="ct-thumb" inputRef={spoken} />
       </SliderTrack>
     </RacSlider>
   );

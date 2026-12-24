@@ -21,7 +21,8 @@ const softLight = (b: number, s: number) => {
   return b + (2 * s - 1) * (d - b);
 };
 
-const SEPARABLE: Partial<Record<LayerBlendMode, (b: number, s: number) => number>> = {
+/** Modes that treat each channel on its own. */
+export const SEPARABLE: Partial<Record<LayerBlendMode, (b: number, s: number) => number>> = {
   normal: (_, s) => s,
   darken: Math.min,
   multiply: (b, s) => b * s,

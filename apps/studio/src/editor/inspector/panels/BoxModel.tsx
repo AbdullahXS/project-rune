@@ -57,9 +57,15 @@ function Ring({ kind, children }: { kind: "padding" | "margin"; children: ReactN
         />
       </span>
       {SIDES.map((side) => (
-        <div key={side} className="bm-side" data-side={side.toLowerCase()}>
+        <div
+          key={side}
+          className="bm-side"
+          data-side={side.toLowerCase()}
+          title={`${title} ${side.toLowerCase()}`}
+        >
           <LengthField
             label={`${title} ${side.toLowerCase()}`}
+            caption={false}
             // The side itself comes first: it is the value shown and named in the history.
             keys={[side, ...sidesOf(side, link).filter((s) => s !== side)].map(key)}
             rules={rules}

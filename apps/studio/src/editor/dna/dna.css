@@ -81,7 +81,7 @@
 .dna-section-head h3,
 .dna-subhead {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   font-weight: 600;
 }
@@ -159,7 +159,7 @@
   align-items: center;
   gap: 6px;
   padding: 2px 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 .dna-badge-sample {
@@ -170,7 +170,7 @@
   place-items: center;
   border-radius: 4px;
   font-weight: 700;
-  font-size: 10px;
+  font-size: 12px;
   border: 1px solid var(--border);
 }
 .dna-badge[data-ok="true"] .dna-badge-state {
@@ -198,7 +198,7 @@
 }
 .dna-unit {
   color: var(--text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 .dna-preview {
   flex: 1;
@@ -327,7 +327,7 @@
   font-weight: 600;
 }
 .dna-card-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-faint);
 }
 .dna-faint {
@@ -351,7 +351,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .dna-audit li {
   display: inline-flex;
@@ -400,7 +400,7 @@
 }
 .dna-diff code {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   word-break: break-all;
 }
 .dna-diff tr[data-change="added"] td:nth-child(2) {

@@ -55,6 +55,7 @@ export function createGraphic(
   size: { width: number; height: number },
   dna?: VisualDNA,
   kind: "graphic" | "ui" = "graphic",
+  first = kind === "ui" ? "Screen 1" : "Artboard",
 ): RuneDocument {
   const doc = createDocument({ name, kind, ...(dna && { dna }) });
   const page = doc.pages[doc.pageOrder[0]!]!;
@@ -65,7 +66,7 @@ export function createGraphic(
         type: "page.update",
         params: {
           pageId: page.id,
-          name: kind === "ui" ? "Screen 1" : "Artboard",
+          name: first,
           artboard: size,
           position: { x: 0, y: 0 },
         },

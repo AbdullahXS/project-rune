@@ -1,0 +1,236 @@
+/* The full sheet Create and Find share. */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(1600px, calc(100vw - 32px));
+  height: calc(100vh - 32px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  outline: none;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.sheet-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.create {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(176px, 232px) minmax(0, 1fr) minmax(264px, 304px);
+}
+.create h3 {
+  margin: 12px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.create-list {
+  overflow: auto;
+  padding: 0 8px 12px;
+  border-right: 1px solid var(--border);
+}
+.create-list section > button.btn {
+  width: 100%;
+  margin-bottom: 4px;
+}
+.create-gens {
+  display: flex;
+  flex-direction: column;
+}
+.create-gen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.create-gen:hover {
+  background: var(--bg-hover);
+}
+.create-gen[aria-pressed="true"] {
+  background: var(--accent-bg);
+}
+.create-thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+.create-thumb img,
+.create-thumb .create-wait,
+.create-variations img,
+.create-variations .create-wait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.create-wait {
+  background: var(--fill);
+}
+.create-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 16px;
+  background: var(--bg-canvas);
+}
+.create-preview {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+}
+.create-preview img {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.create-preview {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.create-variations {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.create-variations button {
+  height: 72px;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+}
+.create-variations button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.create-settings {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+}
+.create-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.create-scroll > * {
+  flex: none;
+}
+.create-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--control);
+  align-items: end;
+  gap: 6px;
+}
+.create-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--control);
+}
+.create-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.create-choice > span {
+  color: var(--text-muted);
+}
+.create select {
+  min-width: 0;
+  height: var(--control);
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--text);
+}
+.create-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.create-row > * {
+  flex: 1;
+}
+.create-colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.create-colours input {
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: none;
+}
+.create-pairs {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.create-pairs li {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-weight: 600;
+}
+.create-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 860px) {
+  .create {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .create-list {
+    max-height: 180px;
+    flex: none;
+    border-right: 0;
+  }
+  .create-stage {
+    flex: none;
+    height: 70vh;
+  }
+  .create-settings {
+    flex: none;
+    border-left: 0;
+  }
+}

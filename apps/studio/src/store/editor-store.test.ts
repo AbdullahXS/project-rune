@@ -33,6 +33,39 @@ describe("editor store", () => {
     expect(store.getState().history.past).toHaveLength(1);
   });
 
+  it("opens only pictures that stand still in the photo editor", () => {
+    const { store } = make();
+    const picture = (id: string, mime: "image/png" | "image/gif") => ({
+      id,
+      kind: "image" as const,
+      name: id,
+      origin: "upload" as const,
+      storage: {
+        key: `local/${"a".repeat(64)}`,
+        mime,
+        bytes: 9,
+        width: 2,
+        height: 2,
+        sha256: "a".repeat(64),
+      },
+    });
+    for (const asset of [
+      picture("a_still000001", "image/png"),
+      picture("a_moves000001", "image/gif"),
+    ])
+      expect(
+        store.getState().dispatch([{ type: "asset.add", params: { asset } }], { label: "Add" }).ok,
+      ).toBe(true);
+    store.getState().editPhoto("a_moves000001");
+    expect(store.getState().photoAssetId).toBeNull();
+    store.getState().editPhoto("a_still000001");
+    expect(store.getState().photoAssetId).toBe("a_still000001");
+    // A picture that is gone cannot stay open.
+    store.getState().undo();
+    store.getState().undo();
+    expect(store.getState().photoAssetId).toBeNull();
+  });
+
   it("dispatch failure leaves state untouched", () => {
     const { store, save } = make();
     const before = store.getState();

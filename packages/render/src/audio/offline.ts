@@ -29,7 +29,7 @@ export interface Chunk {
 export interface Soundtrack {
   /** Names of files that are silent because they are not on this device or cannot be decoded. */
   missing: string[];
-  /** `frames` stereo samples at `SAMPLE_RATE`, a second at a time. */
+  /** `frames` stereo samples at the asked rate, a second at a time. */
   chunks(): AsyncGenerator<Chunk>;
   frames: number;
   close(): void;
@@ -43,21 +43,22 @@ export async function openSoundtrack(
   start: number,
   duration: number,
   signal?: AbortSignal,
+  rate = SAMPLE_RATE,
 ): Promise<Soundtrack> {
   const clips = clipsBetween(doc, compositionId, start, start + duration);
   const mixer = new Mixer(assets);
   await mixer.prepare(doc, clips);
-  const first = Math.round(start * SAMPLE_RATE);
-  const frames = Math.round(duration * SAMPLE_RATE);
+  const first = Math.round(start * rate);
+  const frames = Math.round(duration * rate);
   return {
     missing: [...mixer.missing],
     frames,
     async *chunks() {
-      const limiter = new Limiter(SAMPLE_RATE);
-      for (let at = 0; at < frames; at += SAMPLE_RATE) {
+      const limiter = new Limiter(rate);
+      for (let at = 0; at < frames; at += rate) {
         signal?.throwIfAborted();
-        const length = Math.min(SAMPLE_RATE, frames - at);
-        const raw = await mixer.mix(doc, clips, first + at, length + limiter.ahead, SAMPLE_RATE);
+        const length = Math.min(rate, frames - at);
+        const raw = await mixer.mix(doc, clips, first + at, length + limiter.ahead, rate);
         yield { data: limiter.process(raw, length), at };
       }
     },
