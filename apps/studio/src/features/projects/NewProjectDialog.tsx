@@ -31,6 +31,7 @@ import {
 } from "./new-project-state.ts";
 import { BLANK, type BuildInput, buildProject } from "./project-builder.ts";
 import { SetupPanel } from "./SetupPanel.tsx";
+import { holdStills, resumeStills } from "./still-gate.ts";
 import "./projects.css";
 import { useSeen } from "./use-seen.ts";
 
@@ -184,12 +185,16 @@ export function NewProjectDialog({
     };
   }, [open, signature, sizeOk]);
 
+  // The dialog goes when the project opens.
+  useEffect(() => resumeStills, []);
+
   const name = nameOf(state);
   const create = async () => {
     const trimmed = name.trim() || nameOf({ ...state, name: null });
     if (busy || !sizeOk || (composing && !composed)) return;
     setBusy(true);
     setError(null);
+    holdStills();
     try {
       const made = await buildProject(input(trimmed.slice(0, 200)));
       // The chosen composition, as a project of its own with its own id and name.
@@ -203,6 +208,7 @@ export function NewProjectDialog({
     } catch (e) {
       reportError(e, "new project");
       setError("The project could not be saved in this browser.");
+      resumeStills();
       setBusy(false);
     }
   };

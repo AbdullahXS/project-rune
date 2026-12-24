@@ -136,6 +136,12 @@ body,
 #root {
   height: 100%;
 }
+/* Hidden fields deep in a long panel must not make the window itself scroll: `hidden` can still be
+   scrolled by a focus or a script, and takes the menu bar with it. */
+body > #root {
+  position: relative;
+  overflow: clip;
+}
 body {
   margin: 0;
   background: var(--bg);

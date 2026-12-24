@@ -207,6 +207,12 @@ test("crop to a ratio, straighten, replace and reduce", async ({ page }) => {
   await amount(page, "Straighten").fill("8");
   await amount(page, "Straighten").press("Enter");
   await expect(img).toHaveCSS("transform", /matrix/);
+  // However long the panel is, the window itself never scrolls and keeps its menu bar.
+  const scrolled = await page.evaluate(() => {
+    window.scrollTo(0, 500);
+    return window.scrollY;
+  });
+  expect(scrolled).toBe(0);
   await page.screenshot({ path: `${SHOTS}/crop-light.png` });
   await theme(page);
   await page.screenshot({ path: `${SHOTS}/crop-dark.png` });

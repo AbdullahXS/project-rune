@@ -3,6 +3,7 @@ import type { Composition, RuneDocument } from "@rune/document";
 import type { Renderer } from "@rune/render";
 import { renderAssets } from "../../composition/assets.ts";
 import { loadEngine } from "../../composition/engine.ts";
+import { turnForStill } from "./still-gate.ts";
 
 const IDLE = 4000;
 let current: RuneDocument | null = null;
@@ -44,6 +45,8 @@ export function drawStill(
   const job = queue.then(async () => {
     const comp = firstComposition(doc);
     if (!comp || !live()) return;
+    await turnForStill();
+    if (!live()) return;
     clearTimeout(closing);
     try {
       const { canvas, renderer } = await open();
