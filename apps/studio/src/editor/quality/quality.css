@@ -78,13 +78,6 @@
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
-.qp-score summary {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  color: var(--text-muted);
-  cursor: default;
-}
 .qp-score strong {
   color: var(--text);
   font-size: 22px;

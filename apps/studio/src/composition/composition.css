@@ -268,6 +268,21 @@
 .num-pair .si-input {
   width: 50px;
 }
+/* Three values side by side need the room of arrows that lead nowhere. */
+.ci-row:has(.num-pair) .key-nav > button:disabled:not(.key-toggle) {
+  display: none;
+}
+.ci-row .num-pair {
+  flex: 1;
+}
+.ci-row .num-pair .num {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 64px;
+}
+.ci-row .num-pair .si-input {
+  width: 100%;
+}
 .btn.comp-mini {
   height: 20px;
   width: 20px;
@@ -289,15 +304,7 @@
 }
 .comp-popover {
   width: 260px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-raised);
-  box-shadow: var(--shadow);
   z-index: 60;
-}
-.comp-popover-body {
-  padding: 10px;
-  outline: none;
 }
 .stopwatch,
 .key-nav button {
@@ -560,11 +567,6 @@
 }
 .tl-select:hover {
   background: var(--fill);
-  color: var(--text);
-}
-.tl-select option,
-.tl-select optgroup {
-  background: var(--bg-raised);
   color: var(--text);
 }
 .tl-head-prop {
@@ -1056,36 +1058,6 @@ textarea.input.ci-text {
   display: inline-flex;
   flex: none;
 }
-.comp-switch-track {
-  width: 28px;
-  height: 16px;
-  border-radius: 8px;
-  background: var(--bg-active);
-  position: relative;
-  transition: background var(--dur);
-}
-.comp-switch-track::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 2px rgb(0 0 0 / 0.4);
-  transition: transform var(--dur);
-}
-.comp-switch[data-selected] .comp-switch-track {
-  background: var(--accent-fill);
-}
-.comp-switch[data-selected] .comp-switch-track::after {
-  transform: translateX(12px);
-}
-.comp-switch[data-focus-visible] .comp-switch-track {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
 .curve-field {
   /* Room for the points at both ends. */
   width: calc(100% - 12px);
@@ -1541,89 +1513,6 @@ textarea.input.ci-text {
 }
 
 /* ── 3D scene on the stage ─────────────────────────────────────────────────── */
-.scene-tools {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  display: flex;
-  gap: 1px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--material);
-  backdrop-filter: blur(24px) saturate(1.6);
-  border: 1px solid var(--border);
-}
-.ov-box,
-.ov-mark > path,
-.ov-mark > circle:not(.ov-grab),
-.ov-gizmo [data-axis] > path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1;
-}
-.ov-box {
-  opacity: 0.75;
-}
-.ov-mark {
-  pointer-events: all;
-  cursor: move;
-}
-.ov-mark > path,
-.ov-mark > circle:not(.ov-grab) {
-  stroke: #fff;
-  stroke-width: 1.25;
-  filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.9));
-}
-.ov-mark[data-picked] > path,
-.ov-mark[data-picked] > circle:not(.ov-grab) {
-  stroke: var(--accent);
-}
-/* Red, green and blue for x, y and z, as in every 3D program. */
-.ov-gizmo [data-axis="x"] {
-  --axis: #ff5a52;
-}
-.ov-gizmo [data-axis="y"] {
-  --axis: #6fd35b;
-}
-.ov-gizmo [data-axis="z"] {
-  --axis: #5b9dff;
-}
-.ov-gizmo [data-axis] > path {
-  stroke: var(--axis);
-  stroke-width: 2;
-}
-.ov-gizmo [data-axis] > .ov-behind {
-  stroke-width: 1;
-  opacity: 0.35;
-}
-.ov-gizmo [data-axis] > .ov-tip {
-  fill: var(--axis);
-  stroke: none;
-}
-.ov-gizmo [data-axis] > .ov-reach {
-  stroke: transparent;
-  stroke-width: 14;
-}
-.ov-gizmo .ov-plane {
-  fill: var(--axis);
-  fill-opacity: 0.3;
-  stroke: var(--axis);
-}
-.ov-gizmo text {
-  fill: var(--axis);
-  font-size: 12px;
-  font-weight: 600;
-  text-anchor: middle;
-  dominant-baseline: central;
-}
-.comp-overlay .ov-gizmo :is(.ov-reach, .ov-tip, .ov-plane, .ov-centre) {
-  pointer-events: all;
-  cursor: move;
-}
-.ov-gizmo [data-axis]:hover > path:not(.ov-reach),
-.ov-gizmo .ov-plane:hover {
-  filter: brightness(1.35);
-}
 
 .comp-lost {
   font-size: 11px;

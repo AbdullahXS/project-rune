@@ -18,6 +18,7 @@ export const FLOW_TEXT_KEYS = [
   "lineHeight",
   "letterSpacing",
   "textAlign",
+  "direction",
   "textTransform",
   "textDecoration",
   "fontStyle",
@@ -52,7 +53,9 @@ export const flowKind = (node: RuneNode | undefined): "text" | "table" | null =>
 export function canTake(node: RuneNode | undefined, kind: "text" | "table"): boolean {
   if (!node) return false;
   if (kind === "text") return node.type === "text";
-  return node.type === "frame" && !node.props.contents && node.children.length === 0;
+  return (
+    node.type === "frame" && !node.props.contents && !node.props.form && node.children.length === 0
+  );
 }
 
 /** Drops flows that no longer join anything. */

@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@rune/document": "workspace:*",
+    "bidi-js": "1.1.0",
     "path-bool": "1.0.5"
   },
   "devDependencies": {

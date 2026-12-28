@@ -21,6 +21,7 @@ const host = (over: Partial<MenuHost> = {}): MenuHost => ({
   back: vi.fn(),
   exportProject: vi.fn(),
   exportRune: vi.fn(),
+  publish: vi.fn(),
   about: vi.fn(),
   settings: vi.fn(),
   errorLog: vi.fn(),

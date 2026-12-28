@@ -37,8 +37,16 @@ export async function emailOf(
   const typeOf = (el: Element): EmailType => {
     const s = styleOf(el);
     const size = px(s.fontSize);
-    const align = s.textAlign;
+    const rtl = s.direction === "rtl";
+    // Mail programs know sides better than `start` and `end`.
+    const align =
+      s.textAlign === "start" || s.textAlign === "end"
+        ? (s.textAlign === "end") === rtl
+          ? "left"
+          : "right"
+        : s.textAlign;
     return {
+      ...(rtl && { rtl }),
       // Mail programs rarely have web fonts: the family is kept first, with safe ones behind it.
       family: `${s.fontFamily.replace(/"/g, "'")}, Arial, sans-serif`,
       size,

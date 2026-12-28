@@ -14,6 +14,7 @@ import { split } from "../actions.ts";
 import { useSession, useView } from "../context.tsx";
 import { CUT_TOOLS, type CutTool, type Edge } from "./cut.ts";
 import * as act from "./cut-actions.ts";
+import { pickedCameras, syncCameras } from "./multicam-actions.ts";
 import "./film.css";
 
 const LOOK: Record<CutTool, { icon: LucideIcon; keys: string }> = {
@@ -63,6 +64,9 @@ export function CutBar() {
   const tool = useView((s) => s.cut);
   const edge = useView((s) => s.cutEdge);
   const any = useView((s) => s.layers.length > 0);
+  // How many of the picked clips could be cameras; counted again when the picking changes.
+  useView((s) => s.layers);
+  const two = pickedCameras(session).length;
   return (
     <>
       {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons, not of form fields */}
@@ -106,6 +110,12 @@ export function CutBar() {
           onAction={() => act.addTransitions(session)}
         >
           Add transition
+        </MenuItem>
+        <MenuItem id="multicam" isDisabled={two < 2} onAction={() => void syncCameras(session)}>
+          Sync cameras by sound
+        </MenuItem>
+        <MenuItem id="cameras" onAction={() => session.view.getState().set({ angles: true })}>
+          Show cameras
         </MenuItem>
         <MenuItem id="length" onAction={() => act.trimComposition(session)}>
           End at last clip

@@ -1,0 +1,306 @@
+/* The stage of a 3D scene: its tools, the axes, and what is drawn over it. */
+
+.scene-tools,
+.scene-view-tools {
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--material);
+  backdrop-filter: blur(24px) saturate(1.6);
+  border: 1px solid var(--border);
+}
+/* Enlarged with the interface, which leaves the stage itself alone. */
+:root[data-scaled] :is(.scene-tools, .scene-view) {
+  zoom: var(--ui-scale);
+}
+.comp-stage-area {
+  container: stage / inline-size;
+}
+.scene-tools {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 116px);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.comp-stage-area[data-scene] .comp-notice {
+  top: calc(20px + var(--control));
+}
+.btn.scene-tool {
+  flex: none;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.btn.scene-tool:not(.btn-primary) {
+  background: transparent;
+}
+.btn.scene-tool:not(.btn-primary):is([data-hovered], [aria-expanded="true"]) {
+  background: var(--fill);
+}
+.scene-tools .btn[aria-pressed="true"],
+.scene-view-tools .btn[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.scene-tool-key {
+  font: inherit;
+  color: var(--text-faint);
+}
+.scene-gap {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--border);
+}
+@container stage (max-width: 860px) {
+  .scene-tool-key {
+    display: none;
+  }
+}
+@container stage (max-width: 690px) {
+  :root:not([data-names]) .scene-tool:not(.btn-primary) .scene-tool-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .btn.scene-tool:not(.btn-primary) {
+    min-width: var(--control);
+  }
+}
+
+/* ── from where the scene is seen ── */
+.scene-view {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.scene-view-tools {
+  flex-direction: column;
+}
+.view-axes {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+}
+.view-axes:is(:hover, :focus-within) {
+  background: var(--material);
+}
+.view-axes svg {
+  position: absolute;
+  inset: 0;
+}
+.view-axes line {
+  stroke: var(--axis);
+  stroke-width: 2;
+}
+.view-axes button {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  /* A dark letter on the colours of the axes, which are light in both themes. */
+  color: #10201a;
+  background: var(--axis);
+  font: 600 12px / 20px var(--font-ui, inherit);
+  cursor: pointer;
+}
+.view-axes button:not([data-main]) {
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  background: color-mix(in srgb, var(--axis) 35%, var(--bg-canvas));
+  border: 1.5px solid var(--axis);
+}
+/* More room for the pointer than for the eye. */
+.view-axes button::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+.view-axes button[data-far] {
+  filter: saturate(0.75) brightness(0.85);
+}
+.view-axes button:hover {
+  filter: brightness(1.2);
+}
+.view-axes button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── the words beside the pointer ── */
+.scene-live {
+  position: absolute;
+  z-index: 3;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--material);
+  border: 1px solid var(--border);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* ── drawn over the scene ── */
+.comp-stage {
+  --scene-pick: #ff9d2e;
+}
+.comp-stage[data-over] {
+  cursor: pointer;
+}
+.ov-box,
+.ov-hover {
+  fill: none;
+  stroke: var(--scene-pick);
+  stroke-width: 1.5;
+}
+/* The outline is drawn by the renderer, along the shape itself; this only says where the box is. */
+.ov-box {
+  opacity: 0;
+}
+.ov-hover {
+  stroke: #fff;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9));
+}
+.ov-frame {
+  fill: var(--accent);
+  fill-opacity: 0.12;
+  stroke: var(--accent);
+}
+.ov-mark {
+  pointer-events: all;
+  cursor: pointer;
+}
+.ov-mark > path,
+.ov-mark > circle:not(.ov-grab),
+.ov-aim > path,
+.ov-aim > circle:not(.ov-grab) {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9));
+}
+.ov-mark:not([data-picked], :hover) {
+  opacity: 0.7;
+}
+.ov-mark[data-picked] > path,
+.ov-mark[data-picked] > circle:not(.ov-grab),
+.ov-aim > path,
+.ov-aim > circle:not(.ov-grab) {
+  stroke: var(--scene-pick);
+}
+.ov-aim > path {
+  stroke-dasharray: 4 4;
+}
+
+/* Red, green and blue for x, y and z, as in every 3D program. */
+:is(.ov-gizmo, .view-axes) [data-axis="x"] {
+  --axis: #ff5a52;
+}
+:is(.ov-gizmo, .view-axes) [data-axis="y"] {
+  --axis: #6fd35b;
+}
+:is(.ov-gizmo, .view-axes) [data-axis="z"] {
+  --axis: #5b9dff;
+}
+.ov-gizmo [data-axis="view"] {
+  --axis: #fff;
+}
+.ov-gizmo [data-axis="out"] {
+  --axis: var(--scene-pick);
+}
+.ov-gizmo [data-axis] > path {
+  fill: none;
+  stroke: var(--axis);
+  stroke-width: 3;
+}
+.ov-gizmo [data-axis="view"] > path,
+.ov-gizmo [data-axis="view"] > circle:not(.ov-reach) {
+  fill: none;
+  stroke: var(--axis);
+  stroke-width: 1.5;
+  opacity: 0.8;
+}
+.ov-gizmo [data-axis] > .ov-behind {
+  stroke-width: 1.5;
+  opacity: 0.35;
+}
+.ov-gizmo [data-axis] > .ov-tip {
+  fill: var(--axis);
+  stroke: none;
+}
+.ov-gizmo [data-axis] > .ov-rail {
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.ov-gizmo [data-axis] > .ov-reach {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20;
+}
+.ov-gizmo .ov-plane {
+  fill: var(--axis);
+  fill-opacity: 0.35;
+  stroke: var(--axis);
+  stroke-width: 1.5;
+}
+.ov-gizmo text {
+  fill: var(--axis);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.ov-centre > circle:not(.ov-grab) {
+  fill: #fff;
+  stroke: rgb(0 0 0 / 0.6);
+  stroke-width: 1;
+}
+.comp-overlay :is(.ov-gizmo, .ov-centre, .ov-aim) :is(.ov-reach, .ov-tip, .ov-plane, .ov-grab) {
+  pointer-events: all;
+  cursor: grab;
+}
+.ov-gizmo [data-axis]:hover > :is(path, circle, rect):not(.ov-reach, .ov-behind),
+.ov-gizmo [data-held] > :is(path, circle, rect):not(.ov-reach, .ov-behind),
+.ov-centre:hover > circle:not(.ov-grab) {
+  filter: brightness(1.35);
+}
+.ov-gizmo [data-axis]:hover > path:not(.ov-reach, .ov-behind, .ov-rail, .ov-plane) {
+  stroke-width: 4;
+}
+[data-away] {
+  opacity: 0.12;
+}
+/* More to hold on to where that was asked for, and on touch screens. */
+:root[data-targets="large"] .ov-gizmo [data-axis] > .ov-reach {
+  stroke-width: 32;
+}
+:root[data-targets="large"] .view-axes button::after {
+  inset: -8px;
+}
+@media (pointer: coarse) {
+  .ov-gizmo [data-axis] > .ov-reach {
+    stroke-width: 32;
+  }
+}

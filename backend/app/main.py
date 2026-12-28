@@ -34,6 +34,8 @@ from app.api.routes import (
     integrations,
     invitations,
     jobs,
+    links,
+    live,
     members,
     metrics,
     mfa,
@@ -42,6 +44,7 @@ from app.api.routes import (
     presets,
     procedures,
     projects,
+    publications,
     requests,
     resources,
     reviews,
@@ -65,12 +68,13 @@ from app.core.openapi import AUTHED_ERRORS, COMMON_ERRORS, unique_id
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import CSRF_HEADER
 from app.db.session import create_engine, create_rate_engine, create_session_factory
+from app.services.live import Hub
 from app.storage import create_storage
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 # Multipart uploads have their own, larger limit (enforced again while streaming).
 _UPLOAD_PATH_RE = re.compile(
-    r"^/(projects/[^/]+/assets|orgs/[^/]+/(resources|requests/[^/]+/attachments"
+    r"^/(projects/[^/]+/(assets|publication)|orgs/[^/]+/(resources|requests/[^/]+/attachments"
     r"|deliveries/[^/]+/items)|v1/resources)$"
 )
 # A share token is a credential: it must never reach the logs.
@@ -89,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.run_worker:  # dev convenience; production runs `python -m app.worker`
             task = asyncio.create_task(worker.run_forever(settings, app.state.session_factory))
         yield
+        await app.state.live.close()
         if task is not None:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -106,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.rate_engine = create_rate_engine(settings.database_url)
     app.state.session_factory = create_session_factory(engine)
+    app.state.live = Hub(engine, app.state.session_factory)
     app.state.limiter = SlidingWindowLimiter()
     app.state.metrics = Metrics()
     app.state.storage = create_storage(settings)
@@ -130,8 +136,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         safe_path = _SHARE_TOKEN_RE.sub("/share/[token]", request.url.path)
         try:
             declared = request.headers.get("content-length", "")
-            if declared.isdigit() and int(declared) > body_limit(request.method, request.url.path):
+            if request.headers.get("host", "").lower() == settings.publish_host:
+                # The API never answers as the publishing origin (ADR-0029).
                 response: Response = JSONResponse(
+                    error_body("not_found", "Not found"), status_code=404
+                )
+            elif declared.isdigit() and int(declared) > body_limit(
+                request.method, request.url.path
+            ):
+                response = JSONResponse(
                     error_body("payload_too_large", "Request body too large"), status_code=413
                 )
             else:
@@ -210,12 +223,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         integrations,
         invitations,
         jobs,
+        links,
+        live,
         members,
         mfa,
         org_projects,
         organisations,
         presets,
         procedures,
+        publications,
         requests,
         resources,
         reviews,

@@ -133,6 +133,7 @@ export function runCommand(s: Session, command: MeshCommand) {
 const TOOL_KEYS: Record<string, MeshTool> = {
   w: "move",
   e: "turn",
+  r: "scale",
   y: "scale",
   x: "extrude",
   i: "inset",

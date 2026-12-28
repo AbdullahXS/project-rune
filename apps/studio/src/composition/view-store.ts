@@ -18,13 +18,28 @@ export interface PropRef {
 export type Shown = "all" | "animated" | string[];
 export type Quality = "auto" | "full" | "half" | "quarter";
 
-export type SceneTool = "move" | "rotate" | "scale";
+/** `select` only picks; the others show handles too. */
+export type SceneTool = "select" | "move" | "rotate" | "scale";
 /** A free camera: the point it looks at, how far away it is, and its angles in degrees. */
 export interface SceneOrbit {
+  /** The scene layer it was begun for. Another layer is seen as it will be exported. */
+  layerId: string;
   target: [number, number, number];
   distance: number;
   yaw: number;
   pitch: number;
+  /** Of a picture as large as the composition on the stage; a larger stage only shows more. */
+  lens: number;
+  /** Seen straight at an axis, without perspective. */
+  flat?: boolean;
+}
+/** What a drag of a handle does right now, in words beside the pointer. */
+export interface SceneLive {
+  text: string;
+  /** Pixels of the stage. */
+  at: [number, number];
+  /** The handle held, which stays while the others step back. */
+  handle: string;
 }
 
 export interface ViewState {
@@ -47,6 +62,17 @@ export interface ViewState {
   tool: SceneTool;
   /** Looking at the scene from somewhere else than its camera. Never rendered or exported. */
   orbit: SceneOrbit | null;
+  /** Size of the stage in pixels, and how large a composition pixel is when it is fitted into it. */
+  stage: { width: number; height: number; fit: number };
+  /** The measured floor of the free view. */
+  floor: boolean;
+  /** Handles go in steps without a key held; the key then lets them go freely. */
+  snap: boolean;
+  /** Arrows and rings follow the object's own turn instead of the scene. */
+  ownAxes: boolean;
+  /** The object under the pointer. */
+  hover: string | null;
+  live: SceneLive | null;
   /** Property picked by name, for the curve editor. */
   props: PropRef[];
   /** Selected vertex of the path being edited. */
@@ -64,6 +90,10 @@ export interface ViewState {
   track: TrackMark | null;
   /** The scopes are open. */
   scopes: boolean;
+  /** The cameras of a multicam film are shown side by side. */
+  angles: boolean;
+  /** How far the cameras' sound has been aligned, 0 to 1; null when not at it. */
+  syncing: number | null;
   /** Number of the subtitle being worked on, in the primary layer. */
   cue: number | null;
   /** Timeline zoom in pixels per second; 0 means fit the width. */
@@ -117,6 +147,12 @@ export function createViewStore(compositionId: string): ViewStore {
     material: null,
     tool: "move",
     orbit: null,
+    stage: { width: 800, height: 450, fit: 0.4 },
+    floor: true,
+    snap: false,
+    ownAxes: false,
+    hover: null,
+    live: null,
     props: [],
     point: null,
     pathEdit: null,
@@ -127,6 +163,8 @@ export function createViewStore(compositionId: string): ViewStore {
     speeds: false,
     track: null,
     scopes: false,
+    angles: true,
+    syncing: null,
     cue: null,
     pps: 0,
     left: 0,
@@ -151,7 +189,7 @@ export function createViewStore(compositionId: string): ViewStore {
         layers,
         ...(layers.at(-1) === before.at(-1)
           ? {}
-          : { objects: [], meshEdit: null, material: null, orbit: null, cue: null }),
+          : { objects: [], meshEdit: null, material: null, hover: null, cue: null }),
         keys: keys.filter((k) => layers.includes(k.layerId)),
         props: props.filter((p) => layers.includes(p.layerId)),
         ...(pathEdit && !layers.includes(pathEdit.layerId) && { pathEdit: null, point: null }),

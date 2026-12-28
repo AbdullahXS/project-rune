@@ -9,6 +9,7 @@ import { proxyOf, useProxies } from "./film/proxies.ts";
 import { frameDrawn } from "./film/scope-feed.ts";
 import { stageLoaded } from "./mesh/stage-link.ts";
 import { adapt, LEVELS, playTime, previewScale, startPace } from "./playback.ts";
+import { sceneGuides } from "./scene/guides.ts";
 import { viewedDoc } from "./scene/orbit.ts";
 import { sharpen, showsScene } from "./sharpen.ts";
 
@@ -130,12 +131,14 @@ export function useRenderer(
         renderer.setDocument(doc);
         shown = doc;
       }
+      const guides = canvas.current && sceneGuides(canvas.current, latest(), state);
       const level = LEVELS[state.playing ? pace.level : 0] as (typeof LEVELS)[number];
       try {
         renderer.render(comp.id, state.time, {
           transparent: state.grid,
           patience: PATIENCE,
           ...(sceneSamples && { sceneSamples }),
+          ...(guides && { guides }),
           scale: previewScale(
             state.quality,
             level,
@@ -267,6 +270,11 @@ export function useRenderer(
         s.grid !== old.grid ||
         s.zoom !== old.zoom ||
         s.orbit !== old.orbit ||
+        s.stage !== old.stage ||
+        s.floor !== old.floor ||
+        s.objects !== old.objects ||
+        s.layers !== old.layers ||
+        s.meshEdit !== old.meshEdit ||
         (!s.playing && s.time !== old.time)
       ) {
         schedule();

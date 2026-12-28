@@ -31,7 +31,8 @@ interface Picture {
   canvas: OffscreenCanvas;
   context: Canvas2D;
   texture: CanvasTexture;
-  timestamp: number;
+  /** Which frame is drawn, and how it was moved. */
+  drawn: string;
 }
 
 interface Decoder {
@@ -45,6 +46,31 @@ interface Decoder {
 const PAD = 2;
 /** Frames a decoder is kept after its footage left the screen. */
 const IDLE = 90;
+
+/** Draws a frame into its place in the texture; a stabilised one stays inside that place. */
+function drawFrame(
+  context: Canvas2D,
+  sample: NonNullable<FrameStream["current"]>,
+  width: number,
+  height: number,
+  steady: readonly [number, number, number, number, number, number] | undefined,
+  box: { width: number; height: number },
+) {
+  context.imageSmoothingQuality = "high";
+  context.clearRect(0, 0, width + PAD * 2, height + PAD * 2);
+  if (!steady) return sample.draw(context, PAD, PAD, width, height);
+  const [a, b, c, d, e, f] = steady;
+  const [sx, sy] = [width / box.width, height / box.height];
+  context.save();
+  context.beginPath();
+  context.rect(PAD, PAD, width, height);
+  context.clip();
+  context.translate(PAD + width / 2, PAD + height / 2);
+  context.scale(sx, sy);
+  context.transform(a, b, c, d, e, f);
+  sample.draw(context, -box.width / 2, -box.height / 2, box.width, box.height);
+  context.restore();
+}
 
 const videoAssets = (doc: RuneDocument, compositionId: string) =>
   compositionContents(doc, compositionId).assets.filter((id) => doc.assets[id]?.kind === "video");
@@ -224,16 +250,15 @@ export class Footage {
       texture.premultiplyAlpha = true;
       texture.generateMipmaps = false;
       texture.minFilter = LinearFilter;
-      picture = { canvas, context: context2d(canvas), texture, timestamp: Number.NaN };
+      picture = { canvas, context: context2d(canvas), texture, drawn: "" };
       decoder.picture = picture;
     }
-    if (picture.timestamp !== sample.timestamp) {
-      picture.context.imageSmoothingQuality = "high";
-      picture.context.clearRect(0, 0, picture.canvas.width, picture.canvas.height);
-      sample.draw(picture.context, PAD, PAD, width, height);
+    const drawn = `${sample.timestamp} ${content.steady ?? ""}`;
+    if (picture.drawn !== drawn) {
+      drawFrame(picture.context, sample, width, height, content.steady, box);
       picture.texture.needsUpdate = true;
       this.gpu.three.initTexture(picture.texture);
-      picture.timestamp = sample.timestamp;
+      picture.drawn = drawn;
     }
     const sx = width / box.width;
     const sy = height / box.height;

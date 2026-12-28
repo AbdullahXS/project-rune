@@ -2,16 +2,21 @@ import {
   buttonIconClass,
   compileMotion,
   compileNodeCss,
+  FORM_CLASS,
+  type Inherited,
+  inheritedDirection,
   initialNode,
   isGenerated,
   madeOf,
   modeDeclarations,
   nodeClass,
   pictureGeometry,
+  resolveDirection,
 } from "@rune/compiler";
 import {
   applyOverride,
   conditionsOf,
+  type Form,
   type InstanceOverride,
   type RuneNode,
   styleAssetIds,
@@ -166,6 +171,7 @@ export const NodeView = memo(function NodeView({
   useNodeCss(generated ? undefined : stored);
   const store = useEditorStore();
   useEditor((s) => (stored?.bind ? boundValues(s.doc, stored) : ""));
+  const around = useShown(({ doc }) => (stored ? inheritedDirection(doc, stored) : undefined));
   if (!stored) return null;
   if (generated) return <MadeView id={id} />;
   const node = initialNode(
@@ -189,7 +195,9 @@ export const NodeView = memo(function NodeView({
     else attrs["data-rune-inner"] = id;
   } else attrs["data-rune-id"] = id;
   const label = host?.label ?? node.a11y?.label;
-  return <Element node={node} instance={instance} attrs={attrs} label={label} />;
+  const { dir } = resolveDirection(node, around);
+  if (dir && !attrs.dir) attrs.dir = dir;
+  return <Element node={node} instance={instance} attrs={attrs} label={label} around={around} />;
 });
 
 function Element({
@@ -197,11 +205,13 @@ function Element({
   instance,
   attrs,
   label,
+  around,
 }: {
   node: RuneNode;
   instance?: Instance | undefined;
   attrs: Record<string, string>;
   label: string | undefined;
+  around: Inherited;
 }): ReactNode {
   const common = { ...attrs, ...(label ? { "aria-label": label } : {}) };
   switch (node.type) {
@@ -209,6 +219,9 @@ function Element({
       return <Children node={node} />;
     case "section":
     case "frame": {
+      if (node.type === "frame" && node.props.form) {
+        return <FormPreview form={node.props.form} attrs={common} />;
+      }
       const Tag: ElementType = node.props.tag ?? (node.type === "section" ? "section" : "div");
       return (
         <Tag {...common}>
@@ -218,7 +231,7 @@ function Element({
     }
     case "heading":
     case "text":
-      return <RichText node={node} attrs={common} />;
+      return <RichText node={node} attrs={common} around={around} />;
     case "button":
       return node.props.href && !node.props.disabled ? (
         <a {...common} href={node.props.href}>
@@ -254,6 +267,33 @@ function Element({
     case "instance":
       return null;
   }
+}
+
+/** Mirrors the compiler's preview: fields that take nothing until the page is published. */
+function FormPreview({ form, attrs }: { form: Form; attrs: Record<string, string> }) {
+  return (
+    <div {...attrs} className={`${attrs.className} ${FORM_CLASS}`}>
+      {form.fields.map((f) => {
+        const control =
+          f.kind === "long" ? (
+            <textarea disabled />
+          ) : (
+            <input type={f.kind === "check" ? "checkbox" : f.kind} disabled />
+          );
+        return (
+          // biome-ignore lint/a11y/noLabelWithoutControl: the control is `control`, inside it
+          <label key={f.id} className={f.kind === "check" ? "rfc" : undefined}>
+            {f.kind === "check" ? control : null}
+            <span>{f.label}</span>
+            {f.kind === "check" ? null : control}
+          </label>
+        );
+      })}
+      <button type="button" disabled>
+        {form.button}
+      </button>
+    </div>
+  );
 }
 
 function ImageView({

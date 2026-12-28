@@ -173,8 +173,13 @@ function EdgeSettings({
 }
 
 export function TransitionSection(props: { doc: RuneDocument; comp: Composition; layer: Layer }) {
+  const { layer } = props;
   return (
-    <Section label="Transitions" title="Transitions">
+    <Section
+      label="Transitions"
+      title="Transitions"
+      folded={layer.type === "scene" && !layer.transitionIn && !layer.transitionOut}
+    >
       <EdgeSettings {...props} edge="start" />
       <EdgeSettings {...props} edge="end" />
     </Section>

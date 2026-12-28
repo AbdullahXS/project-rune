@@ -1,6 +1,10 @@
-import type { Operation, RuneNode } from "@rune/document";
+import { type Operation, type RuneNode, STYLE_STATES } from "@rune/document";
 import { File } from "lucide-react";
+import { useMemo } from "react";
 import { Region } from "../engine/Region.tsx";
+import { workspaceOf } from "../workspaces/registry.ts";
+import { foldedSections } from "../workspaces/setup.ts";
+import { FoldedSections } from "./controls/index.tsx";
 import { NameTitle } from "./controls/NameTitle.tsx";
 import {
   ComponentSettings,
@@ -12,16 +16,43 @@ import {
   SeveralSettings,
 } from "./extensions.ts";
 import { FrameInspector } from "./frames/FrameInspector.tsx";
+import { Exceptions, SizesSection } from "./frames/SizesSection.tsx";
+import { pageOfNode } from "./frames/size-commands.ts";
 import { ContentPanel } from "./inspector/ContentPanel.tsx";
 import { DraftField } from "./inspector/DraftField.tsx";
 import { ElementHeader } from "./inspector/ElementHeader.tsx";
 import { LooksBar } from "./inspector/LooksBar.tsx";
+import { ObjectRules } from "./inspector/ObjectRules.tsx";
 import { StyleInspector } from "./inspector/StyleInspector.tsx";
 import { ElementPath } from "./panels/ElementPath.tsx";
 import { SectionStrip } from "./panels/SectionStrip.tsx";
 import { useEditor, useEditorStore } from "./store-context.tsx";
 
+/** What is set on the element is never folded, whatever the project is for. */
+function inUse(node: RuneNode | undefined): string[] {
+  if (!node) return [];
+  return [
+    ...(node.type === "frame" && node.props.table ? ["table"] : []),
+    ...(node.interactions && Object.keys(node.interactions).length > 0 ? ["interactions"] : []),
+    ...(node.style && STYLE_STATES.some((state) => state in node.style!) ? ["states"] : []),
+  ];
+}
+
 export function Inspector() {
+  const workspace = useEditor((s) => workspaceOf(s.doc).id);
+  const used = useEditor((s) => inUse(s.selection ? s.doc.nodes[s.selection] : undefined).join());
+  const folded = useMemo(
+    () => new Set([...foldedSections(workspace)].filter((id) => !used.split(",").includes(id))),
+    [workspace, used],
+  );
+  return (
+    <FoldedSections value={folded}>
+      <Panel />
+    </FoldedSections>
+  );
+}
+
+function Panel() {
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
   const selection = useEditor((s) => s.selection);
@@ -97,6 +128,7 @@ export function Inspector() {
             />
           </section>
         ) : null}
+        {page?.artboard ? <SizesSection key={`sizes-${page.id}`} pageId={page.id} /> : null}
         {page ? (
           <Region key={page.id} name="page">
             <PageSettings pageId={page.id} />
@@ -146,6 +178,9 @@ export function Inspector() {
       <ElementPath node={node} />
       {node.locked ? <p className="eh-note">This element is locked.</p> : null}
       <LooksBar node={node} />
+      {doc.pages[pageOfNode(doc, node.id) ?? ""]?.size ? (
+        <Exceptions pageId={pageOfNode(doc, node.id)!} nodeId={node.id} />
+      ) : null}
       <StyleInspector
         key={node.id}
         node={node}
@@ -155,6 +190,7 @@ export function Inspector() {
       >
         {extension((id) => !PLACED.includes(id))}
         <ContentPanel node={node} />
+        <ObjectRules key={node.id} node={node} />
       </StyleInspector>
     </aside>
   );

@@ -5,7 +5,7 @@ import type { Session } from "../session.ts";
 
 /** The renderer of the stage, for panels that ask it about an object. Set by the stage. */
 export interface StageLink {
-  renderer: Pick<Renderer, "meshOf" | "modifierProblems" | "boxOf">;
+  renderer: Pick<Renderer, "meshOf" | "modifierProblems" | "boxOf" | "meet">;
   /** What a scene layer shows now. */
   scene(layerId: string): SceneFrame | null;
 }

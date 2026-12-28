@@ -14,9 +14,24 @@ describe("version", () => {
   });
   it("reads groups, items and dates", () => {
     expect(
-      parseChangelog("# x\n\n## [1.2.0] - 2027-01-02\n### Added\n- **One** (ADR-0001)\n- `Two`\n"),
+      parseChangelog(
+        "# x\n\n## [1.2.0] - 2027-01-02\n**Faster.** Much.\n\n### Added\n- **One** goes (ADR-0001)\n- `Two`\n",
+      ),
     ).toEqual([
-      { version: "1.2.0", date: "2027-01-02", groups: [{ title: "Added", items: ["One", "Two"] }] },
+      {
+        version: "1.2.0",
+        date: "2027-01-02",
+        intro: { lead: "Faster.", text: " Much." },
+        groups: [
+          {
+            title: "Added",
+            items: [
+              { lead: "One", text: " goes" },
+              { lead: "", text: "Two" },
+            ],
+          },
+        ],
+      },
     ]);
   });
   it("names the stage and the browser", () => {

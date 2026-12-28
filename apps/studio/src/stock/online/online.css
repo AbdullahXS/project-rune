@@ -92,3 +92,26 @@
   gap: 8px;
   color: var(--danger);
 }
+.online-try {
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.online-try .online-thumb {
+  width: 100%;
+}
+.online-why,
+.online-used {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.online-why {
+  color: var(--text-muted);
+}
+.online-used {
+  color: var(--hue-media, var(--text));
+}

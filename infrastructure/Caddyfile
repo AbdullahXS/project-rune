@@ -23,9 +23,9 @@
 		# Only the file upload routes may send large bodies.
 		@upload {
 			method POST
-			path_regexp ^/(projects/[^/]+/assets|orgs/[^/]+/(resources|requests/[^/]+/attachments|deliveries/[^/]+/items)|v1/resources)$
+			path_regexp ^/(projects/[^/]+/(assets|publication)|orgs/[^/]+/(resources|requests/[^/]+/attachments|deliveries/[^/]+/items)|v1/resources)$
 		}
-		@other not path_regexp ^/(projects/[^/]+/assets|orgs/[^/]+/(resources|requests/[^/]+/attachments|deliveries/[^/]+/items)|v1/resources)$
+		@other not path_regexp ^/(projects/[^/]+/(assets|publication)|orgs/[^/]+/(resources|requests/[^/]+/attachments|deliveries/[^/]+/items)|v1/resources)$
 		request_body @upload {
 			max_size 64MB
 		}
@@ -72,5 +72,19 @@
 		header @entry Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
+	}
+}
+
+# Published websites (ADR-0029): a domain of their own, never a path or port of Studio's. The
+# publishing server sets every header itself. The default address matches no real request.
+{$PUBLISH_ADDRESS:http://sites.invalid} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+	request_body {
+		max_size 32KB
+	}
+	reverse_proxy {$PUBLISH_UPSTREAM:publish:8000} {
+		header_up X-Forwarded-For {client_ip}
 	}
 }

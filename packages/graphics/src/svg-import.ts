@@ -33,8 +33,32 @@ export interface ImportSvgOptions {
   maxBytes?: number | undefined;
 }
 
+/** What became of the file: each warning is either something changed or something dropped. */
+export interface ImportChanges {
+  kept: string[];
+  changed: string[];
+  dropped: string[];
+}
+
 export type ImportSvgResult =
-  { ok: true; asset: VectorAsset; warnings: string[] } | { ok: false; reason: string };
+  | { ok: true; asset: VectorAsset; warnings: string[]; changes: ImportChanges }
+  | { ok: false; reason: string };
+
+const WAS_DROPPED = /dropped|removed|ignored|Only simple class selectors/;
+
+function changesOf(asset: VectorAsset, warnings: readonly string[]): ImportChanges {
+  const all = Object.values(asset.nodes);
+  const count = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? "" : "s"}`] : []);
+  return {
+    kept: [
+      ...count(all.filter((n) => n.type !== "group").length, "shape"),
+      ...count(all.filter((n) => n.type === "group").length, "group"),
+      ...count(all.filter((n) => n.fillGradient).length, "gradient"),
+    ],
+    changed: warnings.filter((w) => !WAS_DROPPED.test(w)),
+    dropped: warnings.filter((w) => WAS_DROPPED.test(w)),
+  };
+}
 
 type Declarations = Record<string, string>;
 type Paint = NonNullable<VectorNode["fill"]>;
@@ -629,5 +653,6 @@ function convert(root: XmlElement, options: ImportSvgOptions): ImportSvgResult {
   const parsed = VectorAssetSchema.safeParse(draft);
   if (!parsed.success)
     return { ok: false, reason: "The drawing uses values outside the supported range" };
-  return { ok: true, asset: parsed.data, warnings: [...warnings] };
+  const list = [...warnings];
+  return { ok: true, asset: parsed.data, warnings: list, changes: changesOf(parsed.data, list) };
 }

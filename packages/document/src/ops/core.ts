@@ -18,7 +18,8 @@ export type OpErrorCode =
   | "INVALID_RESULT"
   | "CONFLICT"
   | "IN_USE"
-  | "LIMIT";
+  | "LIMIT"
+  | "RULE";
 
 /** Expected, user-facing failure of an operation. Anything else thrown during apply is a bug. */
 export class OpError extends Error {

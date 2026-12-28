@@ -1,4 +1,4 @@
-import { type Page, publishedPages, type RuneDocument } from "@rune/document";
+import { type Page, publishedPages, type RuneDocument, type RuneNode } from "@rune/document";
 import { type ElementNode, element, serializeElement } from "@rune/graphics";
 import { compileStylesheet, nodeClass, pageNodeIds } from "./document-css.ts";
 import { composeDocument } from "./editorial/compose.ts";
@@ -21,6 +21,8 @@ export interface ExportResult {
   files: ExportFiles;
   warnings: string[];
 }
+
+const isForm = (node: RuneNode | undefined) => node?.type === "frame" && Boolean(node.props.form);
 
 export function pageFileNames(doc: RuneDocument): Map<string, string> {
   const out = new Map<string, string>();
@@ -104,6 +106,9 @@ export function exportSite(source: RuneDocument, options: ExportSiteOptions = {}
   const nl = options.minify ? "" : "\n";
 
   const pages = publishedPages(doc);
+  if (nodeIds.some((id) => isForm(doc.nodes[id]))) {
+    warnings.push("A contact form only sends on a published page");
+  }
   const css = compileStylesheet(doc, doc.pageOrder, {
     mode: "export",
     assetUrl,
@@ -158,7 +163,7 @@ export function exportSite(source: RuneDocument, options: ExportSiteOptions = {}
       fileName,
       [
         "<!doctype html>",
-        `<html lang="${doc.meta.lang}">`,
+        `<html lang="${doc.meta.lang}"${rendered.dir ? ` dir="${rendered.dir}"` : ""}>`,
         "<head>",
         ...head,
         "</head>",

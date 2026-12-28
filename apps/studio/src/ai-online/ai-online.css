@@ -39,10 +39,6 @@
 .ai-sent {
   min-width: 0;
 }
-.ai-sent summary {
-  color: var(--text-muted);
-  cursor: default;
-}
 .ai-sent img {
   max-width: 96px;
   max-height: 96px;

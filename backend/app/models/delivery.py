@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Index, String
+from sqlalchemy import Index, String, Text, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,7 +15,10 @@ from app.models.production import moment, ref, stamp, text_field
 
 class Delivery(Base):
     __tablename__ = "deliveries"
-    __table_args__ = (Index("ix_deliveries_org_created", "org_id", "created_at", "id"),)
+    __table_args__ = (
+        Index("ix_deliveries_org_created", "org_id", "created_at", "id"),
+        Index("ix_deliveries_replaces_id", "replaces_id"),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     org_id: Mapped[uuid.UUID] = org_fk()
@@ -32,6 +35,10 @@ class Delivery(Base):
     sent_by: Mapped[uuid.UUID | None] = ref("users", "SET NULL")
     override_reason: Mapped[str] = text_field(default="")
     created_by: Mapped[uuid.UUID] = ref("users")
+    # The sent delivery this one is a newer version of.
+    replaces_id: Mapped[uuid.UUID | None] = ref("deliveries", "SET NULL")
+    # Whether links to that earlier version tell of this one and open it.
+    old_links: Mapped[bool] = mapped_column(default=True, server_default=true())
     created_at: Mapped[datetime] = created_at_col()
 
 
@@ -52,7 +59,33 @@ class DeliveryItem(Base):
     source_hash: Mapped[str | None] = mapped_column(String(64))
     path: Mapped[str] = text_field(600, "")
     approval_status: Mapped[str | None] = mapped_column(String(20))
+    # The stored design this file was made from, and how: without them it cannot be made again.
+    snapshot_id: Mapped[uuid.UUID | None] = ref("project_snapshots", "NO ACTION")
+    recipe: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    replaced_by: Mapped[uuid.UUID | None] = ref("delivery_items", "SET NULL")
+    # "Changed, and that is fine": this file is meant to stay as it was.
+    intended_at: Mapped[datetime | None] = stamp()
+    # What the file is made of, with credits. Null: not made from a design, so nothing is known.
+    materials: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = moment(clock=True)
+
+
+class DeliveryContent(Base):
+    """One thing a delivered file contains, worked out by the server from its snapshot."""
+
+    __tablename__ = "delivery_contents"
+    __table_args__ = (Index("ix_delivery_contents_org_print", "org_id", "print"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    item_id: Mapped[uuid.UUID] = ref("delivery_items", index=True)
+    kind: Mapped[str] = text_field(10)  # asset | color | font | component | text
+    ref: Mapped[str] = text_field(200)
+    print: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = text_field(200, "")
+    text: Mapped[str | None] = mapped_column(Text)
+    places: Mapped[list[dict[str, str]]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = created_at_col()
 
 
 class DeliveryEvent(Base):

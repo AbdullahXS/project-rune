@@ -1,39 +1,42 @@
-import type { Vec2 } from "@rune/document";
-import { objectMatrix } from "@rune/motion";
-import { Activity, Grid2x2, Maximize, Minus, Plus } from "lucide-react";
+import type { Vec2, Vec3 } from "@rune/document";
 import {
   lazy,
   type PointerEvent as ReactPointerEvent,
   Suspense,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Button as RacButton } from "react-aria-components";
-import { IconButton, Menu, MenuItem } from "../ui/primitives.tsx";
 import { SafeAreas } from "../workspaces/SafeAreas.tsx";
 import { useComposition, useSession, useStillTime, useView } from "./context.tsx";
-import { useProxies } from "./film/proxies.ts";
 import { drag } from "./gesture.ts";
 import { linkStage } from "./mesh/stage-link.ts";
+import { StageBar } from "./StageBar.tsx";
 import { type Guide, moveDrag, type Screen, StageOverlay, toScreen } from "./StageOverlay.tsx";
-import { sceneOf, toSceneTime, withScenes } from "./scene/bind.ts";
-import { dollyOrbit, panOrbit, startOrbit, turnOrbit, viewedDoc } from "./scene/orbit.ts";
-import { dragObjects, pickObject, type SceneStage } from "./scene/SceneOverlay.tsx";
-import { SceneTools } from "./scene/SceneTools.tsx";
-import { originOf, sightOf, sizeAt } from "./scene/view.ts";
+import { activeScene } from "./scene/active.ts";
+import { withScenes } from "./scene/bind.ts";
+import { HoverMark } from "./scene/HoverMark.tsx";
+import { freeView, hold, sceneBall } from "./scene/look.ts";
+import { dragObjects, type SceneStage, select } from "./scene/moves.ts";
+import {
+  besideTarget,
+  dollyOrbit,
+  orbitIn,
+  panOrbit,
+  turnOrbit,
+  unitsOf,
+  viewedDoc,
+} from "./scene/orbit.ts";
+import { framedObjects } from "./scene/pick.ts";
+import { SceneTools, SceneView } from "./scene/SceneTools.tsx";
+import { onPlane, rayAt, sightOf, toComp } from "./scene/view.ts";
 import { stageModel } from "./stage-model.ts";
 import { useRenderer } from "./use-renderer.ts";
-import type { Quality } from "./view-store.ts";
 
 const ScopesPanel = lazy(() => import("./film/ScopesPanel.tsx"));
-const QUALITY: Record<Quality, string> = {
-  auto: "Auto",
-  full: "Full",
-  half: "Half",
-  quarter: "Quarter",
-};
 const MeshLayer = lazy(async () => ({ default: (await import("./mesh/index.ts")).MeshLayer }));
 const MeshTools = lazy(async () => ({ default: (await import("./mesh/index.ts")).MeshTools }));
 const MIN_ZOOM = 0.02;
@@ -48,9 +51,6 @@ export function Stage() {
   const pan = useView((s) => s.pan);
   const grid = useView((s) => s.grid);
   const scopes = useView((s) => s.scopes);
-  const proxies = useProxies((s) => s.shown);
-  const anyProxy = useProxies((s) => [...s.of.values()].some((p) => p.is === "ready"));
-  const quality = useView((s) => s.quality);
   const selected = useView((s) => s.layers);
   const pathEdit = useView((s) => s.pathEdit);
   const point = useView((s) => s.point);
@@ -58,14 +58,18 @@ export function Stage() {
   const notice = useView((s) => s.notice);
   // Keys are drawn differently when picked.
   useView((s) => s.keys);
-  const orbit = useView((s) => s.orbit);
+  const orbit = useView((s) => orbitIn(session.comp(), s));
+  const stage = useView((s) => s.stage);
+  const live = useView((s) => s.live);
   useView((s) => s.objects);
   useView((s) => s.tool);
+  useView((s) => s.ownAxes);
   const meshEdit = useView((s) => s.meshEdit);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 800, height: 450 });
   const [guides, setGuides] = useState<Guide[]>([]);
+  const [frame, setFrame] = useState<[Vec2, Vec2] | null>(null);
 
   useEffect(() => {
     const el = wrap.current;
@@ -85,13 +89,28 @@ export function Stage() {
     Math.min((size.width - pad) / comp.width, (size.height - 88) / comp.height),
   );
   const scale = zoom || fit;
-  const screen: Screen = {
-    zoom: scale,
-    origin: [
-      Math.round(size.width / 2 - (comp.width * scale) / 2 + pan[0]),
-      Math.round(size.height / 2 - (comp.height * scale) / 2 + pan[1]),
-    ],
-  };
+  const seen = useMemo(
+    () => viewedDoc(doc, { orbit, layers: selected, compositionId: comp.id, stage, time }),
+    [doc, orbit, selected, comp.id, stage, time],
+  );
+  // The free view fills the stage, pixel for pixel; the picture keeps its place otherwise.
+  const free = seen !== doc;
+  const screen: Screen = free
+    ? { zoom: 1, origin: [0, 0] }
+    : {
+        zoom: scale,
+        origin: [
+          Math.round(size.width / 2 - (comp.width * scale) / 2 + pan[0]),
+          Math.round(size.height / 2 - (comp.height * scale) / 2 + pan[1]),
+        ],
+      };
+  // What is drawn has the size the stage has now, also in the first moment.
+  useLayoutEffect(() => {
+    const { width, height } = size;
+    const now = session.view.getState().stage;
+    if (now.width === width && now.height === height && now.fit === scale) return;
+    session.view.getState().set({ stage: { width, height, fit: scale } });
+  }, [session, size, scale]);
   const latest = useRef({ screen, size });
   latest.current = { screen, size };
   const { engine, families, problem, renderer } = useRenderer(
@@ -101,34 +120,20 @@ export function Stage() {
 
   const model = useMemo(() => {
     if (!engine) return null;
-    const seen = viewedDoc(doc, { orbit, layers: selected, compositionId: comp.id });
     const shown = seen === doc ? comp : withScenes(seen, seen.compositions?.[comp.id] ?? comp);
     return stageModel(engine, seen, shown, time, families);
-  }, [engine, doc, comp, time, families, orbit, selected]);
+  }, [engine, doc, seen, comp, time, families]);
   if (renderer && model) {
     linkStage(session, {
       renderer,
       scene: (id) => sightOf(model.frame(id))?.frame ?? null,
     });
   }
-  const primary = comp.layers[selected.at(-1) ?? ""];
+  const scene = activeScene(comp, { layers: selected, time });
   const sceneStage = (): SceneStage | null => {
-    const layer = session.comp().layers[session.view.getState().layers.at(-1) ?? ""];
-    return model && layer?.type === "scene" ? { session, model, layer, pointer } : null;
-  };
-
-  /** The free view, begun from the scene's camera when there is none yet. */
-  const freeView = () => {
-    const now = session.view.getState();
-    const stage = sceneStage();
-    if (now.orbit || !stage) return now.orbit;
-    const scene = sceneOf(stage.layer);
-    const object = scene?.objects[now.objects.at(-1) ?? ""];
-    const focus =
-      scene && object && object.type !== "camera"
-        ? originOf(objectMatrix(scene, object, toSceneTime(stage.layer, now.time)))
-        : undefined;
-    return startOrbit(comp, session.editor.getState().doc, stage.layer, now.time, focus);
+    const layer = activeScene(session.comp(), session.view.getState());
+    const screenOf = (p: Vec2) => toScreen(latest.current.screen, p);
+    return model && layer ? { session, model, layer, pointer, screen: screenOf } : null;
   };
 
   const pointer = (e: { clientX: number; clientY: number }): Vec2 => {
@@ -156,25 +161,53 @@ export function Stage() {
   };
   const zoomRef = useRef(zoomTo);
   zoomRef.current = zoomTo;
-  const freeRef = useRef(freeView);
-  freeRef.current = freeView;
+  const steadyZoom = useCallback((next: number) => zoomRef.current(next), []);
+  /** The place in the scene under a point of the composition: a body, the floor, or neither. */
+  const placeUnder = (p: Vec2) => {
+    const at = sceneStage();
+    const sight = at && sightOf(at.model.frame(at.layer.id));
+    const ray = sight && rayAt(sight, p);
+    if (!sight || !ray || !renderer) return null;
+    const hit = renderer.meet(sight.frame, ray);
+    if (hit) return hit.point;
+    const floor = onPlane(ray, [0, sight.frame.ground?.y ?? 0, 0], [0, 1, 0]);
+    const reach = (sceneBall(session, null)?.radius ?? 500) * 12;
+    return floor && Math.hypot(...floor.map((v, i) => v - ray.from[i]!)) < reach ? floor : null;
+  };
+  const placeRef = useRef(placeUnder);
+  placeRef.current = placeUnder;
 
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
+    // While the wheel keeps turning it aims at one place, whatever comes under the pointer.
+    let aim: { towards: Vec3; until: number } | null = null;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      if (e.ctrlKey || e.metaKey) {
-        const r = el.getBoundingClientRect();
-        zoomRef.current(latest.current.screen.zoom * Math.exp(-e.deltaY * 0.002), [
-          e.clientX - r.left,
-          e.clientY - r.top,
-        ]);
+      const state = session.view.getState();
+      const r = el.getBoundingClientRect();
+      const at: Vec2 = [e.clientX - r.left, e.clientY - r.top];
+      // A pinch on a touchpad arrives as Ctrl and the wheel.
+      const from = state.pathEdit ? null : freeView(session);
+      if (from) {
+        hold();
+        const lines = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1;
+        const by = Math.max(-240, Math.min(240, e.deltaY * lines * (e.ctrlKey ? 4 : 1)));
+        if (!aim || e.timeStamp > aim.until) {
+          const s = latest.current.screen;
+          const p: Vec2 = [(at[0] - s.origin[0]) / s.zoom, (at[1] - s.origin[1]) / s.zoom];
+          const { width } = session.comp();
+          const towards = placeRef.current(p) ?? besideTarget(from, at, state.stage, width);
+          aim = { towards, until: 0 };
+        }
+        aim.until = e.timeStamp + 250;
+        state.set({ orbit: dollyOrbit(from, Math.exp(by * 0.0015), aim.towards) });
         return;
       }
-      const state = session.view.getState();
-      const from = e.altKey && freeRef.current();
-      if (from) return state.set({ orbit: dollyOrbit(from, Math.exp(e.deltaY * 0.001)) });
+      if (e.ctrlKey || e.metaKey) {
+        zoomRef.current(latest.current.screen.zoom * Math.exp(-e.deltaY * 0.002), at);
+        return;
+      }
       const [x, y] = state.pan;
       state.set({
         zoom: latest.current.screen.zoom,
@@ -185,31 +218,68 @@ export function Stage() {
     return () => el.removeEventListener("wheel", onWheel);
   }, [session]);
 
+  /** What a press picks: an object of a scene, or a layer. Empty parts of a scene let through. */
+  const under = (p: Vec2): { layer: string; object?: string } | null => {
+    if (!model) return null;
+    let object: string | undefined;
+    const layer = model.hit(p, (id) => {
+      const now = session.comp().layers[id];
+      const sight = now?.type === "scene" ? sightOf(model.frame(id)) : null;
+      if (!sight) return false;
+      const ray = rayAt(sight, p);
+      object = (ray && renderer?.pick(sight.frame, ray)) || undefined;
+      return !object;
+    });
+    return layer ? { layer, ...(object && { object }) } : null;
+  };
+
+  /** Turns, moves or approaches the view of a scene. */
+  const navigate = (e: ReactPointerEvent): boolean => {
+    const view = session.view.getState();
+    const from = view.pathEdit ? null : freeView(session);
+    if (!from) return false;
+    e.preventDefault();
+    hold();
+    view.set({ hover: null });
+    const { width } = session.comp();
+    const way = e.shiftKey ? "move" : e.ctrlKey || e.metaKey || e.button === 2 ? "near" : "turn";
+    const units = unitsOf(from, view.stage, width);
+    // Around what is worked on, so that it stays in sight.
+    const ball = view.objects.length ? sceneBall(session, view.objects) : null;
+    const sight = scene && model ? sightOf(model.frame(scene.id)) : null;
+    const shown = ball && sight && toComp(sight, ball.center);
+    const inside =
+      shown &&
+      shown[0] > 0 &&
+      shown[1] > 0 &&
+      model &&
+      shown[0] < model.comp.width &&
+      shown[1] < model.comp.height;
+    const pivot = inside && ball ? ball.center : from.target;
+    drag(
+      e,
+      {
+        move: (_, dx, dy) =>
+          view.set({
+            orbit:
+              way === "move"
+                ? panOrbit(from, dx, dy, units)
+                : way === "near"
+                  ? dollyOrbit(from, Math.exp((dy - dx) * 0.005))
+                  : turnOrbit(from, dx, dy, pivot),
+          }),
+        end: () => {},
+        cancel: () => view.set({ orbit: view.orbit }),
+      },
+      1,
+    );
+    return true;
+  };
+
   const onPointerDown = (e: ReactPointerEvent) => {
     const view = session.view.getState();
-    // Alt and the left button walks around the scene, the middle one moves along with it.
-    const orbiting = e.altKey && e.button < 2 && !view.pathEdit ? freeView() : null;
-    if (orbiting) {
-      e.preventDefault();
-      const stage = sceneStage();
-      const sight = stage && sightOf(stage.model.frame(stage.layer.id));
-      const size = sight ? sizeAt(sight, orbiting.target) * latest.current.screen.zoom : 0;
-      drag(
-        e,
-        {
-          move: (_, dx, dy) =>
-            view.set({
-              orbit: e.button
-                ? panOrbit(orbiting, dx, dy, size > 0 ? 1 / size : 1)
-                : turnOrbit(orbiting, dx, dy),
-            }),
-          end: () => {},
-          cancel: () => view.set({ orbit: view.orbit }),
-        },
-        1,
-      );
-      return;
-    }
+    // The middle button, or Alt and any button, is about the view and never about what is in it.
+    if ((e.button === 1 || e.altKey) && scene && navigate(e)) return;
     if (e.button === 1) {
       e.preventDefault();
       const start = view.pan;
@@ -222,47 +292,102 @@ export function Stage() {
     }
     if (e.button !== 0 || !model) return;
     (document.activeElement as HTMLElement | null)?.blur();
-    const hit = model.hit(pointer(e));
     if (view.pathEdit) {
       view.set({ point: null });
-      if (hit !== view.pathEdit.layerId) view.set({ pathEdit: null });
+      if (model.hit(pointer(e)) !== view.pathEdit.layerId) view.set({ pathEdit: null });
       return;
     }
+    const hit = under(pointer(e));
+    const now = sceneStage();
+    if (hit?.object) {
+      e.preventDefault();
+      if (view.layers.at(-1) !== hit.layer) view.selectLayers([hit.layer]);
+      select(session, hit.object, e.shiftKey);
+      const next = sceneStage();
+      if (next && !e.shiftKey && view.tool !== "select") dragObjects(next, e);
+      return;
+    }
+    if (now && (!hit || hit.layer === now.layer.id)) return frameObjects(e, now);
     if (!hit) {
       if (!e.shiftKey) view.selectLayers([]);
       return;
     }
-    // Inside the picked scene a press picks its objects; elsewhere on it, it moves the layer.
-    const stage = hit === view.layers.at(-1) ? sceneStage() : null;
-    if (stage && renderer && pickObject(stage, renderer, e)) {
-      e.preventDefault();
-      if (!e.shiftKey) dragObjects(stage, e);
-      return;
-    }
-    if (stage && (e.shiftKey || view.orbit)) return;
     view.set({ keys: [] });
-    if (e.shiftKey) view.toggleLayer(hit);
-    else if (!view.layers.includes(hit)) view.selectLayers([hit]);
-    else view.selectLayers([...view.layers.filter((id) => id !== hit), hit]);
-    if (!session.view.getState().layers.includes(hit)) return;
+    if (e.shiftKey) view.toggleLayer(hit.layer);
+    else if (!view.layers.includes(hit.layer)) view.selectLayers([hit.layer]);
+    else view.selectLayers([...view.layers.filter((id) => id !== hit.layer), hit.layer]);
+    if (!session.view.getState().layers.includes(hit.layer)) return;
     e.preventDefault();
     moveDrag(e, session, model, doc, latest.current.screen.zoom, pointer, setGuides);
   };
 
+  /** From an empty spot: a frame around the objects to pick, or nothing picked for a plain press. */
+  const frameObjects = (e: ReactPointerEvent, at: SceneStage) => {
+    const view = session.view.getState();
+    const before = e.shiftKey ? view.objects : [];
+    const place = (ev: { clientX: number; clientY: number }) => at.screen(pointer(ev));
+    const from = place(e);
+    e.preventDefault();
+    view.set({ hover: null });
+    if (view.layers.at(-1) !== at.layer.id) view.selectLayers([at.layer.id]);
+    drag(e, {
+      move(ev) {
+        const to = place(ev);
+        setFrame([from, to]);
+        const inside = renderer ? framedObjects(at, renderer, from, to) : [];
+        const next = [...new Set([...before, ...inside])];
+        const { objects } = session.view.getState();
+        if (next.join() !== objects.join()) view.set({ objects: next, material: null, keys: [] });
+      },
+      end(moved) {
+        setFrame(null);
+        if (!moved && !e.shiftKey) view.set({ objects: [], material: null, keys: [] });
+      },
+      cancel() {
+        setFrame(null);
+        view.set({ objects: view.objects });
+      },
+    });
+  };
+
+  const looking = useRef(0);
+  const onPointerMove = (e: ReactPointerEvent) => {
+    if (e.buttons || !scene || meshEdit || looking.current || !renderer) return;
+    const p = { clientX: e.clientX, clientY: e.clientY };
+    const over = (e.target as Element).closest(".comp-overlay") !== null;
+    // Once a frame is enough, however often the mouse reports.
+    looking.current = requestAnimationFrame(() => {
+      looking.current = 0;
+      const hit = over ? null : under(pointer(p));
+      const next = hit?.object && hit.layer === scene.id ? hit.object : null;
+      if (session.view.getState().hover !== next) session.view.getState().set({ hover: next });
+    });
+  };
+  useEffect(() => () => cancelAnimationFrame(looking.current), []);
+
   const paper = {
     left: screen.origin[0],
     top: screen.origin[1],
-    width: comp.width * scale,
-    height: comp.height * scale,
+    width: free ? stage.width : comp.width * scale,
+    height: free ? stage.height : comp.height * scale,
   };
 
   return (
-    <div className="comp-stage-area">
+    <div className="comp-stage-area" data-scene={scene ? "" : undefined}>
       {/* Pointer editing; arrow keys nudge and every value is in the inspector. */}
-      <div ref={wrap} className="comp-stage" data-testid="stage" onPointerDown={onPointerDown}>
+      <div
+        ref={wrap}
+        className="comp-stage"
+        data-testid="stage"
+        data-free={free || undefined}
+        data-over={useView((s) => s.hover !== null) || undefined}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerLeave={() => session.view.getState().set({ hover: null })}
+      >
         <div className="comp-paper" data-grid={grid || undefined} style={paper}>
           <canvas ref={canvas} role="img" aria-label={`${comp.name} preview`} />
-          <SafeAreas width={comp.width} height={comp.height} />
+          {free ? null : <SafeAreas width={comp.width} height={comp.height} />}
         </div>
         <svg className="comp-overlay" aria-hidden="true">
           {model && !playing ? (
@@ -277,6 +402,20 @@ export function Stage() {
               pointer={pointer}
               onGuides={setGuides}
               probe={renderer}
+              scene={meshEdit ? null : scene}
+              free={free}
+            />
+          ) : null}
+          {scene && renderer && !meshEdit && !playing && model ? (
+            <HoverMark stage={sceneStage() as SceneStage} probe={renderer} />
+          ) : null}
+          {frame ? (
+            <rect
+              className="ov-frame"
+              x={Math.min(frame[0][0], frame[1][0])}
+              y={Math.min(frame[0][1], frame[1][1])}
+              width={Math.abs(frame[0][0] - frame[1][0])}
+              height={Math.abs(frame[0][1] - frame[1][1])}
             />
           ) : null}
           {guides.map((g) => {
@@ -316,61 +455,16 @@ export function Stage() {
         <Suspense fallback={null}>
           <MeshTools />
         </Suspense>
-      ) : primary?.type === "scene" ? (
-        <SceneTools layer={primary} start={freeView} />
+      ) : scene ? (
+        <SceneTools layer={scene} />
       ) : null}
-      <div className="comp-zoom" role="toolbar" aria-label="View">
-        <IconButton icon={Minus} label="Zoom out" onPress={() => zoomTo(scale / 1.25)} />
-        <Menu
-          trigger={
-            <RacButton className="btn btn-ghost comp-zoom-value" aria-label="Zoom">
-              {Math.round(scale * 100)}%
-            </RacButton>
-          }
-        >
-          {[0.25, 0.5, 1, 2, 4].map((z) => (
-            <MenuItem key={z} id={String(z)} onAction={() => zoomTo(z)}>
-              {`${z * 100}%`}
-            </MenuItem>
-          ))}
-        </Menu>
-        <IconButton icon={Plus} label="Zoom in" onPress={() => zoomTo(scale * 1.25)} />
-        <IconButton
-          icon={Maximize}
-          label="Fit"
-          onPress={() => session.view.getState().set({ zoom: 0, pan: [0, 0] })}
-        />
-        <IconButton
-          icon={Grid2x2}
-          label="Transparency grid"
-          aria-pressed={grid}
-          onPress={() => session.view.getState().set({ grid: !grid })}
-        />
-        <IconButton
-          icon={Activity}
-          label="Scopes"
-          aria-pressed={scopes}
-          onPress={() => session.view.getState().set({ scopes: !scopes })}
-        />
-        <Menu
-          trigger={
-            <RacButton className="btn btn-ghost" aria-label="Preview quality">
-              {QUALITY[quality]}
-            </RacButton>
-          }
-        >
-          {(Object.keys(QUALITY) as Quality[]).map((q) => (
-            <MenuItem key={q} id={q} onAction={() => session.view.getState().set({ quality: q })}>
-              {QUALITY[q]}
-            </MenuItem>
-          ))}
-          {anyProxy ? (
-            <MenuItem id="proxies" onAction={() => useProxies.setState({ shown: !proxies })}>
-              {proxies ? "Show original footage" : "Show proxies"}
-            </MenuItem>
-          ) : null}
-        </Menu>
-      </div>
+      {scene ? <SceneView layer={scene} /> : null}
+      {live ? (
+        <output className="scene-live" style={{ left: live.at[0] + 18, top: live.at[1] + 18 }}>
+          {live.text}
+        </output>
+      ) : null}
+      <StageBar scale={free ? null : scale} zoomTo={steadyZoom} />
     </div>
   );
 }

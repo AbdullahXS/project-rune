@@ -60,7 +60,11 @@ function scaled(doc: RuneDocument, pageId: string, width: number, height: number
         )
       )
         base[key] = key === "borderRadius" && v >= 999 ? v : r(v * s);
-      if (key === "fontSize") base[key] = Math.min(400, Math.max(6, r(v * s * 10) / 10));
+      if (key === "fontSize") {
+        // What the element's rules allow limits the new size.
+        const range = node.rules?.size;
+        base[key] = Math.min(range?.max ?? 400, Math.max(range?.min ?? 6, r(v * s * 10) / 10));
+      }
     }
     return {
       ...node,

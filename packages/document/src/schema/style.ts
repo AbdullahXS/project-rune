@@ -310,7 +310,10 @@ export const StylePropsSchema = z
     fontWeight: z.number().int().min(100).max(900).multipleOf(100),
     lineHeight: z.number().min(0.5).max(4),
     letterSpacing: z.number().min(-0.2).max(1),
-    textAlign: z.enum(["left", "center", "right", "justify"]),
+    /** `start` and `end` follow the writing direction of the text. */
+    textAlign: z.enum(["left", "center", "right", "justify", "start", "end"]),
+    /** Which way the text runs; `auto` goes by its first letter. Elements inside inherit it. */
+    direction: z.enum(["auto", "ltr", "rtl"]),
     textTransform: z.enum(["none", "uppercase", "lowercase", "capitalize"]),
     textDecoration: z.enum(["none", "underline", "line-through"]),
     fontStyle: z.enum(["normal", "italic"]),

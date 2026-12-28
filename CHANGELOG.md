@@ -2,6 +2,48 @@
 
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
+## [0.4.0-alpha.1]
+**From one design to all of them, and from Rune straight to the web.** Every kind of work now has an editor of its own, a design can live in many sizes at once, and a finished site gets an address without leaving Rune.
+
+### The big things
+- **Publish to the web.** Give a website or an interactive prototype its own address, with a password if you like. Publish again, go back to an earlier version, or take it down. Your own server needs a second domain for this.
+- **Hear from your visitors.** Put a contact form on a published site and read the messages in Rune. Count how often each page is opened, if you switch it on, without cookies or anything about who came. Check at any time whether the site answers and its links work.
+- **One design, every size.** Make it once and keep the post, the story, the banner and the poster in step. Change the master and the others follow; what you adjusted by hand in one size stays. Export them all together.
+- **16 editors, each with its own set-up.** Tools, panels, material and parts fit the work at hand: price tags for ads, invoice lines for documents, nutrition tables for packaging. 111 new parts are ready to insert, and everything else is still one step away.
+- **A 3D editor you can simply use.** Click anything to pick it, then move, turn or scale it with clear handles and live numbers. Orbit, pan and zoom through the scene, or click an axis for front, side and top. New objects land beside the others, lights point where you drag them, and "Edit shape" pulls a side out of a box.
+- **Arabic, Hebrew and Urdu.** Right-to-left and mixed text runs correctly on pages, in films, and in website, SVG, PDF, PowerPoint and email files.
+- **A second monitor.** Move layers, inspector, timeline or a full preview into a window of their own.
+
+### Film
+- **Cut between several cameras.** Clips line up by their sound; watch them side by side and cut with a click or a number key.
+- **Steady shaky footage**, as strongly as you like, without empty edges.
+- **Find works in films:** sounds, colour looks, pictures and icons, straight into the film.
+
+### Find the right thing faster
+- **Best fit first.** With a picture frame selected, results are ordered by how well they suit it and how readable your text stays.
+- **Try before you place.** Step through pictures inside your own design with the arrow keys.
+- **Never the same picture twice by accident.** Rune tells you when you already used one in another project.
+- **Missing a font?** See the open font that moves your lines least, and switch in one step.
+- **From a link:** bring in a picture or a published spreadsheet. Credits are collected for you, to copy or to add as a page.
+
+### Fewer mistakes
+- **Layout check** finds overlapping, covered or cut-off text and logos before your client does.
+- **Rules instead of locks:** let others change a text, but only within the type sizes, lines and colours you allow.
+- **Try longer text** to see whether a page survives a longer language or real data.
+- **Import report:** what was kept, changed or dropped from an SVG, PSD or DXF file.
+
+### Working with clients
+- **Live:** reviews, comments and deliveries appear as they happen, and you see who else has a project open.
+- **Deliveries that stay current:** see when a design has moved on and what changed, and send the new version. Old links can lead to it.
+- **Know what a file is made of.** Every delivery lists its pictures, fonts and sounds with source and licence. The list goes to the recipient too.
+- **"Which file is this?"** Drop any file on Rune and see whether, when and to whom you delivered it. **Make again** rebuilds an earlier delivery as a new draft.
+- **Earlier comments** in a new review round show whether their part of the design has changed since.
+- **QR codes** for links, on screen or saved for print.
+
+### Easier on the eye
+- Words and icons stand on one line in every button, list and menu.
+- Dropdowns, search fields, switches, tick boxes and windows look the same everywhere.
+
 ## [0.3.0-alpha.1]
 ### Added
 - **RAW photos:** open DNG and the files of common cameras, develop them and change your mind at any time.

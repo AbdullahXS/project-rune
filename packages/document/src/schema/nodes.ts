@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { ContentsSchema } from "./editorial.ts";
+import { FormSchema } from "./form.ts";
 import { BindingsSchema, InteractionsSchema } from "./interactions.ts";
 import { ModeChoiceSchema } from "./modes.ts";
 import { AssetIdSchema, ComponentIdSchema, NodeIdSchema, SafeHrefSchema } from "./primitives.ts";
+import { NodeRulesSchema } from "./rules.ts";
 import { MotionSpecSchema, StyleSetSchema } from "./style.ts";
 import { TableSchema } from "./table.ts";
 import { MAX_TEXT, TextRunsSchema } from "./text.ts";
@@ -65,6 +67,8 @@ export const NODE_PROPS_SCHEMAS = {
     /** Draws a table, or a table of contents, instead of children. */
     table: TableSchema.optional(),
     contents: ContentsSchema.optional(),
+    /** Draws a contact form instead of children. */
+    form: FormSchema.optional(),
   }),
   text: z.strictObject({
     text: z.string().max(MAX_TEXT),
@@ -168,6 +172,7 @@ const baseShape = {
   modes: ModeChoiceSchema.optional(),
   interactions: InteractionsSchema.optional(),
   bind: BindingsSchema.optional(),
+  rules: NodeRulesSchema.optional(),
 };
 
 const nodeOf = <T extends NodeType>(type: T) =>

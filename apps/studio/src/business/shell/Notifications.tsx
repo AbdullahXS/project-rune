@@ -8,6 +8,7 @@ import {
 } from "react-aria-components";
 import type { Notification } from "../../api/endpoints.ts";
 import { timeAgo } from "../../features/projects/format.ts";
+import { useLive } from "../../sync/presence.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { endpoints, keys, unwrap } from "../query.ts";
 import { go } from "../route.ts";
@@ -22,10 +23,11 @@ export function notificationTarget(n: Notification): string[] | null {
 
 export function Notifications() {
   const client = useQueryClient();
+  const live = useLive();
   const query = useQuery({
     queryKey: keys.notifications,
     queryFn: () => unwrap(endpoints.notifications.list()),
-    refetchInterval: 60_000,
+    refetchInterval: live ? false : 60_000,
   });
   const items = query.data?.items ?? [];
   const unread = items.filter((n) => !n.read_at).length;
@@ -44,7 +46,7 @@ export function Notifications() {
           </span>
         ) : null}
       </RacButton>
-      <Popover className="bz-pop" placement="bottom start">
+      <Popover className="pop bz-pop" placement="bottom start">
         <RacDialog aria-label="Notifications">
           {({ close }) => (
             <>

@@ -1,6 +1,5 @@
 import {
   ArrowUpFromLine,
-  Check,
   Ellipsis,
   type LucideIcon,
   Move3d,
@@ -15,8 +14,9 @@ import {
 } from "lucide-react";
 import { Button as RacButton } from "react-aria-components";
 import { useStore } from "zustand";
-import { IconButton, Menu, MenuItem, Segmented } from "../../ui/primitives.tsx";
+import { Button, Menu, MenuItem, Segmented } from "../../ui/primitives.tsx";
 import { useSession } from "../context.tsx";
+import { NamedTool } from "../scene/SceneTools.tsx";
 import { type MeshCommand, MODES, runCommand, setMode } from "./commands.ts";
 import { editMesh, type MeshTool, meshState, runStep, separatePicked } from "./state.ts";
 import type { Step } from "./steps.ts";
@@ -26,7 +26,7 @@ import type { Step } from "./steps.ts";
 const TOOLS: readonly [MeshTool, LucideIcon, string, string][] = [
   ["move", Move3d, "Move", "W"],
   ["turn", Rotate3d, "Rotate", "E"],
-  ["scale", Scaling, "Scale", "Y"],
+  ["scale", Scaling, "Scale", "R"],
   ["extrude", ArrowUpFromLine, "Extrude", "X"],
   ["inset", SquareSquare, "Inset", "I"],
   ["bevel", Squircle, "Bevel", "B"],
@@ -64,17 +64,17 @@ export function MeshTools() {
       <Segmented
         label="Pick"
         value={mode}
-        iconOnly
         onChange={(m) => setMode(session, m)}
         options={MODES.map(([id, label]) => ({ id, label, icon: MODE_ICONS[id] }))}
       />
+      <span className="scene-gap" />
       {TOOLS.map(([id, icon, label, shortcut]) => (
-        <IconButton
+        <NamedTool
           key={id}
           icon={icon}
           label={label}
-          shortcut={shortcut}
-          aria-pressed={tool === id}
+          hint={shortcut}
+          on={tool === id}
           onPress={() => store.setState({ tool: id })}
         />
       ))}
@@ -109,12 +109,14 @@ export function MeshTools() {
           </MenuItem>
         ))}
       </Menu>
-      <IconButton
-        icon={Check}
-        label="Done"
-        shortcut="Esc"
+      <Button
+        variant="primary"
+        className="scene-tool"
+        aria-keyshortcuts="Escape"
         onPress={() => editMesh(session, null)}
-      />
+      >
+        Done
+      </Button>
     </div>
   );
 }

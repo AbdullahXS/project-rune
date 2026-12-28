@@ -8,8 +8,11 @@ import { Button, Dialog } from "../../ui/primitives.tsx";
 import { useEditor, useSession } from "../context.tsx";
 import { setOp } from "../edits.ts";
 import type { Session } from "../session.ts";
+import { activeScene } from "./active.ts";
 import { sceneOf } from "./bind.ts";
 import { addObject, assetOps, type Content, makeObject, newSceneLayer } from "./build.ts";
+import { showNew } from "./look.ts";
+import { placed } from "./place.ts";
 
 /**
  * Puts something into 3D: into the scene of the given or picked layer, or else into a new scene
@@ -20,7 +23,7 @@ export function insert3d(session: Session, content: Content, into?: string): str
   const view = session.view.getState();
   const doc = session.editor.getState().doc;
   const picked = into ?? view.layers.at(-1) ?? "";
-  const layer = comp.layers[picked];
+  const layer = into ? comp.layers[into] : (activeScene(comp, view) ?? comp.layers[picked]);
   const scene = sceneOf(layer);
   if (layer?.type === "scene" && scene) {
     if (layer.locked) {
@@ -29,6 +32,7 @@ export function insert3d(session: Session, content: Content, into?: string): str
       return refused;
     }
     const made = makeObject(scene, content, comp);
+    made.object = placed(session, layer, scene, made);
     const ops = [
       ...assetOps(doc, made.asset),
       ...addObject(layer, scene, made.object, made.materials),
@@ -41,6 +45,7 @@ export function insert3d(session: Session, content: Content, into?: string): str
     if (error) return error;
     if (view.layers.at(-1) !== layer.id) view.selectLayers([layer.id]);
     session.view.getState().set({ objects: [made.object.id], material: null });
+    showNew(session, [made.object.id]);
     return null;
   }
   const index = layer ? comp.layerOrder.indexOf(picked) + 1 : comp.layerOrder.length;

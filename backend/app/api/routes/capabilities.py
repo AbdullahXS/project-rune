@@ -15,5 +15,6 @@ async def get_capabilities(settings: SettingsDep) -> Capabilities:
         billing=settings.billing_configured,
         storage=settings.storage_backend,
         max_upload_bytes=settings.max_upload_bytes,
+        publishing=bool(settings.publish_url),
         app_url=settings.public_app_url.rstrip("/"),
     )

@@ -87,6 +87,9 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
             review_id: review?.id ?? null,
             width: made.width,
             height: made.height,
+            page_id: job.pageId || null,
+            scale: job.pageId ? job.scale : null,
+            export: format,
           },
           {
             onProgress: (part) => setProgress(`${label}: uploading ${Math.round(part * 100)}%`),

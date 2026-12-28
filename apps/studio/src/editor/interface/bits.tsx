@@ -1,6 +1,6 @@
 /** Small parts shared by the panels for variants, modes, variables and interactions. */
 import type { Operation } from "@rune/document";
-import { ChevronDown, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Form } from "react-aria-components";
 import { Button, Dialog, Segmented, TextField } from "../../ui/primitives.tsx";
@@ -96,7 +96,6 @@ export function SelectField({
           ),
         )}
       </select>
-      <ChevronDown size={12} aria-hidden />
     </span>
   );
 }

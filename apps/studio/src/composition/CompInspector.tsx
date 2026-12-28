@@ -62,6 +62,7 @@ export function CompInspector() {
   }
   const set = (path: string, value: unknown, label: string) =>
     session.run([setOp(comp, layer.id, path, value)], label);
+  const inside = layer.type === "scene";
   const seen = layer.type !== "audio";
   const visual = seen && layer.type !== "null";
   return (
@@ -70,7 +71,11 @@ export function CompInspector() {
       <PanelTabs />
       {/* What is worked on comes first; its layer is only the window it is seen through. */}
       {layer.type === "scene" ? <ScenePanel doc={doc} comp={comp} layer={layer} /> : null}
-      <Section label="Layer" title={selected.length > 1 ? `${selected.length} layers` : "Layer"}>
+      <Section
+        label="Layer"
+        title={selected.length > 1 ? `${selected.length} layers` : "Layer"}
+        folded={inside}
+      >
         <Line label="Name">
           <NameTitle
             label="Layer name"
@@ -111,7 +116,7 @@ export function CompInspector() {
         ) : null}
       </Section>
       {seen ? (
-        <Section label="Transform" title="Transform">
+        <Section label="Transform" title="Transform" folded={inside}>
           {layerProps(layer)
             .filter((p) => p.group === "Transform")
             .map((p) => (

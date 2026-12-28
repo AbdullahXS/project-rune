@@ -17,6 +17,7 @@ import {
   type NodeType,
 } from "../schema/nodes.ts";
 import { NodeIdSchema } from "../schema/primitives.ts";
+import { type NodeRules, NodeRulesSchema } from "../schema/rules.ts";
 import {
   type MotionSpec,
   MotionSpecSchema,
@@ -60,6 +61,7 @@ export interface NodeSpec {
   modes?: ModeChoice;
   interactions?: Interactions;
   bind?: Bindings;
+  rules?: NodeRules;
   children?: NodeSpec[];
 }
 
@@ -82,6 +84,7 @@ export const NodeSpecSchema: z.ZodType<NodeSpec> = z.lazy(() =>
     modes: ModeChoiceSchema.optional(),
     interactions: InteractionsSchema.optional(),
     bind: BindingsSchema.optional(),
+    rules: NodeRulesSchema.optional(),
     children: z.array(NodeSpecSchema).max(500).optional(),
   }),
 );
@@ -123,6 +126,7 @@ function buildSubtree(
     ...(spec.modes && { modes: { ...spec.modes } }),
     ...(spec.interactions && { interactions: structuredClone(spec.interactions) }),
     ...(spec.bind && { bind: structuredClone(spec.bind) }),
+    ...(spec.rules && { rules: structuredClone(spec.rules) }),
   } as RuneNode;
   assertValidNode(draft, node);
   draft.nodes[id] = node;
@@ -413,6 +417,22 @@ export const nodeSetLocked = defineOp({
   },
 });
 
+export const nodeSetRules = defineOp({
+  type: "node.setRules",
+  summary:
+    "Set what an element may become (type size range, most lines, colours); null removes it.",
+  params: z.strictObject({ nodeId: NodeIdSchema, rules: NodeRulesSchema.nullable() }),
+  // Only a person decides the rules; nothing else may loosen or remove them.
+  actors: ["user"],
+  apply(draft, p) {
+    const node = getNode(draft, p.nodeId);
+    const { note: _note, ...limits } = p.rules ?? {};
+    if (Object.values(limits).every((v) => v === undefined)) delete node.rules;
+    else node.rules = structuredClone(p.rules as NodeRules);
+    assertValidNode(draft, node);
+  },
+});
+
 export const NODE_OPS = [
   nodeInsert,
   nodeDelete,
@@ -426,4 +446,5 @@ export const NODE_OPS = [
   nodeSetAnchor,
   nodeSetHidden,
   nodeSetLocked,
+  nodeSetRules,
 ] as const;

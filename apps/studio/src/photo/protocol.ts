@@ -1,4 +1,5 @@
 /** What the photo editor's screen and its worker say to each other. */
+
 import type {
   Adjust,
   BlendMode,
@@ -9,6 +10,7 @@ import type {
   Rect,
   Target,
 } from "@rune/raster";
+import type { OpenedPsd } from "@rune/raster/psd";
 
 export interface Shown {
   /** Screen pixels per picture pixel. */
@@ -128,7 +130,7 @@ export interface Jobs {
   /** Another picture as a new layer. */
   placeFile(file: Blob, name: string): undefined;
   /** Replaces everything by the layers of a Photoshop file; says what was simplified. */
-  openPsd(file: Blob): string[];
+  openPsd(file: Blob): Pick<OpenedPsd, "kept" | "changes">;
   finish(): Finished;
   save(kind: SaveKind): { file: Blob; notes: string[] };
   /** Back to the untouched picture, as a step that can be undone. */

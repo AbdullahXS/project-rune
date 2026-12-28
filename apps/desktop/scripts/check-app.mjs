@@ -11,7 +11,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createApp, data, exe, expect, root } from "./app-window.mjs";
+import { chromium, createApp, data, exe, expect, PORT, root } from "./app-window.mjs";
 
 const { createDocument } = await import("../../../packages/document/src/index.ts");
 const { packRune } = await import("../../studio/src/features/rune-file.ts");
@@ -74,6 +74,42 @@ try {
     }
     await expect(heading(current.page)).toBeVisible();
     console.log("a change made while closing was kept");
+
+    // The panels in a window of their own: the same project, and nothing of its own to lose.
+    const front = current.page;
+    await front.getByRole("menuitem", { name: "Window", exact: true }).click();
+    await front.getByRole("menuitem", { name: "Second window" }).click();
+    await front
+      .getByRole("menu", { name: "Second window" })
+      .getByRole("menuitemcheckbox", { name: "Layers" })
+      .click();
+    const made = async () => {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      return list.filter((t) => t.type === "page" && t.url === "about:blank").length;
+    };
+    await expect.poll(made).toBe(1);
+    // The connection made at the start is not told of a window made later; a new one is, once the
+    // window is ready.
+    let link;
+    let side;
+    for (let tries = 0; !side && tries < 20; tries += 1) {
+      await link?.close();
+      await front.waitForTimeout(500);
+      link = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+      side = link
+        .contexts()
+        .flatMap((c) => c.pages())
+        .find((p) => p.url() === "about:blank");
+    }
+    if (!side) throw new Error("The second window cannot be reached");
+    await expect(side.getByRole("complementary", { name: "Pages and layers" })).toBeVisible();
+    await expect(front.getByRole("complementary", { name: "Pages and layers" })).toHaveCount(0);
+    await side.screenshot({ path: join(work, "4b-second-window.png") });
+    await side.getByRole("button", { name: "Bring back" }).click();
+    await expect.poll(made).toBe(0);
+    await link.close();
+    await expect(front.getByRole("complementary", { name: "Pages and layers" })).toBeVisible();
+    console.log("panels move to a second window and back");
     await current.close();
 
     const rune = async (name) => {

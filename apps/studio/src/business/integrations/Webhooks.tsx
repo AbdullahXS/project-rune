@@ -182,7 +182,7 @@ export default function Webhooks({ org }: { org: Org }) {
                         type="checkbox"
                         // biome-ignore lint/a11y/useAriaPropsForRole: a checkbox tells its own state
                         role="switch"
-                        className="bz-switchbox"
+                        className="sw"
                         aria-label={`Send to ${h.url}`}
                         checked={h.active}
                         onChange={(e) => {

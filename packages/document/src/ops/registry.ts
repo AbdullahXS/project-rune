@@ -11,6 +11,7 @@ import { INTERACTION_OPS } from "./interaction-ops.ts";
 import { MODE_OPS } from "./mode-ops.ts";
 import { NODE_OPS } from "./node-ops.ts";
 import { SCENE_OPS } from "./scene-ops.ts";
+import { SIZE_OPS } from "./size-ops.ts";
 import { VERSION_OPS } from "./version-ops.ts";
 
 /** Every operation the editor, AI, importer and Quality Lab may perform. */
@@ -23,6 +24,7 @@ export const OPERATIONS: readonly OperationDef[] = [
   ...INTERACTION_OPS,
   ...COMPOSITION_OPS,
   ...SCENE_OPS,
+  ...SIZE_OPS,
   ...VERSION_OPS,
   ...DRAFTING_OPS,
   ...EDITORIAL_OPS,

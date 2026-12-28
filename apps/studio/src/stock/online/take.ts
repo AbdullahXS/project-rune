@@ -1,10 +1,11 @@
 /** Downloads a result, checks it and stores it in the project, on the page or in Assets. */
-import { type Asset, createId } from "@rune/document";
-import { run } from "../../editor/commands.ts";
+import { type Asset, createId, type ImageAsset } from "@rune/document";
+import { run, styleOp } from "../../editor/commands.ts";
 import { centrePlacement, insertNode, placeArtwork } from "../../editor/insert.ts";
 import { importFont, importImage } from "../../features/assets/import.ts";
 import { importSceneFile, type SceneAsset } from "../../features/assets/scene-import.ts";
 import type { EditorStore } from "../../store/editor-store.ts";
+import type { Target } from "../fit/frame.ts";
 import { checkPicture, checkSvg } from "./check.ts";
 import { commonsFile } from "./commons.ts";
 import { fontFile } from "./fontsource.ts";
@@ -103,18 +104,44 @@ async function assetFor(store: EditorStore, result: Result, ask: Ask): Promise<A
   }
 }
 
-/** One undo step, whether the result is placed or only kept. */
-export async function take(
+/** Puts a picture into the frame that was selected. The crop belonged to the old one. */
+function into(store: EditorStore, target: Target, asset: ImageAsset) {
+  const add = { type: "asset.add", params: { asset } } as const;
+  if (!store.getState().doc.nodes[target.nodeId]) return false;
+  const change =
+    target.kind === "picture"
+      ? ({
+          type: "node.updateProps",
+          params: { nodeId: target.nodeId, props: { assetId: asset.id }, unset: ["crop"] },
+        } as const)
+      : styleOp(
+          store,
+          target.nodeId,
+          {
+            backgroundAsset: {
+              assetId: asset.id,
+              size: "cover",
+              position: "center",
+              repeat: false,
+            },
+          },
+          ["backgroundLayers", "backgroundGradient"],
+        );
+  return run(store, [add, change], `Place ${asset.name}`.slice(0, 100));
+}
+
+/** One undo step, whether it is placed or only kept. */
+export function put(
   store: EditorStore,
-  result: Result,
+  asset: Asset,
   how: "place" | "keep",
-  ask: Ask = {},
-): Promise<void> {
-  const asset = await assetFor(store, result, ask);
-  ask.signal?.throwIfAborted();
+  target?: Target | null,
+): void {
   const add = { type: "asset.add", params: { asset } } as const;
   let done: unknown;
-  if (how === "place" && asset.kind === "vector") {
+  if (how === "place" && target && asset.kind === "image") {
+    done = into(store, target, asset);
+  } else if (how === "place" && asset.kind === "vector") {
     done = placeArtwork(store, asset);
   } else if (how === "place" && asset.kind === "image") {
     const { width, height } = asset.storage;
@@ -130,4 +157,16 @@ export async function take(
       how === "place" ? "It could not be placed here." : "It could not be added to Assets.",
     );
   }
+}
+
+export async function take(
+  store: EditorStore,
+  result: Result,
+  how: "place" | "keep",
+  ask: Ask = {},
+  target?: Target | null,
+): Promise<void> {
+  const asset = await assetFor(store, result, ask);
+  ask.signal?.throwIfAborted();
+  put(store, asset, how, target);
 }

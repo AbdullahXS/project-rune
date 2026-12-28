@@ -539,7 +539,7 @@ function Panel({
           {label}
         </Tooltip>
       </TooltipTrigger>
-      <Popover className="bar-popover" placement="bottom" offset={8}>
+      <Popover className="pop bar-popover" placement="bottom" offset={8}>
         <Dialog aria-label={label}>
           {({ close }) => (typeof children === "function" ? children(close) : children)}
         </Dialog>

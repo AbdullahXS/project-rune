@@ -1,0 +1,41 @@
+.from-link,
+.credits {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  overflow: auto;
+  padding: 12px var(--gutter);
+}
+.from-link .stock-search {
+  align-self: stretch;
+  padding: 0;
+}
+.fill-credit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.fill-credit label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.fill-credit input {
+  height: var(--control);
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text);
+}
+.credits .stock-list {
+  align-self: stretch;
+}
+.credits-actions {
+  display: flex;
+  gap: 8px;
+}

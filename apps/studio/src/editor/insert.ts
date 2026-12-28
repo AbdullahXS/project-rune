@@ -138,7 +138,9 @@ function fallbackContainer(store: EditorStore): string | null {
   const { doc, selection } = state;
   let at = selection ? doc.nodes[selection] : undefined;
   while (at) {
-    if (at.type === "section" || at.type === "frame") return at.id;
+    // A table or a form holds nothing else: what is added goes beside it.
+    const full = at.type === "frame" && (at.props.form || at.props.table || at.props.contents);
+    if ((at.type === "section" || at.type === "frame") && !full) return at.id;
     at = at.parentId ? doc.nodes[at.parentId] : undefined;
   }
   const root = doc.nodes[viewRootId(state)];
@@ -157,6 +159,8 @@ export function insertNode(
     vector?: Asset;
     /** What it shows, for people who cannot see it. */
     label?: string;
+    /** More properties of the new element, such as a form of a frame. */
+    props?: Record<string, unknown>;
   } = {},
 ): string | null {
   const state = store.getState();
@@ -201,6 +205,7 @@ export function insertNode(
   }
   const node: NodeSpec = {
     ...spec,
+    ...(options.props && { props: { ...spec.props, ...options.props } as never }),
     id,
     style: { base: base as never },
     // A picture is described by its alt text; everything else by its label.

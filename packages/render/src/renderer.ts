@@ -1,4 +1,4 @@
-import type { RuneDocument } from "@rune/document";
+import type { RuneDocument, Vec3 } from "@rune/document";
 import { frameAt, type SceneFrame } from "@rune/motion";
 import { Compositor } from "./compositor.ts";
 import { FluidRenderer } from "./fluid/fluid-renderer.ts";
@@ -6,7 +6,7 @@ import { Footage } from "./footage/footage.ts";
 import { Gpu, type Target } from "./gpu/gpu.ts";
 import { PRESENT } from "./gpu/passes.ts";
 import { ParticleRenderer } from "./particles/particle-renderer.ts";
-import { pickSolid, type SceneBox, type SceneRay, solidBox } from "./scene/pick.ts";
+import { meetSolid, pickSolid, type SceneBox, type SceneRay, solidBox } from "./scene/pick.ts";
 import { prepareScenes } from "./scene/prepare.ts";
 import { SceneRenderer } from "./scene/scene-renderer.ts";
 import { Solids } from "./scene/solids/index.ts";
@@ -124,6 +124,10 @@ export class CompositionRenderer implements Renderer {
     return pickSolid(this.scenes.maker, scene, ray);
   }
 
+  meet(scene: SceneFrame, ray: SceneRay): { id: string; point: Vec3 } | null {
+    return meetSolid(this.scenes.maker, scene, ray);
+  }
+
   boxOf(scene: SceneFrame, objectId: string): SceneBox | null {
     const solid = scene.solids.find((o) => o.id === objectId);
     return solid ? solidBox(this.scenes.maker, solid) : null;
@@ -182,6 +186,7 @@ export class CompositionRenderer implements Renderer {
         sceneSamples: options.sceneSamples ?? SCENE_SAMPLES.preview,
         transparent: options.transparent ?? false,
         traced: options.traced,
+        guides: options.guides,
         ...(options.patience !== undefined && { patience: options.patience }),
       });
       use(target, gpu);

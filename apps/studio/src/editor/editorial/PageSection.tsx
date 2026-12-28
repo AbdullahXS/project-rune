@@ -135,6 +135,7 @@ export default function PageSection({ pageIds }: { pageIds: readonly string[] })
           ) : null}
         </PanelSection>
       ) : null}
+      <PageDirection pageIds={pageIds} />
       <PanelSection id="baseline" title="Baseline grid" startOpen={Boolean(grid)}>
         <Check
           label="Baseline grid"
@@ -178,6 +179,47 @@ export default function PageSection({ pageIds }: { pageIds: readonly string[] })
         ) : null}
       </PanelSection>
     </>
+  );
+}
+
+/** Which way the whole page runs: columns, lists and tables mirror with it. */
+function PageDirection({ pageIds }: { pageIds: readonly string[] }) {
+  const store = useEditorStore();
+  const doc = useEditor((s) => s.doc);
+  const roots = pageIds.flatMap((id) => doc.pages[id]?.rootId ?? []);
+  const value = useEditor((s) => {
+    const all = roots.map((id) => s.doc.nodes[id]?.style.base.direction ?? "");
+    return all.every((v) => v === all[0]) ? (all[0] as string) : "mixed";
+  });
+  const set = (direction: string) =>
+    run(
+      store,
+      roots.map(
+        (nodeId): Operation => ({
+          type: "node.updateStyle",
+          params: {
+            nodeId,
+            target: "base",
+            ...(direction ? { set: { direction } } : { unset: ["direction"] }),
+          },
+        }),
+      ),
+      "Page direction",
+    );
+  return (
+    <PanelSection id="direction" title="Writing direction" startOpen={value !== ""}>
+      <Choice
+        label="Direction"
+        value={value}
+        options={[
+          ...(value === "mixed" ? [{ id: "mixed", label: "Mixed", disabled: true }] : []),
+          { id: "", label: "Automatic" },
+          { id: "ltr", label: "Left to right" },
+          { id: "rtl", label: "Right to left" },
+        ]}
+        onChange={set}
+      />
+    </PanelSection>
   );
 }
 

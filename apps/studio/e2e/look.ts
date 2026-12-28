@@ -64,7 +64,7 @@ export async function look(
             if (
               e.childElementCount === 0 &&
               e.textContent?.trim() &&
-              !/^"?Geist/.test(s.fontFamily)
+              !/^"?(Rune UI|Geist)/.test(s.fontFamily)
             ) {
               out.add(`not Geist: ${label(e)}`);
             }

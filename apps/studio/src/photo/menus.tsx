@@ -15,14 +15,23 @@ import { IMAGE_ACCEPT } from "../features/assets/import.ts";
 import { getPlatform } from "../platform/index.ts";
 import { Button, Dialog, Menu, MenuItem } from "../ui/primitives.tsx";
 import { Actions, Slide, Switch } from "./fields.tsx";
-import type { SaveKind } from "./protocol.ts";
+import type { Jobs, SaveKind } from "./protocol.ts";
 import { gestureKey, type Session, useActive, usePhotoSession, useView } from "./session.ts";
 
 const Trigger = ({ children }: { children: string }) => <Button variant="ghost">{children}</Button>;
 type Ask =
   "picture-size" | "canvas-size" | "grow" | "shrink" | "feather" | "smooth" | "refine" | null;
 
-export function Menus({ name, onNotes }: { name: string; onNotes: (notes: string[]) => void }) {
+export function Menus({
+  name,
+  onNotes,
+  onOpened,
+}: {
+  name: string;
+  onNotes: (notes: string[]) => void;
+  /** What opening a Photoshop file kept, changed and dropped. */
+  onOpened: (report: ReturnType<Jobs["openPsd"]>) => void;
+}) {
   const session = usePhotoSession();
   const { client } = session;
   const photo = useView((v) => v.photo);
@@ -54,8 +63,8 @@ export function Menus({ name, onNotes }: { name: string; onNotes: (notes: string
         const file = await getPlatform().files.open([".psd", "image/vnd.adobe.photoshop"]);
         if (!file) return;
         if (file.size > 1024 * 1024 * 1024) throw new Error("This file is larger than 1 GB.");
-        const notes = await client.job("openPsd", file);
-        if (notes.length) onNotes(notes);
+        const report = await client.job("openPsd", file);
+        if (report.changes.length) onOpened(report);
       })(),
     );
   const table = () =>

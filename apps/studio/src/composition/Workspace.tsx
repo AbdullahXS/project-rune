@@ -4,30 +4,37 @@ import { useStore } from "zustand";
 import { LeftPanel } from "../editor/LeftPanel.tsx";
 import { useEditor, useEditorStore } from "../editor/store-context.tsx";
 import { Region } from "../engine/Region.tsx";
+import { Movable, useMoved } from "../second-window/Movable.tsx";
+import { listenKeys } from "../second-window/window.ts";
 import { Button } from "../ui/primitives.tsx";
 import { areaStyle, useArrangement } from "../workspaces/arrangement.ts";
 import { workspaceOf } from "../workspaces/registry.ts";
 import { CompInspector } from "./CompInspector.tsx";
 import { SessionContext } from "./context.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
+import { AnglesView } from "./film/AnglesView.tsx";
 import { drag } from "./gesture.ts";
 import { InsertMenu } from "./InsertMenu.tsx";
 import { LayerColumn } from "./LayerColumn.tsx";
 import { PresetPanel } from "./presets/PresetPanel.tsx";
 import { Stage } from "./Stage.tsx";
+import { freeView, sceneAt } from "./scene/look.ts";
 import { createSession } from "./session.ts";
 import { handleCompKey } from "./shortcuts.ts";
 import { Timeline } from "./Timeline.tsx";
 import "./composition.css";
 
 const HEIGHT_KEY = "rune.timeline-height";
+/** In 3D the view needs the room, and a scene is one layer: its own height, and a lower one. */
+const heightKey = (threeD: boolean) => (threeD ? `${HEIGHT_KEY}-3d` : HEIGHT_KEY);
 
-function storedHeight(): number {
+function storedHeight(threeD: boolean): number {
+  const usual = threeD ? 24 : 42;
   try {
-    const v = Number(localStorage.getItem(HEIGHT_KEY));
-    return v >= 15 && v <= 80 ? v : 42;
+    const v = Number(localStorage.getItem(heightKey(threeD)));
+    return v >= 15 && v <= 80 ? v : usual;
   } catch {
-    return 42;
+    return usual;
   }
 }
 
@@ -37,10 +44,15 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
   const comp = useEditor((s) => s.doc.compositions?.[compositionId]);
   const drawer = useEditor((s) => s.drawer);
   const hidden = useEditor((s) => s.hidden);
-  const arrangement = useArrangement(useEditor((s) => workspaceOf(s.doc).id));
+  const workspace = useEditor((s) => workspaceOf(s.doc).id);
+  const arrangement = useArrangement(workspace);
+  const threeD = workspace === "three-d";
   const [exporting, setExporting] = useState(false);
   const panel = useStore(session.view, (s) => s.panel);
-  const [height, setHeight] = useState(storedHeight);
+  const [height, setHeight] = useState(() => storedHeight(threeD));
+  const layersMoved = useMoved("layers");
+  const inspectorMoved = useMoved("inspector");
+  const timelineMoved = useMoved("timeline");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -57,14 +69,28 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
       session.settle();
       void editor.getState().flush();
     };
-    window.addEventListener("keydown", onKey);
+    const unlisten = listenKeys(onKey);
     window.addEventListener("pagehide", settle);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      unlisten();
       window.removeEventListener("pagehide", settle);
       session.settle();
     };
   }, [editor, session]);
+
+  // A 3D project opens where one can walk around in it, with its floor. A camera that moves is what
+  // the scene is about, so then its picture comes first.
+  useEffect(() => {
+    if (!threeD) return;
+    const scene = sceneAt(session);
+    const own = editor.getState().doc.scenes?.[scene?.props.sceneId ?? ""];
+    const camera = own?.objects[scene?.props.cameraId ?? ""];
+    const still = !camera?.position.keys && !camera?.rotation.keys;
+    if (!scene) return;
+    const view = session.view.getState();
+    if (!view.layers.length) view.selectLayers([scene.id]);
+    if (still) view.set({ orbit: freeView(session) });
+  }, [threeD, session, editor]);
 
   // Layers that an undo or another device took away are no longer picked.
   useEffect(() => {
@@ -90,11 +116,11 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
   };
   useEffect(() => {
     try {
-      localStorage.setItem(HEIGHT_KEY, String(Math.round(height)));
+      localStorage.setItem(heightKey(threeD), String(Math.round(height)));
     } catch {
       // A convenience only.
     }
-  }, [height]);
+  }, [height, threeD]);
 
   if (!comp) return null;
   return (
@@ -102,8 +128,9 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
       <div
         className="workspace comp-ws"
         data-drawer={drawer ?? undefined}
-        data-hide-left={hidden.left ? "" : undefined}
-        data-hide-right={hidden.right ? "" : undefined}
+        data-hide-left={hidden.left || layersMoved ? "" : undefined}
+        data-hide-right={hidden.right || inspectorMoved ? "" : undefined}
+        data-no-timeline={timelineMoved ? "" : undefined}
         data-layers={arrangement.side.left}
         data-inspector={arrangement.side.right}
         style={
@@ -111,7 +138,9 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
         }
       >
         <Region name="Layers">
-          <LeftPanel />
+          <Movable item="layers">
+            <LeftPanel />
+          </Movable>
         </Region>
         <Region name="Stage">
           <div className="comp-centre">
@@ -130,10 +159,13 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
               <LayerColumn />
               <Stage />
             </div>
+            <AnglesView />
           </div>
         </Region>
         <Region name="Inspector">
-          {panel === "presets" ? <PresetPanel /> : <CompInspector />}
+          <Movable item="inspector">
+            {panel === "presets" ? <PresetPanel /> : <CompInspector />}
+          </Movable>
         </Region>
         {/* biome-ignore lint/a11y/useSemanticElements: a draggable divider, not a rule */}
         <div
@@ -155,7 +187,9 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
           }}
         />
         <Region name="Timeline">
-          <Timeline />
+          <Movable item="timeline">
+            <Timeline />
+          </Movable>
         </Region>
         {drawer ? (
           <button

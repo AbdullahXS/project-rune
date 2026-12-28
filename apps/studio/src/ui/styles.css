@@ -37,11 +37,18 @@
   --hue-parts: #dba077;
   --shadow: 0 0 0 0.5px rgb(0 0 0 / 0.6), 0 16px 48px rgb(0 0 0 / 0.6);
   --font-ui:
-    "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    sans-serif;
+    "Rune UI", "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
   --control: 28px;
   --radius: 7px;
+  /* Everything that floats: menus, lists, popovers. */
+  --pop: var(--material);
+  --pop-blur: blur(30px) saturate(1.8);
+  --pop-radius: 12px;
+  --dialog-radius: 14px;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.5 3.5 3.5L13 4.5'/%3E%3C/svg%3E");
   --gutter: clamp(16px, 2.2vw, 40px);
   --dur: 160ms;
   --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
@@ -146,7 +153,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 13px / 1.4 var(--font-ui);
+  font: 13px / 1.42 var(--font-ui);
   letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -341,6 +348,130 @@ textarea.input {
   font-size: 12px;
 }
 
+/* A search field carries its own glass. Mid grey, as an image can't use the theme's colours. */
+.input[type="search"],
+.input-search {
+  padding-left: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23808a86' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.25'/%3E%3Cpath d='m10.25 10.25 3 3'/%3E%3C/svg%3E");
+  background-position: 7px center;
+  background-repeat: no-repeat;
+}
+
+/* Something that folds out: one arrow, before its name. */
+summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control);
+  color: var(--text-muted);
+  list-style: none;
+  cursor: default;
+  border-radius: var(--radius);
+  transition: color var(--dur) var(--ease);
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:hover {
+  color: var(--text);
+}
+summary::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: var(--chevron) center / contain no-repeat;
+  transform: rotate(-90deg);
+  transition: transform var(--dur) var(--ease);
+}
+details[open] > summary::before {
+  transform: none;
+}
+
+/* On or off: one switch, drawn as `.sw` on a checkbox or as `.switch` inside a labelled control. */
+.sw,
+.switch {
+  --on: 0;
+  position: relative;
+  display: block;
+  flex: none;
+  appearance: none;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 26%, transparent);
+  transition: background var(--dur) var(--ease);
+}
+.sw::after,
+.switch::after {
+  content: "";
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  transform: translateX(calc(var(--on) * 14px));
+  transition: transform var(--dur) var(--ease);
+}
+.sw:checked,
+[data-selected] > .switch {
+  --on: 1;
+  background: var(--accent-fill);
+}
+:is(.sw:checked, [data-selected] > .switch)::after {
+  background: var(--on-accent);
+}
+.sw:focus-visible,
+[data-focus-visible] > .switch {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* A tick box. */
+input[type="checkbox"]:where(:not(.sw)),
+.tick-box {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--field-edge);
+  border-radius: 4px;
+  background: var(--fill);
+  color: transparent;
+  vertical-align: -3px;
+  transition: background var(--dur) var(--ease);
+}
+input[type="checkbox"]:where(:not(.sw))::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: var(--tick) center / contain no-repeat;
+}
+input[type="checkbox"]:where(:not(.sw)):is(:checked, :indeterminate),
+[data-selected] > .tick-box {
+  border-color: transparent;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+input[type="checkbox"]:where(:not(.sw)):indeterminate::before {
+  height: 1.5px;
+  width: 8px;
+  mask: none;
+}
+input[type="checkbox"]:where(:not(.sw)):disabled {
+  opacity: 0.4;
+}
+[data-focus-visible] > .tick-box {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* Segmented */
 .segmented {
   /* The gliding shape lies between the ground and every label. */
@@ -414,14 +545,23 @@ textarea.input {
 .overlay[data-exiting] > .react-aria-Modal {
   transition-duration: calc(var(--dur) * 0.6);
 }
+/* One surface for everything that floats. A panel in a popover adds its width and `pop-body`. */
+.menu,
+.pop {
+  background: var(--pop);
+  backdrop-filter: var(--pop-blur);
+  border: 1px solid var(--border);
+  border-radius: var(--pop-radius);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  outline: none;
+}
 .menu {
   min-width: 200px;
   padding: 6px;
-  background: var(--material);
-  backdrop-filter: blur(30px) saturate(1.8);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
+}
+.pop-body {
+  padding: 12px;
   outline: none;
 }
 .menu-item {
@@ -443,6 +583,11 @@ textarea.input {
 }
 .menu-item > svg {
   flex: none;
+}
+/* Where one row is ticked, the others keep the room, so that all names begin at one line. */
+.menu:has(.menu-item > .lucide-check:first-child)
+  .menu-item:not(:has(> svg:first-child, > img:first-child, > span:first-child > svg)) {
+  padding-left: calc(10px + 16px + 8px);
 }
 .menu-item[data-pressed] {
   background: color-mix(in srgb, var(--accent-fill) 88%, black);
@@ -483,7 +628,7 @@ textarea.input {
   width: min(440px, calc(100vw - 32px));
   background: var(--bg-raised);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--dialog-radius);
   padding: 24px;
   box-shadow: var(--shadow);
   outline: none;
@@ -1192,13 +1337,134 @@ textarea.input {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-select.input {
+/* Dropdowns. The browser keeps the behaviour, Rune draws the field and the list, which looks like
+   every other menu. Where `base-select` is unknown the system's own list opens. */
+select:where(:not([multiple], [size])) {
   appearance: none;
-  padding-right: 24px;
-  /* Mid grey reads on both grounds; an image can't use the theme's own colours. */
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 6 3-3 3 3M5 10l3 3 3-3'/%3E%3C/svg%3E");
-  background-position: right 5px center;
-  background-repeat: no-repeat;
+  height: var(--control);
+  min-width: 0;
+  padding: 0 24px 0 8px;
+  border: 1px solid var(--field-edge);
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+  transition: border-color var(--dur) var(--ease);
+}
+select:where(:not([multiple], [size])):hover:not(:focus, :disabled) {
+  border-color: var(--text-faint);
+}
+select:disabled {
+  opacity: 0.4;
+}
+@supports not (appearance: base-select) {
+  select:where(:not([multiple], [size])) {
+    /* Mid grey reads on both grounds; an image can't use the theme's own colours. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 5px center;
+    background-repeat: no-repeat;
+  }
+}
+@supports (appearance: base-select) {
+  select:where(:not([multiple], [size])) {
+    &,
+    &::picker(select) {
+      appearance: base-select;
+    }
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 0;
+    min-inline-size: 0;
+    padding-right: 6px;
+    overflow: hidden;
+    &::picker-icon {
+      content: "";
+      flex: none;
+      width: 14px;
+      height: 14px;
+      margin-inline-start: auto;
+      background: var(--text-muted);
+      mask: var(--chevron) center / contain no-repeat;
+    }
+    &::picker(select) {
+      min-width: max(anchor-size(self-inline), 140px);
+      max-width: min(420px, calc(100vw - 16px));
+      max-height: min(60vh, 420px);
+      margin: 4px 0;
+      padding: 6px;
+      border: 1px solid var(--border);
+      border-radius: var(--pop-radius);
+      background: var(--pop);
+      backdrop-filter: var(--pop-blur);
+      box-shadow: var(--shadow);
+      color: var(--text);
+      font: 13px / 1.4 var(--font-ui);
+      text-align: start;
+      scrollbar-width: thin;
+      transition:
+        opacity var(--dur) var(--ease),
+        transform var(--dur) var(--ease);
+    }
+    &:open::picker(select) {
+      @starting-style {
+        opacity: 0;
+        transform: scale(0.96);
+      }
+    }
+    & option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: max(30px, var(--control));
+      padding: 0 10px 0 8px;
+      border-radius: 7px;
+      outline: none;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 400;
+      white-space: nowrap;
+    }
+    & option::checkmark {
+      content: "";
+      flex: none;
+      width: 14px;
+      height: 14px;
+      background: currentColor;
+      mask: var(--tick) center / contain no-repeat;
+    }
+    & option:is(:hover, :focus):not(:disabled) {
+      background: var(--accent-fill);
+      color: var(--on-accent);
+    }
+    & option:focus-visible {
+      outline: none;
+    }
+    /* While the pointer is on one, the one with the focus does not look chosen as well. */
+    &:has(option:hover) option:focus:not(:hover) {
+      background: transparent;
+      color: var(--text);
+    }
+    & option:disabled {
+      opacity: 0.4;
+    }
+    & optgroup {
+      padding: 0;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    & optgroup + optgroup,
+    & option + optgroup {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+  }
 }
 .hint {
   color: var(--text-muted);

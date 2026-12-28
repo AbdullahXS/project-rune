@@ -1,6 +1,6 @@
 from app.models.account import EmailToken, RecoveryCode, UserMfa
 from app.models.activity import Activity, Notification, QueuedJob
-from app.models.delivery import Delivery, DeliveryEvent, DeliveryItem
+from app.models.delivery import Delivery, DeliveryContent, DeliveryEvent, DeliveryItem
 from app.models.organisation import (
     Client,
     Invitation,
@@ -24,6 +24,7 @@ from app.models.platform import (
     WebhookDelivery,
     WebhookEndpoint,
 )
+from app.models.presence import Presence
 from app.models.production import (
     Brief,
     BriefTemplate,
@@ -39,6 +40,14 @@ from app.models.production import (
     Task,
 )
 from app.models.project import Project
+from app.models.publication import (
+    FormMessage,
+    Publication,
+    PublicationReport,
+    PublicationVersion,
+    PublishedFile,
+    VisitCount,
+)
 from app.models.refresh_token import RefreshToken
 from app.models.resource import (
     Blob,
@@ -71,10 +80,12 @@ __all__ = [
     "Collection",
     "CollectionItem",
     "Delivery",
+    "DeliveryContent",
     "DeliveryEvent",
     "DeliveryItem",
     "EmailToken",
     "ExtensionInstall",
+    "FormMessage",
     "IdempotencyKey",
     "Integration",
     "Invitation",
@@ -86,12 +97,17 @@ __all__ = [
     "NotificationPreference",
     "OidcState",
     "Organisation",
+    "Presence",
     "Preset",
     "Procedure",
     "ProcedureRun",
     "Project",
     "ProjectAsset",
     "ProjectSnapshot",
+    "Publication",
+    "PublicationReport",
+    "PublicationVersion",
+    "PublishedFile",
     "QueuedJob",
     "RateWindow",
     "RecoveryCode",
@@ -115,6 +131,7 @@ __all__ = [
     "TeamMember",
     "User",
     "UserMfa",
+    "VisitCount",
     "WebhookDelivery",
     "WebhookEndpoint",
     "Workspace",

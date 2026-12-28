@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -38,6 +39,15 @@ class Settings(BaseSettings):
     public_app_url: str = "http://localhost:5173"
     public_api_url: str = "http://localhost:8000"  # where providers send people back
     var_dir: Path = _BACKEND_DIR / "var"
+    # Publishing (ADR-0029): the origin of the publishing server. Unset means "not set up".
+    publish_url: str | None = None
+    # Where this server reaches it to see whether it is up, when that is not publish_url.
+    publish_check_url: str | None = None
+    publish_max_bytes: int = Field(default=50 * 1024 * 1024, ge=1024)
+    publish_max_files: int = Field(default=600, ge=1)
+    publish_versions_kept: int = Field(default=10, ge=2)
+    # A form sent sooner than this after its page was served is taken for a program.
+    publish_form_min_seconds: int = Field(default=3, ge=0, le=60)
     run_worker: bool = False
 
     # Storage: local disk by default, S3-compatible (including R2) when selected.
@@ -97,7 +107,36 @@ class Settings(BaseSettings):
             raise ValueError("S3_BUCKET is required when STORAGE_BACKEND=s3")
         if self.smtp_host and not self.smtp_from:
             raise ValueError("SMTP_FROM is required when SMTP_HOST is set")
+        if self.publish_url:
+            self._check_publish_url()
         return self
+
+    def _check_publish_url(self) -> None:
+        url = urlsplit(self.publish_url or "")
+        if url.scheme not in ("http", "https") or not url.hostname or url.path.strip("/"):
+            raise ValueError("PUBLISH_URL must be an origin such as https://sites.example")
+        if self.app_env == "prod" and url.scheme != "https":
+            raise ValueError("PUBLISH_URL must use https in prod")
+        # Cookies ignore ports, so a different port on the same host would not separate them.
+        others = [self.public_app_url, self.public_api_url, *self.cors_origins]
+        if url.hostname in {urlsplit(o).hostname for o in others}:
+            raise ValueError("PUBLISH_URL needs a host name of its own, not Studio's or the API's")
+
+    @property
+    def publish_origin(self) -> str | None:
+        if not self.publish_url:
+            return None
+        return f"{urlsplit(self.publish_url).scheme}://{self.publish_host}"
+
+    @property
+    def publish_host(self) -> str | None:
+        """The Host header of a request for a published page."""
+        if not self.publish_url:
+            return None
+        url = urlsplit(self.publish_url)
+        default = {"http": 80, "https": 443}.get(url.scheme)
+        port = "" if url.port in (None, default) else f":{url.port}"
+        return f"{url.hostname}{port}"
 
     @property
     def shared_rate_limits(self) -> bool:

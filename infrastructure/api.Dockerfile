@@ -14,4 +14,4 @@ ENV APP_ENV=prod VAR_DIR=/data
 EXPOSE 8000
 # No access log: it would record share tokens and signed URLs. The app logs each request without them.
 # The API is reachable only through the proxy container, so its forwarded headers are trusted.
-CMD ["uvicorn", "app.main:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header", "--no-access-log"]
+CMD ["uvicorn", "app.main:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header", "--no-access-log", "--timeout-graceful-shutdown", "10"]

@@ -15,6 +15,8 @@ export interface Result {
   page: string;
   /** Small picture or SVG. Fonts have none: their preview is their own file. */
   preview?: string;
+  /** Size of the whole picture, where the source says it. */
+  size?: { width: number; height: number };
   /** A single-colour icon, drawn in the colour of the text. */
   mono?: boolean;
   /** A warning the licence does not cover, such as people or trade marks. */

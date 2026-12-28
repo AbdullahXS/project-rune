@@ -81,6 +81,7 @@ def main() -> int:
             host="127.0.0.1",
             port=port,
             access_log=False,
+            timeout_graceful_shutdown=3,
             log_level="warning",
         )
     )

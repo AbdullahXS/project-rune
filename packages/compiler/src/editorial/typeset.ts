@@ -31,6 +31,7 @@ let known = { version: -1, dna: null as RuneDocument["dna"] | null };
 
 /** The part of the look that decides how wide words are. */
 const WIDTH_KEYS = [
+  "direction",
   "fontFamily",
   "textStyle",
   "fontSize",

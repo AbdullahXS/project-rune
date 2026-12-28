@@ -1,6 +1,7 @@
 /** One page of a design as a page of a PDF. */
 import type { RuneDocument } from "@rune/document";
 import { pageForHref } from "../frames/links.ts";
+import { directedReader, isDirected } from "./directed.ts";
 import { layoutPage, type Resources } from "./layout.ts";
 import type { PdfLink, PdfPage, PdfWord } from "./pdf.ts";
 import { renderPageImage } from "./raster.ts";
@@ -14,7 +15,10 @@ export const densityFor = (width: number, height: number) =>
 
 /** The words as people see them, one entry for each piece on a line. */
 export function wordsOf(doc: Document): PdfWord[] {
-  const words: PdfWord[] = [];
+  // Plain words one by one; the words of a right-to-left or mixed paragraph together.
+  const words: (PdfWord | PdfWord[])[] = [];
+  const turned = new Map<Element, { fromRight: boolean; words: PdfWord[] }>();
+  const directed = directedReader(doc);
   const range = doc.createRange();
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -28,6 +32,27 @@ export function wordsOf(doc: Document): PdfWord[] {
         : style.textTransform === "lowercase"
           ? text.toLowerCase()
           : text;
+    if (isDirected(parent)) {
+      for (const piece of directed(node as Text, true)) {
+        const { left: x, top: y, right, height } = piece;
+        let block = turned.get(piece.paragraph);
+        if (!block) {
+          block = { fromRight: piece.fromRight, words: [] };
+          turned.set(piece.paragraph, block);
+          words.push(block.words);
+        }
+        // Glyphs lie in the file as they are seen; readers turn right-to-left ones round again.
+        const text = cased(piece.text);
+        block.words.push({
+          text: piece.rtl ? [...text].reverse().join("") : text,
+          x,
+          y,
+          width: right - x,
+          height,
+        });
+      }
+      continue;
+    }
     for (const match of (node as Text).data.matchAll(/\S+/g)) {
       range.setStart(node, match.index);
       range.setEnd(node, match.index + match[0].length);
@@ -42,7 +67,12 @@ export function wordsOf(doc: Document): PdfWord[] {
       });
     }
   }
-  return words;
+  // Written line by line in the direction the paragraph is read, which is the order found again.
+  for (const block of turned.values()) {
+    const to = block.fromRight ? -1 : 1;
+    block.words.sort((a, b) => (Math.abs(a.y - b.y) < a.height / 2 ? (a.x - b.x) * to : a.y - b.y));
+  }
+  return words.flat();
 }
 
 function linksOf(doc: RuneDocument, inside: Document, pageIds: readonly string[]): PdfLink[] {

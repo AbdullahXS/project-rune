@@ -2,8 +2,15 @@ import { useEffect, useState } from "react";
 import { reportError } from "../../engine/errors.ts";
 import { Wordmark } from "../../ui/Brand.tsx";
 import { Button, Dialog } from "../../ui/primitives.tsx";
-import { facts, parseChangelog, type Release, VERSION } from "./version.ts";
+import { facts, type NewsLine, parseChangelog, type Release, VERSION } from "./version.ts";
 import "./about.css";
+
+const Line = ({ line }: { line: NewsLine }) => (
+  <>
+    {line.lead ? <strong>{line.lead}</strong> : null}
+    {line.text}
+  </>
+);
 
 export default function About({ onClose }: { onClose: () => void }) {
   const [releases, setReleases] = useState<Release[]>([]);
@@ -44,12 +51,19 @@ export default function About({ onClose }: { onClose: () => void }) {
                 {r.version}
                 <span>{r.version === VERSION ? "This version" : r.date}</span>
               </summary>
+              {r.intro ? (
+                <p className="about-intro">
+                  <Line line={r.intro} />
+                </p>
+              ) : null}
               {r.groups.map((g) => (
                 <div key={g.title}>
                   {g.title ? <h4>{g.title}</h4> : null}
                   <ul>
                     {g.items.map((item) => (
-                      <li key={item}>{item}</li>
+                      <li key={item.lead + item.text}>
+                        <Line line={item} />
+                      </li>
                     ))}
                   </ul>
                 </div>

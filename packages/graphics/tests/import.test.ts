@@ -33,6 +33,10 @@ describe("importSvg hostile input", () => {
     );
     expect(result.warnings.join(" ")).toMatch(/Scripts/);
     expect(result.warnings.join(" ")).toMatch(/Event handlers/);
+    // What the report lists as dropped and kept is what really happened.
+    expect(result.changes.dropped).toContain("Scripts were removed");
+    expect(result.changes.changed.join()).not.toMatch(/removed|dropped/);
+    expect(result.changes.kept).toEqual([`${Object.keys(result.asset.nodes).length} shapes`]);
   });
 
   it("escapes the name and title", () => {

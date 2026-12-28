@@ -101,7 +101,7 @@ export function PhysicsSection({ comp, layer, scene, object }: SceneContext & { 
   };
 
   return (
-    <Section label="Physics" title="Physics">
+    <Section label="Physics" title="Physics" folded={!kind}>
       <Select
         label="Body"
         value={kind ?? ""}

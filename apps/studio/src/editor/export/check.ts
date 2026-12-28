@@ -16,7 +16,16 @@ import { type ExportFormat, type ExportSettings, isRaster, usesPages } from "./f
 import { outputSize } from "./raster.ts";
 
 export interface Loss {
-  id: "overset" | "motion" | "states" | "links" | "interactions" | "blur" | "size" | "colour";
+  id:
+    | "overset"
+    | "motion"
+    | "states"
+    | "links"
+    | "interactions"
+    | "blur"
+    | "size"
+    | "colour"
+    | "flat";
   label: string;
   /** The elements it concerns, on pages or inside the components those pages use. */
   nodeIds: string[];
@@ -81,6 +90,10 @@ export function exportLosses(
     overset.length > 0
       ? [{ id: "overset", label: "Text that does not fit its boxes", nodeIds: overset, keptBy: [] }]
       : [];
+  // Paper keeps the letters and shapes of a frame; a responsive page has no drawing of its own.
+  if (format === "print" && settings.pageIds.some((id) => !doc.pages[id]?.artboard)) {
+    return [...unfit, { id: "flat", label: "Web pages become pictures", nodeIds: [], keptBy: [] }];
+  }
   if (!raster && format !== "svg" && format !== "pdf") return unfit;
   const nodes = drawnNodes(doc, rootsOf(doc, settings, selection));
   const losses: Loss[] = [...unfit];
@@ -106,6 +119,12 @@ export function exportLosses(
     (n) => n.motion?.hover !== undefined || changesOnTouch(n.style),
   );
   add("interactions", "Interactions", ["website"], (n) => n.interactions ?? n.bind);
+  // What stops being separate, editable things.
+  const words = ["text", "heading", "button", "link"];
+  const isWords = (n: RuneNode) => words.includes(n.type);
+  if (format === "pdf") {
+    add("flat", "Pages become pictures, words stay searchable", ["print", "svg"], isWords);
+  }
   if (format !== "pdf") add("links", "Links", ["pdf", "website"], hasLink);
   if (["pdf", "print", "bmp", "gif", "pptx"].includes(format)) {
     add("colour", "Wide colours of photos", ["png", "jpeg", "webp", "website"], (n) =>

@@ -2,14 +2,11 @@
   display: flex;
   width: min(880px, calc(100vw - 16px));
   overflow: hidden;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
 }
 .insert-dialog {
   display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
   height: min(680px, calc(100dvh - 72px));
   outline: none;
@@ -126,6 +123,6 @@
 
 .insert-design {
   flex: none;
-  justify-content: flex-start;
-  margin: 6px 8px 0;
+  align-self: flex-start;
+  margin: 8px 8px 0;
 }

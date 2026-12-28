@@ -1,4 +1,4 @@
-import { nodeClass } from "@rune/compiler";
+import { inheritedDirection, nodeClass, resolveDirection } from "@rune/compiler";
 import type { RuneDocument, RuneNode } from "@rune/document";
 import type { ElementType, ReactNode } from "react";
 import { RichText } from "../text/rich-view.tsx";
@@ -21,7 +21,9 @@ function Children({ doc, node }: { doc: RuneDocument; node: RuneNode }) {
 export function RenderNode({ doc, id }: { doc: RuneDocument; id: string }): ReactNode {
   const node = doc.nodes[id];
   if (!node || node.hidden) return null;
-  const common = { className: nodeClass(id), "data-rune-id": id };
+  const around = inheritedDirection(doc, node);
+  const { dir } = resolveDirection(node, around);
+  const common = { className: nodeClass(id), "data-rune-id": id, ...(dir && { dir }) };
   const label = node.a11y?.label;
   const aria = label ? { "aria-label": label } : {};
 
@@ -46,7 +48,13 @@ export function RenderNode({ doc, id }: { doc: RuneDocument; id: string }): Reac
     }
     case "heading":
     case "text":
-      return <RichText node={node} attrs={{ ...common, ...(label && { "aria-label": label }) }} />;
+      return (
+        <RichText
+          node={node}
+          around={around}
+          attrs={{ ...common, ...(label && { "aria-label": label }) }}
+        />
+      );
     case "button":
       return node.props.href ? (
         <a {...common} {...aria} href={node.props.href}>

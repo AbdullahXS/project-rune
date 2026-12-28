@@ -9,6 +9,7 @@ import {
 import { composeDocument } from "./editorial/compose.ts";
 import { classOf, EDITORIAL_PRELUDE, madeOf, nodeClass } from "./editorial/made.ts";
 import { fontFaceCss } from "./fonts.ts";
+import { FORM_PRELUDE } from "./form.ts";
 import { isInteractive, LIVE_CSS, overlayCss } from "./interactive/live.ts";
 import { modeDeclarations, siteModesCss } from "./modes-css.ts";
 import { compileMotion } from "./motion.ts";
@@ -16,6 +17,8 @@ import { pictureBox, pictureFit, pictureGeometry, pictureRules, pictureShape } f
 import { compileStyleProps, type StyleContext } from "./style-css.ts";
 import { TEXT_PRELUDE } from "./text.ts";
 import { compileTokens } from "./tokens-css.ts";
+
+const isForm = (node: RuneNode | undefined) => node?.type === "frame" && Boolean(node.props.form);
 
 export interface CompileOptions {
   assetUrl?: ((assetId: string) => string | undefined) | undefined;
@@ -329,6 +332,7 @@ export function compileStylesheet(
     fontFaceCss(doc, options.assetUrl),
     PRELUDE,
     ...(ids.some((id) => madeOf(doc.nodes[id] as RuneNode)) ? EDITORIAL_PRELUDE : []),
+    ...(ids.some((id) => isForm(doc.nodes[id])) ? FORM_PRELUDE : []),
     bodyDefaults(doc.dna),
     options.live === undefined
       ? ""

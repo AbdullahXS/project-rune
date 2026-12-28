@@ -2,7 +2,9 @@ import { enablePatches, type Patch, produceWithPatches } from "immer";
 import { createId, type IdFactory } from "./ids.ts";
 import { type Actor, formatZodError, OpError, type OpErrorCode } from "./ops/core.ts";
 import { getOperation, type Operation } from "./ops/registry.ts";
+import { brokenRule, type LineCounter } from "./rules.ts";
 import type { RuneDocument } from "./schema/document.ts";
+import { followSizes } from "./sizes.ts";
 
 enablePatches();
 
@@ -11,6 +13,8 @@ export interface CommitOptions {
   ids?: IdFactory;
   /** Defaults: 500 ops for AI change sets, 10 000 otherwise. */
   maxOps?: number;
+  /** How many lines a text takes, for rules on lines. Without it only its own breaks count. */
+  countLines?: LineCounter;
 }
 
 export interface CommitFailure {
@@ -66,7 +70,21 @@ export function commit(
         if (!parsed.success) throw new OpError("INVALID_PARAMS", formatZodError(parsed.error));
         def.apply(draft, parsed.data, ctx);
       }
+      followSizes(doc, draft, ctx);
     });
+    const refusal = brokenRule(doc, next, options.actor, options.countLines);
+    if (refusal) {
+      return {
+        ok: false,
+        error: {
+          code: "RULE",
+          message: refusal.message,
+          opIndex: ops.length - 1,
+          opType,
+          path: `nodes.${refusal.nodeId}`,
+        },
+      };
+    }
     return { ok: true, doc: next, patches, inversePatches, ops: [...ops] };
   } catch (error) {
     if (error instanceof OpError) {

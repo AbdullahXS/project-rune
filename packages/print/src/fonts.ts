@@ -23,7 +23,19 @@ export interface TextStyle {
   size: number;
   letterSpacing?: number;
   features?: Record<string, boolean>;
+  /** The piece reads from the right. It must run one way throughout. */
+  rtl?: boolean;
 }
+
+/** Letters of scripts written from the right, which would otherwise be shaped that way. */
+const FROM_RIGHT =
+  /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+
+/** Brackets and quotes that turn round right to left, which fontkit leaves to its caller. */
+const PAIRS = "()[]{}<>«»‹›⟨⟩⁅⁆≤≥（）［］｛｝「」『』【】《》〈〉";
+const MIRRORED = new Map([...PAIRS].map((c, i) => [c, PAIRS[i % 2 ? i - 1 : i + 1]!]));
+/** Keeps a mirrored shape apart from the same shape read as itself. */
+const TURNED = 0x20000;
 
 export interface Shaped {
   font: string;
@@ -160,25 +172,46 @@ export class FontBook {
       else pieces.push({ face, text: char });
     }
     let pen = x;
+    // Right to left, the first piece lies furthest right.
+    if (style.rtl) pieces.reverse();
     const runs = pieces.map(({ face, text: part }): Shaped => {
       const { font } = face;
       const em = style.size / font.unitsPerEm;
       const spacing = style.letterSpacing ?? 0;
-      const shaped = font.layout(part, {
-        ...(spacing !== 0 && { liga: false, clig: false }),
-        ...style.features,
-      });
+      const turned = new Set<number>();
+      const drawn = style.rtl
+        ? [...part]
+            .map((c) => {
+              const other = MIRRORED.get(c);
+              if (other) turned.add(other.codePointAt(0)!);
+              return other ?? c;
+            })
+            .join("")
+        : part;
+      const shaped = font.layout(
+        drawn,
+        { ...(spacing !== 0 && { liga: false, clig: false }), ...style.features },
+        undefined,
+        undefined,
+        style.rtl ? "rtl" : FROM_RIGHT.test(part) ? "ltr" : undefined,
+      );
       const program = this.program(face);
       const glyphs = shaped.glyphs.map((glyph, i) => {
         const at = shaped.positions[i]!;
-        if (!program.glyphs.has(glyph.id)) {
-          program.glyphs.set(glyph.id, {
+        // A turned shape still stands for the character that was typed.
+        const [code] = glyph.codePoints;
+        const mirror = glyph.codePoints.length === 1 && turned.has(code!);
+        const id = mirror ? glyph.id + TURNED : glyph.id;
+        if (!program.glyphs.has(id)) {
+          program.glyphs.set(id, {
             advance: glyph.advanceWidth,
             path: outline(glyph),
-            unicode: String.fromCodePoint(...glyph.codePoints),
+            unicode: mirror
+              ? MIRRORED.get(String.fromCodePoint(code!))!
+              : String.fromCodePoint(...glyph.codePoints),
           });
         }
-        const placed = { id: glyph.id, x: pen + at.xOffset * em, y: y - at.yOffset * em };
+        const placed = { id, x: pen + at.xOffset * em, y: y - at.yOffset * em };
         pen += at.xAdvance * em + spacing;
         return placed;
       });

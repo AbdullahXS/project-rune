@@ -219,7 +219,7 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
   // A page's own buttons and links would take the Tab key otherwise.
   const onCanvas =
     (e.target as Element | null)?.ownerDocument?.documentElement?.dataset?.runeShell === "1" ||
-    e.target === document.body ||
+    (e.target as Node | null) === (e.target as Node | null)?.ownerDocument?.body ||
     (e.target as Element | null)?.classList?.contains("canvas-scroll") === true;
   if (e.key === "Tab" && (!onCanvas || !store.getState().selection)) return false;
   if (e.defaultPrevented || e.isComposing) return false;

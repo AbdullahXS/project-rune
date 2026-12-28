@@ -1,6 +1,7 @@
+import { visualIndices } from "@rune/graphics";
 import { describe, expect, it } from "vitest";
 import { pathSubpath } from "../src/geometry.ts";
-import { pathFrame, pathTable, separable, tokens, visualOrder } from "../src/units.ts";
+import { linePieces, pathFrame, pathTable, separable, tokens } from "../src/units.ts";
 import { wiggled } from "../src/wiggle.ts";
 
 describe("splitting text", () => {
@@ -21,8 +22,10 @@ describe("splitting text", () => {
   });
 
   it("orders right-to-left words from the right", () => {
-    expect(visualOrder(tokens("مرحبا بالعالم"))).toEqual([2, 1, 0]);
-    expect(visualOrder(tokens("hi مرحبا بالعالم yes"))).toEqual([0, 1, 4, 3, 2, 5, 6]);
+    const order = (line: string, base: "ltr" | "rtl") =>
+      visualIndices(linePieces(line, base).map((p) => p.level));
+    expect(order("مرحبا بالعالم", "rtl")).toEqual([2, 1, 0]);
+    expect(order("hi مرحبا بالعالم yes", "ltr")).toEqual([0, 1, 4, 3, 2, 5, 6]);
   });
 });
 

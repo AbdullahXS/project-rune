@@ -2,6 +2,7 @@
  * Text as separate pieces, for letter and word animators and text on a path. Laying out needs a 2D
  * context; placing the pieces at one moment is pure.
  */
+import { bidiLevels, bidiRuns, type Direction, hasRtl, visualIndices } from "@rune/graphics";
 import {
   type FrameContent,
   type Matrix,
@@ -11,7 +12,14 @@ import {
   unitWeights,
 } from "@rune/motion";
 import { type Box, pathSubpath, pointAt, type Subpath } from "./geometry.ts";
-import { applyFont, LETTER_SIZE, layoutText, letterPlaces, type TextContent } from "./text.ts";
+import {
+  applyFont,
+  clusters,
+  LETTER_SIZE,
+  layoutText,
+  letterPlaces,
+  type TextContent,
+} from "./text.ts";
 
 type Context = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 type Animator = Extract<FrameContent, { type: "text" }>["animators"][number];
@@ -27,6 +35,8 @@ export interface Atom {
   word: number;
   /** A whole word, drawn with its own letter spacing. */
   joined: boolean;
+  /** Drawn right to left, which also mirrors brackets. */
+  rtl?: boolean;
   emoji: boolean;
   /** What the glyphs cover, at `LETTER_SIZE` from the left end of the baseline. */
   ink: Box;
@@ -44,11 +54,10 @@ const EMOJI = /\p{Emoji_Presentation}|\uFE0F/u;
 /** Marks and emoji stay with their grapheme; they do not decide whether letters join. */
 const UNSHAPED = /[\p{M}\p{Cf}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}]/gu;
 const SEPARATE =
-  /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Armenian}\p{Script=Georgian}\p{N}\p{P}\p{S}\s]*$/u;
+  /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Hebrew}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Armenian}\p{Script=Georgian}\p{N}\p{P}\p{S}\s]*$/u;
 /** Whether a word's letters keep their shape on their own. */
 export const separable = (word: string) => SEPARATE.test(word.replace(UNSHAPED, ""));
 
-const RTL = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
 /** A line cut into words and the spaces between them, in reading order. */
@@ -65,24 +74,32 @@ export function tokens(line: string): { text: string; space: boolean }[] {
   });
 }
 
-/** Indices in the order they appear from left to right: runs of right-to-left words turn round. */
-export function visualOrder(list: { text: string; space: boolean }[]): number[] {
-  const order = list.map((_, i) => i);
-  let i = 0;
-  while (i < list.length) {
-    if (!RTL.test(list[i]?.text ?? "")) {
-      i++;
-      continue;
+export interface LinePiece {
+  text: string;
+  space: boolean;
+  /** Which word of the line, counted in reading order. */
+  word: number;
+  /** Odd levels read from the right. */
+  level: number;
+}
+
+/** The words and spaces of a line, cut again wherever the writing direction changes. */
+export function linePieces(line: string, base: Direction): LinePiece[] {
+  const runs = bidiRuns(line, bidiLevels(line, base), base);
+  const out: LinePiece[] = [];
+  let at = 0;
+  let word = 0;
+  for (const token of tokens(line)) {
+    const end = at + token.text.length;
+    for (const run of runs) {
+      const from = Math.max(at, run.start);
+      const to = Math.min(end, run.end);
+      if (from < to) out.push({ ...token, text: line.slice(from, to), word, level: run.level });
     }
-    let end = i;
-    for (let j = i + 1; j < list.length; j++) {
-      if (RTL.test(list[j]?.text ?? "")) end = j;
-      else if (!list[j]?.space) break;
-    }
-    order.splice(i, end - i + 1, ...order.slice(i, end + 1).reverse());
-    i = end + 1;
+    if (!token.space) word++;
+    at = end;
   }
-  return order;
+  return out;
 }
 
 const cache = new Map<string, AtomLayout>();
@@ -115,8 +132,11 @@ export function layoutAtoms(ctx: Context, content: TextContent, family: string):
   };
   font(0);
   const cap = (ctx.measureText("H").actualBoundingBoxAscent || LETTER_SIZE * 0.7) * ratio;
-  const ink = (piece: string, track: number): Box => {
+  const ink = (piece: string, track: number, direction: Direction = "ltr"): Box => {
     font(track);
+    ctx.direction = direction;
+    // A ligature, and a whole word as it is drawn, keep the shapes unspaced text has.
+    if (!track && (direction === "rtl" || [...piece].length > 1)) ctx.letterSpacing = "0px";
     const m = ctx.measureText(piece);
     return {
       x: -m.actualBoundingBoxLeft,
@@ -128,9 +148,85 @@ export function layoutAtoms(ctx: Context, content: TextContent, family: string):
   const atoms: Atom[] = [];
   const placedLines: AtomLayout["lines"] = [];
   let word = 0;
+
+  /**
+   * A line with right-to-left text. Its atoms are listed in reading order, so that animators go
+   * through them that way, and placed where the Unicode bidirectional order puts them.
+   */
+  const directedLine = (line: { text: string; y: number; rtl?: boolean }, index: number) => {
+    const pieces = linePieces(line.text, line.rtl ? "rtl" : "ltr");
+    const inside: { atoms: Omit<Atom, "x">[]; places: number[]; width: number }[] = [];
+    let words = word;
+    for (const piece of pieces) {
+      const rtl = piece.level % 2 === 1;
+      const direction = rtl ? "rtl" : "ltr";
+      const own: (typeof inside)[number] = { atoms: [], places: [], width: 0 };
+      inside.push(own);
+      const number = word + piece.word;
+      if (!piece.space) words = Math.max(words, number + 1);
+      const atom = (text: string, width: number, joined: boolean): Omit<Atom, "x"> => {
+        ctx.direction = direction;
+        const box = ink(text, joined ? tracking : 0, direction);
+        return {
+          text,
+          y: line.y,
+          width,
+          line: index,
+          word: number,
+          joined,
+          emoji: EMOJI.test(text),
+          ink: box,
+          ...(rtl && { rtl }),
+        };
+      };
+      if (piece.space || !separable(piece.text)) {
+        font(tracking);
+        ctx.direction = direction;
+        if (!tracking) ctx.letterSpacing = "0px";
+        own.width = ctx.measureText(piece.text).width * ratio;
+        if (!piece.space) {
+          own.atoms.push(atom(piece.text, own.width - spacing, true));
+          own.places.push(0);
+        }
+        continue;
+      }
+      const letters = letterPlaces(ctx, piece.text, content, family);
+      font(0);
+      const total = ctx.measureText(piece.text).width;
+      const count = letters.length;
+      letters.forEach((letter, i) => {
+        const next = letters[i + 1]?.x ?? total;
+        own.atoms.push(atom(letter.text, (next - letter.x) * ratio, false));
+        // Right to left, a letter lies as far from the right as it would from the left.
+        own.places.push(
+          rtl ? (total - next) * ratio + (count - 1 - i) * spacing : letter.x * ratio + i * spacing,
+        );
+      });
+      own.width = total * ratio + count * spacing;
+    }
+    const total = inside.reduce((sum, p) => sum + p.width, 0) - spacing;
+    const left = ((width ?? 0) - total) * share;
+    const starts: number[] = [];
+    let x = left;
+    for (const i of visualIndices(pieces.map((p) => p.level))) {
+      starts[i] = x;
+      x += (inside[i] as (typeof inside)[number]).width;
+    }
+    inside.forEach((piece, p) => {
+      piece.atoms.forEach((own, i) => {
+        atoms.push({ ...own, x: (starts[p] as number) + (piece.places[i] as number) });
+      });
+    });
+    placedLines.push({ x: left, width: total, y: line.y });
+    return words;
+  };
   lines.forEach((line, index) => {
+    if (line.rtl || hasRtl(line.text)) {
+      word = directedLine(line, index);
+      return;
+    }
     const list = tokens(line.text);
-    const plain = !RTL.test(line.text) && list.every((t) => t.space || separable(t.text));
+    const plain = list.every((t) => t.space || separable(t.text));
     // Each token's pieces with their places measured from the token's own left end.
     let whole: { text: string; x: number }[] = [];
     if (plain) whole = letterPlaces(ctx, line.text, content, family);
@@ -159,7 +255,7 @@ export function layoutAtoms(ctx: Context, content: TextContent, family: string):
         places.push(0);
       } else {
         const letters = plain ? [] : letterPlaces(ctx, token.text, content, family);
-        const count = plain ? [...new Intl.Segmenter().segment(token.text)].length : letters.length;
+        const count = plain ? clusters(ctx, token.text, content, family).length : letters.length;
         const own = plain ? whole.slice(at, at + count) : letters;
         const start = own[0]?.x ?? 0;
         font(0);
@@ -194,10 +290,10 @@ export function layoutAtoms(ctx: Context, content: TextContent, family: string):
     const left = ((width ?? 0) - total) * share;
     const starts: number[] = [];
     let x = left;
-    for (const i of visualOrder(list)) {
+    widths.forEach((w, i) => {
       starts[i] = x;
-      x += widths[i] as number;
-    }
+      x += w;
+    });
     pieces.forEach((inside, t) => {
       inside.forEach((atom, i) => {
         atoms.push({ ...atom, x: (starts[t] as number) + (offsets[t]?.[i] as number) });

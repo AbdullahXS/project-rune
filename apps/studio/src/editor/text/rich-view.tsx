@@ -2,7 +2,9 @@
 import {
   contentOfText,
   cssColor,
+  type Inherited,
   type RenderElement,
+  resolveDirection,
   textChildren,
   textClass,
   textTag,
@@ -39,13 +41,16 @@ function toReact(el: RenderElement | string, key: number): ReactNode {
   );
 }
 
-export const richMarkup = (node: TextNode) =>
-  textChildren(contentOfText(node), {
+export function richMarkup(node: TextNode, around?: Inherited) {
+  const flows = resolveDirection(node, around);
+  return textChildren(contentOfText(node), {
     color: cssColor,
     font: (value) => tokenOf(value, "font"),
     href: (href) => href,
     marks: true,
+    ...(flows.detected && { paragraphs: flows.dir ?? "ltr" }),
   });
+}
 
 /** Nodes whose words are being edited: their children belong to the edit until it ends. */
 export const editing = new Set<string>();
@@ -54,16 +59,24 @@ export const editing = new Set<string>();
 export function RichText({
   node,
   attrs,
+  around,
 }: {
   node: TextNode;
   attrs: Record<string, string>;
+  /** The writing direction the elements around it hand down. */
+  around?: Inherited;
 }): ReactNode {
   const extra = textClass(node);
   const drawn = useRef<ReactNode[]>([]);
-  if (!editing.has(node.id)) drawn.current = richMarkup(node).map(toReact);
+  if (!editing.has(node.id)) drawn.current = richMarkup(node, around).map(toReact);
+  const dir = resolveDirection(node, around).dir;
   return createElement(
     textTag(node),
-    { ...attrs, ...(extra && { className: `${attrs.className ?? ""} ${extra}`.trim() }) },
+    {
+      ...(dir && { dir }),
+      ...attrs,
+      ...(extra && { className: `${attrs.className ?? ""} ${extra}`.trim() }),
+    },
     ...drawn.current,
   );
 }

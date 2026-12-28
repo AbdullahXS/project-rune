@@ -46,6 +46,10 @@ export type LinkCreated = S["LinkCreated"];
 export type Delivery = S["DeliveryOut"];
 export type DeliveryDetail = S["DeliveryDetail"];
 export type DeliveryItem = S["ItemOut"];
+export type Material = S["Material"];
+export type FoundFile = S["FoundFile"];
+export type DeliverySource = S["SourceOut"];
+export type EarlierComment = S["EarlierComment"];
 export type DeliveryCreate = Body<S["DeliveryCreate"], "title" | "workspace_id">;
 export type Recipient = Body<S["Recipient"], "email">;
 export type Preset = S["PresetOut"];
@@ -61,6 +65,13 @@ export interface ItemFields {
   review_id?: string | null;
   width?: number | null;
   height?: number | null;
+  /** Of the project, when the file shows one page. */
+  page_id?: string | null;
+  scale?: number | null;
+  /** The Studio exporter, so that the file can be made again. */
+  export?: DeliverySource["export"];
+  /** Made again from the stored design of this delivered file. */
+  from_item_id?: string;
 }
 
 export function createProductionEndpoints(api: Api) {
@@ -296,6 +307,12 @@ export function createProductionEndpoints(api: Api) {
         call(() =>
           client.GET("/orgs/{org_id}/reviews/{review_id}/document", { params: inReview(o, id) }),
         ),
+      earlierComments: (o: string, id: string) =>
+        call(() =>
+          client.GET("/orgs/{org_id}/reviews/{review_id}/earlier-comments", {
+            params: inReview(o, id),
+          }),
+        ),
       decide: (o: string, id: string, decision: S["DecisionIn"]["decision"], note: string) =>
         call(() =>
           client.POST("/orgs/{org_id}/reviews/{review_id}/decision", {
@@ -398,6 +415,25 @@ export function createProductionEndpoints(api: Api) {
         form.append("file", file);
         return upload<DeliveryItem>(`/orgs/${o}/deliveries/${id}/items`, form, options);
       },
+      find: (org_id: string, sha256: string) =>
+        call(() =>
+          client.GET("/orgs/{org_id}/deliveries/by-hash/{sha256}", {
+            params: { path: { org_id, sha256 } },
+          }),
+        ),
+      source: (org_id: string, delivery_id: string, item_id: string) =>
+        call(() =>
+          client.GET("/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}/source", {
+            params: { path: { org_id, delivery_id, item_id } },
+          }),
+        ),
+      intended: (org_id: string, delivery_id: string, item_id: string, intended: boolean) =>
+        call(() =>
+          client.PUT("/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}/intended", {
+            params: { path: { org_id, delivery_id, item_id } },
+            body: { intended },
+          }),
+        ),
       removeItem: (org_id: string, delivery_id: string, item_id: string) =>
         call(() =>
           client.DELETE("/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}", {

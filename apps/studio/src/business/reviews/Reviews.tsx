@@ -9,6 +9,7 @@ import { DesignViewer, type Spot } from "../../share/viewer/DesignViewer.tsx";
 import { type NewComment, Threads, threads } from "../../share/viewer/Threads.tsx";
 import { useSnapshot } from "../../share/viewer/use-snapshot.ts";
 import { useSession } from "../../sync/hooks.ts";
+import { useLive } from "../../sync/presence.ts";
 import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { Sharing } from "../deliveries/Sharing.tsx";
 import type { SectionProps } from "../nav.ts";
@@ -37,6 +38,7 @@ import {
   Tools,
 } from "../ui.tsx";
 import { canEdit, isStaff, memberName, REVIEW_STATUS, shortDay } from "../work.ts";
+import { EarlierComments } from "./EarlierComments.tsx";
 import StartReview from "./StartReview.tsx";
 
 function ReviewList({ org }: { org: Org }) {
@@ -179,6 +181,7 @@ function Round({
   compare?: boolean;
 }) {
   const userId = useSession().user?.id;
+  const live = useLive();
   const workspaces = useWorkspaces(org.id);
   const document = useQuery({
     queryKey: keys.of(org.id, "review", review.id, "document"),
@@ -189,7 +192,7 @@ function Round({
   const comments = useQuery({
     queryKey: key,
     queryFn: () => unwrap(production.reviews.comments(org.id, review.id)),
-    refetchInterval: review.status === "open" ? 20_000 : false,
+    refetchInterval: review.status === "open" && !live ? 20_000 : false,
   });
   const action = useAction(key);
   const [active, setActive] = useState<string | null>(null);
@@ -423,6 +426,8 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
             ) : (
               <Round key={r.id} org={org} review={r} />
             )}
+
+            {r.previous_id ? <EarlierComments org={org} reviewId={r.id} /> : null}
 
             {me && r.status === "open" ? (
               <Section title="Your decision">

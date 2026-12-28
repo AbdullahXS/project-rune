@@ -7,6 +7,7 @@ import {
 } from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
 import { isWideFile } from "../../raw/wide.ts";
+import { widthsOf } from "../../stock/font/widths.ts";
 import type { EncodeJob } from "./encode.worker.ts";
 import { importMedia } from "./media-import.ts";
 import { importSceneFile } from "./scene-import.ts";
@@ -175,6 +176,7 @@ export async function importFont(file: File): Promise<ImportResult<FontAsset>> {
   } catch {
     return fail("could not be read as a font.");
   }
+  const widths = await widthsOf(bytes).catch(() => undefined);
   const info = await getPlatform().blobs.put(bytes, mime);
   return {
     ok: true,
@@ -182,6 +184,7 @@ export async function importFont(file: File): Promise<ImportResult<FontAsset>> {
       id: createId("a"),
       kind: "font",
       name: assetName(file.name),
+      ...(widths && { widths: [...widths] }),
       storage: { key: `local/${info.sha256}`, mime, bytes: info.size, sha256: info.sha256 },
     },
   };

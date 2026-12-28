@@ -314,9 +314,22 @@ export class Assembly {
       if (run) out.push(`[${run}] TJ`);
       run = "";
     };
+    // A shape that stands for no character, such as the dots an Arabic font draws by themselves,
+    // is drawn as a shape: as text, readers would make up a character for it.
+    const marks: string[] = [];
     for (const glyph of item.glyphs) {
       const shape = glyphs.get(glyph.id);
       if (!shape) continue;
+      if (!shape.unicode) {
+        const s = item.size / unitsPerEm;
+        if (shape.path.length) {
+          const matrix = [s, 0, (item.skew ?? 0) * s, -s, glyph.x, glyph.y].map((v) =>
+            Number(v.toFixed(6)),
+          );
+          marks.push(`q ${matrix.join(" ")} cm`, pathData(shape.path), "f", "Q");
+        }
+        continue;
+      }
       let id = font.map.get(glyph.id);
       if (id === undefined) {
         id = font.map.size + 1;
@@ -334,7 +347,7 @@ export class Assembly {
       pen = glyph.x + (width / 1000) * item.size;
     }
     flush();
-    out.push("ET", "Q");
+    out.push("ET", ...marks, "Q");
     return out.join("\n");
   }
 

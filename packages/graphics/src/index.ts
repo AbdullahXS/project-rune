@@ -1,4 +1,5 @@
 export * from "./anchors.ts";
+export * from "./bidi.ts";
 export * from "./blend.ts";
 export * from "./brush.ts";
 export * from "./color.ts";

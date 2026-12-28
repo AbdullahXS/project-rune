@@ -1,6 +1,7 @@
-import type { RuneDocument } from "@rune/document";
+import type { RuneDocument, Vec3 } from "@rune/document";
 import type { Mesh } from "@rune/mesh";
 import type { SceneFrame } from "@rune/motion";
+import type { SceneGuides } from "./scene/guides.ts";
 import type { SceneBox, SceneRay } from "./scene/pick.ts";
 import type { Body } from "./scene/solids/meshes.ts";
 import type { TraceOptions } from "./trace/options.ts";
@@ -86,6 +87,11 @@ export interface RenderOptions {
    * reached; before that, the usual one.
    */
   traced?: TraceOptions;
+  /** A measured floor and outlines over one scene layer, for whoever works on it. */
+  guides?: LayerGuides;
+}
+export interface LayerGuides extends SceneGuides {
+  layerId: string;
 }
 
 export interface Renderer {
@@ -108,6 +114,8 @@ export interface Renderer {
   reopenFootage(): void;
   /** The object of a scene a ray meets first. Text, drawings and models must be prepared. */
   pick(scene: SceneFrame, ray: SceneRay): string | null;
+  /** The same, with the place where the ray meets it. */
+  meet(scene: SceneFrame, ray: SceneRay): { id: string; point: Vec3 } | null;
   /** The box around one copy of an object, in the object's own space. */
   boxOf(scene: SceneFrame, objectId: string): SceneBox | null;
   /** An object as a mesh to edit, with its materials, before its modifiers or after them. */

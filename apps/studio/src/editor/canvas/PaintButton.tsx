@@ -55,7 +55,7 @@ export function PaintButton({
           {label}
         </Tooltip>
       </TooltipTrigger>
-      <Popover className="paint-popover" placement="bottom" offset={8}>
+      <Popover className="pop paint-popover" placement="bottom" offset={8}>
         <Dialog aria-label={label}>
           {({ close }) => (
             <>

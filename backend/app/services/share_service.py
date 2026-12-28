@@ -5,12 +5,13 @@ Identities here are self-declared and always presented as unverified.
 """
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.models import DeliveryEvent, ReviewComment, Reviewer
+from app.models import Delivery, DeliveryEvent, ReviewComment, Reviewer
 from app.repositories import base as repo
 from app.repositories import delivery as delivery_repo
 from app.repositories import review as review_repo
@@ -26,7 +27,22 @@ from app.services.activity_service import notify, record_activity
 from app.storage import Storage
 
 
-async def describe(session: AsyncSession, token: str, passcode: str | None) -> dict[str, Any]:
+async def _delivery(
+    session: AsyncSession, share: ShareContext, latest: bool
+) -> tuple[Delivery, datetime | None]:
+    """The linked delivery, or with `latest` its newest version, and when it was replaced.
+
+    The way to the newest version is the old link itself, so it ends with that link.
+    A version sent with `old_links` off is not mentioned at all."""
+    newest = await delivery_service.newest_version(session, share.delivery, for_links=True)
+    if newest is None:
+        return share.delivery, None
+    return (newest[0], None) if latest else (share.delivery, newest[1])
+
+
+async def describe(
+    session: AsyncSession, token: str, passcode: str | None, latest: bool = False
+) -> dict[str, Any]:
     share = await access.authorize_share(session, token, passcode)
     link = share.link
     out: dict[str, Any] = {
@@ -51,8 +67,9 @@ async def describe(session: AsyncSession, token: str, passcode: str | None) -> d
             "due_date": review.due_date,
         }
         return out
-    delivery = share.delivery
+    delivery, replaced_at = await _delivery(session, share, latest)
     out["delivery"] = {
+        "replaced_at": replaced_at,
         "title": delivery.title,
         "message": delivery.message,
         "sent_at": delivery.sent_at,
@@ -212,14 +229,14 @@ async def decide(
 
 
 async def _record(
-    session: AsyncSession, share: ShareContext, kind: str, item_id: uuid.UUID | None = None,
-    name: str = "", email: str = "",
+    session: AsyncSession, share: ShareContext, delivery: Delivery, kind: str,
+    item_id: uuid.UUID | None = None, name: str = "", email: str = "",
 ) -> DeliveryEvent:  # fmt: skip
     return await repo.add(
         session,
         DeliveryEvent(
             org_id=share.org.id,
-            delivery_id=share.delivery.id,
+            delivery_id=delivery.id,
             kind=kind,
             link_id=share.link.id,
             item_id=item_id,
@@ -230,11 +247,10 @@ async def _record(
 
 
 async def _downloaded(
-    session: AsyncSession, share: ShareContext, item_id: uuid.UUID | None
+    session: AsyncSession, share: ShareContext, delivery: Delivery, item_id: uuid.UUID | None
 ) -> None:
-    delivery = share.delivery
     first = not await delivery_repo.link_event(session, delivery.id, share.link.id, "downloaded")
-    await _record(session, share, "downloaded", item_id)
+    await _record(session, share, delivery, "downloaded", item_id)
     if first:
         who = share.link.recipient_name or share.link.recipient_email or "Someone with the link"
         await notify(
@@ -264,19 +280,22 @@ async def download_item(
     token: str,
     passcode: str | None,
     item_id: uuid.UUID,
+    latest: bool = False,
 ) -> tuple[bytes, str, str]:
     share = await access.authorize_share(session, token, passcode, "download")
-    file = await delivery_service.item_file(session, storage, share.delivery, item_id)
-    await _downloaded(session, share, item_id)
+    delivery, _ = await _delivery(session, share, latest)
+    file = await delivery_service.item_file(session, storage, delivery, item_id)
+    await _downloaded(session, share, delivery, item_id)
     return file
 
 
 async def download_archive(
-    session: AsyncSession, token: str, passcode: str | None
+    session: AsyncSession, token: str, passcode: str | None, latest: bool = False
 ) -> tuple[str, str]:
     share = await access.authorize_share(session, token, passcode, "download")
-    found = await delivery_service.archive_of(session, share.delivery)
-    await _downloaded(session, share, None)
+    delivery, _ = await _delivery(session, share, latest)
+    found = await delivery_service.archive_of(session, delivery)
+    await _downloaded(session, share, delivery, None)
     return found
 
 
@@ -286,18 +305,18 @@ async def receipt(
     passcode: str | None,
     name: str | None,
     email: str | None,
+    latest: bool = False,
 ) -> DeliveryEvent:
     """The recipient confirms they have the files. Once per link."""
     share = await access.authorize_share(session, token, passcode)
     # Lock the delivery so two confirmations cannot both be recorded.
-    delivery = await repo.get_in_org(
-        session, type(share.delivery), share.org.id, share.delivery.id, for_update=True
-    )
+    shown, _ = await _delivery(session, share, latest)
+    delivery = await repo.get_in_org(session, Delivery, share.org.id, shown.id, for_update=True)
     existing = await delivery_repo.link_event(session, delivery.id, share.link.id, "received")
     if existing is not None:
         return existing
     shown_name, shown_email = _identity(share, name, email)
-    event = await _record(session, share, "received", None, shown_name, shown_email)
+    event = await _record(session, share, delivery, "received", None, shown_name, shown_email)
     await record_activity(
         session,
         org_id=share.org.id,

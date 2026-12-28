@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import { api, type SessionState } from "../api/client.ts";
 import type { SyncStatus } from "./engine.ts";
 import { getSyncEngine } from "./instance.ts";
+import { live } from "./live.ts";
 
 export function useSession(): SessionState {
   return useStore(api.session);
@@ -29,8 +30,20 @@ export function useSyncLifecycle(): void {
     };
     const unsubscribe = api.session.subscribe((s) => {
       const signedIn = s.status === "signedIn";
-      if (signedIn && !wasSignedIn) void catchUp();
+      if (signedIn && !wasSignedIn) {
+        void catchUp();
+        live.start();
+      }
+      if (!signedIn) live.stop();
       wasSignedIn = signedIn;
+    });
+    if (api.isSignedIn()) live.start();
+    // A project saved elsewhere reaches its untouched copy here without waiting.
+    let pulling: ReturnType<typeof setTimeout> | undefined;
+    const stopHearing = live.subscribe((e) => {
+      if (e.topic !== "project") return;
+      clearTimeout(pulling);
+      pulling = setTimeout(() => void engine.refreshClean(), 1000);
     });
     const onOnline = () => void catchUp();
     // Coming back to the tab, at most once a minute.
@@ -42,6 +55,9 @@ export function useSyncLifecycle(): void {
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       unsubscribe();
+      stopHearing();
+      clearTimeout(pulling);
+      live.stop();
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisible);
     };

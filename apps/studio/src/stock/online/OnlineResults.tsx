@@ -2,12 +2,17 @@
  * Results from online sources for the last submitted search. Nothing is asked of any source until
  * `query` holds words the person has submitted.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useEditorStore } from "../../editor/store-context.tsx";
-import { Button, Dialog } from "../../ui/primitives.tsx";
+import { Button, Dialog, Segmented } from "../../ui/primitives.tsx";
+import { type Target, targetOf } from "../fit/frame.ts";
+import { order, reason } from "../fit/measure.ts";
+import { keyOf, usePictures } from "../fit/use-pictures.ts";
 import type { StockKind } from "../kinds.ts";
+import { useTry } from "../try/use-try.ts";
 import { warningFor } from "./licence.ts";
 import { OnlineError } from "./net.ts";
+import { usePreviews } from "./previews.ts";
 import { type Answer, searchOnline } from "./search.ts";
 import { type Source, sourcesFor } from "./sources.ts";
 import { Thumb } from "./Thumb.tsx";
@@ -34,7 +39,19 @@ interface Choice {
   how: "place" | "keep";
 }
 
-export default function OnlineResults({ kind, query }: { kind: StockKind; query: string }) {
+export default function OnlineResults({
+  kind,
+  query,
+  onTrying,
+  onPlacedInFrame,
+}: {
+  kind: StockKind;
+  query: string;
+  /** A result is being shown in the design: the panel makes way for it. */
+  onTrying: (trying: boolean) => void;
+  /** It went into the selected frame: the panel goes, to show it. */
+  onPlacedInFrame: () => void;
+}) {
   const store = useEditorStore();
   const online = useOnline();
   const sources = sourcesFor(kind);
@@ -50,6 +67,10 @@ export default function OnlineResults({ kind, query }: { kind: StockKind; query:
   const [asking, setAsking] = useState<Choice | null>(null);
   const [note, setNote] = useState("");
   const downloads = useRef<AbortController | null>(null);
+  // Chosen when the panel opened: what is selected does not change while it is open.
+  const [target] = useState<Target | null>(() => (kind === "pictures" ? targetOf(store) : null));
+  const [view, setView] = useState<"fit" | "source">("fit");
+  const previews = usePreviews(key);
 
   useEffect(() => {
     downloads.current = new AbortController();
@@ -67,18 +88,37 @@ export default function OnlineResults({ kind, query }: { kind: StockKind; query:
     return () => stop.abort();
   }, [kind, asked, key, online]);
 
+  const answers = found.key === key ? found.answers : new Map<string, Answer>();
+  // Every picture found, the sources taking turns, so that none leads for being quicker.
+  const pictures = useMemo(() => {
+    if (kind !== "pictures" || found.key !== key) return [];
+    const lists = sourcesFor(kind).map((source) => {
+      const answer = found.answers.get(source.id);
+      return answer?.state === "done" ? answer.results : [];
+    });
+    const longest = Math.max(0, ...lists.map((l) => l.length));
+    return Array.from({ length: longest }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat();
+  }, [kind, found, key]);
+  const seen = usePictures(pictures, target, previews);
+  const attempting = useTry(target, previews, onTrying);
+  const ranked = useMemo(() => order(pictures, (r) => seen.get(keyOf(r))?.fit), [pictures, seen]);
+  // The order stands still while results are being tried.
+  const held = useRef<Result[]>([]);
+  if (!attempting.trying) held.current = ranked;
+  const best = target !== null && view === "fit";
+
   if (!asked || !sources.length) return null;
   if (!online) return <p className="hint online-note">Offline</p>;
 
-  const answers = found.key === key ? found.answers : new Map<string, Answer>();
-
   const fetchIt = async ({ result, how }: Choice) => {
+    attempting.stop();
     setAsking(null);
     setWorking(`${result.source}:${result.id}`);
     setNote(`Downloading ${result.name}`);
     const signal = downloads.current?.signal;
     try {
-      await take(store, result, how, { signal });
+      await take(store, result, how, { signal }, target);
+      if (how === "place" && target) return onPlacedInFrame();
       setNote(how === "place" ? `Placed ${result.name}` : `${result.name} is in Assets`);
     } catch (error) {
       if (signal?.aborted) return;
@@ -95,12 +135,39 @@ export default function OnlineResults({ kind, query }: { kind: StockKind; query:
   };
 
   const item = (result: Result) => {
-    const id = `${result.source}:${result.id}`;
+    const id = keyOf(result);
     const by = [result.author, result.licence.name].filter(Boolean).join(" · ");
     const place = canPlace(result);
+    const known = seen.get(id);
+    const why = best ? reason(known?.fit) : "";
+    const thumb = <Thumb result={result} previews={previews} />;
     return (
-      <li key={id} className="online-item" title={[result.name, by, result.caution].join("\n")}>
-        <Thumb result={result} />
+      <li
+        key={id}
+        className="online-item"
+        title={[result.name, by, result.caution].filter(Boolean).join("\n")}
+      >
+        {target && place ? (
+          <button
+            type="button"
+            className="online-try"
+            data-try=""
+            aria-label={`Try ${result.name}`}
+            disabled={working !== null}
+            onFocus={() => attempting.show(result)}
+            onClick={() => choose({ result, how: "place" })}
+          >
+            {thumb}
+          </button>
+        ) : (
+          thumb
+        )}
+        {why ? <span className="online-why">{why}</span> : null}
+        {known?.usedBefore ? (
+          <span className="online-used" title={`Used before: ${known.usedBefore}`}>
+            Used before: {known.usedBefore}
+          </span>
+        ) : null}
         <span className="online-name">{result.name}</span>
         <span className="online-by">{by}</span>
         {result.caution ? <span className="online-by">{result.caution}</span> : null}
@@ -108,7 +175,7 @@ export default function OnlineResults({ kind, query }: { kind: StockKind; query:
           {place ? (
             <Button
               variant="ghost"
-              aria-label={`Place ${result.name} on page`}
+              aria-label={`Place ${result.name} ${target ? "in frame" : "on page"}`}
               isDisabled={working !== null}
               onPress={() => choose({ result, how: "place" })}
             >
@@ -168,12 +235,46 @@ export default function OnlineResults({ kind, query }: { kind: StockKind; query:
     );
   };
 
+  const waiting = sources.some((s) => (answers.get(s.id)?.state ?? "waiting") === "waiting");
+  const merged = (
+    <section aria-label="Best fit" aria-busy={waiting}>
+      {sources.map((source) => {
+        const answer = answers.get(source.id);
+        return answer?.state === "failed" ? (
+          <p key={source.id} className="online-failed">
+            {source.name}: {answer.message}
+            <Button variant="ghost" onPress={() => setAttempt((n) => n + 1)}>
+              Try again
+            </Button>
+          </p>
+        ) : null;
+      })}
+      {held.current.length ? (
+        <ul className="online-grid">{held.current.map(item)}</ul>
+      ) : (
+        <p className="hint">{waiting ? "Searching…" : "Nothing found"}</p>
+      )}
+    </section>
+  );
+
   return (
-    <div className="online">
+    // biome-ignore lint/a11y/noStaticElementInteractions: arrows and Escape, for the buttons inside
+    <div className="online" onKeyDown={attempting.onKeyDown} onBlur={attempting.onBlur}>
       <p className="online-note" role="status">
         {note}
       </p>
-      {sources.map(section)}
+      {target ? (
+        <Segmented
+          label="Order"
+          value={view}
+          onChange={setView}
+          options={[
+            { id: "fit", label: "Best fit" },
+            { id: "source", label: "By source" },
+          ]}
+        />
+      ) : null}
+      {best ? merged : sources.map(section)}
       <Dialog
         title={asking?.result.licence.name ?? "Licence"}
         isOpen={asking !== null}

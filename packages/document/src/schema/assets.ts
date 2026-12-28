@@ -36,6 +36,11 @@ export const AssetCreditSchema = z.strictObject({
     .regex(/^https:\/\/[^\s<>"']+$/)
     .optional(),
   license: z.string().max(200).optional(),
+  /** The last day the licence allows its use, as YYYY-MM-DD, when it has an end. */
+  until: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   /** The day the file was downloaded, as YYYY-MM-DD. */
   retrieved: z
     .string()
@@ -158,6 +163,11 @@ export const FontAssetSchema = z.strictObject({
     sha256: StorageRefSchema.shape.sha256,
   }),
   credit: AssetCreditSchema.optional(),
+  /**
+   * Advance widths of the printable ASCII characters in thousandths of the size, kept so that a
+   * device without the file can order substitutes by the lines they would move.
+   */
+  widths: z.array(z.number().int().min(0).max(8000)).length(95).optional(),
 });
 
 /** Files that play. They can be far larger than pictures, so they are read in pieces. */

@@ -1,6 +1,6 @@
 /** Every family set in itself; pointing at one tries it on the canvas. */
 import type { FontAsset } from "@rune/document";
-import { Check, ChevronDown, Search, Upload } from "lucide-react";
+import { Check, ChevronDown, Upload } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FONT_ACCEPT, importFont } from "../../features/assets/import.ts";
 import { getPlatform } from "../../platform/index.ts";
@@ -159,11 +159,10 @@ function FontList({ ctx, close }: { ctx: TypeCtx; close: () => void }) {
   return (
     <>
       <div className="tx-search">
-        <Search size={14} strokeWidth={1.5} aria-hidden />
         <input
           // biome-ignore lint/a11y/noAutofocus: opening the list is the wish to search it
           autoFocus
-          className="input"
+          className="input input-search"
           role="combobox"
           aria-label="Search fonts"
           aria-expanded

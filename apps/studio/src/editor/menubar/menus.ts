@@ -1,6 +1,9 @@
 /** What the menu bar offers right now. Read afresh each time a menu opens. */
 import { engineSettings } from "../../engine/settings.ts";
 import { openHelp } from "../../help/HelpHost.tsx";
+import { insertForm } from "../../publish/insert-form.ts";
+import { ITEM_NAMES, ITEMS, type Item } from "../../second-window/saved.ts";
+import { closed, second, toggleItem } from "../../second-window/window.ts";
 import {
   type EditorStore,
   selectCanRedo,
@@ -63,6 +66,7 @@ export interface MenuHost {
   back(): void;
   exportProject(): void;
   exportRune(): void;
+  publish(): void;
   about(): void;
   settings(): void;
   errorLog(): void;
@@ -139,7 +143,7 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
       .map((p) => ({
         id: `panel-${p.id}`,
         label: p.title,
-        disabled: composing,
+        disabled: composing && p.id !== "find",
         run: () => s.openPanel(p.id),
       }));
 
@@ -186,6 +190,7 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
           { id: "save", label: "Save now", run: () => void s.flush() },
           { id: "export", label: "Export…", disabled: composing, run: host.exportProject },
           { id: "export-rune", label: "Export .rune", run: host.exportRune },
+          { id: "publish", label: "Publish…", disabled: composing, run: host.publish },
         ],
         [{ id: "back", label: "Close project", run: host.back }],
       ];
@@ -300,6 +305,16 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
           ...tool("image"),
           ...tool("button"),
           ...tool("divider"),
+          ...(s.doc.meta.kind === "website"
+            ? [
+                {
+                  id: "contact-form",
+                  label: "Contact form",
+                  disabled: off,
+                  run: () => void insertForm(store),
+                },
+              ]
+            : []),
         ],
         [
           {
@@ -352,7 +367,11 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
       ];
     }
     case "window": {
-      const shown = (side: "left" | "right") => (narrow() ? s.drawer === side : !s.hidden[side]);
+      const { win, items } = second.getState();
+      const away = (item: Item) => Boolean(win) && items.includes(item);
+      const shown = (side: "left" | "right") =>
+        !away(side === "left" ? "layers" : "inspector") &&
+        (narrow() ? s.drawer === side : !s.hidden[side]);
       const { side } = arrangementOf(workspace);
       return [
         [
@@ -360,12 +379,14 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
             id: "sidebar",
             label: "Sidebar",
             checked: shown("left"),
+            disabled: away("layers"),
             run: () => s.togglePanel("left"),
           },
           {
             id: "inspector",
             label: "Inspector",
             checked: shown("right"),
+            disabled: away("inspector"),
             run: () => s.togglePanel("right"),
           },
           {
@@ -385,6 +406,21 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
             disabled: composing,
             run: () => s.openPanel(s.panel === p.id ? null : p.id),
           })),
+        [
+          {
+            id: "second-window",
+            label: "Second window",
+            items: [
+              ...ITEMS.filter((item) => item !== "timeline" || composing).map((item) => ({
+                id: `second-${item}`,
+                label: ITEM_NAMES[item],
+                checked: away(item),
+                run: () => toggleItem(item),
+              })),
+              { id: "second-back", label: "Bring back", disabled: !win, run: closed },
+            ],
+          },
+        ],
         [
           ...panelMoves(store).map(({ id: key, label, run }) => ({ id: key, label, run })),
           {

@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import ValidationError
 
 from app.api.deps import CurrentUser, SessionDep, SettingsDep, StorageDep, default_rate_limit
@@ -13,12 +13,15 @@ from app.schemas.delivery import (
     DeliveryOut,
     DeliveryPage,
     DeliveryUpdate,
+    FoundFile,
+    IntendedIn,
     ItemMeta,
     ItemOut,
     SendIn,
     SentOut,
+    SourceOut,
 )
-from app.services import delivery_service
+from app.services import delivery_service, file_lookup
 
 router = APIRouter(
     prefix="/orgs/{org_id}/deliveries",
@@ -57,6 +60,18 @@ async def list_deliveries(
     )
 
 
+@router.get("/by-hash/{sha256}")
+async def find_file(
+    org_id: uuid.UUID,
+    sha256: Annotated[str, Path(pattern="^[0-9a-f]{64}$")],
+    user: CurrentUser,
+    session: SessionDep,
+) -> list[FoundFile]:
+    """Which delivered file this is. The file is hashed on the device and never sent here."""
+    rows = await file_lookup.find(session, user.id, org_id, sha256)
+    return [FoundFile.model_validate(r) for r in rows]
+
+
 @router.get("/{delivery_id}")
 async def get_delivery(
     org_id: uuid.UUID, delivery_id: uuid.UUID, user: CurrentUser, session: SessionDep
@@ -90,7 +105,19 @@ async def delete_delivery(
 @router.post(
     "/{delivery_id}/items",
     status_code=201,
-    openapi_extra=multipart_schema(("name", "project_id", "review_id", "width", "height")),
+    openapi_extra=multipart_schema(
+        (
+            "name",
+            "project_id",
+            "review_id",
+            "width",
+            "height",
+            "page_id",
+            "scale",
+            "export",
+            "from_item_id",
+        )
+    ),
 )
 async def add_item(
     org_id: uuid.UUID,
@@ -132,6 +159,21 @@ async def remove_item(
     return Response(status_code=204)
 
 
+@router.put("/{delivery_id}/items/{item_id}/intended", status_code=204)
+async def set_intended(
+    org_id: uuid.UUID,
+    delivery_id: uuid.UUID,
+    item_id: uuid.UUID,
+    body: IntendedIn,
+    user: CurrentUser,
+    session: SessionDep,
+) -> Response:
+    await delivery_service.set_intended(
+        session, user.id, org_id, delivery_id, item_id, body.intended
+    )
+    return Response(status_code=204)
+
+
 @router.get("/{delivery_id}/items/{item_id}/download", response_class=Response)
 async def download_item(
     org_id: uuid.UUID,
@@ -145,6 +187,19 @@ async def download_item(
         session, storage, user.id, org_id, delivery_id, item_id
     )
     return file_response(data, mime, filename, attachment=True)
+
+
+@router.get("/{delivery_id}/items/{item_id}/source")
+async def item_source(
+    org_id: uuid.UUID,
+    delivery_id: uuid.UUID,
+    item_id: uuid.UUID,
+    user: CurrentUser,
+    session: SessionDep,
+) -> SourceOut:
+    return SourceOut.model_validate(
+        await delivery_service.item_source(session, user.id, org_id, delivery_id, item_id)
+    )
 
 
 @router.get("/{delivery_id}/archive", response_class=Response)
@@ -184,5 +239,6 @@ async def send_delivery(
         [r.model_dump() for r in body.recipients],
         body.override_reason,
         body.link_expires_in_days,
+        body.old_links,
     )
     return SentOut(**DeliveryOut.model_validate(delivery).model_dump(), links=links)

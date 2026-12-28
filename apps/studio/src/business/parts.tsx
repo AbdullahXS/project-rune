@@ -1,6 +1,7 @@
 /** Small pieces used across production, reviews and deliveries. */
 import { useState } from "react";
 import { localChosen } from "../api/local.ts";
+import { QrCode, qrPath } from "../features/account/QrCode.tsx";
 import { Button, Dialog } from "../ui/primitives.tsx";
 import { useSite } from "./query.ts";
 
@@ -15,6 +16,13 @@ export const LocalLinkNote = () =>
     </p>
   ) : null;
 
+/** The same code as a file for print: vectors, black on white, with its quiet border. */
+export function qrSvg(url: string): Blob {
+  const { size, path } = qrPath(url);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="40mm" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+  return new Blob([svg], { type: "image/svg+xml" });
+}
+
 /** Share links are shown once: the server keeps only a hash. */
 export function IssuedLinks({
   links,
@@ -25,6 +33,8 @@ export function IssuedLinks({
 }) {
   const site = useSite();
   const [copied, setCopied] = useState<string | null>(null);
+  const [code, setCode] = useState<string | null>(null);
+  const toggle = (token: string) => (shown: string | null) => (shown === token ? null : token);
   return (
     <Dialog title="Share links" isOpen onOpenChange={(o) => !o && onClose()}>
       <LocalLinkNote />
@@ -53,6 +63,19 @@ export function IssuedLinks({
             >
               {copied === l.token ? "Copied" : "Copy"}
             </Button>
+            <Button aria-expanded={code === l.token} onPress={() => setCode(toggle(l.token))}>
+              QR code
+            </Button>
+            {code === l.token ? (
+              <>
+                <QrCode text={shareUrl(site, l.token)} label={`QR code for ${l.who}`} />
+                <Button
+                  onPress={() => void saveBlob(qrSvg(shareUrl(site, l.token)), "QR code.svg")}
+                >
+                  Save SVG
+                </Button>
+              </>
+            ) : null}
           </li>
         ))}
       </ul>

@@ -13,6 +13,7 @@
   border-right: 1px solid var(--border);
 }
 .stock-kinds button:not(.btn) {
+  position: relative;
   flex: none;
   height: var(--control);
   padding: 0 8px;
@@ -27,6 +28,18 @@
 }
 .stock-kinds button[aria-current="page"] {
   background: var(--accent-bg);
+}
+/* What other kinds of work use more. */
+.stock-kinds [data-rest] {
+  margin-top: 17px;
+}
+.stock-kinds [data-rest]::before {
+  position: absolute;
+  top: -9px;
+  right: 8px;
+  left: 8px;
+  border-top: 1px solid var(--border);
+  content: "";
 }
 .stock-kinds .btn {
   margin-top: auto;
@@ -48,12 +61,6 @@
 .stock-search input {
   flex: 1;
   min-width: 0;
-  height: var(--control);
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--fill);
-  color: var(--text);
 }
 .stock-note {
   margin: 0;
@@ -169,4 +176,24 @@
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
+}
+/* A result is being tried: the panel shrinks to a strip, so that the design can be seen. */
+.overlay:has(.stock[data-trying]) {
+  background: transparent;
+  align-items: end;
+}
+.overlay:has(.stock[data-trying]) .sheet {
+  height: min(264px, 40vh);
+}
+.stock[data-trying]
+  :is(
+    .stock-kinds,
+    .stock-search,
+    section[aria-label="Built in"],
+    section[aria-label="From packs"]
+  ) {
+  display: none;
+}
+.stock[data-trying] {
+  grid-template-columns: minmax(0, 1fr);
 }

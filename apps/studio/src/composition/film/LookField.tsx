@@ -52,7 +52,7 @@ export function LookField({
             <span>{now?.name ?? "Choose"}</span>
             <ChevronDown size={12} aria-hidden />
           </RacButton>
-          <Popover className="comp-popover comp-effects" placement="bottom end" offset={4}>
+          <Popover className="pop comp-popover comp-effects" placement="bottom end" offset={4}>
             <RacDialog aria-label="Looks" className="comp-effects-body">
               {({ close }) => (
                 <>

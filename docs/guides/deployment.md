@@ -33,6 +33,17 @@ Leave these empty and the app says "not configured" where they would be used.
 
 `AI_ORIGINS` lists the AI services people may use in a browser with a key of their own, by default Anthropic and OpenAI. Requests go from their browser straight to the service; this server sees neither key nor text. Set it to an empty value to allow none.
 
+## Publishing websites
+
+Off until you give it an address; Studio then says "Not set up".
+
+1. Register a domain of its own for published pages, not Studio's and not a subdomain of it, and point it at this server.
+2. In `infrastructure/.env`: `PUBLISH_URL=https://sites.example.net` and `PUBLISH_ADDRESS=sites.example.net`.
+3. `docker compose up -d`. The `publish` service serves the sites; Caddy gets the certificate.
+4. Put `https://sites.example.net/_report` where visitors can find it (your terms or contact page), and look at the reports: `docker compose exec publish python -m app.publish_admin reports`. `takedown <name>` closes a page for good, `restore <name>` allows it again.
+
+On a development machine: start `uv run uvicorn app.publishing:app_from_env --factory --port 8040` beside the API, with `PUBLISH_URL=http://sites.localhost:8040` and `PUBLISH_CHECK_URL=http://127.0.0.1:8040` for both.
+
 ## Update
 
 ```bash

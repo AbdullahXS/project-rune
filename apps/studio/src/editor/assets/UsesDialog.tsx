@@ -125,7 +125,7 @@ export function UsesDialog({ assetId, onClose }: { assetId: string; onClose: () 
                   setWithout(set);
                 }}
               >
-                <span className="uses-box">
+                <span className="tick-box">
                   <Check size={12} strokeWidth={2.5} aria-hidden />
                 </span>
               </Checkbox>

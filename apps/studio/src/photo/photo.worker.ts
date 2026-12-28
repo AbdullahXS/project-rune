@@ -301,10 +301,11 @@ const jobs: { [K in keyof Jobs]: (...args: Parameters<Jobs[K]>) => Promise<Retur
     },
     async openPsd(file) {
       const { readPsd } = await import("@rune/raster/psd");
-      const { picture: made, active, notes } = readPsd(new Uint8Array(await file.arrayBuffer()));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const { picture: made, active, changes, kept } = readPsd(bytes);
       checkSize(made.width, made.height);
       open().replace("Open PSD", made, active);
-      return notes;
+      return { changes, kept };
     },
     async finish() {
       const e = open();

@@ -13,7 +13,7 @@ from app.models import Activity, Notification, NotificationPreference
 from app.repositories import activity as activity_repo
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
-from app.services import access, events
+from app.services import access, events, live
 from app.services.pagination import decode_cursor, page
 
 # Kinds a person can switch off; the value says whether they also go out by email.
@@ -27,6 +27,7 @@ NOTIFICATION_KINDS = {
     "delivery.sent": True,
     "delivery.downloaded": True,
     "request.updated": False,
+    "form_message": True,
 }
 # What guests may see in the activity feed; production events stay internal.
 GUEST_OBJECT_TYPES = ("request", "review", "project", "resource", "workspace")
@@ -42,6 +43,7 @@ async def record_activity(
     object_id: uuid.UUID,
     workspace_id: uuid.UUID | None = None,
     meta: dict[str, Any] | None = None,
+    staff_only: bool = False,
 ) -> None:
     """Pass workspace_id whenever the object lives in one: it limits who can read the event.
     Do not put personal data in `meta`."""
@@ -58,6 +60,15 @@ async def record_activity(
     )
     await session.flush()
     await events.publish(session, org_id, verb, object_type, object_id, workspace_id, meta or {})
+    await live.publish(
+        session,
+        "activity",
+        org_id=org_id,
+        workspace_id=workspace_id,
+        object_type=object_type,
+        object_id=object_id,
+        staff_only=staff_only,
+    )
 
 
 async def notify(
@@ -80,12 +91,14 @@ async def notify(
         return
     chosen = await activity_repo.preferences_of(session, list(recipients))
     by_email = []
+    in_app = []
     for user_id in recipients:
         preference = chosen.get(user_id, {}).get(kind, {})
         if NOTIFICATION_KINDS.get(kind) and preference.get("email", True):
             by_email.append(user_id)
         if not preference.get("in_app", True):
             continue
+        in_app.append(user_id)
         session.add(
             Notification(
                 user_id=user_id,
@@ -98,6 +111,7 @@ async def notify(
             )
         )
     await session.flush()
+    await live.publish(session, "notifications", users=in_app)
     # The request and worker sessions carry the settings; email goes through the queue.
     settings = session.info.get("settings")
     if settings is not None and by_email:

@@ -51,24 +51,6 @@
   z-index: 1;
   padding: 8px;
 }
-.uses-box {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  background: var(--bg-raised);
-  box-shadow: 0 0 0 1px var(--border-strong);
-  color: transparent;
-}
-.uses-check[data-selected] .uses-box {
-  background: var(--accent-fill);
-  color: #fff;
-}
-.uses-check[data-focus-visible] .uses-box {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
 .uses-thumb {
   position: relative;
   display: grid;

@@ -45,20 +45,37 @@ const cased = (text: string, transform: string) =>
       : text;
 
 const ALIGN: Record<string, SlideParagraph["align"]> = {
+  left: "left",
   center: "center",
   right: "right",
-  end: "right",
   justify: "justify",
 };
 
+/** PowerPoint names sides, not ends, so `start` and `end` are turned into one. */
+export function sideOf(align: string, rtl: boolean): SlideParagraph["align"] {
+  const end = align === "end" ? !rtl : rtl;
+  return ALIGN[align] ?? (end ? "right" : "left");
+}
+
+/** The language of a run, which is how PowerPoint picks its right-to-left shaping and proofing. */
+export function languageOf(text: string, document: string): string | undefined {
+  if (/\p{Script=Hebrew}/u.test(text)) return "he-IL";
+  if (!/\p{Script=Arabic}/u.test(text)) return undefined;
+  return /^(ar|ur|fa|ps|sd)\b/.test(document) ? document : "ar-SA";
+}
+
 /** The element's text as paragraphs of runs, one look to a run. */
-function paragraphsOf(el: Element): SlideParagraph[] {
+function paragraphsOf(el: Element, language: string): SlideParagraph[] {
   const base = styleOf(el);
-  const paragraph = (): SlideParagraph => ({
-    align: ALIGN[base.textAlign] ?? "left",
-    lineHeight: Number.parseFloat(base.lineHeight) || undefined,
-    runs: [],
-  });
+  const paragraph = (of: Element = el): SlideParagraph => {
+    const rtl = styleOf(of).direction === "rtl";
+    return {
+      align: sideOf(base.textAlign, rtl),
+      ...(rtl && { rtl }),
+      lineHeight: Number.parseFloat(base.lineHeight) || undefined,
+      runs: [],
+    };
+  };
   const out = [paragraph()];
   const visit = (node: Node) => {
     if (node.nodeType === 3) {
@@ -80,6 +97,8 @@ function paragraphsOf(el: Element): SlideParagraph[] {
           underline: s.textDecorationLine.includes("underline"),
           href: parent.closest("a")?.getAttribute("href") ?? undefined,
         };
+        const lang = languageOf(line, language);
+        if (lang) run.lang = lang;
         out.at(-1)!.runs.push(run);
       });
       return;
@@ -91,7 +110,11 @@ function paragraphsOf(el: Element): SlideParagraph[] {
     }
     if (element !== el && (element.hasAttribute("data-rune-id") || !isShown(element))) return;
     const block = element !== el && /^(block|list-item)$/.test(styleOf(element).display);
-    if (block && out.at(-1)!.runs.length) out.push(paragraph());
+    if (block) {
+      // A paragraph may run its own way; an empty one is taken over.
+      if (out.at(-1)!.runs.length) out.push(paragraph(element));
+      else out[out.length - 1] = paragraph(element);
+    }
     for (const child of element.childNodes) visit(child);
   };
   visit(el);
@@ -170,7 +193,7 @@ export async function slideOf(
       const pad = (side: "Top" | "Right" | "Bottom" | "Left") =>
         (Number.parseFloat(s[`padding${side}`]) || 0) +
         (Number.parseFloat(s[`border${side}Width`]) || 0);
-      const paragraphs = paragraphsOf(el);
+      const paragraphs = paragraphsOf(el, doc.meta.lang);
       const inner = {
         x: box.x + pad("Left"),
         y: box.y + pad("Top"),

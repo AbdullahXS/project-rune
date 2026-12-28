@@ -150,7 +150,7 @@ function Commands({ store }: { store: EditorStore }) {
       isDismissable
       onOpenChange={(open) => !open && close()}
     >
-      <Modal className="command-menu">
+      <Modal className="pop command-menu">
         <Dialog aria-label="Commands">
           <Autocomplete filter={(text, input) => matchCommand(text, input)}>
             <SearchField aria-label="Search commands" autoFocus className="command-search">

@@ -54,7 +54,7 @@ export function frameHtml(
     fonts ? `<link rel="stylesheet" href="${fonts.replaceAll("&", "&amp;")}">` : "",
     `<style>${compilePageCss(doc, pageId, { mode: "canvas", assetUrl })}`,
     "html{height:auto;overflow:hidden}body{min-height:0}</style></head>",
-    `<body class="${page.className}">${toHtml(page.children)}</body></html>`,
+    `<body class="${page.className}"${page.dir ? ` dir="${page.dir}"` : ""}>${toHtml(page.children)}</body></html>`,
   ].join("");
   if (!assetUrl && !runeIds) pages.set(pageId, html);
   return html;
@@ -87,6 +87,6 @@ export function previewHtml(
     `<meta http-equiv="Content-Security-Policy" content="${POLICY}">`,
     fonts ? `<link rel="stylesheet" href="${fonts.replaceAll("&", "&amp;")}">` : "",
     `<style>${css}html{height:auto}body{min-height:0}</style></head>`,
-    `<body class="${page.className}">${toHtml([...page.children, ...page.overlays])}</body></html>`,
+    `<body class="${page.className}"${page.dir ? ` dir="${page.dir}"` : ""}>${toHtml([...page.children, ...page.overlays])}</body></html>`,
   ].join("");
 }

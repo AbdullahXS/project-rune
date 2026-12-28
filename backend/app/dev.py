@@ -49,6 +49,7 @@ def main() -> int:
             host=HOST,
             port=PORT,
             reload=True,
+            timeout_graceful_shutdown=3,
             access_log=False,  # it would print share tokens; the app logs requests itself
             reload_dirs=[str(BACKEND_DIR / "app")],
         )

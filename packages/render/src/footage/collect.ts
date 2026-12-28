@@ -5,9 +5,12 @@ export interface VideoUse {
   assetId: string;
   /** Seconds inside the file. */
   time: number;
+  /** The same moment stabilised differently is another picture. */
+  steady?: readonly number[] | undefined;
 }
 
-export const useKey = ({ assetId, time }: VideoUse) => `${assetId}@${time.toFixed(6)}`;
+export const useKey = ({ assetId, time, steady }: VideoUse) =>
+  `${assetId}@${time.toFixed(6)}${steady ? `~${steady.join()}` : ""}`;
 
 /** The compositions a scene shows on its surfaces. */
 const surfaceFrames = ({ scene }: Extract<FrameContent, { type: "scene" }>): Frame[] =>
@@ -21,7 +24,8 @@ export function videoUses(layers: readonly FrameLayer[]): VideoUse[] {
   const visit = (layer: FrameLayer) => {
     const { content } = layer;
     if (content.type === "video") {
-      found.set(useKey(content), { assetId: content.assetId, time: content.time });
+      const { assetId, time, steady } = content;
+      found.set(useKey(content), { assetId, time, steady });
     } else if (content.type === "comp") content.frame.layers.forEach(visit);
     else if (content.type === "scene")
       surfaceFrames(content).forEach((f) => {

@@ -136,6 +136,13 @@ function Slot({
   );
 }
 
+/** What is changed most about a material, without going to it. */
+function Look({ props: { layer, object }, material }: { props: Props; material: string }) {
+  const disabled = Boolean(layer.locked || object.locked);
+  const values = valuesUnder(layer, `material/${material}/`, disabled);
+  return <Rows layerId={layer.id} values={values} keys={["color", "roughness", "metalness"]} />;
+}
+
 // ── text ────────────────────────────────────────────────────────────────────
 
 const ANIMATED = {
@@ -204,6 +211,7 @@ function LetterAnimation(props: Props<SceneObjectOf<"text">>) {
     <Section
       label="Letter animation"
       title="Letter animation"
+      folded={!list.length}
       actions={list.length < 32 ? menu("Add animator", ANIMATED_KEYS, add) : null}
     >
       {list.map((a) => {
@@ -462,7 +470,7 @@ function Copies(props: Props<Exclude<SceneObject, SceneObjectOf<"light" | "camer
   const copies = object.copies;
   const count = { min: 1, max: 5000 };
   return (
-    <Section label="Copies" title="Copies">
+    <Section label="Copies" title="Copies" folded={!copies}>
       <Select
         label="Copies"
         value={copies?.kind ?? ""}
@@ -875,9 +883,9 @@ export function ObjectSection(props: Props) {
       ) : null}
       {object.type === "text" || object.type === "vector" ? (
         <>
-          <Extrusion {...props} object={object} />
           <Section label="Materials of object" title="Faces">
             <Slot props={props} label="Front" slot="front" value={object.materials.front} />
+            <Look props={props} material={object.materials.front} />
             <Slot
               props={props}
               label="Side"
@@ -893,11 +901,13 @@ export function ObjectSection(props: Props) {
               none="As front"
             />
           </Section>
+          <Extrusion {...props} object={object} />
         </>
       ) : null}
       {object.type === "shape" || object.type === "plane" ? (
         <Section label="Materials of object" title="Surface">
           <Slot props={props} label="Material" slot="front" value={object.material} />
+          <Look props={props} material={object.material} />
         </Section>
       ) : null}
       {solid ? <Modifiers {...props} object={object} /> : null}

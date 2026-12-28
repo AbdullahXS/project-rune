@@ -3,6 +3,9 @@ import { lazy, Suspense, useEffect } from "react";
 import { Region } from "../engine/Region.tsx";
 import { useEnabled } from "../engine/settings.ts";
 import { DevelopMount, developRoom } from "../raw/room.tsx";
+import { Movable, useMoved } from "../second-window/Movable.tsx";
+import { SecondWindow } from "../second-window/SecondWindow.tsx";
+import { listenKeys } from "../second-window/window.ts";
 import { IconButton } from "../ui/primitives.tsx";
 import { columnStyle, useArrangement, useRememberedPanels } from "../workspaces/arrangement.ts";
 import { workspaceOf } from "../workspaces/registry.ts";
@@ -12,6 +15,7 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { editorExtensions } from "./extensions.ts";
 import { DesignDialogs } from "./generate/DesignDialogs.tsx";
 import { Inspector } from "./Inspector.tsx";
+import { RefusalNote } from "./inspector/RefusalNote.tsx";
 import { LeftPanel } from "./LeftPanel.tsx";
 import { PanelResizer } from "./PanelResizer.tsx";
 import { Present } from "./Present.tsx";
@@ -41,8 +45,7 @@ export function Editor() {
       if (developRoom.getState().assetId) return;
       handleEditorKey(store, e);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return listenKeys(onKey);
   }, [store]);
   const vectorAssetId = useEditor((s) => s.vectorAssetId);
   const panelId = useEditor((s) => s.panel);
@@ -57,6 +60,8 @@ export function Editor() {
   const hidden = useEditor((s) => s.hidden);
   const workspace = useEditor((s) => workspaceOf(s.doc).id);
   const arrangement = useArrangement(workspace);
+  const layersMoved = useMoved("layers");
+  const inspectorMoved = useMoved("inspector");
   useRememberedPanels(store, workspace);
   const dialog = useWorkspaceView((v) => v.dialog);
   const closePanel = () => store.getState().openPanel(null);
@@ -77,6 +82,7 @@ export function Editor() {
   if (photoAssetId) {
     return (
       <div className="editor">
+        <SecondWindow />
         <Region name="Photo editor" key={photoAssetId}>
           <Suspense fallback={<p className="hint">Loading…</p>}>
             <PhotoEditor assetId={photoAssetId} />
@@ -92,11 +98,17 @@ export function Editor() {
           <TopBar />
         </Region>
         {dialogs}
+        <SecondWindow />
         <Region name="Composition" key={compositionId}>
           <Suspense fallback={<p className="hint">Loading…</p>}>
             <CompositionWorkspace compositionId={compositionId} />
           </Suspense>
         </Region>
+        {panel?.id === "find" ? (
+          <Region key={panel.id} name={panel.title}>
+            <panel.Component onClose={closePanel} />
+          </Region>
+        ) : null}
       </div>
     );
   }
@@ -104,6 +116,7 @@ export function Editor() {
     <div className="editor">
       <DesignDialogs />
       {dialogs}
+      <SecondWindow />
       <Region name="Toolbar">
         <TopBar />
       </Region>
@@ -112,20 +125,22 @@ export function Editor() {
         className="workspace"
         // The vector editor brings its own inspector in place of the page's.
         style={columnStyle(arrangement, {
-          left: hidden.left,
-          right: hidden.right || Boolean(VectorEditor && vectorAssetId),
+          left: hidden.left || layersMoved,
+          right: hidden.right || inspectorMoved || Boolean(VectorEditor && vectorAssetId),
         })}
         data-layers={arrangement.side.left}
         data-inspector={arrangement.side.right}
         data-drawer={drawer ?? undefined}
-        data-hide-left={hidden.left ? "" : undefined}
-        data-hide-right={hidden.right ? "" : undefined}
+        data-hide-left={hidden.left || layersMoved ? "" : undefined}
+        data-hide-right={hidden.right || inspectorMoved ? "" : undefined}
         onKeyDown={(e) => {
           if (e.key === "Escape" && drawer && !e.defaultPrevented) store.getState().closeDrawer();
         }}
       >
         <Region name="Layers">
-          <LeftPanel />
+          <Movable item="layers">
+            <LeftPanel />
+          </Movable>
         </Region>
         <Region name="Canvas" key={vectorAssetId ?? "canvas"}>
           {VectorEditor && vectorAssetId ? (
@@ -139,14 +154,19 @@ export function Editor() {
           )}
         </Region>
         <Region name="Inspector">
-          <Inspector />
+          <Movable item="inspector">
+            <Inspector />
+          </Movable>
         </Region>
-        <PanelResizer side="left" workspace={workspace} />
-        {vectorAssetId ? null : <PanelResizer side="right" workspace={workspace} />}
+        {layersMoved ? null : <PanelResizer side="left" workspace={workspace} />}
+        {vectorAssetId || inspectorMoved ? null : (
+          <PanelResizer side="right" workspace={workspace} />
+        )}
         {shortcuts ? (
           <ShortcutsDialog onClose={() => store.getState().showShortcuts(false)} />
         ) : null}
         <DevelopMount />
+        <RefusalNote />
         {presenting ? (
           <Region name="Preview">
             <Present start={presenting} onClose={() => store.getState().present(null)} />

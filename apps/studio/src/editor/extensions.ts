@@ -44,6 +44,7 @@ const EditorialPanel = lazy(() => import("./editorial/EditorialPanel.tsx"));
 const TableSection = lazy(() => import("./editorial/TableSection.tsx"));
 const StorySection = lazy(() => import("./editorial/StorySection.tsx"));
 const ContentsSection = lazy(() => import("./editorial/ContentsSection.tsx"));
+const FormSection = lazy(() => import("../publish/FormSection.tsx"));
 const PageSection = lazy(() => import("./editorial/PageSection.tsx"));
 const FindPanel = lazy(() => import("../stock/FindPanel.tsx"));
 const DraftingSection = lazy(() => import("./drafting/DraftingSection.tsx"));
@@ -146,7 +147,9 @@ export const editorExtensions: EditorExtensions = {
       id: "table",
       // An empty frame may be a later box of a linked table.
       applies: (node) =>
-        node.type === "frame" && (Boolean(node.props.table) || node.children.length === 0),
+        node.type === "frame" &&
+        !node.props.form &&
+        (Boolean(node.props.table) || node.children.length === 0),
       Component: lazily(TableSection),
     },
     {
@@ -155,11 +158,19 @@ export const editorExtensions: EditorExtensions = {
       Component: lazily(ContentsSection),
     },
     {
+      id: "form",
+      applies: (node) => node.type === "frame" && Boolean(node.props.form),
+      Component: lazily(FormSection),
+    },
+    {
       id: "story",
       applies: (node) =>
         node.type === "text" ||
         node.type === "heading" ||
-        (node.type === "frame" && !node.props.contents && node.children.length === 0),
+        (node.type === "frame" &&
+          !node.props.contents &&
+          !node.props.form &&
+          node.children.length === 0),
       Component: lazily(StorySection),
     },
     {
@@ -204,7 +215,7 @@ export const editorExtensions: EditorExtensions = {
   ],
   panels: [
     { id: "create", title: "Create", icon: Wand2, full: true, Component: lazily(CreatePanel) },
-    { id: "find", title: "Find", icon: LibraryBig, full: true, Component: lazily(FindPanel) },
+    { id: "find", title: "Find", icon: LibraryBig, full: true, Component: quietly(FindPanel) },
     { id: "chart", title: "Chart", icon: ChartColumn, full: true, Component: lazily(ChartPanel) },
     {
       id: "packaging",

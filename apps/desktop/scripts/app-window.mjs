@@ -9,7 +9,7 @@ export const root = fileURLToPath(new URL("../../../", import.meta.url));
 const require = createRequire(join(root, "apps/studio/package.json"));
 const { chromium, expect } = require("@playwright/test");
 
-export { expect };
+export { chromium, expect };
 
 /** `--exe <path>` checks another copy, such as an installed one. */
 const at = process.argv.indexOf("--exe");
@@ -19,7 +19,7 @@ export const exe =
 const named = process.argv.indexOf("--id");
 export const id = named > 0 ? process.argv[named + 1] : "dev.rune.desktop";
 export const data = join(process.env.LOCALAPPDATA, id);
-const PORT = 9334;
+export const PORT = 9334;
 
 /** On a computer where Rune starts for the first time, WebView2 answers before it has a page. */
 async function firstPage(browser) {

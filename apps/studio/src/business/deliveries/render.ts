@@ -20,7 +20,12 @@ export { loadDocument };
 export async function loadProject(remoteId: string): Promise<RuneDocument> {
   const remote = await api.projects.get(remoteId);
   if (!remote.ok) throw new Error(errorMessage(remote.error));
-  const loaded = loadDocument(remote.data.document);
+  return withFiles(remoteId, remote.data.document);
+}
+
+/** A stored version of a project, with the files it uses. */
+export async function withFiles(remoteId: string, document: unknown): Promise<RuneDocument> {
+  const loaded = loadDocument(document);
   if (!loaded.ok) throw new Error(loaded.message);
   const assets = createAssetSync(api, getPlatform(), createAssetLedger(window.localStorage));
   const pulled = await assets.pull(remoteId, loaded.doc);

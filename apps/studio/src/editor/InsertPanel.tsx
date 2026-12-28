@@ -16,7 +16,7 @@ import { useEditor, useEditorStore } from "./store-context.tsx";
 import "../features/projects/projects.css";
 import "./insert-picker.css";
 
-const TAB_LABEL: Record<Tab, string> = {
+const TAB_LABEL: Record<Exclude<Tab, "work">, string> = {
   sections: "Sections",
   ui: "UI kit",
   graphic: "Graphics",
@@ -99,7 +99,9 @@ export default function InsertPanel({
 }) {
   const store = useEditorStore();
   const dna = useEditor((s) => s.doc.dna);
-  const first = setupOf(useEditor((s) => workspaceOf(s.doc).id)).insert;
+  const workspace = useEditor((s) => workspaceOf(s.doc));
+  const first = setupOf(workspace.id).insert;
+  const labelOf = (t: Tab) => (t === "work" ? workspace.label : TAB_LABEL[t]);
   const onArtboard = useEditor((s) => Boolean(s.doc.pages[s.activePageId]?.artboard));
   // Whole sections belong to pages that flow; everything else can be used anywhere.
   const tabs = [...new Set<Tab>([...first, "ui", "graphic", "sections"])].filter(
@@ -110,20 +112,19 @@ export default function InsertPanel({
   const [category, setCategory] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
 
-  const entries = useMemo<Entry[]>(() => {
-    if (tab === "sections") {
-      return PATTERN_CATEGORIES.flatMap((category) =>
-        PATTERNS.filter((p) => p.category === category).map((p) => ({
-          id: p.id,
-          name: p.name,
-          category: CATEGORY_LABEL[category],
-          text: `${p.name} ${p.description} ${p.keywords.join(" ")}`,
-          preview: (d: RuneDocument["dna"]) => sectionPreview(d, p),
-          insert: () => insertPattern(store, p.id),
-        })),
-      );
-    }
-    return BLOCKS.filter((b: BlockDefinition) => b.group === tab).map((b) => ({
+  const all = useMemo(() => {
+    const sections: Entry[] = PATTERN_CATEGORIES.flatMap((category) =>
+      PATTERNS.filter((p) => p.category === category).map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: CATEGORY_LABEL[category],
+        text: `${p.name} ${p.description} ${p.keywords.join(" ")}`,
+        preview: (d: RuneDocument["dna"]) => sectionPreview(d, p),
+        insert: () => insertPattern(store, p.id),
+      })),
+    );
+    const parts = BLOCKS.map((b: BlockDefinition) => ({
+      block: b,
       id: b.id,
       name: b.name,
       category: b.category,
@@ -131,15 +132,23 @@ export default function InsertPanel({
       preview: (d: RuneDocument["dna"]) => blockPreview(d, b),
       insert: () => insertBlock(store, b),
     }));
-  }, [tab, store]);
+    const suits = (b: BlockDefinition) => b.suits.includes(workspace.id);
+    return {
+      work: parts.filter((p) => suits(p.block)),
+      sections,
+      ui: parts.filter((p) => p.block.group === "ui"),
+      graphic: parts.filter((p) => p.block.group === "graphic"),
+    } satisfies Record<Tab, Entry[]>;
+  }, [store, workspace.id]);
 
   const needle = query.trim().toLocaleLowerCase();
-  const categories = [...new Set(entries.map((e) => e.category))];
-  const shown = entries.filter(
-    (e) =>
-      (!category || e.category === category) &&
-      (!needle || `${e.text} ${e.category}`.toLocaleLowerCase().includes(needle)),
-  );
+  const categories = [...new Set(all[tab].map((e) => e.category))];
+  const matches = (e: Entry) =>
+    !needle || `${e.text} ${e.category}`.toLocaleLowerCase().includes(needle);
+  const here = all[tab].filter((e) => (!category || e.category === category) && matches(e));
+  // Words look through every library: what this one holds comes first.
+  const elsewhere = needle ? tabs.flatMap((t) => all[t]).filter(matches) : [];
+  const shown = [...new Map([...here, ...elsewhere].map((e) => [e.id, e])).values()];
 
   return (
     <div className="insert-panel">
@@ -157,7 +166,7 @@ export default function InsertPanel({
                   setCategory("");
                 }}
               >
-                {TAB_LABEL[t]}
+                {labelOf(t)}
               </button>
             ))}
           </fieldset>
@@ -195,12 +204,7 @@ export default function InsertPanel({
         {shown.length === 0 ? (
           <p className="insert-empty">No matches</p>
         ) : (
-          <div
-            className="insert-grid"
-            role="menu"
-            aria-label={TAB_LABEL[tab]}
-            onKeyDown={moveFocus}
-          >
+          <div className="insert-grid" role="menu" aria-label={labelOf(tab)} onKeyDown={moveFocus}>
             {shown.map((entry) => {
               const doc = previewOf(dna, entry);
               return (

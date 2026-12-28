@@ -1,8 +1,9 @@
 import type { Vec2, Vec3 } from "@rune/document";
+import { firstStrong, hasRtl, visualIndices } from "@rune/graphics";
 import { type FrameShape3D, type Matrix4, multiply4, placeMatrix, unitWeights } from "@rune/motion";
 import { create, type Font, type Glyph } from "fontkit";
 import type { FontFile } from "../../types.ts";
-import { separable, tokens, visualOrder } from "../../units.ts";
+import { linePieces, separable, tokens } from "../../units.ts";
 import { flatten, merge, type Ring } from "./outline.ts";
 
 export type SolidText = Extract<FrameShape3D, { type: "text" }>;
@@ -108,22 +109,49 @@ export function letter(text: string, faces: Face[], spaced: boolean): Lettering 
     let x = 0;
     let spaces = 0;
     const words = list.map((t) => (t.space ? word : word++));
-    const order = visualOrder(list);
-    const straight = order.every((v, i) => v === i) && list.every((t) => separable(t.text));
     // Left-to-right text is shaped as a whole, so kerning across spaces is kept.
-    const parts = straight ? [{ text: line, word: words[0] ?? word }] : [];
-    if (!straight) {
-      for (const i of order) parts.push({ text: list[i]?.text ?? "", word: words[i] ?? word });
+    const directed = hasRtl(line);
+    const straight = !directed && list.every((t) => separable(t.text));
+    interface Part {
+      text: string;
+      word: number;
+      rtl?: boolean;
+      /** Where it comes in reading order. */
+      at: number;
     }
+    let parts: Part[] = straight
+      ? [{ text: line, word: words[0] ?? word, at: 0 }]
+      : list.map((t, i) => ({ text: t.text, word: words[i] ?? word, at: i }));
+    if (directed) {
+      const first = words[0] ?? word;
+      const pieces = linePieces(line, firstStrong(line) ?? "ltr");
+      parts = visualIndices(pieces.map((p) => p.level)).map((i) => {
+        const p = pieces[i] as (typeof pieces)[number];
+        return { text: p.text, word: first + p.word, rtl: p.level % 2 === 1, at: i };
+      });
+    }
+    const from = units.length;
+    /** Reading order of each unit of this line. */
+    const reading: [number, number][] = [];
     for (const part of parts) {
       let current = part.word;
       let fresh = true;
-      for (const run of runsOf(part.text, faces, missing)) {
+      const runs = runsOf(part.text, faces, missing);
+      let seq = 0;
+      // Right to left, the first font run is the one furthest right.
+      for (const run of part.rtl ? runs.reverse() : runs) {
         const { font } = run.face;
         const em = 1 / font.unitsPerEm;
         const joined = !separable(run.text);
         // Spaced letters never join into ligatures.
-        const shaped = font.layout(run.text, spaced && !joined ? { liga: false, clig: false } : {});
+        const shaped = font.layout(
+          run.text,
+          spaced && !joined ? { liga: false, clig: false } : {},
+          undefined,
+          undefined,
+          // Said only where it differs from what the script of the run would give.
+          part.rtl === undefined ? undefined : part.rtl ? "rtl" : "ltr",
+        );
         let open: Unit | undefined;
         shaped.glyphs.forEach((glyph, i) => {
           const at = shaped.positions[i];
@@ -141,6 +169,7 @@ export function letter(text: string, faces: Face[], spaced: boolean): Lettering 
           if (!open || (!joined && !glyph.isMark)) {
             open = { face: run.face, glyphs: [], x, width: 0, spaces, line: index, word: current };
             units.push(open);
+            reading.push([part.at, part.rtl ? -seq++ : seq++]);
             spaces++;
           }
           open.glyphs.push({
@@ -152,6 +181,11 @@ export function letter(text: string, faces: Face[], spaced: boolean): Lettering 
           open.width = x - open.x;
         });
       }
+    }
+    if (directed) {
+      const own = units.splice(from).map((unit, i) => ({ unit, at: reading[i]! }));
+      own.sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1]);
+      units.push(...own.map((o) => o.unit));
     }
     return { width: x, spaces: Math.max(0, spaces - 1) };
   });

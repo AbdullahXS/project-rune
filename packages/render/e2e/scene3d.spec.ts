@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { createTextAnimator, type RuneDocument, type Vec3 } from "@rune/document";
 import { blurSize, projectPoint, sceneAt } from "@rune/motion";
 import type { Harness } from "../harness/main.ts";
+import type { LayerGuides } from "../src/types.ts";
 import { box, composition, document, effect, keys, layer, mask, shape, v } from "./scene.ts";
 import {
   camera,
@@ -55,6 +56,7 @@ interface Options {
   scale?: number;
   sceneSamples?: number;
   transparent?: boolean;
+  guides?: LayerGuides;
 }
 
 async function pixels(doc: RuneDocument, options: Options = {}, time = 0) {
@@ -116,6 +118,47 @@ test("the same frame is the same picture, whatever was drawn before", async () =
     { doc: rich(), others: [rich(40), rich(-70)], id },
   );
   expect(same).toBe(true);
+});
+
+test("guides are drawn over a scene when asked for, and leave nothing behind", async () => {
+  const red = glow("#ff0000");
+  const cube = solid("box", red, [0, 0, 0], [80, 80, 80]);
+  const doc = flat([cube], [red]);
+  const layerId = doc.compositions?.[id]?.layerOrder[0] ?? "";
+  const plain = await pixels(doc);
+  const guides: LayerGuides = {
+    layerId,
+    grid: {
+      axis: 1,
+      at: -60,
+      color: [1, 1, 1],
+      axes: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+    },
+    outline: { objects: [cube.id], color: [0, 1, 0], width: 3 },
+  };
+  const guided = await pixels(doc, { guides });
+  // Around the shape, not on it.
+  const green = (x: number, y: number) => (guided.at(x, y)[1] as number) > 0.4;
+  expect(green(W / 2, H / 2)).toBe(false);
+  expect(Array.from({ length: 30 }, (_, i) => green(W / 2 + 30 + i, H / 2)).some(Boolean)).toBe(
+    true,
+  );
+  // The floor is below the middle, and nothing of it is above.
+  const light = (y: number) =>
+    Array.from({ length: W }, (_, x) => Math.max(...guided.at(x, y).slice(0, 3))).filter(
+      (n, x) => n > 0.01 && Math.abs(x - W / 2) > 60,
+    ).length;
+  expect(light(H - 12)).toBeGreaterThan(3);
+  expect(light(8)).toBe(0);
+  expect((await pixels(doc)).data).toEqual(plain.data);
+  // Guides of another layer are nothing to this one.
+  expect((await pixels(doc, { guides: { ...guides, layerId: "l_other" } })).data).toEqual(
+    plain.data,
+  );
 });
 
 test("things land where projectPoint says, within a pixel", async () => {

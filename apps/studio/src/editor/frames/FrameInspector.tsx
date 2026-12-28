@@ -35,6 +35,7 @@ import {
   resizeFrame,
 } from "./frame-commands.ts";
 import { DEVICES, sizeNamed } from "./layout.ts";
+import { SizesSection } from "./SizesSection.tsx";
 
 const ICONS = { phone: Smartphone, tablet: Tablet, laptop: Laptop, desktop: Monitor, watch: Watch };
 
@@ -236,6 +237,7 @@ export function FrameInspector() {
           </div>
         ) : null}
       </section>
+      {id && page?.artboard ? <SizesSection key={`sizes-${id}`} pageId={id} /> : null}
       {page && id ? (
         <Region key={id} name="page">
           <PageSettings pageId={id} />

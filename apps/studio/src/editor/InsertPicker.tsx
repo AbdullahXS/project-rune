@@ -18,7 +18,7 @@ export function InsertPicker() {
       <Button variant="ghost">
         <Plus size={15} aria-hidden /> Insert
       </Button>
-      <Popover placement="bottom start" offset={4} className="insert-popover">
+      <Popover placement="bottom start" offset={4} className="pop insert-popover">
         <RacDialog aria-label="Insert" className="insert-dialog">
           {designing ? (
             <Button

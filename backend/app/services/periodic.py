@@ -12,7 +12,13 @@ from app.repositories import platform as platform_repo
 from app.repositories import production as production_repo
 from app.repositories import rate as rate_repo
 from app.repositories import review as review_repo
-from app.services import blob_gc, job_states, procedure_service, recurrence
+from app.services import (
+    blob_gc,
+    job_states,
+    procedure_service,
+    recurrence,
+    visitor_service,
+)
 from app.services.access import ROLE_RANK, OrgContext
 from app.services.activity_service import notify
 
@@ -122,3 +128,4 @@ async def tick(
         await blob_gc.schedule(settings, session, now)
         await platform_repo.purge(session, now, now - timedelta(hours=24), now - timedelta(days=30))
         await rate_repo.purge(session, int(now.timestamp()) - 3600)
+        await visitor_service.purge(session, now)

@@ -168,8 +168,8 @@ export function ColorField({
       <RacButton className="comp-swatch" aria-label={`${label} ${name}`}>
         <span style={{ background: css }} />
       </RacButton>
-      <Popover className="comp-popover" placement="bottom end" offset={4}>
-        <RacDialog aria-label={label} className="comp-popover-body">
+      <Popover className="pop comp-popover" placement="bottom end" offset={4}>
+        <RacDialog aria-label={label} className="pop-body">
           <StyleContext value={{ dna: doc.dna } as StyleCtx}>
             <ColorPicker
               label={label}

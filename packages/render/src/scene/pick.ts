@@ -27,11 +27,19 @@ export interface SceneBox {
 const flat = new MeshBasicMaterial({ side: DoubleSide });
 
 /** The nearest object along the ray. */
-export function pickSolid(maker: SolidMaker, scene: SceneFrame, ray: SceneRay): string | null {
+export const pickSolid = (maker: SolidMaker, scene: SceneFrame, ray: SceneRay): string | null =>
+  meetSolid(maker, scene, ray)?.id ?? null;
+
+/** The same, with the place where the ray meets it. */
+export function meetSolid(
+  maker: SolidMaker,
+  scene: SceneFrame,
+  ray: SceneRay,
+): { id: string; point: Vec3 } | null {
   const caster = new Raycaster(new Vector3(...ray.from), new Vector3(...ray.direction).normalize());
   const mesh = new Mesh<BufferGeometry, Material | Material[]>(undefined, flat);
   mesh.matrixAutoUpdate = false;
-  let best: { id: string; distance: number } | null = null;
+  let best: { id: string; distance: number; point: Vec3 } | null = null;
   for (const solid of scene.solids) {
     for (const piece of maker.pieces(solid.shape, solid.matrices.length)) {
       if (piece.opacity <= 0) continue;
@@ -42,12 +50,12 @@ export function pickSolid(maker: SolidMaker, scene: SceneFrame, ray: SceneRay): 
         mesh.matrixWorld.fromArray(multiply4(place, piece.matrix) as number[]);
         const hit = caster.intersectObject(mesh, false)[0];
         if (hit && (!best || hit.distance < best.distance)) {
-          best = { id: solid.id, distance: hit.distance };
+          best = { id: solid.id, distance: hit.distance, point: hit.point.toArray() };
         }
       }
     }
   }
-  return best?.id ?? null;
+  return best && { id: best.id, point: best.point };
 }
 
 /** The box around an object's geometry, in its own space: copies and groups left out. */

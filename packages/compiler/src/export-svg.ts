@@ -20,6 +20,7 @@ import {
   toHex,
   vectorToElement,
 } from "@rune/graphics";
+import { directionAttr } from "./direction.ts";
 import { composeDocument } from "./editorial/compose.ts";
 import type { ExportAsset } from "./export-assets.ts";
 import { initialNode } from "./interactive/live.ts";
@@ -41,7 +42,14 @@ import {
   paintLayer,
   strokeRing,
 } from "./svg-paint.ts";
-import { flowingPieces, measuredPieces, type TextValues, textAttrs } from "./svg-text.ts";
+import {
+  directionAttrs,
+  flowingPieces,
+  measuredPieces,
+  startOf,
+  type TextValues,
+  textAttrs,
+} from "./svg-text.ts";
 
 export interface Box {
   x: number;
@@ -61,6 +69,10 @@ export interface TextLine {
   run?: number | undefined;
   /** Where the piece was drawn, for a highlight behind it. */
   box?: Box | undefined;
+  /** The piece runs from the right; `x` is still its left end. */
+  rtl?: boolean | undefined;
+  /** How wide the piece is, which gives the end a right-to-left one starts at. */
+  width?: number | undefined;
 }
 
 /**
@@ -429,14 +441,20 @@ export function exportPageSvg(
       baselines = measured.every((l) => l.baseline !== undefined);
       lines = measured.map((l) => ({
         x: l.x,
+        rtl: l.rtl,
+        width: l.width,
         y: baselines ? (l.baseline as number) : l.y + line / 2,
         text: l.text,
       }));
     } else {
       if (!box) return null;
       const parts = content.split("\n");
-      const align = text.textAlign ?? (node.type === "button" ? "center" : "left");
-      anchor = align === "center" ? "middle" : align === "right" ? "end" : "start";
+      const rtl = directionAttr(doc, node) === "rtl";
+      const set = text.textAlign ?? (node.type === "button" ? "center" : "start");
+      const align =
+        set === "start" ? (rtl ? "right" : "left") : set === "end" ? (rtl ? "left" : "right") : set;
+      // Under right-to-left, "start" is the right end.
+      anchor = align === "center" ? "middle" : (align === "right") !== rtl ? "end" : "start";
       const x =
         align === "center"
           ? box.x + box.width / 2
@@ -489,7 +507,11 @@ export function exportPageSvg(
             marks: [],
             spans: rich
               ? flowingPieces(rich, (i) => lines[i] ?? { x: 0, y: 0 }, size, values, cased)
-              : lines.map((l) => element("tspan", { x: n(l.x), y: n(l.y) }, [cased(l.text)])),
+              : lines.map((l) =>
+                  element("tspan", { x: n(startOf(l)), y: n(l.y), ...directionAttrs(l) }, [
+                    cased(l.text),
+                  ]),
+                ),
           };
     const gradient =
       box && s.textGradient && s.textGradient !== "none"
@@ -504,6 +526,8 @@ export function exportPageSvg(
         ...(family && { "font-family": `${family.family}, ${family.fallback}` }),
         ...(text.letterSpacing && { "letter-spacing": n(text.letterSpacing * size) }),
         "text-anchor": anchor,
+        // Measured pieces say their own direction, each from its left end.
+        ...(!measured && directionAttr(doc, node) === "rtl" && { direction: "rtl" }),
         ...(!baselines && { "dominant-baseline": "middle" }),
         ...textAttrs({ ...text, textDecoration: s.textDecoration }, size, values),
         ...(gradient?.attrs.fill && { fill: gradient.attrs.fill }),

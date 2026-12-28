@@ -1,0 +1,16 @@
+/* Stays readable when the top bar folds: it is a warning, not decoration. */
+.presence {
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 28ch;
+}
+.presence[data-state="warning"] {
+  color: var(--text);
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--hue-draw) 24%, transparent);
+}

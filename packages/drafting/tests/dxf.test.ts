@@ -235,6 +235,8 @@ describe("files of others", () => {
     expect(only(d, "circle")).toMatchObject([{ c: [50, 10] }]);
     expect(report.notes.join()).toMatch(/3dsolid.*|points|layout sheets/);
     expect(report.notes.join()).toContain("1 shapes on layout sheets");
+    expect(report.dropped.join()).toContain("1 shapes on layout sheets");
+    expect(report.changed).toEqual([]);
   });
   it("strips the formatting of long texts", () => {
     expect(

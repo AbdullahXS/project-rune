@@ -251,11 +251,13 @@ function DeliveryView({
   shared,
   who,
   setWho,
+  reload,
 }: {
   api: ShareApi;
   shared: Shared;
   who: Who;
   setWho: (who: Who) => void;
+  reload: () => Promise<void>;
 }) {
   const delivery = shared.delivery as NonNullable<Shared["delivery"]>;
   const canDownload = shared.permissions.includes("download");
@@ -287,6 +289,21 @@ function DeliveryView({
         </p>
         {delivery.message ? <p className="sp-message">{delivery.message}</p> : null}
       </div>
+      {delivery.replaced_at ? (
+        <div className="sp-replaced" role="status">
+          <span>Replaced on {date(delivery.replaced_at)}</span>
+          <button
+            type="button"
+            className="sp-primary"
+            onClick={() => {
+              api.openLatest();
+              void reload();
+            }}
+          >
+            Open the new version
+          </button>
+        </div>
+      ) : null}
       {problem ? (
         <p className="sp-error" role="alert">
           {problem}
@@ -442,7 +459,14 @@ export function Portal({ api }: { api: ShareApi | null }) {
       {shared.kind === "review" ? (
         <ReviewView api={api} shared={shared} who={who} setWho={setWho} reload={load} />
       ) : (
-        <DeliveryView api={api} shared={shared} who={who} setWho={setWho} />
+        <DeliveryView
+          key={shared.delivery?.sent_at}
+          api={api}
+          shared={shared}
+          who={who}
+          setWho={setWho}
+          reload={load}
+        />
       )}
     </Shell>
   );

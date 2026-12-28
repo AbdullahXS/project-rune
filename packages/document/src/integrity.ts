@@ -62,7 +62,7 @@ export function nodeReferenceIssues(doc: RuneDocument, node: RuneNode): Issue[] 
   if (node.motion) tokenIssues(doc, node.motion, `${path}.motion`, out);
   if ("runs" in node.props) tokenIssues(doc, node.props.runs, `${path}.props.runs`, out);
 
-  if (node.type === "frame" && (node.props.table || node.props.contents)) {
+  if (node.type === "frame" && (node.props.table || node.props.contents || node.props.form)) {
     tokenIssues(doc, [node.props.table, node.props.contents], `${path}.props`, out);
     out.push(...tableNodeIssues(node));
   }

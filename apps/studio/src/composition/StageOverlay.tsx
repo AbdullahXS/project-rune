@@ -1,4 +1,4 @@
-import type { BezierPath, RuneDocument, Vec2 } from "@rune/document";
+import type { BezierPath, LayerOf, RuneDocument, Vec2 } from "@rune/document";
 import {
   apply,
   invert,
@@ -63,7 +63,10 @@ interface Props {
   pointer(e: { clientX: number; clientY: number }): Vec2;
   onGuides(guides: Guide[]): void;
   /** The renderer, for measuring objects of a 3D scene. */
-  probe: Pick<Renderer, "pick" | "boxOf"> | null;
+  probe: Pick<Renderer, "pick" | "boxOf" | "meet"> | null;
+  /** The 3D layer being worked on, and whether it is seen freely instead of through its camera. */
+  scene: LayerOf<"scene"> | null;
+  free: boolean;
 }
 
 const points = (list: readonly Vec2[]) => list.map((p) => p.join(",")).join(" ");
@@ -106,9 +109,12 @@ export function StageOverlay(props: Props) {
   const at = (p: Vec2) => toScreen(screen, p);
 
   const shown = comp.layers[selected.at(-1) ?? ""];
-  const placed = selected.flatMap((id) => model.place(id) ?? []);
+  // A scene is worked on from the inside: its frame has no handles, and none is seen from outside it.
+  const placed = selected.flatMap(
+    (id) => (props.free && id === props.scene?.id ? undefined : model.place(id)) ?? [],
+  );
   const primary = model.place(selected.at(-1) ?? "");
-  const inScene = shown?.type === "scene" && view.objects.length > 0;
+  const inScene = shown?.type === "scene";
   const editable =
     primary && !inScene && !primary.layer.locked && primary.layer.type !== "adjustment" && !pathEdit
       ? primary
@@ -575,9 +581,10 @@ export function StageOverlay(props: Props) {
       {motionPath()}
       {pathPoints()}
       {box()}
-      {shown?.type === "scene" && !pathEdit ? (
+      {props.scene && !pathEdit ? (
         <SceneOverlay
-          stage={{ session, model, layer: shown, pointer }}
+          stage={{ session, model, layer: props.scene, pointer, screen: at }}
+          free={props.free}
           probe={props.probe}
           at={at}
           zoom={screen.zoom}

@@ -1,9 +1,16 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { canvas, createProject, redo, undo, waitSaved } from "./helpers.ts";
 
+/** A website keeps Create behind "More panels". */
+const openCreate = async (page: Page) => {
+  await page.getByRole("button", { name: "More panels" }).click();
+  await page.getByRole("menuitem", { name: "Create", exact: true }).click();
+};
+
 test("artwork made by rule is placed, undone in one step and opened again", async ({ page }) => {
   await createProject(page, "Create");
-  await page.getByRole("button", { name: "Create", exact: true }).first().click();
+  await openCreate(page);
   const sheet = page.getByRole("dialog", { name: "Create" });
   await sheet.getByRole("button", { name: "Truchet" }).click();
   await expect(sheet.getByRole("group", { name: "Variations" }).getByRole("button")).toHaveCount(
@@ -42,7 +49,7 @@ test("a texture is painted in a worker, can be cancelled, and becomes a picture"
   page,
 }) => {
   await createProject(page, "Texture");
-  await page.getByRole("button", { name: "Create", exact: true }).first().click();
+  await openCreate(page);
   const sheet = page.getByRole("dialog", { name: "Create" });
   await sheet.getByRole("button", { name: "Marble" }).click();
   await sheet.getByRole("combobox", { name: "Pixels" }).selectOption("4096");
@@ -58,7 +65,7 @@ test("a texture is painted in a worker, can be cancelled, and becomes a picture"
 
 test("artwork becomes a background, and a colour look makes a new picture", async ({ page }) => {
   await createProject(page, "Looks");
-  await page.getByRole("button", { name: "Create", exact: true }).first().click();
+  await openCreate(page);
   const sheet = page.getByRole("dialog", { name: "Create" });
   await sheet.getByRole("button", { name: "Truchet" }).click();
   await sheet.getByRole("button", { name: "As background" }).click();
@@ -75,7 +82,7 @@ test("artwork becomes a background, and a colour look makes a new picture", asyn
     )
     .toBe(true);
 
-  await page.getByRole("button", { name: "Create", exact: true }).first().click();
+  await openCreate(page);
   await sheet.getByRole("button", { name: "Paper" }).click();
   await sheet.getByRole("combobox", { name: "Pixels" }).selectOption("1024");
   await sheet.getByRole("button", { name: "Place", exact: true }).click();

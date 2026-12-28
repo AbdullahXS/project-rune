@@ -7,6 +7,7 @@ embedded Postgres down afterwards. RUNE_BACKEND_DIR can point at another checkou
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -33,6 +34,10 @@ def stop() -> None:
         )
 
 
+# The publishing server's own origin (ADR-0029): another host name, so it shares no cookies.
+PUBLISH_PORT = 8040
+
+
 def serve(port: int) -> None:
     os.chdir(BACKEND)
     os.environ.update(
@@ -42,6 +47,8 @@ def serve(port: int) -> None:
         VAR_DIR=str(DATA / "var"),
         PUBLIC_APP_URL=os.environ.get("PUBLIC_APP_URL", "http://127.0.0.1:5195"),
         SMTP_HOST="",
+        PUBLISH_URL=f"http://sites.localhost:{PUBLISH_PORT}",
+        PUBLISH_CHECK_URL=f"http://127.0.0.1:{PUBLISH_PORT}",
     )
     os.environ["JWT_SECRET"] = embedded.jwt_secret(DATA)
 
@@ -53,7 +60,13 @@ def serve(port: int) -> None:
     server = pgserver.get_server(DATA / "pgdata", cleanup_mode="stop")
     os.environ["DATABASE_URL"] = embedded.asyncpg_url(server.get_uri())
     embedded.migrate(os.environ["DATABASE_URL"])
-    uvicorn.run("app.main:app_from_env", factory=True, host="127.0.0.1", port=port)
+    threading.Thread(
+        target=uvicorn.run,
+        args=("app.publishing:app_from_env",),
+        kwargs={"factory": True, "host": "127.0.0.1", "port": PUBLISH_PORT, "access_log": False},
+        daemon=True,
+    ).start()
+    uvicorn.run("app.main:app_from_env", factory=True, host="127.0.0.1", port=port, timeout_graceful_shutdown=3)
 
 
 if __name__ == "__main__":

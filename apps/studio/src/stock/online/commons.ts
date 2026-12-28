@@ -67,6 +67,7 @@ export async function searchCommons(query: string, ask: Ask): Promise<Result[]> 
     if (!licence) return [];
     const author = plain(value("Artist"));
     const restrictions = plain(value("Restrictions"));
+    const [width, height] = [Number(info.width), Number(info.height)];
     return [
       {
         source: "commons",
@@ -80,6 +81,7 @@ export async function searchCommons(query: string, ask: Ask): Promise<Result[]> 
         licence,
         page: url,
         preview,
+        ...(width > 0 && height > 0 && { size: { width, height } }),
         ...(restrictions && { caution: `Also restricted: ${restrictions.replace(/\|/g, ", ")}` }),
       },
     ];

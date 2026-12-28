@@ -1,4 +1,6 @@
 /** The text being edited on the canvas, shared by the bar above it and the panel beside it. */
+
+import { inheritedDirection } from "@rune/compiler";
 import type { Operation, StyleKey, StyleProps } from "@rune/document";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -176,6 +178,7 @@ export function beginTextEdit(
   const session = beginRichEdit({
     el,
     node: part?.node ?? node,
+    around: inheritedDirection(store.getState().doc, node),
     onCommit: (steps) => {
       // The canvas may draw the element again from here on.
       editing.delete(node.id);

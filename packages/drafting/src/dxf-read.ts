@@ -49,6 +49,9 @@ export interface DxfReport {
   guessed: boolean;
   /** Things left out or changed, ready to be shown. */
   notes: string[];
+  /** The notes, told apart. */
+  changed: string[];
+  dropped: string[];
 }
 export interface DxfOptions {
   /** Overrides the unit written in the file. */
@@ -927,23 +930,26 @@ export function readDxf(bytes: Uint8Array, options: DxfOptions = {}): DxfResult 
   };
   tie(drafting, rounds, take);
 
-  const notes: string[] = [];
+  const changed: string[] = [];
+  const dropped: string[] = [];
   if (full)
-    notes.push(
+    dropped.push(
       `Only the first ${count.toLocaleString("en-GB")} shapes were read; the drawing is larger.`,
     );
   if (curves)
-    notes.push(
+    changed.push(
       `${curves} ${curves === 1 ? "curve" : "curves"} became arcs that stay within 0.05 mm.`,
     );
   if (drawnDimensions)
-    notes.push(
+    changed.push(
       `${drawnDimensions} dimensions are lines and text, because their kind has no counterpart.`,
     );
   if (otherPatterns.size)
-    notes.push(`Hatches drawn with plain lines: ${[...otherPatterns].slice(0, 6).join(", ")}.`);
-  if (skipped.size) notes.push(`Left out: ${listOf(skipped)}.`);
-  return { ok: true, drafting, report: { shapes: count, unit: unitName, guessed, notes } };
+    changed.push(`Hatches drawn with plain lines: ${[...otherPatterns].slice(0, 6).join(", ")}.`);
+  if (skipped.size) dropped.push(`Left out: ${listOf(skipped)}.`);
+  const notes = [...dropped, ...changed];
+  const report = { shapes: count, unit: unitName, guessed, notes, changed, dropped };
+  return { ok: true, drafting, report };
 }
 
 const listOf = (m: Map<string, number>): string =>

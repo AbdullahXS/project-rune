@@ -16,5 +16,6 @@ export * from "./repeat.ts";
 export * from "./scene.ts";
 export * from "./selector.ts";
 export * from "./space.ts";
+export * from "./stabilise.ts";
 export * from "./subtitle-file.ts";
 export * from "./transition.ts";

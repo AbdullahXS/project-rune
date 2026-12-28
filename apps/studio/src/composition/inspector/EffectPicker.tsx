@@ -29,7 +29,7 @@ export function EffectPicker({
       <RacButton className="btn btn-icon btn-small" aria-label="Add effect" isDisabled={disabled}>
         <Plus size={14} aria-hidden />
       </RacButton>
-      <Popover className="comp-popover comp-effects" placement="bottom end" offset={4}>
+      <Popover className="pop comp-popover comp-effects" placement="bottom end" offset={4}>
         <RacDialog aria-label="Effects" className="comp-effects-body">
           {({ close }) => (
             <>

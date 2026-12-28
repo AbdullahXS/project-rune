@@ -142,6 +142,35 @@ DEALINGS IN THE SOFTWARE.
 
 ```
 
+## bidi-js
+
+The Unicode Bidirectional Algorithm, in `packages/graphics` (with `require-from-string`, MIT, Vsevolod Strukchinsky): needed where right-to-left text is placed piece by piece, which the browser cannot be asked for.
+
+```
+MIT License
+
+Copyright (c) 2021 Jason Johnston
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 ## fontkit
 
 ```
@@ -208,3 +237,7 @@ The files in `packages/compiler/src/editorial/patterns` come unchanged from http
 | `hyph-nl.tex` | 1996 Piet Tutelaers | MIT |
 | `hyph-pt.tex` | 1987, 1994, 1996, 2015 Pedro J. de Rezende, 1996, 2015 J. Joao Dias Almeida, 2024 Leonardo Araujo and Aline Benevides | BSD-3-Clause |
 | `hyph-pl.tex` | 1987-1995 Hanna Kołodziejska, Bogusław Jackowski, Marek Ryćko | MIT |
+
+## Noto Sans Arabic and Hebrew
+
+Used only by the tests of `packages/print` (`@fontsource/noto-sans-arabic`, `@fontsource/noto-sans-hebrew`), not shipped. SIL Open Font License 1.1.

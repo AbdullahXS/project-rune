@@ -26,8 +26,11 @@ Passcode = Annotated[str | None, Header(alias="X-Share-Passcode", max_length=128
 
 
 @router.get("")
-async def describe(token: str, session: SessionDep, passcode: Passcode = None) -> SharedOut:
-    return SharedOut.model_validate(await share_service.describe(session, token, passcode))
+async def describe(
+    token: str, session: SessionDep, passcode: Passcode = None, latest: bool = False
+) -> SharedOut:
+    """`latest` shows the newest version of a delivery that was replaced."""
+    return SharedOut.model_validate(await share_service.describe(session, token, passcode, latest))
 
 
 @router.get("/document")
@@ -81,25 +84,34 @@ async def download_item(
     session: SessionDep,
     storage: StorageDep,
     passcode: Passcode = None,
+    latest: bool = False,
 ) -> Response:
     data, mime, filename = await share_service.download_item(
-        session, storage, token, passcode, item_id
+        session, storage, token, passcode, item_id, latest
     )
     return file_response(data, mime, filename, attachment=True)
 
 
 @router.get("/archive", response_class=Response)
 async def download_archive(
-    token: str, session: SessionDep, storage: StorageDep, passcode: Passcode = None
+    token: str,
+    session: SessionDep,
+    storage: StorageDep,
+    passcode: Passcode = None,
+    latest: bool = False,
 ) -> Response:
-    key, filename = await share_service.download_archive(session, token, passcode)
+    key, filename = await share_service.download_archive(session, token, passcode, latest)
     return stream_attachment(storage.stream(key), "application/zip", filename)
 
 
 @router.post("/receipt")
 async def receipt(
-    token: str, body: Identity, session: SessionDep, passcode: Passcode = None
+    token: str,
+    body: Identity,
+    session: SessionDep,
+    passcode: Passcode = None,
+    latest: bool = False,
 ) -> ReceiptOut:
     """The recipient confirms they have the files."""
-    event = await share_service.receipt(session, token, passcode, body.name, body.email)
+    event = await share_service.receipt(session, token, passcode, body.name, body.email, latest)
     return ReceiptOut(received_at=event.created_at)

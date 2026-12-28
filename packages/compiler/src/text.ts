@@ -14,7 +14,7 @@ import {
   textLines,
   textSegments,
 } from "@rune/document";
-import { type ElementNode, element } from "@rune/graphics";
+import { type ElementNode, element, firstStrong } from "@rune/graphics";
 import { madeOf } from "./editorial/made.ts";
 import type { SetLine } from "./editorial/paragraph.ts";
 
@@ -76,6 +76,11 @@ export interface TextMarkup {
   href(href: string): string;
   /** Number the ranges, so that the canvas and measuring can find them again. */
   marks: boolean;
+  /**
+   * The direction of the element when its words decided it: a paragraph that begins the other way
+   * then says so itself.
+   */
+  paragraphs?: "ltr" | "rtl" | undefined;
 }
 
 export interface TextContent {
@@ -105,17 +110,32 @@ export function textChildren(content: TextContent, options: TextMarkup): Piece[]
     if (options.marks) attrs["data-rune-run"] = String(index);
     return element(runTag(s.format), attrs, [s.text]);
   };
-  if (content.lines) return setLines(content, content.lines, piece);
+  if (content.lines) return setLines(content, content.lines, piece, options.paragraphs);
   if (!list && !text.includes("\n")) {
     return runs?.length ? textSegments(text, runs).map(piece) : [text];
   }
   return textLines(text, runs).map((line) =>
     element(
       list ? "li" : "span",
-      { class: list ? "rli" : "rl" },
+      paragraphAttrs(list, line.map((s) => s.text).join(""), options.paragraphs),
       line.length > 0 ? line.map(piece) : [element("br")],
     ),
   );
+}
+
+function paragraphAttrs(
+  list: TextContent["list"],
+  words: string,
+  around: "ltr" | "rtl" | undefined,
+): Record<string, string> {
+  const attrs: Record<string, string> = { class: list ? "rli" : "rl" };
+  const own = around && firstStrong(words);
+  if (own && own !== around) {
+    attrs.dir = own;
+    // Its marker stands on the other side, which needs the same room.
+    if (list) attrs.style = "margin-inline-start:1.5em";
+  }
+  return attrs;
 }
 
 /** Every line as its own block, inside the paragraph or item it belongs to. */
@@ -123,6 +143,7 @@ function setLines(
   { text, runs, list }: TextContent,
   lines: readonly SetLine[],
   piece: (s: TextSegment) => Piece,
+  around: "ltr" | "rtl" | undefined,
 ): Piece[] {
   // Cut from whole ranges, so that a range over several lines stays one range.
   const segments = textSegments(text, runs);
@@ -147,7 +168,15 @@ function setLines(
   let last = 0;
   for (const line of lines) {
     if (!current || text.slice(last, line.start).includes("\n")) {
-      current = element(list ? "li" : "span", { class: list ? "rli" : "rl" }, []);
+      const stop = text.indexOf("\n", line.start);
+      const words = text.slice(line.start, stop < 0 ? text.length : stop);
+      // A box that starts inside a paragraph was told its direction by that paragraph's start.
+      const whole = line.start === 0 || text[line.start - 1] === "\n";
+      current = element(
+        list ? "li" : "span",
+        paragraphAttrs(list, words, whole ? around : undefined),
+        [],
+      );
       paragraphs.push(current);
     }
     last = line.end;

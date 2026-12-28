@@ -41,6 +41,7 @@ export function Masks({ comp, layer }: { comp: Composition; layer: Layer }) {
     <Section
       label="Masks"
       title="Masks"
+      folded={layer.type === "scene" && !layer.masks.length}
       actions={
         <Menu
           trigger={

@@ -52,6 +52,7 @@ const INHERITED = [
   "font-feature-settings",
   "letter-spacing",
   "text-anchor",
+  "direction",
   "dominant-baseline",
   "text-decoration",
 ] as const;
@@ -408,6 +409,7 @@ export async function vectorise(svgText: string, context: VectorContext): Promis
         size,
         letterSpacing: Number.parseFloat(look["letter-spacing"] ?? "0") || 0,
         features,
+        rtl: look.direction === "rtl",
       };
     };
 
@@ -428,7 +430,9 @@ export async function vectorise(svgText: string, context: VectorContext): Promis
       }
       const total = (widths as number[]).reduce((a, b) => a + b, 0);
       const anchor = chunk[0]!.look["text-anchor"];
-      let x = penX - (anchor === "middle" ? total / 2 : anchor === "end" ? total : 0);
+      // Under right-to-left, "start" is the right end.
+      const flipped = chunk[0]!.look.direction === "rtl";
+      let x = penX - (anchor === "middle" ? total / 2 : (anchor === "end") !== flipped ? total : 0);
       for (const piece of chunk) {
         const style = styleOf(piece.look);
         const middle = piece.look["dominant-baseline"] === "middle" ? style.size * 0.3 : 0;

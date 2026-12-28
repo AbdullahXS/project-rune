@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { DeliveryDetail } from "../../api/production.ts";
+import { useLive } from "../../sync/presence.ts";
 import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { FirstWorkspace } from "../clients/Workspaces.tsx";
 import { useIntegrations } from "../integrations/Connections.tsx";
@@ -22,6 +23,7 @@ import {
 } from "../query.ts";
 import { go, href } from "../route.ts";
 import {
+  Check,
   ConfirmDialog,
   Empty,
   Failed,
@@ -39,8 +41,11 @@ import {
 } from "../ui.tsx";
 import { canEdit, memberName, parsePeople } from "../work.ts";
 import AddFiles from "./AddFiles.tsx";
+import { Contains } from "./Contains.tsx";
+import { MakeAgain } from "./MakeAgain.tsx";
 import NewDelivery from "./NewDelivery.tsx";
 import { Sharing } from "./Sharing.tsx";
+import { WhichFile } from "./WhichFile.tsx";
 
 export const STATUS = { draft: "Draft", ready: "Ready to send", sent: "Sent" } as const;
 
@@ -52,6 +57,42 @@ const approval = (status: string | null) =>
     : status === "changed"
       ? "Changed since approval"
       : "Not approved";
+
+/** How a sent file stands against the design now. */
+function Standing({
+  item,
+  onIntended,
+}: {
+  item: DeliveryDetail["items"][number];
+  onIntended: ((intended: boolean) => void) | undefined;
+}) {
+  if (item.state === "replaced") return <small>Replaced</small>;
+  if (item.state !== "changed") return null;
+  return (
+    <small>
+      <strong>{item.intended ? "Kept as sent" : "Out of date"}</strong>
+      {item.intended
+        ? null
+        : item.changes.slice(0, 3).map((c, n) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a list that is only read
+            <span key={n}>
+              {" · "}
+              {c.from_value} → {c.to_value ?? "removed"}
+            </span>
+          ))}
+      {!item.intended && item.changes.length > 3 ? ` · ${item.changes.length - 3} more` : null}
+      {onIntended ? (
+        <Button
+          variant="ghost"
+          aria-label={`${item.intended ? "Show changes of" : "Intended:"} ${item.name}`}
+          onPress={() => onIntended(!item.intended)}
+        >
+          {item.intended ? "Undo" : "Intended"}
+        </Button>
+      ) : null}
+    </small>
+  );
+}
 
 function ManifestView({ manifest }: { manifest: Manifest }) {
   return (
@@ -107,6 +148,7 @@ function SendDialog({
   const [who, setWho] = useState("");
   const [reason, setReason] = useState("");
   const [days, setDays] = useState("30");
+  const [oldLinks, setOldLinks] = useState(true);
   const action = useAction(keys.org(org.id));
   const unapproved = delivery.items.filter((i) => i.approval_status !== "approved");
   const manager = atLeast(org.role, "manager");
@@ -135,6 +177,7 @@ function SendDialog({
           recipients: people,
           override_reason: reason.trim(),
           link_expires_in_days: Number(days),
+          old_links: oldLinks,
         });
         if (!r.ok) return errorMessage(r.error);
         await action.run(async () => r);
@@ -178,6 +221,9 @@ function SendDialog({
         onChange={setDays}
         options={["7", "14", "30", "90"].map((d) => ({ value: d, label: `${d} days` }))}
       />
+      {delivery.replaces_id ? (
+        <Check label="Old links open this version" checked={oldLinks} onChange={setOldLinks} />
+      ) : null}
     </FormDialog>
   );
 }
@@ -196,12 +242,13 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
   const workspaces = useWorkspaces(org.id);
   const members = useMembers(org.id);
   const key = keys.of(org.id, "delivery", deliveryId);
+  const live = useLive();
   const delivery = useQuery({
     queryKey: key,
     queryFn: () => unwrap(production.deliveries.get(org.id, deliveryId)),
     // The download bundle is packed by the worker after sending.
     refetchInterval: (q) =>
-      q.state.data?.status === "sent" && !q.state.data.archive_ready ? 2000 : false,
+      !live && q.state.data?.status === "sent" && !q.state.data.archive_ready ? 2000 : false,
   });
   const action = useAction(key, keys.of(org.id, "deliveries"));
   const [sending, setSending] = useState(false);
@@ -261,6 +308,30 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
                     ) : null}
                   </>
                 ) : null}
+                {sent && manage && d.items.some((i) => i.remakable) ? (
+                  <MakeAgain org={org} delivery={d} />
+                ) : null}
+                {sent && manage && !d.replaced_by ? (
+                  <Button
+                    isDisabled={action.busy}
+                    onPress={async () => {
+                      const made = await action.run(() =>
+                        production.deliveries.create(org.id, {
+                          title: d.title,
+                          message: d.message,
+                          workspace_id: d.workspace_id,
+                          job_id: d.job_id,
+                          naming_pattern: d.naming_pattern,
+                          folder_pattern: d.folder_pattern,
+                          replaces_id: d.id,
+                        }),
+                      );
+                      if (made) go(org.id, "deliveries", made.data.id);
+                    }}
+                  >
+                    New version
+                  </Button>
+                ) : null}
                 {sent && s3 ? (
                   <Button
                     isDisabled={action.busy || !d.archive_ready}
@@ -293,6 +364,12 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
               <div>
                 {action.error ? <Notice tone="error">{action.error}</Notice> : null}
                 {exported ? <Notice>Queued for S3.</Notice> : null}
+                {d.replaced_by ? (
+                  <Notice>
+                    Replaced on {formatDate(d.replaced_by.sent_at)} by{" "}
+                    <a href={href(org.id, "deliveries", d.replaced_by.id)}>{d.replaced_by.title}</a>
+                  </Notice>
+                ) : null}
                 {d.override_reason ? (
                   <Notice tone="error">Sent without full approval: {d.override_reason}</Notice>
                 ) : null}
@@ -311,6 +388,23 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
                               {i.width && i.height ? ` · ${i.width} × ${i.height}` : ""} ·{" "}
                               {formatBytes(i.bytes)} · {approval(i.approval_status)}
                             </small>
+                            <Standing
+                              item={i}
+                              onIntended={
+                                manage
+                                  ? (intended) =>
+                                      void action.run(() =>
+                                        production.deliveries.intended(
+                                          org.id,
+                                          d.id,
+                                          i.id,
+                                          intended,
+                                        ),
+                                      )
+                                  : undefined
+                              }
+                            />
+                            <Contains item={i} />
                           </span>
                           <Button
                             variant="ghost"
@@ -436,6 +530,7 @@ function DeliveryList({ org }: { org: Org }) {
   const workspaces = useWorkspaces(org.id);
   const [status, setStatus] = useState("");
   const [creating, setCreating] = useState(false);
+  const [finding, setFinding] = useState(false);
   const may = editableWorkspaces(workspaces.data ?? []).length > 0;
   const query = useInfiniteQuery({
     queryKey: keys.of(org.id, "deliveries", "list", status),
@@ -454,11 +549,14 @@ function DeliveryList({ org }: { org: Org }) {
     <Page
       title="Deliveries"
       actions={
-        may ? (
-          <Button variant="primary" onPress={() => setCreating(true)}>
-            New delivery
-          </Button>
-        ) : null
+        <>
+          <Button onPress={() => setFinding(true)}>Which file?</Button>
+          {may ? (
+            <Button variant="primary" onPress={() => setCreating(true)}>
+              New delivery
+            </Button>
+          ) : null}
+        </>
       }
     >
       <Tools>
@@ -513,6 +611,7 @@ function DeliveryList({ org }: { org: Org }) {
         </div>
       ) : null}
       {creating ? <NewDelivery org={org} onClose={() => setCreating(false)} /> : null}
+      {finding ? <WhichFile org={org} onClose={() => setFinding(false)} /> : null}
     </Page>
   );
 }

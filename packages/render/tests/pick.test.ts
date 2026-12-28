@@ -2,7 +2,7 @@ import type { FrameSolid, SceneFrame } from "@rune/motion";
 import { placeMatrix } from "@rune/motion";
 import { BoxGeometry } from "three";
 import { describe, expect, it } from "vitest";
-import { boxCorners, pickSolid, solidBox } from "../src/scene/pick.ts";
+import { boxCorners, meetSolid, pickSolid, solidBox } from "../src/scene/pick.ts";
 import type { SolidMaker } from "../src/scene/solids.ts";
 
 const cube = new BoxGeometry(100, 100, 100);
@@ -32,6 +32,13 @@ describe("picking in a scene", () => {
     expect(pickSolid(maker, scene(solid("a", [200, 0, 0])), ray)).toBeNull();
     expect(pickSolid(maker, scene(), ray)).toBeNull();
     expect(pickSolid(maker, scene(solid("behind", [0, 0, 2000])), ray)).toBeNull();
+  });
+  it("says where the ray meets it", () => {
+    const met = meetSolid(maker, scene(solid("a", [0, 0, 100])), ray);
+    expect(met?.id).toBe("a");
+    met?.point.forEach((v, i) => {
+      expect(v).toBeCloseTo([0, 50, 150][i] as number, 4);
+    });
   });
   it("measures an object in its own space", () => {
     const box = solidBox(maker, solid("a", [900, 0, 0]));

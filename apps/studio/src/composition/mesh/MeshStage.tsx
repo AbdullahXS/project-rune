@@ -165,13 +165,21 @@ export function MeshStage({
       move(ev, dx, dy) {
         const ray = rayAt(now.sight, stage.pointer(ev));
         const step = ray && move(ray, ev, dx, dy);
-        if (step) gesture.show(step);
+        if (!step) return;
+        gesture.show(step);
+        session.view
+          .getState()
+          .set({ live: { text: told(step), at: place(ev), handle: step.kind } });
       },
       end(moved) {
+        session.view.getState().set({ live: null });
         if (moved || !onClick) gesture.end();
         else onClick(gesture);
       },
-      cancel: () => gesture.cancel(),
+      cancel() {
+        session.view.getState().set({ live: null });
+        gesture.cancel();
+      },
     });
   };
 
@@ -380,9 +388,45 @@ export function MeshStage({
     );
   };
 
+  /** Out of the picked faces, to be pulled. */
+  const arrow = (now: View) => {
+    const { mesh, picked, world, sight } = now;
+    const origin = apply4(world, middleOf(mesh, picked));
+    const root = toComp(sight, origin);
+    const size = sizeAt(sight, origin) * zoomOf(screen);
+    if (!root || !(size > 0)) return null;
+    const axis = unit(intoWorld(world, direction(mesh, picked)));
+    const point = toComp(sight, add(origin, axis, ARM / size));
+    const from = screen(root);
+    const to = point ? screen(point) : from;
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    // Pointing at the viewer it would be a dot, so it goes up, as the drag then does.
+    const [ux, uy] = long < 14 ? [0, -1] : [(to[0] - from[0]) / long, (to[1] - from[1]) / long];
+    const end: Vec2 = long < 14 ? [from[0], from[1] - ARM / 2] : to;
+    const line = `M${from.join(" ")}L${end.join(" ")}`;
+    return (
+      <g data-axis="out">
+        <path d={line} />
+        <path
+          className="ov-tip"
+          d={`M${end[0] + ux * 14} ${end[1] + uy * 14}L${end[0] - uy * 7} ${end[1] + ux * 7}L${end[0] + uy * 7} ${end[1] - ux * 7}Z`}
+        />
+        <path
+          d={`${line}L${end[0] + ux * 14} ${end[1] + uy * 14}`}
+          className="ov-reach"
+          data-testid="mesh-extrude"
+          onPointerDown={(e) => {
+            if (e.button === 0 && !e.altKey) dragTool(e, now, picked, (g) => g.cancel());
+          }}
+        />
+      </g>
+    );
+  };
+
   const handles = () => {
     if (!view?.picked.ids.length || !targetOf(session)) return null;
     const { tool } = state;
+    if (tool === "extrude") return arrow(view);
     if (tool !== "move" && tool !== "turn" && tool !== "scale") return null;
     const { mesh, picked, world, sight } = view;
     const middle = middleOf(mesh, picked);
@@ -473,6 +517,33 @@ const zoomOf = (screen: (p: Vec2) => Vec2) => {
   const [a, b] = [screen([0, 0]), screen([1, 0])];
   return Math.hypot(b[0] - a[0], b[1] - a[1]);
 };
+
+/** The number a step is about, for beside the pointer. */
+function told(step: Step): string {
+  const n = (v: number) => String(round(v, Math.abs(v) < 10 ? 2 : 1)).replace("-", "−");
+  const each = (by: Vec3, none: number, unit = "") =>
+    by.flatMap((v, i) => (v === none ? [] : `${"XYZ"[i]} ${n(v)}${unit}`)).join("  ") || n(none);
+  switch (step.kind) {
+    case "move":
+      return each(step.by, 0);
+    case "turn":
+      return each(step.by, 0, "°");
+    case "scale":
+      return step.by.every((v) => v === step.by[0])
+        ? `${Math.round(step.by[0] * 100)} %`
+        : each(step.by.map((v) => v * 100) as Vec3, 100, " %");
+    case "extrude":
+      return n(step.distance);
+    case "inset":
+      return n(step.amount);
+    case "bevel":
+      return n(step.width);
+    case "loop":
+      return `${Math.round((step.slide + 1) * 50)} %`;
+    default:
+      return "";
+  }
+}
 
 /** Round numbers as fine as a pixel shows; coarser with Shift. */
 function snap(value: number, perPixel: number, coarse: boolean): number {

@@ -1,7 +1,9 @@
 /**
  * What each workspace puts within reach. Nothing here takes anything away: tools that a workspace
- * does not list are under "All tools" and in the command menu.
+ * does not list are under "All tools" and in the command menu, panels under "More panels", material further
+ * down its list, and sections of the inspector stay there, folded.
  */
+import { STOCK_KINDS, type StockKind } from "../stock/kinds.ts";
 import { WORKSPACES, type WorkspaceId } from "./registry.ts";
 
 /** Families of `editor/canvas/tools.ts`. */
@@ -43,10 +45,14 @@ export type LayerId =
   | "adjustment";
 
 export type LeftTab = "layers" | "assets" | "components";
-export type InsertTab = "sections" | "ui" | "graphic";
+/** `work`: the parts made for this kind of work. */
+export type InsertTab = "work" | "sections" | "ui" | "graphic";
 /** Regions of the style inspector. */
 export type InspectorSection =
   "Arrange" | "Layout" | "Text" | "Fill" | "Stroke" | "Effects" | "States";
+
+/** Panels of `editor/extensions.ts` that belong to some kinds of work only. */
+export type PanelId = "create" | "find" | "chart" | "packaging" | "sprites" | "code" | "editorial";
 
 export interface WorkspaceSetup {
   /** What one item of the page list is called. */
@@ -62,6 +68,10 @@ export interface WorkspaceSetup {
   layers?: readonly LayerId[];
   tabs: readonly LeftTab[];
   insert: readonly InsertTab[];
+  /** Panels in the top bar, besides those of every workspace. */
+  panels: readonly PanelId[];
+  /** Material that Find lists first; the first one is open. */
+  find: readonly StockKind[];
   /** Sections that move to the top; the others keep their order. */
   inspector: readonly InspectorSection[];
 }
@@ -86,6 +96,8 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
     ],
     tabs: LAYERS_FIRST,
     insert: ["sections", "ui", "graphic"],
+    panels: ["find", "code"],
+    find: ["pictures", "illustrations", "icons", "fonts"],
     inspector: ["Layout", "Text"],
   },
   app: {
@@ -97,10 +109,12 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
       ["pointer"],
       ["new-page", "ui-kit", "frame"],
       ["text", "shape", "image", "parts"],
-      ["library", "swatches"],
+      ["library", "swatches", "eyedropper"],
     ],
     tabs: ["layers", "components", "assets"],
     insert: ["ui", "graphic"],
+    panels: ["find", "code"],
+    find: ["icons", "fonts", "illustrations"],
     inspector: ["Arrange", "Layout"],
   },
   email: {
@@ -110,7 +124,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
     sizes: ["email", "email-wide", "email-phone", "email-header"],
     tools: [["pointer"], ["text", "image", "parts"], ["graphics", "shape"], ["swatches", "grid"]],
     tabs: LAYERS_FIRST,
-    insert: ["graphic", "ui"],
+    insert: ["work", "graphic", "ui"],
+    panels: ["find"],
+    find: ["pictures", "icons", "illustrations"],
     inspector: ["Text", "Fill"],
   },
   logo: {
@@ -120,7 +136,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
     sizes: ["logo", "logo-square", "brand-sheet", "app-icon", "avatar"],
     tools: [["pointer"], ["pen", "shape", "text"], ["library", "swatches", "eyedropper"], ["grid"]],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["create", "find"],
+    find: ["shapes", "icons", "fonts"],
     inspector: ["Fill", "Stroke"],
   },
   social: {
@@ -144,7 +162,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
       ["safe", "new-page"],
     ],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["create", "find"],
+    find: ["pictures", "gradients", "illustrations", "fonts"],
     inspector: ["Text", "Fill"],
   },
   ads: {
@@ -167,7 +187,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
       ["graphics", "swatches"],
     ],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["find", "create"],
+    find: ["pictures", "shapes", "fonts", "gradients"],
     inspector: ["Text", "Fill"],
   },
   photo: {
@@ -177,7 +199,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
     sizes: ["photo-32", "photo-43", "photo-45", "photo-square", "photo-pano"],
     tools: [["pointer"], ["photo", "image"], ["text", "shape"], ["grid", "eyedropper"]],
     tabs: ASSETS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["find"],
+    find: ["looks", "textures", "pictures"],
     inspector: ["Effects", "Layout"],
   },
   illustration: {
@@ -192,7 +216,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
       ["library", "image", "text"],
     ],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["create", "find", "sprites"],
+    find: ["shapes", "illustrations", "textures", "gradients"],
     inspector: ["Fill", "Stroke"],
   },
   video: {
@@ -204,7 +230,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
     tools: [["pointer"], ["film"], ["text", "image", "shape"], ["safe", "swatches"]],
     layers: ["video", "audio", "image", "text", "rect", "adjustment"],
     tabs: ASSETS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["find"],
+    find: ["sounds", "looks", "pictures", "fonts"],
     inspector: ["Text", "Fill"],
   },
   motion: {
@@ -214,9 +242,11 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
     sizes: FILM_SIZES,
     film: { fps: 30, seconds: 5 },
     tools: [["pointer"], ["film"], ["text", "shape", "image"], ["safe", "swatches"]],
-    layers: ["text", "rect", "ellipse", "vector", "particles", "adjustment"],
+    layers: ["text", "rect", "ellipse", "vector", "image", "particles", "adjustment"],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["find", "create"],
+    find: ["shapes", "illustrations", "sounds", "gradients"],
     inspector: ["Arrange", "Fill"],
   },
   "three-d": {
@@ -228,7 +258,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
     tools: [["pointer"], ["film"], ["text", "shape", "image"], ["swatches"]],
     layers: ["text3d", "shape3d", "logo3d", "model3d", "text", "image"],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["find", "create"],
+    find: ["scene", "textures", "gradients"],
     inspector: ["Arrange", "Fill"],
   },
   pattern: {
@@ -238,7 +270,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
     sizes: ["tile", "tile-small", "tile-large", "backdrop"],
     tools: [["pointer"], ["shape", "pen", "library"], ["swatches", "grid", "tile"], ["eyedropper"]],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["create", "find"],
+    find: ["textures", "shapes", "gradients", "illustrations"],
     inspector: ["Fill", "Arrange"],
   },
   presentation: {
@@ -253,7 +287,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
       ["speaker"],
     ],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["find", "chart", "editorial"],
+    find: ["pictures", "icons", "illustrations", "fonts"],
     inspector: ["Text", "Fill"],
   },
   print: {
@@ -268,7 +304,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
       ["grid", "swatches", "eyedropper"],
     ],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["find", "editorial", "create"],
+    find: ["pictures", "fonts", "illustrations", "textures"],
     inspector: ["Arrange", "Text"],
   },
   document: {
@@ -283,7 +321,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
       ["grid", "swatches"],
     ],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["editorial", "chart", "find"],
+    find: ["icons", "pictures", "fonts"],
     inspector: ["Text", "Layout"],
   },
   packaging: {
@@ -306,7 +346,9 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
       ["grid", "swatches", "eyedropper"],
     ],
     tabs: LAYERS_FIRST,
-    insert: ["graphic"],
+    insert: ["work", "graphic"],
+    panels: ["packaging", "find", "create"],
+    find: ["textures", "illustrations", "shapes", "fonts"],
     inspector: ["Arrange", "Fill"],
   },
 };
@@ -314,3 +356,55 @@ export const SETUPS: Record<WorkspaceId, WorkspaceSetup> = {
 export const setupOf = (id: string): WorkspaceSetup => SETUPS[id as WorkspaceId] ?? SETUPS.print;
 export const filmWorkspace = (id: string) => setupOf(id).film !== undefined;
 export const workspaceIds = WORKSPACES.map((w) => w.id);
+
+const EVERYWHERE = ["history", "quality", "online-ai"];
+
+/** The panels in the top bar, in the order of the work, and those behind "More panels". */
+export function panelsFor<P extends { id: string }>(
+  workspace: string,
+  all: readonly P[],
+): { shown: P[]; more: P[] } {
+  const order: readonly string[] = [...setupOf(workspace).panels, ...EVERYWHERE];
+  const known = new Set([...PANEL_IDS, ...EVERYWHERE]);
+  return {
+    shown: [
+      ...order.flatMap((id) => all.filter((p) => p.id === id)),
+      ...all.filter((p) => !order.includes(p.id) && !known.has(p.id)),
+    ],
+    // A panel this list does not know is shown, rather than lost.
+    more: all.filter((p) => !order.includes(p.id) && known.has(p.id)),
+  };
+}
+const PANEL_IDS: readonly string[] = [...new Set(Object.values(SETUPS).flatMap((s) => s.panels))];
+
+export function stockKindsFor(workspace: string) {
+  const { find } = setupOf(workspace);
+  return {
+    first: find.map((id) => STOCK_KINDS.find((k) => k.id === id)!),
+    more: STOCK_KINDS.filter((k) => !find.includes(k.id)),
+  };
+}
+
+/** Inspector sections of one kind of work, and who works with them. Elsewhere they start folded. */
+const SPECIAL: readonly (readonly [sections: readonly string[], WorkspaceId[]])[] = [
+  [["states"], ["website", "app"]],
+  [["interactions"], ["website", "app", "presentation"]],
+  [["modes"], ["website", "app"]],
+  [["table"], ["document", "print", "presentation", "email"]],
+  [
+    ["story", "parent"],
+    ["document", "print"],
+  ],
+];
+const folds = new Map<string, ReadonlySet<string>>();
+
+export function foldedSections(workspace: string): ReadonlySet<string> {
+  let set = folds.get(workspace);
+  if (!set) {
+    set = new Set(
+      SPECIAL.flatMap(([sections, who]) => (who.some((w) => w === workspace) ? [] : sections)),
+    );
+    folds.set(workspace, set);
+  }
+  return set;
+}

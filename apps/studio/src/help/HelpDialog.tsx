@@ -1,5 +1,5 @@
 /** The user guide, GUIDE.md from the repository root, built into the app so it works offline. */
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, Heading, Input, Modal, ModalOverlay, SearchField } from "react-aria-components";
 import guide from "../../../../GUIDE.md?raw";
@@ -54,7 +54,6 @@ export default function HelpDialog({ onClose }: { onClose: () => void }) {
                   page.current?.scrollTo?.({ top: 0 });
                 }}
               >
-                <Search size={15} strokeWidth={1.5} aria-hidden />
                 <Input className="input" placeholder="Search" />
               </SearchField>
               <IconButton icon={X} label="Close help" onPress={onClose} />

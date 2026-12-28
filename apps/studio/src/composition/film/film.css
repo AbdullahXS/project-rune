@@ -390,11 +390,6 @@
   height: 22px;
   font-size: 11px;
 }
-.formula summary {
-  color: var(--text-muted);
-  font-size: 11px;
-  cursor: pointer;
-}
 .formula ul {
   margin: 4px 0 0;
   padding: 0;
@@ -425,4 +420,73 @@
 .ov-point .ov-track-size {
   fill: #fff;
   cursor: nwse-resize;
+}
+.angles {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap, 8px);
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+.angles-wait {
+  align-items: center;
+  justify-content: space-between;
+}
+.angles ul {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+.angle {
+  flex: 0 0 176px;
+}
+.angle-picture {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--fill);
+  cursor: pointer;
+}
+.angle-picture[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.angle-picture video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.angle-picture video[data-empty] {
+  visibility: hidden;
+}
+.angle-number {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.angle-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.angle-name {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

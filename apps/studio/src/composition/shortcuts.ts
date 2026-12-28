@@ -2,6 +2,8 @@ import { isTypingTarget } from "../editor/shortcuts.ts";
 import * as act from "./actions.ts";
 import type { CutTool } from "./film/cut.ts";
 import * as cut from "./film/cut-actions.ts";
+import { switchCamera } from "./film/multicam-actions.ts";
+import { sceneKey } from "./scene/keys.ts";
 import type { Session } from "./session.ts";
 
 /** The composition workspace's own keys, as in After Effects where the browser leaves them free. */
@@ -58,6 +60,8 @@ export type CompAction =
   | "transition"
   | `cut:${CutTool}`
   | `cutBy:${number}`
+  | `camera:${number}`
+  | `recamera:${number}`
   | `nudge:${number}:${number}`;
 
 const PLAIN: Record<string, CompAction> = {
@@ -134,6 +138,9 @@ export function resolveCompShortcut(e: KeyLike): CompAction | null {
       : bracket === "["
         ? "moveStart"
         : "moveEnd";
+  // By position: Shift changes what the number keys type.
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code ?? "")?.[1];
+  if (digit && !e.altKey) return `${e.shiftKey ? "recamera" : "camera"}:${Number(digit)}`;
   const arrow = ARROWS[e.key];
   if (e.altKey) return arrow?.[0] ? `cutBy:${arrow[0] * (e.shiftKey ? 10 : 1)}` : null;
   if (arrow) {
@@ -169,6 +176,10 @@ export function handleCompKey(s: Session, e: KeyboardEvent): boolean {
   // F-keys are no text, so they work from a number field too.
   if (isTypingTarget(e.target) && e.key !== "F9") return false;
   if (ownsKey(e.target, e.key)) return false;
+  if (sceneKey(s, e)) {
+    e.preventDefault();
+    return true;
+  }
   const action = resolveCompShortcut(e);
   if (!action) return false;
   if (action.startsWith("nudge:")) {
@@ -181,6 +192,12 @@ export function handleCompKey(s: Session, e: KeyboardEvent): boolean {
     // Taken either way: the browser would go back a page.
     e.preventDefault();
     return cut.cutBy(s, Number(action.slice(6)));
+  }
+  if (action.startsWith("camera:") || action.startsWith("recamera:")) {
+    const [kind, angle] = action.split(":");
+    if (e.repeat || !switchCamera(s, Number(angle), kind === "recamera")) return false;
+    e.preventDefault();
+    return true;
   }
   if (action.startsWith("cut:")) {
     e.preventDefault();

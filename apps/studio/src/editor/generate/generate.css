@@ -161,10 +161,6 @@
   background: var(--accent-bg);
 }
 
-.gen-matches summary {
-  font-size: 12px;
-  cursor: default;
-}
 .gen-matches ul {
   margin: 6px 0;
   padding: 0;

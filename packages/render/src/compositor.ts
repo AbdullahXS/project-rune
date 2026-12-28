@@ -37,6 +37,7 @@ import { drawPart, drawParts } from "./sources/draw.ts";
 import { type Sources, stepScale } from "./sources/sources.ts";
 import type { TraceOptions } from "./trace/options.ts";
 import { mixTransition } from "./transition.ts";
+import type { LayerGuides } from "./types.ts";
 import { steadyWiggle } from "./wiggle.ts";
 
 /** Most moments of the shutter a 3D scene is evaluated at; its renders share them. */
@@ -65,6 +66,8 @@ interface Stage {
   traced: TraceOptions | undefined;
   /** Milliseconds this frame may spend on catching up with a fluid. */
   patience: number;
+  /** Help drawn over one scene layer while it is worked on. */
+  guides: LayerGuides | undefined;
   /** Layers of the frame by id, mattes included. */
   middle?: Map<string, FrameLayer>;
   /** Layers of this composition at other moments, mattes included. */
@@ -120,6 +123,7 @@ export class Compositor {
       shutter?: number;
       patience?: number;
       traced?: TraceOptions | undefined;
+      guides?: LayerGuides | undefined;
     },
   ): Target {
     this.doc = doc;
@@ -136,6 +140,7 @@ export class Compositor {
       sceneSamples: options.sceneSamples,
       traced: options.traced,
       patience: options.patience ?? Number.POSITIVE_INFINITY,
+      guides: options.guides,
       moments: new Map(),
       depth: options.depth ?? 0,
     };
@@ -659,6 +664,7 @@ export class Compositor {
           height,
           samples: stage.sceneSamples,
           ...(stage.traced && { traced: stage.traced }),
+          ...(stage.guides?.layerId === layer.id && { guides: stage.guides }),
           backdrop:
             below && toView && (view.background?.[3] ?? 0) < 1
               ? () => {

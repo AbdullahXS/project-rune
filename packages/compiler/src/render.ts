@@ -5,15 +5,23 @@ import {
   type RuneNode,
 } from "@rune/document";
 import {
+  type Direction,
   type ElementNode,
   element,
   serializeElement,
   sizedShape,
   vectorToElement,
 } from "@rune/graphics";
+import {
+  type Inherited,
+  inheritedDirection,
+  pageDirection,
+  resolveDirection,
+} from "./direction.ts";
 import { nodeClass, pageNodeIds } from "./document-css.ts";
 import { composeDocument } from "./editorial/compose.ts";
 import { classOf, madeOf } from "./editorial/made.ts";
+import { FORM_CLASS, formData, formPreview } from "./form.ts";
 import { initialNode, makeLive, overlayElement, overlaysOf } from "./interactive/live.ts";
 import { compileMotion } from "./motion.ts";
 import { pictureGeometry } from "./picture.ts";
@@ -82,6 +90,7 @@ export function renderNode(
     /** Set on a component root: the instance node whose class it also carries. */
     host: RuneNode | null,
     depth: number,
+    around: Inherited,
   ): RenderElement | null => {
     const stored = doc.nodes[nodeId];
     if (!stored || depth > MAX_DEPTH) return null;
@@ -99,7 +108,13 @@ export function renderNode(
       if (!component) return null;
       const overrides = node.props.overrides ?? {};
       const path = `${scope?.path ?? ""}${node.id}-`;
-      const el = visit(component.rootId, { overrides, path }, node, depth + 1);
+      const el = visit(
+        component.rootId,
+        { overrides, path },
+        node,
+        depth + 1,
+        node.style.base.direction ?? around,
+      );
       if (!el) return null;
       if (!scope && node.anchor && options.anchors !== false) el.attrs.id = node.anchor;
       // An instance inside an instance also carries the outer host's classes.
@@ -120,6 +135,8 @@ export function renderNode(
       ...(options.classes?.get(node.id) ?? []),
     ];
     const attrs: Record<string, string> = { ...made?.attrs };
+    const flows = resolveDirection(node, around);
+    if (flows.dir && !attrs.dir) attrs.dir = flows.dir;
     if (host) classes.push(nodeClass(host.id), ...(options.classes?.get(host.id) ?? []));
     const label = host?.a11y?.label ?? node.a11y?.label;
     const finish = (tag: string, children: (RenderElement | string)[] = []): RenderElement => {
@@ -134,7 +151,8 @@ export function renderNode(
     const aria = () => {
       if (label) attrs["aria-label"] = label;
     };
-    const kids = () => node.children.flatMap((child) => visit(child, scope, null, depth + 1) ?? []);
+    const kids = () =>
+      node.children.flatMap((child) => visit(child, scope, null, depth + 1, flows.inherited) ?? []);
 
     switch (node.type) {
       case "root":
@@ -144,6 +162,11 @@ export function renderNode(
         return finish(node.props.tag ?? "section", kids());
       case "frame":
         aria();
+        if (node.props.form) {
+          classes.push(FORM_CLASS);
+          if (!canvas) attrs["data-form"] = formData(node.id, node.props.form);
+          return finish("div", formPreview(node.props.form));
+        }
         return finish(made?.tag ?? node.props.tag ?? "div", kids());
       case "heading":
       case "text": {
@@ -157,6 +180,7 @@ export function renderNode(
             font: (value) => tokenOf(value, "font"),
             href,
             marks: runeIds,
+            ...(flows.detected && { paragraphs: (attrs.dir ?? "ltr") as Direction }),
           }),
         );
       }
@@ -234,7 +258,8 @@ export function renderNode(
     return null;
   };
 
-  return visit(id, null, null, 0);
+  const start = doc.nodes[id];
+  return visit(id, null, null, 0, start && inheritedDirection(doc, start));
 }
 
 function buttonContent(
@@ -259,6 +284,8 @@ export interface RenderedPage {
   /** The page root is not an element: its class belongs on `<body>`. */
   rootId: string;
   className: string;
+  /** The direction of the page as a whole, when it has one: for `<html>` or `<body>`. */
+  dir?: Direction;
   children: RenderElement[];
   /** Dialogs that can be opened from this page. Only when rendered `live`. */
   overlays: RenderElement[];
@@ -282,6 +309,7 @@ export function renderPage(
           { mode: "export" },
         ).classes
       : undefined);
+  const dir = pageDirection(doc, page.rootId);
   const contents = (rootId: string, more: Partial<RenderOptions> = {}) =>
     (doc.nodes[rootId]?.children ?? []).flatMap(
       (id) => renderNode(doc, id, { ...options, classes, ...more }, hooks) ?? [],
@@ -289,6 +317,7 @@ export function renderPage(
   return {
     rootId: page.rootId,
     className: nodeClass(page.rootId),
+    ...(dir && { dir }),
     children: contents(page.rootId),
     overlays: (options.live ? overlaysOf(doc, pageId) : []).map((id) => {
       const { rootId } = doc.pages[id] as { rootId: string };

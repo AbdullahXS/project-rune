@@ -297,6 +297,8 @@ export const pageDuplicate = defineOp({
     // Two frames in the same place would hide one another; without a position the canvas picks one.
     delete copy.position;
     delete copy.numbering;
+    // A copy stands on its own.
+    delete copy.size;
     if (p.position) copy.position = { ...p.position };
     draft.pages[newId] = { ...copy, id: newId, name: p.name, slug: p.slug, rootId };
     draft.pageOrder.splice(draft.pageOrder.indexOf(page.id) + 1, 0, newId);

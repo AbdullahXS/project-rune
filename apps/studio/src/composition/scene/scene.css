@@ -2,7 +2,7 @@
 .sc-tree {
   display: flex;
   flex-direction: column;
-  max-height: 260px;
+  max-height: min(260px, 24vh);
   overflow: auto;
   min-height: var(--control);
 }

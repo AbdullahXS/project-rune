@@ -13,6 +13,7 @@ from app.models import (
     Project,
     ProjectAsset,
     ProjectSnapshot,
+    PublishedFile,
     RequestAttachment,
     Resource,
     ReviewAsset,
@@ -31,6 +32,7 @@ def _no_rows_refer(cutoff: datetime) -> list:
         ~exists().where(ReviewAsset.blob_id == Blob.id),
         ~exists().where(DeliveryItem.blob_id == Blob.id),
         ~exists().where(Delivery.archive_blob_id == Blob.id),
+        ~exists().where(PublishedFile.blob_id == Blob.id),
     ]
 
 

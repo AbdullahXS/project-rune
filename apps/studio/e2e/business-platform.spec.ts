@@ -8,7 +8,7 @@ const run = `p${Date.now().toString(36)}`;
 const problems: string[] = [];
 
 async function audit(page: Page, name: string, fills = ".bz-main") {
-  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(800); // the live stream never goes idle
   await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
   problems.push(...(await look(page, name, { fills })));
 }

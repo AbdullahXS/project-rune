@@ -4,6 +4,7 @@ import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import { memo, useCallback } from "react";
 import { useStore } from "zustand";
 import { Button } from "../../ui/primitives.tsx";
+import { LayoutCheck } from "../layout-check/LayoutCheck.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { Advice } from "./Advice.tsx";
 import { componentOf, pageOf, RULE_LABEL, SEVERITY_LABEL } from "./model.ts";
@@ -48,6 +49,7 @@ function Findings({ monitor }: { monitor: Monitor }) {
   return (
     <div className="qp">
       <Advice monitor={monitor} />
+      <LayoutCheck />
       <p className="qp-status" role="status">
         {stale ? "Checking…" : findings.length === 0 ? "No problems" : ""}
       </p>

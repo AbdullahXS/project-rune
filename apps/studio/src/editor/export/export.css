@@ -110,6 +110,21 @@
   align-items: center;
   gap: 6px;
 }
+/* Named fields stand in columns, as in every other window; tick boxes flow. */
+.xp-group label:has(> span:first-child) {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: 104px auto minmax(0, 1fr);
+  justify-content: start;
+  gap: 8px;
+}
+.xp-group label:has(> span:first-child) > select {
+  width: 240px;
+  max-width: 100%;
+}
+.xp-group label:has(> span:first-child) > span:first-child {
+  color: var(--text-muted);
+}
 .xp-pages {
   display: flex;
   flex-wrap: wrap;
@@ -125,10 +140,6 @@
 }
 .xp-number {
   width: 84px;
-}
-.xp-more summary {
-  cursor: pointer;
-  color: var(--text-muted);
 }
 .xp-more > :not(summary) {
   margin-top: 8px;
@@ -219,11 +230,8 @@
 }
 
 .xp-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  display: block;
   margin-bottom: 8px;
-  color: var(--text-muted);
 }
 .xp-search .input {
   width: 100%;

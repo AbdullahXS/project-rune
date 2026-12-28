@@ -14,6 +14,7 @@ import {
 import type { RuneDocument } from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
 import { installMeasurer, settleMeasures } from "../editorial/measurer.ts";
+import { directedReader, isDirected } from "./directed.ts";
 import { loadWebFonts } from "./font-cache.ts";
 
 installMeasurer();
@@ -33,6 +34,9 @@ export interface TextLine {
   /** The formatted range this piece belongs to, and where it was drawn. */
   run?: number | undefined;
   box?: Box | undefined;
+  /** Runs from the right; `x` is still its left end. */
+  rtl?: boolean | undefined;
+  width?: number | undefined;
 }
 
 export interface Resources {
@@ -152,6 +156,7 @@ export async function layoutPage(
     style.textContent = css;
     inner.head.append(style);
     inner.body.className = rendered.className;
+    if (rendered.dir) inner.body.dir = rendered.dir;
     // Every value is escaped by the compiler's serialiser.
     inner.body.innerHTML = toHtml(rendered.children);
     for (const image of inner.images) image.removeAttribute("loading");
@@ -232,6 +237,7 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
   const range = doc.createRange();
   // Font metrics give the baseline, which the line boxes alone do not.
   const pen = doc.createElement("canvas").getContext("2d");
+  const directed = directedReader(doc);
   const setPen = (style: CSSStyleDeclaration) => {
     if (pen)
       pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -255,6 +261,29 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
       // The spaces of a justified line are not those of the font, so every word gets its place.
       const spread = set ? Boolean(set.style.wordSpacing) : own.textAlign === "justify";
       const verbatim = own.whiteSpace.startsWith("pre");
+      const place = (rect: { top: number; height: number }) => ({
+        y: rect.top - (Number.isFinite(lineHeight) ? (lineHeight - rect.height) / 2 : 0),
+        ...(ascent !== undefined &&
+          descent !== undefined && {
+            baseline: rect.top + (rect.height - ascent - descent) / 2 + ascent,
+          }),
+      });
+      if (isDirected(el)) {
+        for (const piece of directed(node, spread)) {
+          lines.push({
+            top: piece.top,
+            right: piece.right,
+            height: piece.height,
+            of,
+            x: piece.left,
+            ...place(piece),
+            text: piece.text,
+            ...(piece.rtl && { rtl: true, width: piece.right - piece.left }),
+            ...(run !== undefined && { run: Number(run) }),
+          });
+        }
+        continue;
+      }
       for (const match of node.data.matchAll(/\S+\s*|\s+/g)) {
         range.setStart(node, match.index);
         range.setEnd(node, match.index + match[0].trimEnd().length);
@@ -266,18 +295,13 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
           last.text += text;
           last.right = Math.max(last.right, rect.right);
         } else {
-          const leading = Number.isFinite(lineHeight) ? (lineHeight - rect.height) / 2 : 0;
           lines.push({
             top: rect.top,
             right: rect.right,
             height: rect.height,
             of,
             x: rect.left,
-            y: rect.top - leading,
-            ...(ascent !== undefined &&
-              descent !== undefined && {
-                baseline: rect.top + (rect.height - ascent - descent) / 2 + ascent,
-              }),
+            ...place(rect),
             text,
             ...(run !== undefined && { run: Number(run) }),
           });
@@ -313,9 +337,12 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
       setPen(own);
       const width = pen.measureText(mark).width;
       const gap = pen.measureText(type === "decimal" ? " " : "n").width;
-      const left = item.getBoundingClientRect().left;
+      const { left, right } = item.getBoundingClientRect();
+      const rtl = own.direction === "rtl";
+      const inside = own.listStylePosition === "inside";
       markers.push({
-        x: own.listStylePosition === "inside" ? left : left - width - gap,
+        x: rtl ? (inside ? right - width : right + gap) : inside ? left : left - width - gap,
+        ...(rtl && { rtl, width }),
         y: first.y,
         baseline: first.baseline,
         text: mark,

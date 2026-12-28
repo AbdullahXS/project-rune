@@ -1,11 +1,20 @@
 import uuid
 from collections.abc import Collection
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Blob, Client, Delivery, DeliveryEvent, DeliveryItem, Project, Workspace
+from app.models import (
+    Blob,
+    Client,
+    Delivery,
+    DeliveryContent,
+    DeliveryEvent,
+    DeliveryItem,
+    Project,
+    Workspace,
+)
 
 
 async def items(session: AsyncSession, delivery_id: uuid.UUID) -> list[tuple[DeliveryItem, Blob]]:
@@ -76,3 +85,50 @@ async def client_name(session: AsyncSession, workspace_id: uuid.UUID) -> str:
     )
     row = (await session.execute(stmt)).first()
     return (row[0] or row[1]) if row else ""
+
+
+async def successor(
+    session: AsyncSession, delivery: Delivery, for_links: bool = False
+) -> Delivery | None:
+    """The newest sent delivery that names this one as what it replaces."""
+    stmt = select(Delivery).where(
+        Delivery.org_id == delivery.org_id,
+        Delivery.replaces_id == delivery.id,
+        Delivery.status == "sent",
+    )
+    if for_links:
+        stmt = stmt.where(Delivery.old_links)
+    return await session.scalar(stmt.order_by(Delivery.sent_at.desc(), Delivery.id).limit(1))
+
+
+async def with_hash(
+    session: AsyncSession, org_id: uuid.UUID, workspace_ids: Collection[uuid.UUID], sha256: str
+) -> list[tuple[Delivery, DeliveryItem | None]]:
+    """Files, and whole downloads (item None), with these bytes. Newest sent first."""
+    visible = (Delivery.org_id == org_id, Delivery.workspace_id.in_(workspace_ids))
+    files = (
+        select(Delivery, DeliveryItem)
+        .join(DeliveryItem, DeliveryItem.delivery_id == Delivery.id)
+        .join(Blob, Blob.id == DeliveryItem.blob_id)
+        .where(*visible, Blob.sha256 == sha256)
+    )
+    downloads = (
+        select(Delivery)
+        .join(Blob, Blob.id == Delivery.archive_blob_id)
+        .where(*visible, Blob.sha256 == sha256)
+    )
+    found = [(d, i) for d, i in (await session.execute(files.limit(200))).all()]
+    found += [(d, None) for d in (await session.scalars(downloads.limit(20))).all()]
+    oldest = datetime.min.replace(tzinfo=UTC)
+    # Sent ones first, the newest of them on top; drafts after.
+    return sorted(found, key=lambda f: (f[0].sent_at or oldest, f[0].created_at), reverse=True)
+
+
+async def contents(session: AsyncSession, item_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[dict]]:
+    stmt = select(DeliveryContent).where(DeliveryContent.item_id.in_(item_ids))
+    out: dict[uuid.UUID, list[dict]] = {}
+    for row in (await session.scalars(stmt)).all():
+        entry = {"kind": row.kind, "ref": row.ref, "print": row.print}
+        entry |= {"label": row.label, "text": row.text}
+        out.setdefault(row.item_id, []).append(entry)
+    return out

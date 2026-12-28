@@ -6,6 +6,7 @@ import type { ApiError, ApiResult } from "../api/errors.ts";
 import { errorMessage } from "../api/messages.ts";
 import { createProductionEndpoints } from "../api/production.ts";
 import { siteUrl } from "../api/server.ts";
+import { live } from "../sync/live.ts";
 
 export const endpoints = createEndpoints(api);
 export const production = createProductionEndpoints(api);
@@ -50,6 +51,21 @@ export const keys = {
   org: (id: string) => ["org", id] as const,
   of: (id: string, ...rest: unknown[]) => ["org", id, ...rest] as const,
 };
+
+/** What the server announces is asked for again; screens do not poll while it does. */
+live.subscribe((event) => {
+  if (event.topic === "resync") void queryClient.invalidateQueries();
+  else if (event.topic === "notifications")
+    void queryClient.invalidateQueries({ queryKey: keys.notifications });
+  else if ((event.topic === "activity" || event.topic === "project") && event.org_id)
+    void queryClient.invalidateQueries({
+      queryKey: keys.org(event.org_id),
+      // A reviewed design never changes; a saved document only moves projects and deliveries.
+      predicate: ({ queryKey }) =>
+        !queryKey.includes("document") &&
+        (event.topic === "activity" || ["projects", "delivery"].includes(queryKey[2] as string)),
+    });
+});
 
 export const useCapabilities = () =>
   useQuery({

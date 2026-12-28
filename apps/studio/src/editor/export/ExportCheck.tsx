@@ -5,6 +5,7 @@ import { Button as RacButton } from "react-aria-components";
 import { getPlatform } from "../../platform/index.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { UsesDialog } from "../assets/UsesDialog.tsx";
+import { LayoutExport } from "../layout-check/LayoutExport.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { exportLosses, type Loss, type MissingFile, missingFiles } from "./check.ts";
 import { type ExportSettings, FORMATS } from "./formats.ts";
@@ -49,7 +50,10 @@ export function ExportCheck({
   };
 
   const preflight = (
-    <PreflightList settings={settings} profile={profile} onChange={onChange} onShow={show} />
+    <>
+      <PreflightList settings={settings} profile={profile} onChange={onChange} onShow={show} />
+      <LayoutExport settings={settings} onShow={show} />
+    </>
   );
   if (losses.length === 0 && missing.length === 0) return preflight;
   return (

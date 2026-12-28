@@ -34,6 +34,7 @@ import {
   useDragAndDrop,
 } from "react-aria-components";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
+import { listenKeys } from "../../second-window/window.ts";
 import { MenuItem } from "../../ui/primitives.tsx";
 import { moveNode, renameNode, toggleHidden, toggleLocked } from "../commands.ts";
 import { IconAction } from "../controls/index.tsx";
@@ -330,8 +331,7 @@ export function LayerTree() {
       e.preventDefault();
       setRenamingId(sel);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return listenKeys(onKey);
   }, [store]);
 
   const showHint = (next: string | null) => {

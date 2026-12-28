@@ -1,0 +1,49 @@
+.lc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap, 8px);
+}
+.lc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lc-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.lc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lc-item {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lc-item:hover {
+  background: var(--fill);
+}
+.lc-item strong {
+  font-weight: 600;
+}
+.lc-item span {
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.lc-none {
+  margin: 0;
+  color: var(--text-muted);
+}

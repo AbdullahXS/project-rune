@@ -1,13 +1,11 @@
 import type { SceneObject, SceneObjectOf } from "@rune/document";
 import { lazy, Suspense } from "react";
 import { Button as RacButton } from "react-aria-components";
-import { reportError } from "../../engine/errors.ts";
 import { Button, Menu, MenuItem } from "../../ui/primitives.tsx";
 import { useSession, useView } from "../context.tsx";
 import { Section } from "../inspector/parts.tsx";
 import type { SceneContext } from "../scene/fields.tsx";
 import type { MeshFile } from "./save.ts";
-import { stageLink } from "./stage-link.ts";
 import "./mesh.css";
 
 /** The way from any body to one whose points can be moved. The tools load when they are needed. */
@@ -39,26 +37,8 @@ export function MeshSection(props: SceneContext & { object: Solid }) {
   const disabled = Boolean(layer.locked || object.locked);
 
   const open = async (apply: boolean) => {
-    try {
-      const { toMesh, loadMesh, editMesh } = await load();
-      let made = object as SceneObject;
-      if (object.type !== "mesh" || apply) {
-        const link = stageLink(session);
-        const frame = link?.scene(layer.id);
-        if (!link || !frame) return;
-        if (toMesh(session, link.renderer, frame, { layer, scene, object }, apply)) return;
-        made = session.editor.getState().doc.scenes?.[scene.id]?.objects[object.id] ?? made;
-      }
-      if (made.type !== "mesh") return;
-      const mesh = await loadMesh(session.editor.getState().doc.assets[made.assetId]);
-      if (!mesh) {
-        session.view.getState().set({ notice: `"${object.name}" is not on this device.` });
-        return;
-      }
-      if (!apply) editMesh(session, object.id);
-    } catch (error) {
-      session.view.getState().set({ notice: reportError(error, "open mesh").message });
-    }
+    const { openMesh } = await import("./open.ts");
+    await openMesh(session, props, apply);
   };
   const save = async (kind: MeshFile) => {
     const { saveObjects } = await load();

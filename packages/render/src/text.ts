@@ -1,3 +1,4 @@
+import { firstStrong, hasRtl } from "@rune/graphics";
 import type { FrameContent } from "@rune/motion";
 
 export type TextContent = Extract<FrameContent, { type: "text" }>;
@@ -9,11 +10,15 @@ export interface TextLine {
   /** Baseline. */
   y: number;
   width: number;
+  /** Its paragraph reads from the right. */
+  rtl?: boolean;
 }
 
 const CJK = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}";
 /** Where a line may break: at spaces, after hyphens and between CJK characters. */
 const UNITS = new RegExp(`\\s+|[${CJK}]|[^\\s\\-${CJK}]+-*|-+`, "gu");
+
+type Context = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 const graphemes = (s: string) => [...new Intl.Segmenter().segment(s)].map((part) => part.segment);
 
@@ -90,6 +95,8 @@ export function applyFont(
   ctx.font = `${content.italic ? "italic " : ""}${content.weight} ${content.size}px ${family}`;
   ctx.letterSpacing = `${content.tracking * content.size}px`;
   ctx.textAlign = "left";
+  // Lines of right-to-left paragraphs set this for themselves.
+  ctx.direction = "ltr";
   ctx.textBaseline = "alphabetic";
   ctx.fontKerning = "normal";
   ctx.textRendering = "geometricPrecision";
@@ -99,28 +106,93 @@ export function applyFont(
 export const LETTER_SIZE = 100;
 const letterCache = new Map<string, { text: string; x: number }[]>();
 
+const ASCII = /^[!-~]+$/;
+const ligatures = new Map<string, boolean>();
+
+/** Whether the font draws two letters as one shape, which spacing them apart would undo. */
+function ligates(ctx: Context, pair: string, key: string): boolean {
+  if (!ASCII.test(pair)) return false;
+  const id = `${key}|${pair}`;
+  let known = ligatures.get(id);
+  if (known === undefined) {
+    const read = (spacing: string) => {
+      ctx.letterSpacing = spacing;
+      const m = ctx.measureText(pair);
+      return [
+        m.width,
+        m.actualBoundingBoxRight,
+        m.actualBoundingBoxAscent,
+        m.actualBoundingBoxDescent,
+      ];
+    };
+    const joined = read("0px");
+    const apart = read("0.001px");
+    known = joined.some((v, i) => Math.abs((v ?? 0) - (apart[i] ?? 0)) > 0.05);
+    if (ligatures.size > 5000) ligatures.clear();
+    ligatures.set(id, known);
+  }
+  return known;
+}
+
+/**
+ * The letters of a line: its graphemes, with those the font joins kept together. Spaced-out text
+ * has no ligatures, so only text without tracking joins any.
+ */
+export function clusters(
+  ctx: Context,
+  line: string,
+  content: TextContent,
+  family: string,
+): string[] {
+  const letters = graphemes(line);
+  if (content.tracking !== 0 || letters.length < 2) return letters;
+  const key = `${content.italic}|${content.weight}|${family}`;
+  applyFont(ctx, { ...content, size: LETTER_SIZE, tracking: 0 }, family);
+  const out = [letters[0] as string];
+  for (let i = 1; i < letters.length; i++) {
+    const letter = letters[i] as string;
+    if (ligates(ctx, `${letters[i - 1]}${letter}`, key)) out[out.length - 1] += letter;
+    else out.push(letter);
+  }
+  return out;
+}
+
 /** The letters of a line with their kerned places at `LETTER_SIZE`, without letter spacing. */
 export function letterPlaces(
-  ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+  ctx: Context,
   line: string,
   content: TextContent,
   family: string,
 ): { text: string; x: number }[] {
-  const key = `${content.italic}|${content.weight}|${family}|${line}`;
+  const key = `${content.italic}|${content.weight}|${family}|${content.tracking === 0}|${line}`;
   let places = letterCache.get(key);
   if (!places) {
     if (letterCache.size > 2000) letterCache.clear();
+    const letters = clusters(ctx, line, content, family);
     applyFont(ctx, { ...content, size: LETTER_SIZE, tracking: 0 }, family);
-    // Spaced letters never join into ligatures, so they are measured without them.
-    ctx.letterSpacing = "0.001px";
+    // Spaced letters never join into ligatures, so a line without any is measured spaced.
+    const joins = letters.some((l) => l.length > 1 && graphemes(l).length > 1);
+    ctx.letterSpacing = joins ? "0px" : "0.001px";
     let before = "";
-    places = graphemes(line).map((text) => {
+    places = letters.map((text) => {
       before += text;
       return { text, x: ctx.measureText(before).width - ctx.measureText(text).width };
     });
     letterCache.set(key, places);
   }
   return places;
+}
+
+/** Every paragraph wraps by itself and keeps the direction of its first letter. */
+function directedLines(content: TextContent, measure: (s: string) => number): TextLine[] {
+  const rtl: boolean[] = [];
+  const lines = content.text.split(/\r\n|\r|\n/).flatMap((paragraph) => {
+    const own = wrapText(paragraph, content.width, measure);
+    const right = firstStrong(paragraph) === "rtl";
+    for (const _ of own) rtl.push(right);
+    return own;
+  });
+  return placeLines(content, lines, measure).map((l, i) => (rtl[i] ? { ...l, rtl: true } : l));
 }
 
 export interface TextLayout {
@@ -140,7 +212,9 @@ export function layoutText(
   // Canvas counts the letter spacing after the last letter too; it takes no room.
   const spacing = content.tracking * content.size;
   const measure = (s: string) => Math.max(0, ctx.measureText(s).width - (s ? spacing : 0));
-  const lines = placeLines(content, wrapText(content.text, content.width, measure), measure);
+  const lines = hasRtl(content.text)
+    ? directedLines(content, measure)
+    : placeLines(content, wrapText(content.text, content.width, measure), measure);
   const metrics = ctx.measureText("Hg");
   const ascent = metrics.fontBoundingBoxAscent || content.size * 0.9;
   const descent = metrics.fontBoundingBoxDescent || content.size * 0.25;
@@ -160,11 +234,13 @@ export function layoutText(
   };
   let [x0, y0, x1, y1] = [box.x, box.y, box.x + box.width, box.y + box.height];
   for (const l of lines) {
+    ctx.direction = l.rtl ? "rtl" : "ltr";
     const m = ctx.measureText(l.text);
     x0 = Math.min(x0, l.x - m.actualBoundingBoxLeft);
     x1 = Math.max(x1, l.x + m.actualBoundingBoxRight);
     y0 = Math.min(y0, l.y - m.actualBoundingBoxAscent);
     y1 = Math.max(y1, l.y + m.actualBoundingBoxDescent);
   }
+  ctx.direction = "ltr";
   return { lines, box, ink: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } };
 }

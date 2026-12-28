@@ -167,6 +167,7 @@ test("a mesh is laid flat, seen, and its pieces are moved", async ({ page }) => 
 
 test("a body falls, and its way is keyframes that undo takes back", async ({ page }) => {
   await start(page);
+  await inspector(page).getByRole("button", { name: "Physics", exact: true }).click();
   await inspector(page).getByRole("combobox", { name: "Body", exact: true }).selectOption("Falls");
   const y = field(page, "Box Position Y");
   await y.fill("300");
@@ -174,9 +175,7 @@ test("a body falls, and its way is keyframes that undo takes back", async ({ pag
   await shot(page, "physics");
   await inspector(page).getByRole("button", { name: "Simulate from playhead" }).click();
   await expect(
-    inspector(page)
-      .getByRole("button", { name: /Animate Position|Stop animating/ })
-      .first(),
+    inspector(page).getByRole("button", { name: "Animate Box Position", pressed: true }),
   ).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press("End");
   await expect

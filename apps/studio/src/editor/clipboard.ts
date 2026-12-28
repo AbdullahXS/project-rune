@@ -78,6 +78,7 @@ export function toSpec(
     ...(node.modes && { modes: structuredClone(node.modes) }),
     ...(node.interactions && { interactions: structuredClone(node.interactions) }),
     ...(node.bind && { bind: structuredClone(node.bind) }),
+    ...(node.rules && { rules: structuredClone(node.rules) }),
     ...(node.children.length > 0 && {
       children: node.children.map((c) => toSpec(doc, c, options)),
     }),

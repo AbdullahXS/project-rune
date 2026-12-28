@@ -43,9 +43,12 @@ describe("what a format loses", () => {
       ["motion", "moves"],
       ["states", "hovers"],
     ];
+    const flat = expect.arrayContaining(["flat"]);
+    // That a picture is flat is no news.
     expect(lost({ format: "png" })).toEqual([...still, ["links", "links"]]);
     expect(lost({ format: "svg" })).toEqual([...still, ["links", "links"], ["blur", "blurs"]]);
-    expect(lost({ format: "pdf" })).toEqual(still);
+    expect(lost({ format: "pdf" }).filter(([id]) => id !== "flat")).toEqual(still);
+    expect(lost({ format: "pdf" })).toContainEqual(flat);
     expect(lost({ format: "website" })).toEqual([]);
     expect(lost({ format: "rune" })).toEqual([]);
   });

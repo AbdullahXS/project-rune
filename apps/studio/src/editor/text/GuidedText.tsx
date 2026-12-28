@@ -1,4 +1,6 @@
 /** Type by eye: the person's own words in complete looks, and sliders between plain words. */
+import { wordsOf } from "@rune/compiler";
+import { hasRtl } from "@rune/graphics";
 import { useEffect, useRef } from "react";
 import { editableText } from "../canvas/inline-edit.ts";
 import { IconChoice } from "../controls/index.tsx";
@@ -7,13 +9,15 @@ import { ColorRow } from "../inspector/fields.tsx";
 import { RadioGrid } from "../inspector/guided/RadioGrid.tsx";
 import { useEditorStore } from "../store-context.tsx";
 import { ALIGNS, MatchAction } from "./AdvancedText.tsx";
+import { alignSide, applyAlign } from "./align.ts";
 import { airOf, looksFor, wears, withAir } from "./balance.ts";
 import { endPreview, previewLooks } from "./canvas-preview.ts";
+import { DirectionChoice } from "./Direction.tsx";
 import { loadFamily } from "./font-preview.ts";
 import { nearestWeight, weightName, weightOps, weightsOf } from "./fonts.ts";
 import { ReadLine } from "./ReadLine.tsx";
 import { fontKeyOf, liveCss, numberOf, type TypeCtx, TypeScope } from "./use-type.ts";
-import { chosen, one, PropNumber } from "./values.tsx";
+import { one, PropNumber } from "./values.tsx";
 import { WordSlider } from "./WordSlider.tsx";
 import "./text.css";
 
@@ -148,6 +152,9 @@ function Guided({ ctx }: { ctx: TypeCtx }) {
   // A drag goes on from where it began, so that rounding of weights never adds up.
   const start = useRef<{ id: string; wrote: number; from: typeof now } | null>(null);
   const words = ctx.nodes.every((n) => ["text", "heading", "link", "button"].includes(n.type));
+  // Offered where it matters: right-to-left words, or a direction already chosen.
+  const directed =
+    ctx.resolve("direction").value !== undefined || ctx.nodes.some((n) => hasRtl(wordsOf(n) ?? ""));
 
   const breathe = (to: number) => {
     const s = start.current;
@@ -198,10 +205,11 @@ function Guided({ ctx }: { ctx: TypeCtx }) {
       <div className="tx-end">
         <IconChoice
           label="Align"
-          value={chosen<(typeof ALIGNS)[number]["id"]>(ctx, "textAlign")}
+          value={alignSide(ctx)}
           options={ALIGNS.slice(0, 3)}
-          onChange={(v) => ctx.apply(one("textAlign", v), "Align text", "textAlign")}
+          onChange={(v) => applyAlign(ctx, v)}
         />
+        {directed ? <DirectionChoice nodes={ctx.nodes} /> : null}
         <MatchAction ctx={ctx} />
       </div>
       <ColorRow label="Colour" prop="color" />

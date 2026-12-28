@@ -1,10 +1,10 @@
 /** One place to find material: what is built in, and on request what open sources hold. */
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Sheet } from "../create/CreatePanel.tsx";
-import { useEditorStore } from "../editor/store-context.tsx";
-import { Button } from "../ui/primitives.tsx";
-import { STOCK_KINDS, type StockKind } from "./kinds.ts";
-import { creditsText } from "./online/credits.ts";
+import { useEditor } from "../editor/store-context.tsx";
+import { workspaceOf } from "../workspaces/registry.ts";
+import { stockKindsFor } from "../workspaces/setup.ts";
+import type { StockKind } from "./kinds.ts";
 import { hasOnline } from "./online/sources.ts";
 import { itemsFor, readLibrary, useLibrary } from "./packs/library.ts";
 import { SHELVES } from "./shelves.tsx";
@@ -13,41 +13,40 @@ import "./stock.css";
 const PackItems = lazy(() => import("./packs/PackItems.tsx"));
 const PacksView = lazy(() => import("./packs/PacksView.tsx"));
 const OnlineResults = lazy(() => import("./online/OnlineResults.tsx"));
+const MissingFonts = lazy(() => import("./font/MissingFonts.tsx"));
+const LinkView = lazy(() => import("./link/LinkView.tsx"));
+const CreditsView = lazy(() => import("./link/CreditsView.tsx"));
 
 export default function FindPanel({ onClose }: { onClose: () => void }) {
-  const store = useEditorStore();
-  const [kind, setKind] = useState<StockKind>("pictures");
-  const [packs, setPacks] = useState(false);
+  const kinds = stockKindsFor(useEditor((s) => workspaceOf(s.doc).id));
+  const [kind, setKind] = useState<StockKind>(() => kinds.first[0]!.id);
+  // A view of its own in place of a kind.
+  const [view, setView] = useState<"packs" | "link" | "credits" | null>(null);
   const { offered, installed } = useLibrary();
   useEffect(() => void readLibrary(), []);
   const [typed, setTyped] = useState("");
   // Words go to the sources only once they are submitted, and only for the kind on screen then.
   const [sent, setSent] = useState<{ kind: StockKind; query: string } | null>(null);
   const [message, setMessage] = useState("");
+  const [trying, setTrying] = useState(false);
   const filter = useDeferredValue(typed);
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const Shelf = SHELVES[kind];
   const fromPacks = useMemo(() => itemsFor(kind, installed), [kind, installed]);
 
-  const copyCredits = async () => {
-    const text = creditsText(store.getState().doc);
-    if (!text) return setMessage("Nothing in this project needs a credit.");
-    await navigator.clipboard.writeText(text);
-    setMessage("Credits copied");
-  };
-
   return (
     <Sheet title="Find" onClose={onClose}>
-      <div className="stock">
+      <div className="stock" data-trying={trying || undefined}>
         <nav className="stock-kinds" aria-label="Kinds">
-          {STOCK_KINDS.map((k) => (
+          {[...kinds.first, ...kinds.more].map((k) => (
             <button
               key={k.id}
               type="button"
-              aria-current={k.id === kind && !packs ? "page" : undefined}
+              aria-current={k.id === kind && !view ? "page" : undefined}
+              data-rest={k === kinds.more[0] ? "" : undefined}
               onClick={() => {
                 setKind(k.id);
-                setPacks(false);
+                setView(null);
                 setMessage("");
                 setSent(null);
               }}
@@ -59,20 +58,46 @@ export default function FindPanel({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               className="stock-packs"
-              aria-current={packs ? "page" : undefined}
-              onClick={() => setPacks(true)}
+              aria-current={view === "packs" ? "page" : undefined}
+              onClick={() => setView("packs")}
             >
               Packs
             </button>
           ) : null}
-          <Button onPress={() => void copyCredits()}>Copy credits</Button>
+          <button
+            type="button"
+            aria-current={view === "link" ? "page" : undefined}
+            onClick={() => {
+              setView("link");
+              setMessage("");
+            }}
+          >
+            From link
+          </button>
+          <button
+            type="button"
+            aria-current={view === "credits" ? "page" : undefined}
+            onClick={() => {
+              setView("credits");
+              setMessage("");
+            }}
+          >
+            Credits
+          </button>
         </nav>
-        {packs ? (
-          <Suspense fallback={<p className="hint">Loading…</p>}>
-            <PacksView />
-          </Suspense>
+        {view ? (
+          <div className="stock-main">
+            <p className="stock-note" role="status">
+              {message}
+            </p>
+            <Suspense fallback={<p className="hint">Loading…</p>}>
+              {view === "packs" ? <PacksView /> : null}
+              {view === "link" ? <LinkView say={setMessage} /> : null}
+              {view === "credits" ? <CreditsView say={setMessage} onClose={onClose} /> : null}
+            </Suspense>
+          </div>
         ) : null}
-        <div className="stock-main" hidden={packs}>
+        <div className="stock-main" hidden={view !== null}>
           <form
             className="stock-search"
             onSubmit={(e) => {
@@ -82,6 +107,7 @@ export default function FindPanel({ onClose }: { onClose: () => void }) {
           >
             <input
               type="search"
+              className="input"
               aria-label="Search words"
               placeholder="Search"
               value={typed}
@@ -99,6 +125,11 @@ export default function FindPanel({ onClose }: { onClose: () => void }) {
             {message}
           </p>
           <div className="stock-scroll">
+            {kind === "fonts" ? (
+              <Suspense fallback={null}>
+                <MissingFonts say={setMessage} />
+              </Suspense>
+            ) : null}
             {fromPacks.length > 0 ? (
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <section aria-label="From packs">
@@ -120,7 +151,13 @@ export default function FindPanel({ onClose }: { onClose: () => void }) {
             {sent && sent.kind === kind ? (
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <section aria-label="Online">
-                  <OnlineResults kind={sent.kind} query={sent.query} />
+                  <OnlineResults
+                    key={sent.kind}
+                    kind={sent.kind}
+                    query={sent.query}
+                    onTrying={setTrying}
+                    onPlacedInFrame={onClose}
+                  />
                 </section>
               </Suspense>
             ) : !Shelf && fromPacks.length === 0 ? (

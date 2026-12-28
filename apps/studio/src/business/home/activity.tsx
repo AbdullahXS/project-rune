@@ -40,6 +40,8 @@ const PHRASES: Record<string, string> = {
   "delivery.sent": "sent a delivery",
   "delivery.received": "confirmed receipt",
   "delivery.downloaded": "downloaded a delivery",
+  "delivery.updated": "kept a sent file as it is",
+  "delivery.replaced": "replaced a delivery",
 };
 
 export function describeActivity(a: Activity): { verb: string; subject: string } {

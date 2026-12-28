@@ -20,6 +20,8 @@ export interface EmailType {
   lineHeight: number;
   colour: string;
   align: "left" | "center" | "right" | "justify";
+  /** Reads from right to left; `align` still names the side. */
+  rtl?: boolean;
 }
 
 export interface EmailBox {
@@ -60,6 +62,8 @@ const px = (n: number) => `${Math.round(n * 100) / 100}px`;
 const safeHref = (href: string | undefined) =>
   href && /^(https?:|mailto:|tel:)/i.test(href) ? href : undefined;
 
+const dirAttr = (t: EmailType) => (t.rtl ? ' dir="rtl"' : "");
+
 const typeStyle = (t: EmailType) =>
   `margin:0;font-family:${t.family};font-size:${px(t.size)};font-weight:${t.weight};line-height:${px(t.lineHeight)};color:${t.colour};text-align:${t.align}`;
 
@@ -93,7 +97,7 @@ function runHtml(run: EmailRun): string {
 
 function block(b: EmailBlock): string {
   if (b.kind === "text") {
-    return `<${b.tag} style="${x(typeStyle(b.type))}">${b.runs.map(runHtml).join("")}</${b.tag}>`;
+    return `<${b.tag}${dirAttr(b.type)} style="${x(typeStyle(b.type))}">${b.runs.map(runHtml).join("")}</${b.tag}>`;
   }
   if (b.kind === "image") {
     const image = `<img src="${x(b.src)}" width="${Math.round(b.width)}" height="${Math.round(b.height)}" alt="${x(b.alt)}" style="display:block;width:100%;max-width:${px(b.width)};height:auto;border:0" />`;
@@ -109,7 +113,7 @@ function block(b: EmailBlock): string {
   if (b.kind === "button") {
     // The colour sits on the cell, so that the button keeps its shape where links do not.
     const href = safeHref(b.href);
-    const label = `<span style="${x(typeStyle(b.type))};display:inline-block">${x(b.label)}</span>`;
+    const label = `<span${dirAttr(b.type)} style="${x(typeStyle(b.type))};display:inline-block">${x(b.label)}</span>`;
     return table(
       b.type.align === "center" ? ' align="center"' : "",
       `<tr><td align="center" style="${x(boxStyle(b.box))}"${b.box.background ? ` bgcolor="${x(b.box.background)}"` : ""}>${href ? `<a href="${x(href)}" style="text-decoration:none">${label}</a>` : label}</td></tr>`,

@@ -68,10 +68,21 @@ function bytes({ data }: Pixels): Uint8ClampedArray {
   return out;
 }
 
+export interface PsdChange {
+  kind: "changed" | "dropped";
+  text: string;
+  /** The layers it concerns that are in the picture. */
+  layerIds: string[];
+}
+
 export interface OpenedPsd {
   picture: Picture;
   active: string;
   notes: string[];
+  /** The same as `notes`, told apart, with the layers each concerns. */
+  changes: PsdChange[];
+  /** What came across as it was. */
+  kept: string[];
 }
 
 export function readPsd(file: Uint8Array): OpenedPsd {
@@ -102,11 +113,12 @@ export function readPsd(file: Uint8Array): OpenedPsd {
     throw new Refusal("This Photoshop file could not be read. It may be damaged.");
   }
 
-  const notes = new Map<string, string[]>();
-  const note = (what: string, layer: string) => {
-    const names = notes.get(what) ?? [];
-    names.push(layer);
-    notes.set(what, names);
+  const notes = new Map<string, { names: string[]; ids: string[]; dropped: boolean }>();
+  const note = (what: string, layer: string, id?: string, dropped = false) => {
+    const found = notes.get(what) ?? { names: [], ids: [], dropped };
+    found.names.push(layer);
+    if (id) found.ids.push(id);
+    notes.set(what, found);
   };
   if (psd.bitsPerChannel && psd.bitsPerChannel > 8) {
     note(`${psd.bitsPerChannel} bits per channel became 8`, "");
@@ -125,13 +137,13 @@ export function readPsd(file: Uint8Array): OpenedPsd {
     } else {
       const adjust = from.adjustment && fromPsd(from.adjustment);
       if (from.adjustment && !adjust) {
-        note("Left out, there is nothing like it here", name);
+        note("Left out, there is nothing like it here", name, undefined, true);
         return [];
       }
       if (adjust) {
         layer = adjustLayer(name, adjust);
         if (["brightness", "vibrance", "hue", "mono", "selective"].includes(adjust.type))
-          note("Kept as an adjustment, but may look a little different", name);
+          note("Kept as an adjustment, but may look a little different", name, layer.id);
       } else {
         const px = from.imageData;
         layer = pixelLayer(
@@ -147,12 +159,14 @@ export function readPsd(file: Uint8Array): OpenedPsd {
       }
       const blend = fromBlend(from.blendMode);
       layer.blend = blend === "pass-through" ? "normal" : blend;
-      if (from.text) note("Text became pixels", name);
-      else if (from.placedLayer) note("Smart objects became pixels", name);
-      else if (from.vectorFill || from.vectorStroke) note("Shapes became pixels", name);
+      if (from.text) note("Text became pixels", name, layer.id);
+      else if (from.placedLayer) note("Smart objects became pixels", name, layer.id);
+      else if (from.vectorFill || from.vectorStroke) note("Shapes became pixels", name, layer.id);
     }
-    if (from.effects && !from.effects.disabled) note("Layer effects were left out", name);
-    if (from.vectorMask && !from.mask?.imageData) note("Vector masks were left out", name);
+    if (from.effects && !from.effects.disabled)
+      note("Layer effects were left out", name, layer.id, true);
+    if (from.vectorMask && !from.mask?.imageData)
+      note("Vector masks were left out", name, layer.id, true);
     const m = from.mask;
     if (m?.imageData) {
       const rgba = bytes(m.imageData);
@@ -167,7 +181,7 @@ export function readPsd(file: Uint8Array): OpenedPsd {
       };
       layer.mask = maskOf(px, at, m.defaultColor ? 255 : 0, !m.disabled);
       delete m.imageData;
-      if (m.userMaskFeather) note("The softness of a mask was left out", name);
+      if (m.userMaskFeather) note("The softness of a mask was left out", name, layer.id, true);
     } else if (m && !from.vectorMask && m.defaultColor === 0 && !m.disabled) {
       layer.mask = { surface: { channels: 1, fill: 0, tiles: new Map() }, x: 0, y: 0, on: true };
     }
@@ -187,15 +201,30 @@ export function readPsd(file: Uint8Array): OpenedPsd {
     layers[flat.id] = flat;
     root = [flat.id];
   }
+  const changes = [...notes].map(([what, { names, ids, dropped }]): PsdChange => {
+    const some = names.filter(Boolean);
+    const shown = some.slice(0, 5).join(", ");
+    const more = some.length > 5 ? ` and ${some.length - 5} more` : "";
+    return {
+      kind: dropped ? "dropped" : "changed",
+      text: some.length ? `${what}: ${shown}${more}.` : `${what}.`,
+      layerIds: ids,
+    };
+  });
+  const all = Object.values(layers);
+  const tally = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? "" : "s"}`] : []);
   return {
     picture: { ...picture(width, height), layers, root },
     active: root.at(-1) as string,
-    notes: [...notes].map(([what, names]) => {
-      const some = names.filter(Boolean);
-      if (!some.length) return `${what}.`;
-      const shown = some.slice(0, 5).join(", ");
-      return `${what}: ${shown}${some.length > 5 ? ` and ${some.length - 5} more` : ""}.`;
-    }),
+    notes: changes.map((c) => c.text),
+    changes,
+    kept: [
+      `${width} × ${height} pixels`,
+      ...tally(all.filter((l) => l.kind === "pixels").length, "picture layer"),
+      ...tally(all.filter((l) => l.kind === "adjust").length, "adjustment layer"),
+      ...tally(all.filter((l) => l.kind === "group").length, "group"),
+      ...tally(all.filter((l) => l.mask).length, "mask"),
+    ],
   };
 }
 

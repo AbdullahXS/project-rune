@@ -185,12 +185,6 @@
 .bar-popover,
 .paint-popover {
   padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--material);
-  backdrop-filter: blur(30px) saturate(1.8);
-  box-shadow: var(--shadow);
-  outline: none;
 }
 .bar-popover > *,
 .paint-popover > * {
@@ -329,11 +323,6 @@
 }
 .command-menu {
   width: min(520px, calc(100vw - 32px));
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--material);
-  backdrop-filter: blur(40px) saturate(1.8);
-  box-shadow: var(--shadow);
   overflow: hidden;
 }
 .command-menu [role="dialog"] {

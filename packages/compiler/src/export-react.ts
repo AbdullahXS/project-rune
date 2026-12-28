@@ -9,6 +9,7 @@ import {
   type RuneNode,
 } from "@rune/document";
 import { type ElementNode, element, serializeElement } from "@rune/graphics";
+import { pageDirection } from "./direction.ts";
 import { compileStylesheet, nodeClass, pageNodeIds } from "./document-css.ts";
 import { composeDocument } from "./editorial/compose.ts";
 import { collectAssets, type ExportAsset, type ExportFiles, slugify } from "./export-assets.ts";
@@ -43,6 +44,7 @@ const literal = (s: string) => JSON.stringify(s);
 /** Attributes that React wants under another name or as something other than text. */
 const REACT_VALUES: Record<string, (value: string) => Code> = {
   hidden: () => ({ code: "true" }),
+  disabled: () => ({ code: "true" }),
   tabindex: (value) => ({ code: value }),
 };
 
@@ -573,6 +575,7 @@ export function exportReact(source: RuneDocument, options: ExportReactOptions = 
     rootClass: string;
     title: string;
     anchors: string[];
+    dir: string | undefined;
   }[] = [];
   for (const pageId of pages) {
     const page = doc.pages[pageId] as Page;
@@ -611,6 +614,7 @@ export function exportReact(source: RuneDocument, options: ExportReactOptions = 
       path: route(pageId),
       rootClass: nodeClass(page.rootId),
       title: pageTitle(doc, page),
+      dir: pageDirection(doc, page.rootId),
       anchors: pageNodeIds(doc, [pageId]).flatMap((id) =>
         owningComponent(doc, id) === null ? (doc.nodes[id]?.anchor ?? []) : [],
       ),
@@ -618,6 +622,7 @@ export function exportReact(source: RuneDocument, options: ExportReactOptions = 
   }
 
   const reveal = motion.needsScript;
+  const directed = routes.some((r) => r.dir);
   if (reveal) files.set("src/motion.ts", MOTION_HOOK);
   files.set(
     "src/App.tsx",
@@ -630,7 +635,7 @@ const PAGES = [
 ${routes
   .map(
     (r) =>
-      `  { path: ${literal(r.path)}, title: ${literal(r.title)}, rootClass: ${literal(r.rootClass)}, anchors: ${JSON.stringify(r.anchors)}, Page: ${r.name} },`,
+      `  { path: ${literal(r.path)}, title: ${literal(r.title)}, rootClass: ${literal(r.rootClass)}, anchors: ${JSON.stringify(r.anchors)}, ${directed ? `dir: ${literal(r.dir ?? "ltr")}, ` : ""}Page: ${r.name} },`,
   )
   .join("\n")}
 ] as const;
@@ -668,7 +673,7 @@ export function App() {
   useEffect(() => {
     document.title = current.title;
     document.body.className = current.rootClass;
-  }, [current]);
+${directed ? "    document.documentElement.dir = current.dir;\n" : ""}  }, [current]);
   useEffect(() => {
     const target = location.anchor ? document.getElementById(location.anchor) : null;
     if (target) target.scrollIntoView();

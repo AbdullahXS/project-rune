@@ -46,4 +46,6 @@ class Capabilities(BaseModel):
     billing: bool
     storage: str
     max_upload_bytes: int
+    # A publishing address is configured (ADR-0029).
+    publishing: bool
     app_url: str  # where people open the app; links made in the Windows app need it

@@ -52,8 +52,19 @@ export function effectiveText(key: StyleKey, css: Css): string | undefined {
     case "rowGap":
     case "columnGap":
       return raw === "normal" ? "0" : raw.replace("px", "");
-    case "textAlign":
-      return raw === "start" ? "left" : raw === "end" ? "right" : raw;
+    case "textAlign": {
+      // The buttons show sides, which "start" and "end" are under either direction.
+      const rtl = css.getPropertyValue("direction") === "rtl";
+      return raw === "start"
+        ? rtl
+          ? "right"
+          : "left"
+        : raw === "end"
+          ? rtl
+            ? "left"
+            : "right"
+          : raw;
+    }
     case "opacity":
       return raw;
     default:

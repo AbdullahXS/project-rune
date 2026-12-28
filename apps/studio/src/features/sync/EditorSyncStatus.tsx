@@ -1,5 +1,5 @@
 import { CloudUpload } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useReopenEditor } from "../../editor/reopen-context.tsx";
 import { type CloudLink, getPlatform } from "../../platform/index.ts";
 import type { LocalOnlyFile } from "../../sync/engine.ts";
@@ -8,18 +8,25 @@ import { getSyncEngine } from "../../sync/instance.ts";
 import { Button, IconButton } from "../../ui/primitives.tsx";
 import { ConflictDialog } from "./ConflictDialog.tsx";
 
-function useCloudLink(projectId: string, ...refreshKeys: unknown[]): CloudLink | null | undefined {
-  const [link, setLink] = useState<CloudLink | null | undefined>(undefined);
+/** The project's cloud copy as noted on this device, and whether that was read after the last change. */
+function useCloudLink(
+  projectId: string,
+  ...refreshKeys: unknown[]
+): { link: CloudLink | null | undefined; fresh: boolean } {
+  // A new object for each change, so that an answer is known to belong to it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: they say when to read again
+  const asked = useMemo(() => ({}), [projectId, ...refreshKeys]);
+  const [read, setRead] = useState<{ link: CloudLink | null | undefined; asked: object }>();
   useEffect(() => {
     let cancelled = false;
     void getPlatform()
       .projects.getSummary(projectId)
-      .then((s) => !cancelled && setLink(s?.cloud ?? null));
+      .then((s) => !cancelled && setRead({ link: s?.cloud ?? null, asked }));
     return () => {
       cancelled = true;
     };
-  }, [projectId, ...refreshKeys]);
-  return link;
+  }, [projectId, asked]);
+  return { link: read?.link, fresh: read?.asked === asked };
 }
 
 /** Footage and sound the cloud copy does not have. Read again each time a sync has finished. */
@@ -59,7 +66,7 @@ export function EditorSyncStatus({
   const session = useSession();
   const status = useSyncStatus(projectId);
   const [tick, setTick] = useState(0);
-  const link = useCloudLink(projectId, status, tick);
+  const { link, fresh } = useCloudLink(projectId, status, tick, unsaved);
   const onlyHere = useLocalOnly(projectId, link);
   const reopen = useReopenEditor();
   const [resolving, setResolving] = useState(false);
@@ -120,7 +127,7 @@ export function EditorSyncStatus({
       if (link.conflict) {
         text = "Sync conflict";
         state = "conflict";
-      } else if (unsaved || link.dirtySinceSync) {
+      } else if (unsaved || link.dirtySinceSync || !fresh) {
         text = "Changes not synced";
         state = "dirty";
       } else if (onlyHere.length) {

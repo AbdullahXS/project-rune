@@ -14,6 +14,7 @@ import {
 } from "@rune/document";
 import type { Problem } from "@rune/engine/errors";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { countLines } from "../editor/inspector/line-count.ts";
 import { reportError } from "../engine/errors.ts";
 import { currentGesture } from "./gesture.ts";
 import { dropLeftover, putAside } from "./leftover.ts";
@@ -83,6 +84,9 @@ export interface EditorState {
   shortcutsOpen: boolean;
   /** Columns drawn over the current frame. A view setting, not part of the project. */
   layoutGrid: boolean;
+  /** Why the last change was refused by a rule on an element. */
+  refusal: string | null;
+  clearRefusal(): void;
   /** Alt is held: show distances from the selection. */
   measuring: boolean;
   /** Device preset the frame tool places on a click. */
@@ -214,6 +218,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       presenting: null,
       shortcutsOpen: false,
       layoutGrid: false,
+      refusal: null,
+      clearRefusal: () => set({ refusal: null }),
       measuring: false,
       shapeId: "arrow",
       setShape: (shapeId) => set({ shapeId, tool: "shape", toolLocked: false }),
@@ -228,8 +234,12 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         const gesture = meta.coalesceKey === undefined ? null : currentGesture();
         // Escape took this drag back; what is left of it changes nothing.
         const actor = meta.actor ?? "user";
-        const result = commit(get().doc, gesture?.cancelled ? [] : ops, { actor });
-        if (!result.ok) return result;
+        const result = commit(get().doc, gesture?.cancelled ? [] : ops, { actor, countLines });
+        if (!result.ok) {
+          if (result.error.code === "RULE") set({ refusal: result.error.message });
+          return result;
+        }
+        if (get().refusal) set({ refusal: null });
         if (result.patches.length === 0) return result;
         const key = gesture ? `${meta.coalesceKey}#${gesture.id}` : meta.coalesceKey;
         const entry: HistoryEntry = {

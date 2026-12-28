@@ -33,6 +33,6 @@ export function reviewHtml(
     fonts ? `<link rel="stylesheet" href="${fonts.replaceAll("&", "&amp;")}">` : "",
     `<style>${compilePageCss(doc, pageId, { mode: "canvas", assetUrl })}`,
     "html{height:auto;overflow:hidden}body{min-height:0;margin:0}</style></head>",
-    `<body class="${page.className}">${toHtml(page.children)}</body></html>`,
+    `<body class="${page.className}"${page.dir ? ` dir="${page.dir}"` : ""}>${toHtml(page.children)}</body></html>`,
   ].join("");
 }

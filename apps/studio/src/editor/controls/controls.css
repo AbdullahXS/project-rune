@@ -445,13 +445,6 @@
   text-align: left;
   cursor: pointer;
 }
-.ct-popover {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-raised);
-  color: var(--text);
-  box-shadow: var(--shadow-pop, 0 12px 40px rgb(0 0 0 / 0.35));
-}
 .ct-dialog {
   display: flex;
   flex-direction: column;
@@ -525,39 +518,6 @@
   font-size: 12px;
   cursor: pointer;
 }
-.sw {
-  flex: none;
-  appearance: none;
-  position: relative;
-  width: 30px;
-  height: 18px;
-  margin: 0;
-  border-radius: 9px;
-  background: var(--bg-hover);
-  box-shadow: inset 0 0 0 1px var(--border-strong, var(--border));
-  cursor: pointer;
-}
-.sw::after {
-  content: "";
-  position: absolute;
-  inset: 3px auto 3px 3px;
-  width: 12px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  transition: transform var(--dur) var(--ease);
-}
-.sw:checked {
-  background: var(--accent);
-  box-shadow: none;
-}
-.sw:checked::after {
-  background: #fff;
-  transform: translateX(12px);
-}
-.sw:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
 /* A picture is shown, not only named. */
 .pic-field {
   display: flex;
@@ -586,8 +546,7 @@
   object-fit: cover;
 }
 .pic-name {
-  appearance: none;
-  padding: 0 18px 0 0;
+  padding: 0 4px 0 0;
   flex: 1 1 0;
   width: 0;
   min-width: 60px;

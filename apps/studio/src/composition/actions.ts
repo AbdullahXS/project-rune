@@ -3,9 +3,12 @@ import {
   copyLayers,
   createLayer,
   type Layer,
+  type LayerOf,
   type LayerProps,
   type LayerType,
   releaseSources,
+  type Scene,
+  type SceneObject,
   sourceLayers,
 } from "@rune/document";
 import { type EasingName, snapToFrame } from "@rune/motion";
@@ -30,8 +33,11 @@ import {
 import { putCues, removeCue } from "./film/captions.ts";
 import { removePoint } from "./geometry.ts";
 import { animOf, layersTopDown, propAt, TRANSFORM_PATHS, valueAt } from "./properties.ts";
+import { activeScene } from "./scene/active.ts";
+import { besideStep, shiftObject } from "./scene/beside.ts";
 import { sceneOf } from "./scene/bind.ts";
 import { duplicateObjects, removeObjects, selectionRoots } from "./scene/build.ts";
+import { showNew } from "./scene/look.ts";
 import { scenePath } from "./scene/props.ts";
 import type { Session } from "./session.ts";
 import type { Shown } from "./view-store.ts";
@@ -141,7 +147,18 @@ export function reveal(s: Session, what: Reveal) {
   view.set({ open });
 }
 
-export const selectAll = (s: Session) => s.view.getState().selectLayers(s.comp().layerOrder);
+export function selectAll(s: Session) {
+  const view = s.view.getState();
+  const layer = activeScene(s.comp(), view);
+  const scene = sceneOf(layer ?? undefined);
+  if (!layer || !scene) return view.selectLayers(s.comp().layerOrder);
+  if (view.layers.at(-1) !== layer.id) view.selectLayers([layer.id]);
+  // What is picked to be worked on: neither locked nor out of sight, and no cameras.
+  const all = Object.values(scene.objects).filter(
+    (o) => !o.hidden && !o.locked && o.type !== "camera" && o.type !== "light",
+  );
+  view.set({ objects: all.map((o) => o.id), material: null, keys: [] });
+}
 
 export function deselect(s: Session) {
   const view = s.view.getState();
@@ -191,24 +208,50 @@ export function remove(s: Session) {
   view.selectLayers(s.view.getState().layers.filter((id) => s.comp().layers[id]));
 }
 
+/** Copies beside their originals, where they can be seen and taken. */
+function addCopies(
+  s: Session,
+  layer: LayerOf<"scene">,
+  scene: Scene,
+  objects: readonly string[],
+  label: string,
+) {
+  const { ops, ids } = duplicateObjects(layer, scene, objects);
+  const roots = new Set(ids);
+  const by = besideStep(s, layer.id, scene, objects);
+  for (const op of ops) {
+    if (op.type !== "object.add") continue;
+    const { objects: made } = op.params as { objects: SceneObject[] };
+    for (const o of made) if (roots.has(o.id)) shiftObject(o, by);
+  }
+  if (!ops.length || s.run(ops, label)) return;
+  s.view.getState().set({ objects: ids, material: null });
+  showNew(s, ids);
+}
+
 export function duplicate(s: Session) {
   const picked = pickedObjects(s);
   if (picked) {
-    const { ops, ids } = duplicateObjects(picked.layer, picked.scene, picked.objects);
-    if (ops.length && !s.run(ops, "Duplicate objects")) s.view.getState().set({ objects: ids });
+    addCopies(s, picked.layer, picked.scene, picked.objects, "Duplicate objects");
     return;
   }
   const { ops, ids } = duplicateLayers(s.comp(), s.view.getState().layers);
   if (ops.length && !s.run(ops, "Duplicate layers")) s.view.getState().selectLayers(ids);
 }
 
-let clipboard: { keys: KeyClip } | { layers: Layer[]; from: string } | null = null;
+let clipboard:
+  | { keys: KeyClip }
+  | { layers: Layer[]; from: string }
+  | { objects: string[]; scene: Scene }
+  | null = null;
 
 export function copy(s: Session): boolean {
   const comp = s.comp();
   const { keys, layers } = s.view.getState();
   const clip = copyKeys(comp, keys);
+  const picked = pickedObjects(s);
   if (clip) clipboard = { keys: clip };
+  else if (picked) clipboard = { objects: picked.objects, scene: structuredClone(picked.scene) };
   else if (layers.length) {
     clipboard = {
       from: comp.id,
@@ -227,6 +270,21 @@ export function paste(s: Session) {
   if ("keys" in clipboard) {
     const { ops, keys } = pasteKeys(comp, clipboard.keys, view.time, view.layers);
     if (ops.length && !s.run(ops, "Paste keys")) view.selectKeys(keys);
+    return;
+  }
+  if ("objects" in clipboard) {
+    // Into the scene they came from. Their materials and links are only there.
+    const layer = activeScene(comp, view);
+    const scene = sceneOf(layer ?? undefined);
+    if (!layer || !scene) return;
+    if (scene.id !== clipboard.scene.id) {
+      view.set({ notice: "3D objects can only be pasted into their own scene." });
+      return;
+    }
+    const { objects } = clipboard;
+    const source = objects.every((id) => scene.objects[id]) ? scene : clipboard.scene;
+    if (view.layers.at(-1) !== layer.id) view.selectLayers([layer.id]);
+    addCopies(s, layer, source, objects, "Paste objects");
     return;
   }
   const layers = copyLayers(clipboard.layers);

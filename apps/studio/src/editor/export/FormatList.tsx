@@ -14,7 +14,6 @@ import {
   PenTool,
   Presentation,
   Printer,
-  Search,
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -79,7 +78,6 @@ export function FormatList({
     <fieldset className="xp-formats" disabled={disabled}>
       <legend className="sr-only">Format</legend>
       <label className="xp-search">
-        <Search size={14} strokeWidth={1.5} aria-hidden />
         <input
           type="search"
           className="input"

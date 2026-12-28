@@ -70,7 +70,13 @@ describe("Photoshop files", () => {
         },
       ],
     });
-    const { notes, picture } = readPsd(new Uint8Array(file));
+    const { notes, picture, changes, kept } = readPsd(new Uint8Array(file));
+    // Told apart, and each points at the layer that is there; a layer left out has none.
+    expect(changes.map((c) => [c.kind, c.layerIds.map((id) => picture.layers[id]?.name)])).toEqual([
+      ["changed", ["Words"]],
+      ["dropped", []],
+    ]);
+    expect(kept).toContain("1 picture layer");
     expect(notes).toContain("Text became pixels: Words.");
     expect(notes).toContain("Left out, there is nothing like it here: Warm.");
     expect(Object.values(picture.layers).map((l) => l.name)).toEqual(["Words"]);

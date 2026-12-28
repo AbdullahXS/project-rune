@@ -41,6 +41,11 @@ const select = (label: string, value: string) =>
     el.value = value;
     el.dispatchEvent(new Event("change", { bubbles: true }));
   });
+/** Sections that are not in use start shut. */
+const unfold = (label: string) => {
+  const title = q(`section[aria-label="${label}"] .ci-title button`);
+  if (title?.getAttribute("aria-expanded") === "false") click(title);
+};
 const type = (label: string, value: string) =>
   act(() => {
     const el = byLabel<HTMLTextAreaElement>(label);
@@ -163,6 +168,7 @@ describe("panel", () => {
     expect(primary()).not.toHaveProperty("bevel");
     click(switchNamed("Bevel"));
     expect(primary()).toHaveProperty("bevel.segments", 6);
+    unfold("Copies");
     select("Copies", "ring");
     expect(primary()).toMatchObject({ copies: { kind: "ring", count: 8 } });
     expect(byLabel("Text Copy count")).not.toBeNull();
@@ -311,6 +317,7 @@ describe("bodies", () => {
       const o = scene().objects[id];
       return o && "physics" in o ? o.physics : undefined;
     };
+    unfold("Physics");
     select("Body", "falls");
     expect(physics(ball)?.kind).toBe("falls");
     expect(physics(box)).toBeUndefined();

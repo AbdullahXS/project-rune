@@ -1,6 +1,7 @@
 /** The top of the editor window: the menu bar, and under it the toolbar. */
 import {
   ArrowLeft,
+  ChevronDown,
   Download,
   Monitor,
   PanelLeft,
@@ -27,9 +28,12 @@ import {
   type Viewport,
 } from "../store/editor-store.ts";
 import { useSession } from "../sync/hooks.ts";
-import { Button, IconButton, Segmented } from "../ui/primitives.tsx";
+import { PresenceStatus } from "../sync/PresenceStatus.tsx";
+import { Button, IconButton, Menu, MenuItem, Segmented } from "../ui/primitives.tsx";
 import { useTheme } from "../ui/theme.ts";
 import { ArrangeMenu } from "../workspaces/ArrangeMenu.tsx";
+import { workspaceOf } from "../workspaces/registry.ts";
+import { panelsFor } from "../workspaces/setup.ts";
 import { WorkspaceSwitcher } from "../workspaces/WorkspaceSwitcher.tsx";
 import { editorExtensions } from "./extensions.ts";
 import { InsertPicker } from "./InsertPicker.tsx";
@@ -46,6 +50,9 @@ const Settings = lazy(() =>
 );
 const ErrorLog = lazy(() =>
   import("../engine/ErrorLog.tsx").then((m) => ({ default: m.ErrorLog })),
+);
+const PublishDialog = lazy(() =>
+  import("../publish/PublishDialog.tsx").then((m) => ({ default: m.PublishDialog })),
 );
 const ExportDialog = lazy(() =>
   import("./export/ExportDialog.tsx").then((m) => ({ default: m.ExportDialog })),
@@ -68,16 +75,21 @@ export function TopBar() {
   const canRedo = useEditor(selectCanRedo);
   const get = store.getState;
   const panels = useEnabled(editorExtensions.panels);
+  const workspace = useEditor((s) => workspaceOf(s.doc).id);
   const signedIn = useSession().status === "signedIn";
   const signIn = useAuthDialog((s) => s.show);
   const [theme, toggleTheme] = useTheme();
-  const [dialog, setDialog] = useState<"export" | "about" | "settings" | "log" | null>(null);
+  const [dialog, setDialog] = useState<"export" | "publish" | "about" | "settings" | "log" | null>(
+    null,
+  );
   const closeDialog = () => setDialog(null);
   // Screen sizes belong to responsive pages; the insert library suits pages and artboards alike.
   const inComponent = useEditor((s) => Boolean(s.componentId));
   // The composition workspace brings its own insert, sizes and export.
   const composing = useEditor((s) => Boolean(s.compositionId));
   const vector = useEditor((s) => Boolean(s.vectorAssetId));
+  // A film takes material from Find; the other panels work on pages.
+  const offered = panelsFor(workspace, composing ? panels.filter((p) => p.id === "find") : panels);
   const pageTools = useEditor(
     (s) => !s.componentId && !s.compositionId && !s.doc.pages[s.activePageId]?.artboard,
   );
@@ -110,6 +122,7 @@ export function TopBar() {
     back,
     exportProject: () => setDialog("export"),
     exportRune: () => void exportRune(),
+    publish: () => setDialog("publish"),
     about: () => setDialog("about"),
     settings: () => setDialog("settings"),
     errorLog: () => setDialog("log"),
@@ -166,6 +179,7 @@ export function TopBar() {
               unsaved={saveState !== "saved"}
               flush={() => get().flush()}
             />
+            <PresenceStatus projectId={projectId} unsaved={saveState !== "saved"} />
           </div>
           <WorkspaceSwitcher />
         </div>
@@ -226,28 +240,40 @@ export function TopBar() {
               />
             </div>
           </div>
-          {composing ? null : (
-            <div className="topbar-wide">
-              <div className="tb-group">
-                {panels.map((p) => (
-                  <TooltipTrigger key={p.id} delay={400} closeDelay={0}>
-                    <Button
-                      variant="ghost"
-                      className={ROOMY.has(p.id) ? "tb-panel tb-roomy" : "tb-panel"}
-                      onPress={() => get().openPanel(p.id)}
+          <div className="topbar-wide">
+            <div className="tb-group">
+              {offered.shown.map((p) => (
+                <TooltipTrigger key={p.id} delay={400} closeDelay={0}>
+                  <Button
+                    variant="ghost"
+                    className={ROOMY.has(p.id) ? "tb-panel tb-roomy" : "tb-panel"}
+                    onPress={() => get().openPanel(p.id)}
+                  >
+                    {p.icon ? <p.icon size={18} strokeWidth={1.5} aria-hidden /> : null}
+                    <span className={p.icon ? "sr-only" : undefined}>{p.title}</span>
+                    {p.badge ? <p.badge /> : null}
+                  </Button>
+                  <Tooltip className="tooltip" offset={6}>
+                    {p.title}
+                  </Tooltip>
+                </TooltipTrigger>
+              ))}
+              {offered.more.length > 0 ? (
+                <Menu trigger={<IconButton icon={ChevronDown} label="More panels" />}>
+                  {offered.more.map((p) => (
+                    <MenuItem
+                      key={p.id}
+                      id={p.id}
+                      {...(p.icon && { icon: p.icon })}
+                      onAction={() => get().openPanel(p.id)}
                     >
-                      {p.icon ? <p.icon size={18} strokeWidth={1.5} aria-hidden /> : null}
-                      <span className={p.icon ? "sr-only" : undefined}>{p.title}</span>
-                      {p.badge ? <p.badge /> : null}
-                    </Button>
-                    <Tooltip className="tooltip" offset={6}>
                       {p.title}
-                    </Tooltip>
-                  </TooltipTrigger>
-                ))}
-              </div>
+                    </MenuItem>
+                  ))}
+                </Menu>
+              ) : null}
             </div>
-          )}
+          </div>
           <div className="tb-group">
             <div className="topbar-wide">
               <span className="tb-roomy">
@@ -285,6 +311,7 @@ export function TopBar() {
       {dialog ? (
         <Suspense fallback={null}>
           {dialog === "export" ? <ExportDialog onClose={closeDialog} /> : null}
+          {dialog === "publish" ? <PublishDialog onClose={closeDialog} /> : null}
           {dialog === "about" ? <About onClose={closeDialog} /> : null}
           {dialog === "settings" ? <Settings onClose={closeDialog} /> : null}
           {dialog === "log" ? <ErrorLog onClose={closeDialog} /> : null}

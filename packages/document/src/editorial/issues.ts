@@ -12,7 +12,7 @@ export function tableNodeIssues(node: RuneNode): Issue[] {
   if (node.type !== "frame") return [];
   const path = `nodes.${node.id}.props`;
   const out: Issue[] = [];
-  const { table, contents } = node.props;
+  const { table, contents, form } = node.props;
   const problem = table && tableProblem(table);
   if (problem) out.push({ code: "table", message: problem, path: `${path}.table` });
   if ((table || contents) && node.children.length > 0) {
@@ -22,6 +22,13 @@ export function tableNodeIssues(node: RuneNode): Issue[] {
     out.push({
       code: "table",
       message: "A frame is a table or a list of contents, not both",
+      path,
+    });
+  }
+  if (form && (table || contents || node.children.length > 0)) {
+    out.push({
+      code: "form",
+      message: "A form holds nothing but its own fields",
       path,
     });
   }

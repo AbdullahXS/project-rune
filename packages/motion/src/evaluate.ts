@@ -29,6 +29,7 @@ import type { ParticleField } from "./particles.ts";
 import { repeatCopies } from "./repeat.ts";
 import { type SceneFrame, sceneAt } from "./scene.ts";
 import { type FrameSelector, selectorAt } from "./selector.ts";
+import { stabiliseMatrix } from "./stabilise.ts";
 import { type TransitionSpan, transitionProgress, transitionSpans } from "./transition.ts";
 
 /** Everything the renderer needs to draw one moment. Plain data: no keys, tokens or DOM. */
@@ -105,7 +106,8 @@ export type FrameContent =
     }
   | { type: "image" | "vector"; assetId: string }
   /** `time` is inside the file, in seconds. */
-  | { type: "video"; assetId: string; time: number }
+  /** `steady` moves the picture inside its frame, in pixels from its middle. */
+  | { type: "video"; assetId: string; time: number; steady?: Matrix }
   | { type: "comp"; frame: Frame }
   | { type: "scene"; scene: SceneFrame }
   /** `from` is the layer the particles come from, as it looks when they begin. */
@@ -341,7 +343,15 @@ function contentAt(
       const time =
         mediaTime(layer, asset.storage.duration, t) ??
         (held ? (t < layer.start ? 0 : lastPicture(asset.storage)) : null);
-      return time === null ? null : { type: "video", assetId: asset.id, time };
+      if (time === null) return null;
+      const { stabilise } = layer.props;
+      const { width, height } = asset.storage;
+      return {
+        type: "video",
+        assetId: asset.id,
+        time,
+        ...(stabilise && { steady: stabiliseMatrix(stabilise, width, height, time) }),
+      };
     }
     case "comp": {
       const nested = doc.compositions?.[layer.props.compId];

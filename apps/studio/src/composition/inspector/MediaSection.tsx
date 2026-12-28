@@ -3,6 +3,7 @@ import { useSession } from "../context.tsx";
 import { setOp } from "../edits.ts";
 import { ProxyLine } from "../film/ProxyLine.tsx";
 import { SoundFxSection } from "../film/SoundFx.tsx";
+import { StabiliseSection } from "../film/StabiliseSection.tsx";
 import { TrackSection } from "../film/TrackSection.tsx";
 import { layerProps } from "../properties.ts";
 import { NumberField } from "../ValueFields.tsx";
@@ -91,7 +92,12 @@ export function MediaSection({
           </Line>
         </Section>
       ) : null}
-      {layer.type === "video" ? <TrackSection doc={doc} comp={comp} layer={layer} /> : null}
+      {layer.type === "video" ? (
+        <>
+          <StabiliseSection doc={doc} comp={comp} layer={layer} />
+          <TrackSection doc={doc} comp={comp} layer={layer} />
+        </>
+      ) : null}
       {heard ? <SoundFxSection comp={comp} layer={layer} /> : null}
     </>
   );

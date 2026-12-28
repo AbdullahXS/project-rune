@@ -25,7 +25,7 @@ function totp(secret: string, at = Date.now()): string {
 
 const problems: string[] = [];
 const audit = async (page: Page, name: string) => {
-  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(800); // the live stream never goes idle
   problems.push(...(await look(page, name, { fills: ".bz-main" })));
 };
 

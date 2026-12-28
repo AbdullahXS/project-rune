@@ -94,7 +94,7 @@ export function Switch({
   return (
     <ToggleButton className="ph-switch" isSelected={isOn} onChange={onChange}>
       <span>{label}</span>
-      <i aria-hidden />
+      <span className="switch" aria-hidden />
     </ToggleButton>
   );
 }

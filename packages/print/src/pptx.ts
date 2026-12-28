@@ -29,10 +29,14 @@ export interface SlideRun {
   underline?: boolean;
   /** A web address. */
   href?: string | undefined;
+  /** Language of the words, such as `he-IL`; English when not given. */
+  lang?: string;
 }
 
 export interface SlideParagraph {
   align: "left" | "center" | "right" | "justify";
+  /** Reads from right to left; `align` still names the side. */
+  rtl?: boolean;
   /** Line height in pixels. */
   lineHeight?: number | undefined;
   runs: SlideRun[];
@@ -137,14 +141,14 @@ export function writePptx(slides: readonly Slide[], title: string): Uint8Array {
       const link =
         r.href && /^(https?:|mailto:|tel:)/i.test(r.href) ? rel("hyperlink", r.href, true) : "";
       const font = x(r.font);
-      return `<a:r><a:rPr lang="en-GB" sz="${points(r.size)}" b="${Number(Boolean(r.bold))}" i="${Number(Boolean(r.italic))}"${r.underline ? ' u="sng"' : ""} dirty="0"><a:solidFill>${colour(r.colour)}</a:solidFill><a:latin typeface="${font}"/><a:cs typeface="${font}"/>${link ? `<a:hlinkClick r:id="${link}"/>` : ""}</a:rPr><a:t>${x(r.text)}</a:t></a:r>`;
+      return `<a:r><a:rPr lang="${x(r.lang ?? "en-GB")}" sz="${points(r.size)}" b="${Number(Boolean(r.bold))}" i="${Number(Boolean(r.italic))}"${r.underline ? ' u="sng"' : ""} dirty="0"><a:solidFill>${colour(r.colour)}</a:solidFill><a:latin typeface="${font}"/><a:cs typeface="${font}"/>${link ? `<a:hlinkClick r:id="${link}"/>` : ""}</a:rPr><a:t>${x(r.text)}</a:t></a:r>`;
     };
     const paragraph = (p: SlideParagraph) => {
       const align = { left: "l", center: "ctr", right: "r", justify: "just" }[p.align];
       const spacing = p.lineHeight
         ? `<a:lnSpc><a:spcPts val="${points(p.lineHeight)}"/></a:lnSpc>`
         : "";
-      return `<a:p><a:pPr algn="${align}">${spacing}<a:spcBef><a:spcPts val="0"/></a:spcBef></a:pPr>${p.runs.map(run).join("")}</a:p>`;
+      return `<a:p><a:pPr algn="${align}"${p.rtl ? ' rtl="1"' : ""}>${spacing}<a:spcBef><a:spcPts val="0"/></a:spcBef></a:pPr>${p.runs.map(run).join("")}</a:p>`;
     };
 
     const shapes = slide.items.map((item, i) => {

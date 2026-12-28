@@ -517,7 +517,7 @@ a.btn:hover {
 .dialog select.input {
   max-width: 100%;
 }
-.dialog:has(.bz-form, .bz-grants, .bz-codes) {
+.dialog:has(.bz-form, .bz-grants, .bz-codes, .bz-qr) {
   max-height: 86vh;
   overflow: auto;
 }
@@ -542,12 +542,6 @@ a.btn:hover {
   align-items: flex-start;
   gap: 8px;
   padding: 4px 0;
-}
-.bz-check input {
-  width: 16px;
-  height: 16px;
-  margin: 1px 0 0;
-  accent-color: var(--accent);
 }
 .bz-inline {
   display: flex;
@@ -636,12 +630,7 @@ a.btn:hover {
   width: min(340px, calc(100vw - 16px));
   max-height: 70vh;
   overflow: auto;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--material);
-  backdrop-filter: blur(30px) saturate(1.8);
-  box-shadow: var(--shadow);
+  padding: 12px;
 }
 .bz-note {
   display: block;
@@ -994,12 +983,6 @@ a.btn:hover {
   gap: 6px;
   margin-bottom: 6px;
 }
-.bz-details summary {
-  min-height: var(--control);
-  line-height: var(--control);
-  color: var(--accent);
-  cursor: default;
-}
 .bz-details[open] > * + * {
   margin-top: 12px;
 }
@@ -1165,33 +1148,6 @@ a.btn:hover {
 .bz-textbutton:hover {
   text-decoration: underline;
 }
-.bz-switchbox {
-  appearance: none;
-  position: relative;
-  width: 32px;
-  height: 20px;
-  margin: 0;
-  border-radius: 10px;
-  background: var(--bg-active);
-}
-.bz-switchbox::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
-  transition: translate 140ms ease;
-}
-.bz-switchbox:checked {
-  background: var(--accent-fill);
-}
-.bz-switchbox:checked::after {
-  translate: 12px 0;
-}
 .bz-scrolls {
   max-height: 50vh;
   overflow: auto;
@@ -1200,10 +1156,6 @@ a.btn:hover {
   width: 100%;
   margin-top: 16px;
   border: 0;
-}
-.bz-advanced > summary {
-  cursor: default;
-  color: var(--text-muted);
 }
 .bz-advanced[open] {
   display: flex;
@@ -1229,4 +1181,24 @@ a.btn:hover {
 }
 .bz-capital {
   text-transform: capitalize;
+}
+
+/* The delivery record: what a file is made of, and the box a file is dropped on. */
+.bz-made {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bz-made li {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.bz-drop {
+  padding: 24px 0;
+  border-block: 1px solid var(--border);
+}
+.bz-drop input {
+  display: block;
+  margin-top: 8px;
+  max-width: 100%;
 }

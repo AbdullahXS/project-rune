@@ -46,7 +46,10 @@ export function allowed(source: SourceId, address: string): boolean {
   );
 }
 
-async function read(response: Response, max: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function readCapped(
+  response: Response,
+  max: number,
+): Promise<Uint8Array<ArrayBuffer>> {
   const tooBig = () => new OnlineError("The file is too large.", "size");
   if (Number(response.headers.get("content-length") ?? 0) > max) throw tooBig();
   const reader = response.body?.getReader();
@@ -112,7 +115,7 @@ export async function getBytes(
           : `The source answered with an error (${response.status}).`,
       );
     }
-    return await read(response, max);
+    return await readCapped(response, max);
   } catch (error) {
     if (stop.signal.aborted) throw stop.signal.reason;
     if (error instanceof OnlineError) throw error;

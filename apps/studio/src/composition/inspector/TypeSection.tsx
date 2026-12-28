@@ -59,7 +59,7 @@ export function TypeSection({
     const number = (key: "width" | "height" | "offset" | "speed", v: number, edit: Edit) =>
       edit.apply([setOp(comp, layer.id, `props.${key}`, v)], `${layer.id}:${key}`);
     return (
-      <Section label="Source" title="3D view">
+      <Section label="3D view" title="3D view" folded>
         <Line label="Size">
           <span className="num-pair">
             {(["width", "height"] as const).map((key) => (

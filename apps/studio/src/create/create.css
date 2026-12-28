@@ -6,7 +6,7 @@
   height: calc(100vh - 32px);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--dialog-radius);
   background: var(--bg);
   box-shadow: var(--shadow);
   outline: none;
@@ -162,15 +162,6 @@
 }
 .create-choice > span {
   color: var(--text-muted);
-}
-.create select {
-  min-width: 0;
-  height: var(--control);
-  padding: 0 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-  color: var(--text);
 }
 .create-row {
   display: flex;

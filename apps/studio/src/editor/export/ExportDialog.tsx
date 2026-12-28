@@ -48,14 +48,22 @@ export const fileSize = (bytes: number) =>
 /** Formats that need frames of a fixed size. */
 const FRAMES_ONLY: ExportFormat[] = ["svg"];
 
-export function ExportDialog({ onClose }: { onClose: () => void }) {
+export function ExportDialog({
+  onClose,
+  pages: only,
+}: {
+  onClose: () => void;
+  /** Pages to start with, as pictures, instead of the usual choice. */
+  pages?: readonly string[];
+}) {
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
   const activePageId = useEditor((s) => s.activePageId);
   const selection = useEditor((s) => s.selected);
-  const [settings, setSettings] = useState<ExportSettings>(() =>
-    defaultSettings(doc, activePageId),
-  );
+  const [settings, setSettings] = useState<ExportSettings>(() => {
+    const usual = defaultSettings(doc, activePageId);
+    return only ? { ...usual, format: "png", scales: [1], pageIds: [...only] } : usual;
+  });
   const [run, setRun] = useState<Run>({ state: "idle" });
   const [presets, setPresets] = useState<ExportPreset[]>(loadPresets);
   const [presetName, setPresetName] = useState("");

@@ -860,30 +860,9 @@ aside:has(> .eh) {
   margin-top: -26px;
 }
 .gd-detail > summary {
-  display: flex;
-  align-items: center;
   height: 44px;
-  font-size: 13px;
+  color: var(--text);
   font-weight: 600;
-  list-style: none;
-  cursor: pointer;
-}
-.gd-detail > summary::after {
-  content: "";
-  width: 6px;
-  height: 6px;
-  margin: -3px 4px 0 auto;
-  border: solid var(--text-faint);
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-}
-.gd-detail[open] > summary::after {
-  margin-top: 3px;
-  transform: rotate(225deg);
-}
-.gd-detail > summary:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
 }
 .gd-detail > .gd-ask {
   padding-bottom: 20px;

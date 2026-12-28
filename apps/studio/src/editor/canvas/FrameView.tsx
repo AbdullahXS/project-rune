@@ -1,6 +1,12 @@
 /** One page (or the edited component) rendered live in its own locked-down iframe. */
 
-import { compilePageCss, EDITORIAL_PRELUDE, googleFontsHref, nodeClass } from "@rune/compiler";
+import {
+  compilePageCss,
+  EDITORIAL_PRELUDE,
+  googleFontsHref,
+  nodeClass,
+  pageDirection,
+} from "@rune/compiler";
 import {
   memo,
   type ReactNode,
@@ -128,6 +134,9 @@ export const FrameView = memo(function FrameView({
   const sizeCss = component ? "body{padding:32px}" : "";
   // The page root is not an element of its own: its class belongs on the body.
   const bodyClass = component || !page ? "" : nodeClass(page.rootId);
+  const bodyDir = useEditor((s) =>
+    component || !page ? undefined : pageDirection(s.doc, page.rootId),
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: generation re-runs this after the shell is rewritten
   useLayoutEffect(() => {
@@ -135,12 +144,13 @@ export const FrameView = memo(function FrameView({
     upsert(frameDoc, "style", "rune-css").textContent = [baseCss, ...EDITORIAL_PRELUDE].join("\n");
     upsert(frameDoc, "style", "rune-canvas").textContent = CANVAS_OVERRIDES + sizeCss;
     frameDoc.body.className = bodyClass;
+    frameDoc.body.dir = bodyDir ?? "";
     const link = upsert(frameDoc, "link", "rune-fonts");
     link.rel = "stylesheet";
     if (fontsHref) link.href = fontsHref;
     else link.removeAttribute("href");
     onLayout(pageId);
-  }, [frameDoc, generation, baseCss, sizeCss, bodyClass, fontsHref, pageId, onLayout]);
+  }, [frameDoc, generation, baseCss, sizeCss, bodyClass, bodyDir, fontsHref, pageId, onLayout]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a rewritten shell needs a new registry
   const styles = useMemo(

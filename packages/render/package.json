@@ -16,6 +16,8 @@
     "./eq": "./src/audio/fx/eq.ts",
     "./proxy": "./src/footage/proxy.ts",
     "./track": "./src/track/footage.ts",
+    "./camera": "./src/track/camera.ts",
+    "./align": "./src/audio/align.ts",
     "./scopes": "./src/scopes/index.ts",
     "./scene-files": "./src/scene/files.ts"
   },

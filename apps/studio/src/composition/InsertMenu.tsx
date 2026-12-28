@@ -1,13 +1,6 @@
 import { toHtml } from "@rune/compiler";
-import {
-  compositionReaches,
-  createLayer,
-  type Layer,
-  outputPages,
-  type RuneDocument,
-} from "@rune/document";
+import { compositionReaches, createLayer, type Layer, outputPages } from "@rune/document";
 import { vectorToElement } from "@rune/graphics";
-import { resolveColor } from "@rune/motion";
 import {
   AudioLines,
   Box,
@@ -44,6 +37,7 @@ import type { LayerId } from "../workspaces/setup.ts";
 import * as act from "./actions.ts";
 import { useEditor, useSession } from "./context.tsx";
 import { addCaptions } from "./film/caption-actions.ts";
+import { ink } from "./ink.ts";
 import { MediaPicker } from "./MediaPicker.tsx";
 import { SHAPE_NAMES, SHAPES } from "./scene/build.ts";
 import { insert3d, SceneFileDialog } from "./scene/SceneInsert.tsx";
@@ -51,12 +45,6 @@ import { FLUID_LOOKS, fluidLayer } from "./simulation/fluid-looks.ts";
 import { PARTICLE_LOOKS, type ParticleLook, particleLayer } from "./simulation/particle-looks.ts";
 
 type Picking = "image" | "vector" | "comp" | "page" | null;
-
-/** White, or black on a light background, so a new layer can be seen. */
-function ink(doc: RuneDocument, background: unknown): string {
-  const [r, g, b, a] = resolveColor(doc, background);
-  return a > 0.5 && 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 ? "#000000" : "#ffffff";
-}
 
 /** What adds each kind of layer, and the dialogs some of them ask with. */
 export function useLayers() {

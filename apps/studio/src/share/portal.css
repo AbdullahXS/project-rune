@@ -185,3 +185,12 @@ body > #root:has(.sp) {
   color: var(--text-muted);
   font-size: 12px;
 }
+
+.sp-replaced {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-weight: 600;
+}

@@ -26,7 +26,7 @@ export function Toggle({
       onChange={onChange}
       isDisabled={Boolean(disabled)}
     >
-      <span className="comp-switch-track" aria-hidden />
+      <span className="switch" aria-hidden />
       <span className="sr-only">{label}</span>
     </Switch>
   );
@@ -84,7 +84,8 @@ export function PropLine({
   );
 }
 
-const closed = new Set<string>();
+/** What was opened or folded by hand, by name. */
+const chosen = new Map<string, boolean>();
 
 /** A titled group that folds away, as in the page editor. It stays folded for the next layer. */
 export function Section({
@@ -92,13 +93,17 @@ export function Section({
   actions,
   children,
   label,
+  folded = false,
 }: {
   title: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
   label: string;
+  /** Stays shut until it is asked for: for what is rarely needed and not in use. */
+  folded?: boolean | undefined;
 }) {
-  const [open, setOpen] = useState(!closed.has(label));
+  const [choice, setChoice] = useState(chosen.get(label));
+  const open = choice ?? !folded;
   return (
     <section className="ci-section" aria-label={label} data-open={open || undefined}>
       <div className="ci-title">
@@ -107,9 +112,8 @@ export function Section({
             type="button"
             aria-expanded={open}
             onClick={() => {
-              if (open) closed.add(label);
-              else closed.delete(label);
-              setOpen(!open);
+              chosen.set(label, !open);
+              setChoice(!open);
             }}
           >
             {title}

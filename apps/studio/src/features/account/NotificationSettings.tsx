@@ -10,6 +10,7 @@ const KINDS: Record<string, string> = {
   "review.requested": "You are asked to review",
   "review.decided": "A review is approved or sent back",
   due_soon: "Work of yours is nearly due",
+  form_message: "A message from your published site",
   "delivery.sent": "A delivery is sent",
   "delivery.downloaded": "A recipient downloads a delivery",
   "request.updated": "A request of yours changes",

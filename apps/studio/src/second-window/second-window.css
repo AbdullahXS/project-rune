@@ -1,0 +1,182 @@
+/* The second window: a bar, then what was moved there, side by side with the timeline below. */
+html:has(.aside-window),
+body:has(> .aside-window) {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+.editor.aside-window {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--bg-canvas);
+}
+.aside-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+.aside-bar .project-title {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aside-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 8px;
+  padding: 0;
+  border: 0;
+}
+.aside-item {
+  min-height: var(--control, 28px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius, 6px);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: default;
+}
+.aside-item:hover {
+  background: var(--bg-hover);
+}
+.aside-item[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--text);
+}
+.aside-panels {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "layers preview inspector" "timeline timeline timeline";
+  gap: var(--edge);
+  min-height: 0;
+  padding: var(--edge);
+}
+.editor .workspace.aside-slot {
+  --left: auto;
+  --right: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+.editor .workspace.aside-slot:empty {
+  display: none;
+}
+.aside-layers {
+  grid-area: layers;
+}
+.aside-preview {
+  grid-area: preview;
+}
+.aside-inspector {
+  grid-area: inspector;
+}
+.editor .workspace.aside-layers,
+.editor .workspace.aside-inspector {
+  width: clamp(260px, 30vw, 420px);
+}
+/* Without a preview the panels share the whole window. */
+.aside-panels:has(> .aside-preview:empty) {
+  grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr);
+}
+.aside-panels:has(> .aside-preview:empty) > :is(.aside-layers, .aside-inspector) {
+  width: auto;
+}
+.aside-panels:has(> .aside-preview:empty):has(> .aside-layers:empty) > .aside-inspector,
+.aside-panels:has(> .aside-preview:empty):has(> .aside-inspector:empty) > .aside-layers {
+  grid-column: 1 / -1;
+}
+.editor .workspace.aside-slot.aside-timeline {
+  grid-area: timeline;
+  height: 40vh;
+}
+.aside-panels:has(> .aside-layers:empty):has(> .aside-preview:empty):has(> .aside-inspector:empty) {
+  grid-template-rows: 0 minmax(0, 1fr);
+}
+.editor
+  .aside-panels:has(> .aside-layers:empty):has(> .aside-preview:empty):has(> .aside-inspector:empty)
+  > .workspace.aside-slot.aside-timeline {
+  height: auto;
+}
+.aside-timeline > * {
+  flex: 1;
+  min-height: 0;
+}
+/* A panel here is never a drawer, however narrow the window. */
+.editor .workspace.aside-slot > .panel {
+  position: relative;
+  inset: auto;
+  display: block;
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: none;
+}
+.editor .workspace.aside-slot > .panel.panel-left {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.aside-preview-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.aside-stage {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+}
+.aside-stage iframe {
+  border: 0;
+  background: #fff;
+}
+.aside-film {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.aside-blocked {
+  position: fixed;
+  z-index: 60;
+  bottom: 16px;
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-raised);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+}
+/* The timeline is away: its row and the divider close up. Its height is set inline. */
+.editor .workspace.comp-ws[data-no-timeline] {
+  /* biome-ignore lint/complexity/noImportantStyles: beats the inline value */
+  --comp-timeline: 0px !important;
+}
+.workspace.comp-ws[data-no-timeline] > .comp-split {
+  display: none;
+}

@@ -110,6 +110,7 @@ export function Modifiers(props: SceneContext & { object: Solid }) {
     <Section
       label="Modifiers"
       title="Modifiers"
+      folded={!list.length}
       actions={
         list.length < 32 ? (
           <Menu

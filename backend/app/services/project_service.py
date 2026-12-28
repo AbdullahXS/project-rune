@@ -11,7 +11,7 @@ from app.models import Project
 from app.repositories import base as repo
 from app.repositories import projects as project_repo
 from app.repositories import snapshots as snapshot_repo
-from app.services import access, asset_service
+from app.services import access, asset_service, live, publication_service
 from app.services.activity_service import record_activity
 from app.services.document_validation import default_document, ensure_valid_document
 from app.services.pagination import decode_cursor, page
@@ -154,6 +154,7 @@ async def move_to_workspace(
     ctx = await access.authorize_org(session, user_id, workspace, tenant=False)
     await access.authorize_workspace(session, ctx, workspace_id, "edit")
     await asset_service.rehome_assets(session, storage, project, ctx.org_id)
+    await publication_service.project_moved(session, user_id, project.id, ctx.org_id)
     await repo.update(
         session,
         project,
@@ -208,12 +209,23 @@ async def put_document(
             {"current_revision": project.revision, "base_revision": base_revision},
         )
     await asset_service.sync_document(session, user_id, project, document)
+    await live.publish(
+        session,
+        "project",
+        org_id=project.org_id,
+        workspace_id=project.workspace_id,
+        object_type="project",
+        object_id=project.id,
+        users=None if project.org_id else [project.owner_id],
+        revision=result[0],
+    )
     return result
 
 
 async def delete_project(session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID) -> None:
     project, _ = await access.authorize_project(session, user_id, project_id, "edit")
     await project_repo.soft_delete(session, project, datetime.now(UTC))
+    await publication_service.project_deleted(session, user_id, project_id)
     await _log(session, user_id, project, "project.deleted")
 
 

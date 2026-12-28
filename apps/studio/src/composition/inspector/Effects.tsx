@@ -39,6 +39,7 @@ export function Effects({ comp, layer }: { comp: Composition; layer: Layer }) {
     <Section
       label="Effects"
       title="Effects"
+      folded={layer.type === "scene" && !layer.effects.length}
       actions={
         <EffectPicker
           disabled={Boolean(layer.locked)}

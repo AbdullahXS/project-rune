@@ -66,6 +66,14 @@ export interface RichText {
   list: "bullet" | "number" | undefined;
 }
 
+/** Where a piece begins: a right-to-left one at its right end, as SVG counts "start". */
+export const startOf = (line: Pick<TextLine, "x" | "rtl" | "width">): number =>
+  line.rtl ? line.x + (line.width ?? 0) : line.x;
+
+/** A right-to-left piece says that it is one. */
+export const directionAttrs = (line: Pick<TextLine, "rtl">): Record<string, string> =>
+  line.rtl ? { direction: "rtl", "unicode-bidi": "embed" } : {};
+
 /** Pieces the canvas measured, each at its own place. Highlights are boxes behind the words. */
 export function measuredPieces(
   rich: RichText,
@@ -93,7 +101,12 @@ export function measuredPieces(
     }
     const span = element(
       "tspan",
-      { x: n(line.x), y: n(yOf(line)), ...(run && runAttrs(run, size, v)) },
+      {
+        x: n(startOf(line)),
+        y: n(yOf(line)),
+        ...directionAttrs(line),
+        ...(run && runAttrs(run, size, v)),
+      },
       [cased(line.text)],
     );
     return run?.href ? element("a", { href: run.href }, [span]) : span;

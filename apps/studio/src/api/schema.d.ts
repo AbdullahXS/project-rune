@@ -506,6 +506,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/links/file": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** File From Link */
+    post: operations["links_file_from"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/live": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Stream Events */
+    get: operations["live_stream_events"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/notifications": {
     parameters: {
       query?: never;
@@ -860,6 +894,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/orgs/{org_id}/deliveries/by-hash/{sha256}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Find File
+     * @description Which delivered file this is. The file is hashed on the device and never sent here.
+     */
+    get: operations["deliveries_find_file"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/orgs/{org_id}/deliveries/{delivery_id}": {
     parameters: {
       query?: never;
@@ -939,6 +993,40 @@ export interface paths {
     };
     /** Download Item */
     get: operations["deliveries_download_item"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}/intended": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Intended */
+    put: operations["deliveries_set_intended"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}/source": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Item Source */
+    get: operations["deliveries_item_source"];
     put?: never;
     post?: never;
     delete?: never;
@@ -2106,6 +2194,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/orgs/{org_id}/reviews/{review_id}/earlier-comments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Earlier Comments
+     * @description Comments of earlier rounds, and whether the parts they are on have changed since.
+     */
+    get: operations["reviews_earlier_comments"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/orgs/{org_id}/reviews/{review_id}/links": {
     parameters: {
       query?: never;
@@ -2600,6 +2708,169 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/projects/{project_id}/presence": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Presence Here */
+    put: operations["live_presence_here"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/presence/{tab_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Presence Leave */
+    delete: operations["live_presence_leave"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/publication": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Status */
+    get: operations["publishing_status"];
+    put?: never;
+    /**
+     * Publish
+     * @description `file` is the ZIP of a website export and `home` the name of its first page.
+     */
+    post: operations["publishing_publish"];
+    /** Unpublish */
+    delete: operations["publishing_unpublish"];
+    options?: never;
+    head?: never;
+    /** Change */
+    patch: operations["publishing_change"];
+    trace?: never;
+  };
+  "/projects/{project_id}/publication/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Check
+     * @description On request only: asks the publishing server and the pages the site links to.
+     */
+    post: operations["publishing_check"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/publication/messages": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Messages */
+    get: operations["publishing_messages"];
+    put?: never;
+    post?: never;
+    /** Delete Messages */
+    delete: operations["publishing_delete_messages"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/publication/messages.csv": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Export Messages */
+    get: operations["publishing_export_messages"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/publication/messages/{message_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Message */
+    delete: operations["publishing_delete_message"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/publication/versions/{number}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore */
+    post: operations["publishing_restore"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/publication/visits": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Visits */
+    get: operations["publishing_visits"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/projects/{project_id}/snapshots": {
     parameters: {
       query?: never;
@@ -2642,7 +2913,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Describe */
+    /**
+     * Describe
+     * @description `latest` shows the newest version of a delivery that was replaced.
+     */
     get: operations["share_describe"];
     put?: never;
     post?: never;
@@ -3193,6 +3467,13 @@ export interface components {
       /** Next Cursor */
       next_cursor?: string | null;
     };
+    /** Answer */
+    Answer: {
+      /** Label */
+      label: string;
+      /** Value */
+      value: string;
+    };
     /** ApiKeyCreate */
     ApiKeyCreate: {
       /** Expires In Days */
@@ -3384,6 +3665,8 @@ export interface components {
       email: boolean;
       /** Max Upload Bytes */
       max_upload_bytes: number;
+      /** Publishing */
+      publishing: boolean;
       /** Storage */
       storage: string;
     };
@@ -3643,6 +3926,17 @@ export interface components {
       /** Accepted Permissions */
       accepted_permissions?: string[];
     };
+    /** ContentChange */
+    ContentChange: {
+      /** From Value */
+      from_value: string;
+      /** Kind */
+      kind: string;
+      /** Label */
+      label: string;
+      /** To Value */
+      to_value: string | null;
+    };
     /** DecisionIn */
     DecisionIn: {
       /**
@@ -3722,6 +4016,8 @@ export interface components {
       naming_pattern?: string | null;
       /** Preset Id */
       preset_id?: string | null;
+      /** Replaces Id */
+      replaces_id?: string | null;
       /** Title */
       title: string;
       /**
@@ -3767,6 +4063,9 @@ export interface components {
       naming_pattern: string;
       /** Override Reason */
       override_reason: string;
+      replaced_by: components["schemas"]["NewerVersion"] | null;
+      /** Replaces Id */
+      replaces_id: string | null;
       /** Sent At */
       sent_at: string | null;
       /**
@@ -3809,6 +4108,8 @@ export interface components {
       naming_pattern: string;
       /** Override Reason */
       override_reason: string;
+      /** Replaces Id */
+      replaces_id: string | null;
       /** Sent At */
       sent_at: string | null;
       /**
@@ -3855,6 +4156,39 @@ export interface components {
       items: components["schemas"]["ResourceOut"][];
       /** Sha256 */
       sha256: string;
+    };
+    /**
+     * EarlierComment
+     * @description A comment of an earlier round, and whether its part differs in this one.
+     */
+    EarlierComment: {
+      /** Author Name */
+      author_name: string;
+      /** Body */
+      body: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Internal */
+      internal: boolean;
+      /** Part */
+      part: string;
+      /** Resolved */
+      resolved: boolean;
+      /**
+       * Review Id
+       * Format: uuid
+       */
+      review_id: string;
+      /** Round */
+      round: number;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "changed" | "unchanged" | "removed" | "unplaced";
     };
     /** EmailQueued */
     EmailQueued: {
@@ -3977,6 +4311,69 @@ export interface components {
        */
       email: string;
     };
+    /** FormMessageOut */
+    FormMessageOut: {
+      /** Answers */
+      answers: components["schemas"]["Answer"][];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Page */
+      page: string;
+    };
+    /** FormMessages */
+    FormMessages: {
+      /** Keep Days */
+      keep_days: number;
+      /** Messages */
+      messages: components["schemas"]["FormMessageOut"][];
+      /** Total */
+      total: number;
+    };
+    /**
+     * FoundFile
+     * @description One place where a file with this hash was delivered, or is waiting to be.
+     */
+    FoundFile: {
+      /**
+       * Delivery Id
+       * Format: uuid
+       */
+      delivery_id: string;
+      /** Item Id */
+      item_id: string | null;
+      newer: components["schemas"]["NewerVersion"] | null;
+      /** Path */
+      path: string;
+      /** Project Name */
+      project_name: string | null;
+      /** Recipients */
+      recipients: components["schemas"]["SentTo"][];
+      /** Review Round */
+      review_round: number | null;
+      /** Revision */
+      revision: number | null;
+      /** Sent At */
+      sent_at: string | null;
+      /** State */
+      state: ("current" | "changed" | "replaced") | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "draft" | "ready" | "sent";
+      /** Title */
+      title: string;
+      /** Version At */
+      version_at: string | null;
+    };
     /** GrantOut */
     GrantOut: {
       /**
@@ -4002,6 +4399,16 @@ export interface components {
        * @enum {string}
        */
       level: "view" | "comment" | "edit";
+    };
+    /** HereIn */
+    HereIn: {
+      /**
+       * Page Id
+       * @default
+       */
+      page_id: string;
+      /** Tab Id */
+      tab_id: string;
     };
     /**
      * Identity
@@ -4041,6 +4448,11 @@ export interface components {
       last_error: string;
       /** Last Success At */
       last_success_at: string | null;
+    };
+    /** IntendedIn */
+    IntendedIn: {
+      /** Intended */
+      intended: boolean;
     };
     /** InvitationAccepted */
     InvitationAccepted: {
@@ -4195,6 +4607,8 @@ export interface components {
       approval_status: string | null;
       /** Bytes */
       bytes: number;
+      /** Changes */
+      changes: components["schemas"]["ContentChange"][];
       /** Format */
       format: string;
       /** Height */
@@ -4204,6 +4618,10 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Intended */
+      intended: boolean;
+      /** Materials */
+      materials: components["schemas"]["Material"][] | null;
       /** Name */
       name: string;
       /** Original Name */
@@ -4212,10 +4630,14 @@ export interface components {
       path: string;
       /** Project Id */
       project_id: string | null;
+      /** Remakable */
+      remakable: boolean;
       /** Review Id */
       review_id: string | null;
       /** Sha256 */
       sha256: string;
+      /** State */
+      state: ("current" | "changed" | "replaced") | null;
       /** Width */
       width: number | null;
     };
@@ -4454,6 +4876,19 @@ export interface components {
       /** Token */
       token: string;
     };
+    /**
+     * LinkIn
+     * @description In a body, never in the address of the request: addresses are logged, bodies are not.
+     */
+    LinkIn: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "picture" | "sheet";
+      /** Url */
+      url: string;
+    };
     /** LinkOut */
     LinkOut: {
       /**
@@ -4492,6 +4927,18 @@ export interface components {
       review_id: string | null;
       /** Revoked At */
       revoked_at: string | null;
+    };
+    /** LinkProblem */
+    LinkProblem: {
+      /** Link */
+      link: string;
+      /** Page */
+      page: string;
+      /**
+       * Problem
+       * @enum {string}
+       */
+      problem: "missing" | "error" | "no_answer";
     };
     /** LoginIn */
     LoginIn: {
@@ -4539,6 +4986,28 @@ export interface components {
       publisher: string;
       /** Version */
       version: string;
+    };
+    /**
+     * Material
+     * @description What was recorded about one picture, font or sound. Null means unknown, never free.
+     */
+    Material: {
+      /** Author */
+      author: string | null;
+      /** Date */
+      date: string | null;
+      /** Kind */
+      kind: string;
+      /** Licence */
+      licence: string | null;
+      /** Name */
+      name: string;
+      /** Origin */
+      origin: string | null;
+      /** Sha256 */
+      sha256: string | null;
+      /** Source */
+      source: string | null;
     };
     /** MemberLoad */
     MemberLoad: {
@@ -4620,6 +5089,21 @@ export interface components {
       code: string;
       /** Mfa Token */
       mfa_token: string;
+    };
+    /** NewerVersion */
+    NewerVersion: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Sent At
+       * Format: date-time
+       */
+      sent_at: string;
+      /** Title */
+      title: string;
     };
     /** NotificationOut */
     NotificationOut: {
@@ -4765,10 +5249,34 @@ export interface components {
       /** Sha256 */
       sha256: string;
     };
+    /** PageHere */
+    PageHere: {
+      /** Can Edit */
+      can_edit: boolean;
+      /** Page Id */
+      page_id: string;
+    };
     /** PasswordIn */
     PasswordIn: {
       /** Password */
       password: string;
+    };
+    /** PeopleOut */
+    PeopleOut: {
+      /** People */
+      people: components["schemas"]["Person"][];
+    };
+    /** Person */
+    Person: {
+      /** Name */
+      name: string;
+      /** Pages */
+      pages: components["schemas"]["PageHere"][];
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
     };
     /** PlanOut */
     PlanOut: {
@@ -5028,6 +5536,76 @@ export interface components {
       folder?: string | null;
       /** Name */
       name?: string | null;
+    };
+    /**
+     * PublicationChange
+     * @description What is left out stays as it is; an empty password removes the password.
+     */
+    PublicationChange: {
+      /** Count Visits */
+      count_visits?: boolean | null;
+      /** Indexable */
+      indexable?: boolean | null;
+      /** Message Days */
+      message_days?: (30 | 90 | 180 | 365) | null;
+      /** Name */
+      name?: string | null;
+      /** Password */
+      password?: string | null;
+    };
+    /** PublicationStatus */
+    PublicationStatus: {
+      /** Configured */
+      configured: boolean;
+      site: components["schemas"]["PublishedSite"] | null;
+    };
+    /** PublishedSite */
+    PublishedSite: {
+      /** Address */
+      address: string | null;
+      /** Count Visits */
+      count_visits: boolean;
+      /** Indexable */
+      indexable: boolean;
+      /** Message Days */
+      message_days: number;
+      /** Name */
+      name: string;
+      /** Password */
+      password: boolean;
+      /** Published At */
+      published_at: string | null;
+      /** Published By */
+      published_by: string;
+      /** Reports */
+      reports: number;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "up" | "unreachable" | "off" | "blocked";
+      /** Unpublished At */
+      unpublished_at: string | null;
+      /** Unpublished By */
+      unpublished_by: string;
+      /** Versions */
+      versions: components["schemas"]["PublishedVersion"][];
+    };
+    /** PublishedVersion */
+    PublishedVersion: {
+      /** Bytes */
+      bytes: number;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Created By */
+      created_by: string;
+      /** Live */
+      live: boolean;
+      /** Number */
+      number: number;
     };
     /** ReceiptOut */
     ReceiptOut: {
@@ -5648,6 +6226,11 @@ export interface components {
        */
       link_expires_in_days: number;
       /**
+       * Old Links
+       * @default true
+       */
+      old_links: boolean;
+      /**
        * Override Reason
        * @default
        */
@@ -5684,6 +6267,8 @@ export interface components {
       naming_pattern: string;
       /** Override Reason */
       override_reason: string;
+      /** Replaces Id */
+      replaces_id: string | null;
       /** Sent At */
       sent_at: string | null;
       /**
@@ -5698,6 +6283,13 @@ export interface components {
        * Format: uuid
        */
       workspace_id: string;
+    };
+    /** SentTo */
+    SentTo: {
+      /** Email */
+      email: string;
+      /** Name */
+      name: string;
     };
     /** SessionOut */
     SessionOut: {
@@ -5813,6 +6405,8 @@ export interface components {
       items: components["schemas"]["SharedItem"][];
       /** Message */
       message: string;
+      /** Replaced At */
+      replaced_at: string | null;
       /**
        * Sent At
        * Format: date-time
@@ -5896,6 +6490,17 @@ export interface components {
       /** Url */
       url: string;
     };
+    /** SiteCheck */
+    SiteCheck: {
+      /** Checked */
+      checked: number;
+      /** Not Checked */
+      not_checked: number;
+      /** Problems */
+      problems: components["schemas"]["LinkProblem"][];
+      /** Up */
+      up: boolean;
+    };
     /** SnapshotCreate */
     SnapshotCreate: {
       /**
@@ -5971,6 +6576,36 @@ export interface components {
       reason: string;
       /** Revision */
       revision: number;
+    };
+    /**
+     * SourceOut
+     * @description The stored design a delivered file was made from, and how.
+     */
+    SourceOut: {
+      /** Document */
+      document: {
+        [key: string]: unknown;
+      };
+      /**
+       * Export
+       * @enum {string}
+       */
+      export: "png" | "jpeg" | "webp" | "svg" | "pdf" | "website" | "react";
+      /** Height */
+      height: number | null;
+      /** Name */
+      name: string;
+      /** Page Id */
+      page_id: string | null;
+      /**
+       * Project Id
+       * Format: uuid
+       */
+      project_id: string;
+      /** Scale */
+      scale: number;
+      /** Width */
+      width: number | null;
     };
     /** Step */
     Step: {
@@ -6683,6 +7318,25 @@ export interface components {
     V1WorkspaceList: {
       /** Items */
       items: components["schemas"]["V1Workspace"][];
+    };
+    /** VisitRow */
+    VisitRow: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Page */
+      page: string;
+      /** Views */
+      views: number;
+    };
+    /** Visits */
+    Visits: {
+      /** Counting */
+      counting: boolean;
+      /** Rows */
+      rows: components["schemas"]["VisitRow"][];
     };
     /** WebhookCreate */
     WebhookCreate: {
@@ -8240,6 +8894,102 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["InvitationPreview"];
         };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  links_file_from: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LinkIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/octet-stream": unknown;
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  live_stream_events: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Not authenticated */
       401: {
@@ -9985,6 +10735,56 @@ export interface operations {
       };
     };
   };
+  deliveries_find_file: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        sha256: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FoundFile"][];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   deliveries_get_delivery: {
     parameters: {
       query?: never;
@@ -10198,12 +10998,16 @@ export interface operations {
     requestBody: {
       content: {
         "multipart/form-data": {
+          export?: string;
           /** Format: binary */
           file: string;
+          from_item_id?: string;
           height?: string;
           name?: string;
+          page_id?: string;
           project_id?: string;
           review_id?: string;
+          scale?: string;
           width?: string;
         };
       };
@@ -10315,6 +11119,110 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  deliveries_set_intended: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        delivery_id: string;
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["IntendedIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  deliveries_item_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        delivery_id: string;
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceOut"];
+        };
       };
       /** @description Not authenticated */
       401: {
@@ -15201,6 +16109,56 @@ export interface operations {
       };
     };
   };
+  reviews_earlier_comments: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        review_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EarlierComment"][];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   "share links_list_review_links": {
     parameters: {
       query?: never;
@@ -17249,6 +18207,661 @@ export interface operations {
       };
     };
   };
+  live_presence_here: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["HereIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PeopleOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  live_presence_leave: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+        tab_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicationStatus"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_publish: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": {
+          /** Format: binary */
+          file: string;
+          home?: string;
+          indexable?: string;
+          name?: string;
+          password?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicationStatus"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_unpublish: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicationStatus"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_change: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PublicationChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicationStatus"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_check: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SiteCheck"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_messages: {
+    parameters: {
+      query?: {
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FormMessages"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_delete_messages: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_export_messages: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_delete_message: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+        message_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_restore: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicationStatus"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publishing_visits: {
+    parameters: {
+      query?: {
+        days?: number;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Visits"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   snapshots_list: {
     parameters: {
       query?: {
@@ -17405,7 +19018,9 @@ export interface operations {
   };
   share_describe: {
     parameters: {
-      query?: never;
+      query?: {
+        latest?: boolean;
+      };
       header?: {
         "X-Share-Passcode"?: string | null;
       };
@@ -17447,7 +19062,9 @@ export interface operations {
   };
   share_download_archive: {
     parameters: {
-      query?: never;
+      query?: {
+        latest?: boolean;
+      };
       header?: {
         "X-Share-Passcode"?: string | null;
       };
@@ -17704,7 +19321,9 @@ export interface operations {
   };
   share_download_item: {
     parameters: {
-      query?: never;
+      query?: {
+        latest?: boolean;
+      };
       header?: {
         "X-Share-Passcode"?: string | null;
       };
@@ -17745,7 +19364,9 @@ export interface operations {
   };
   share_receipt: {
     parameters: {
-      query?: never;
+      query?: {
+        latest?: boolean;
+      };
       header?: {
         "X-Share-Passcode"?: string | null;
       };

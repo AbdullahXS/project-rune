@@ -1,5 +1,3 @@
-import { Search } from "lucide-react";
-
 export function FindField({
   label,
   value,
@@ -11,9 +9,9 @@ export function FindField({
 }) {
   return (
     <label className="find">
-      <Search size={14} strokeWidth={1.5} aria-hidden />
       <input
         type="search"
+        className="input"
         aria-label={label}
         placeholder="Find"
         value={value}

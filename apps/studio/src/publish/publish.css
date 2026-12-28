@@ -1,0 +1,130 @@
+.publish {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.publish p {
+  margin: 0;
+}
+.publish-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.publish-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.publish-state[data-state="up"] .publish-dot {
+  background: var(--accent);
+}
+.publish-state:is([data-state="unreachable"], [data-state="blocked"]) .publish-dot {
+  background: var(--danger);
+}
+.publish-address {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.publish-address a {
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+.publish-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control);
+}
+.publish-warnings,
+.publish-versions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 160px;
+  overflow: auto;
+}
+.publish-warnings {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.publish-versions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--control);
+  border-top: 1px solid var(--border);
+}
+.publish-versions small {
+  color: var(--text-muted);
+}
+.publish-muted {
+  color: var(--text-muted);
+}
+.publish-row {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+.publish-messages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(420px, 50vh);
+  overflow: auto;
+}
+.publish-messages li {
+  border-top: 1px solid var(--border);
+  padding: 8px 0;
+}
+.publish-messages li > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.publish-messages small {
+  color: var(--text-muted);
+}
+.publish-messages dl {
+  margin: 0;
+}
+.publish-messages dt {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.publish-messages dd {
+  margin: 0 0 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.publish-scroll {
+  max-height: min(320px, 40vh);
+  overflow: auto;
+}
+.publish-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.publish-table th {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.publish-table :is(th, td) {
+  border-top: 1px solid var(--border);
+  padding: 4px 8px 4px 0;
+}
+.publish-table :is(th, td):last-child {
+  text-align: right;
+}
+.publish-versions input[type="date"] {
+  width: auto;
+}

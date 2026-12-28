@@ -26,8 +26,8 @@ export interface StageModel {
   place(id: string): Placed | undefined;
   /** What a layer shows at this moment. */
   frame(id: string): FrameLayer | undefined;
-  /** The topmost layer under a comp point that may be picked. */
-  hit(point: Vec2): string | null;
+  /** The topmost layer under a comp point that may be picked; `open` ones have nothing there. */
+  hit(point: Vec2, open?: (id: string) => boolean): string | null;
 }
 
 function collect(frame: Frame): Map<string, FrameLayer> {
@@ -79,7 +79,7 @@ export function stageModel(
     time,
     place,
     frame: (id) => drawn.get(id),
-    hit(point) {
+    hit(point, open) {
       for (let i = comp.layerOrder.length - 1; i >= 0; i--) {
         const id = comp.layerOrder[i] as string;
         const layer = comp.layers[id];
@@ -87,7 +87,7 @@ export function stageModel(
         if (!layer || layer.locked || layer.type === "adjustment" || (solo && !layer.solo))
           continue;
         const at = place(id);
-        if (at && contains(at.box, at.matrix, point)) return id;
+        if (at && contains(at.box, at.matrix, point) && !open?.(id)) return id;
       }
       return null;
     },

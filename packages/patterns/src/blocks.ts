@@ -1,203 +1,9 @@
-/**
- * Ready-made parts to drop into a section or onto a free artboard: interface parts and graphic
- * elements. Each is an ordinary frame coloured by the project's own tokens.
- */
-import type { NodeSpec, StyleProps, VisualDNA } from "@rune/document";
 import { arches, barChart, burst, donut, lineChart, seal, squiggle } from "./art.ts";
-import { type ColorName, createKit } from "./kit.ts";
-import type { AssetSink } from "./types.ts";
+import { type BlockDefinition, block, type Tools } from "./block-kit.ts";
+import { WORK_BLOCKS } from "./blocks/index.ts";
+import type { ColorName } from "./kit.ts";
 
-export type BlockGroup = "ui" | "graphic";
-
-export interface BlockDefinition {
-  id: string;
-  name: string;
-  group: BlockGroup;
-  category: string;
-  keywords: string;
-  /** Natural size in pixels before scaling. */
-  width: number;
-  height: number;
-  build(ctx: BlockContext): NodeSpec;
-}
-
-export interface BlockContext {
-  dna: VisualDNA;
-  assets: AssetSink;
-  /** Multiplies every length, so graphic elements suit large canvases. */
-  scale?: number;
-  /** Widest the part may be, in pixels. */
-  maxWidth?: number;
-}
-
-/** Drawing helpers bound to one project's identity and scale. */
-function tools({ dna, assets, scale = 1, maxWidth }: BlockContext) {
-  const kit = createKit(dna);
-  const n = (v: number) => Math.round(v * scale);
-  const color = (name: ColorName) => kit.color(name);
-  const font = (key: "display" | "body"): StyleProps =>
-    Object.hasOwn(dna.font, key) ? { fontFamily: { token: `font.${key}` } } : {};
-
-  const box = (name: string, style: StyleProps, children: NodeSpec[] = []): NodeSpec => ({
-    type: "frame",
-    name,
-    style: { base: style },
-    children,
-  });
-  const col = (name: string, gap: number, children: NodeSpec[], style: StyleProps = {}) =>
-    box(name, { display: "flex", flexDirection: "column", gap: n(gap), ...style }, children);
-  const row = (name: string, gap: number, children: NodeSpec[], style: StyleProps = {}) =>
-    box(
-      name,
-      { display: "flex", flexDirection: "row", alignItems: "center", gap: n(gap), ...style },
-      children,
-    );
-  const pad = (y: number, x = y): StyleProps => ({
-    paddingTop: n(y),
-    paddingRight: n(x),
-    paddingBottom: n(y),
-    paddingLeft: n(x),
-  });
-  const line = (ink: ColorName = "border", w = 1): StyleProps => ({
-    borderWidth: n(w),
-    borderStyle: "solid",
-    borderColor: color(ink),
-  });
-  /** The root frame of a block: its natural width, narrowed to what the canvas allows. */
-  const root = (name: string, width: number, style: StyleProps, children: NodeSpec[]) =>
-    col(name, 12, children, {
-      width: maxWidth ? Math.min(n(width), maxWidth) : n(width),
-      maxWidth: "100%",
-      ...style,
-    });
-  const card = (name: string, width: number, children: NodeSpec[], style: StyleProps = {}) =>
-    root(
-      name,
-      width,
-      { backgroundColor: color("surface"), borderRadius: n(14), ...pad(20), ...line(), ...style },
-      children,
-    );
-
-  const text = (
-    content: string,
-    size: number,
-    ink: ColorName = "text",
-    style: StyleProps = {},
-  ): NodeSpec => ({
-    type: "text",
-    props: { text: content },
-    style: {
-      base: {
-        ...font(size >= 22 ? "display" : "body"),
-        fontSize: Math.min(400, n(size)),
-        lineHeight: size >= 22 ? 1.15 : 1.4,
-        color: color(ink),
-        ...style,
-      },
-    },
-  });
-  const strong = (content: string, size: number, ink: ColorName = "text", style: StyleProps = {}) =>
-    text(content, size, ink, { fontWeight: 700, ...style });
-
-  const icon = (
-    name: string,
-    size = 20,
-    ink: "text" | "muted" | "accent" | "onAccent" = "text",
-  ): NodeSpec => ({
-    type: "icon",
-    name: `Icon ${name}`,
-    a11y: { decorative: true },
-    props: { assetId: assets.icon(name, ink) },
-    style: { base: { width: n(size), height: n(size), flexShrink: 0 } },
-  });
-
-  const button = (
-    label: string,
-    o: {
-      icon?: string;
-      side?: "start" | "end";
-      kind?: "primary" | "secondary" | "ghost";
-      aria?: string;
-      style?: StyleProps;
-    } = {},
-  ): NodeSpec => {
-    const kind = o.kind ?? "primary";
-    const ink = kind === "primary" ? "onAccent" : "text";
-    return {
-      type: "button",
-      name: label || o.aria || "Button",
-      ...(o.aria && { a11y: { label: o.aria } }),
-      props: {
-        label,
-        href: "#",
-        variant: kind,
-        ...(o.icon && { icon: { assetId: assets.icon(o.icon, ink), side: o.side ?? "start" } }),
-      },
-      style: {
-        base: {
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: n(8),
-          minHeight: n(44),
-          ...pad(0, label ? 18 : 0),
-          ...(!label && { width: n(44), height: n(44) }),
-          ...(kind === "secondary" ? line() : { borderWidth: 0 }),
-          borderRadius: n(10),
-          backgroundColor: kind === "primary" ? color("accent") : "transparent",
-          color: color(ink),
-          ...font("body"),
-          fontSize: n(15),
-          fontWeight: 600,
-          ...o.style,
-        },
-      },
-    };
-  };
-
-  const vector = (
-    art: Parameters<AssetSink["art"]>[0],
-    width: number | "100%",
-    style: StyleProps = {},
-  ): NodeSpec => ({
-    type: "vector",
-    name: art.name,
-    a11y: { decorative: true },
-    props: { assetId: assets.art(art) },
-    style: {
-      base: {
-        width: width === "100%" ? width : n(width),
-        aspectRatio: `${art.width}/${art.height}`,
-        flexShrink: 0,
-        ...style,
-      },
-    },
-  });
-
-  const fill = (ink: ColorName) => color(ink);
-  return { n, box, col, row, pad, line, root, card, text, strong, icon, button, vector, fill };
-}
-
-type Tools = ReturnType<typeof tools>;
-
-const block = (
-  group: BlockGroup,
-  category: string,
-  id: string,
-  name: string,
-  [width, height]: [number, number],
-  keywords: string,
-  draw: (t: Tools) => NodeSpec,
-): BlockDefinition => ({
-  id,
-  name,
-  group,
-  category,
-  keywords,
-  width,
-  height,
-  build: (ctx) => draw(tools(ctx)),
-});
+export type { BlockContext, BlockDefinition, BlockGroup } from "./block-kit.ts";
 
 const field = (t: Tools, label: string, value: string, icon: string, ink: ColorName = "muted") =>
   t.col(`Field ${label}`, 6, [
@@ -260,7 +66,7 @@ const listRow = (t: Tools, icon: string, title: string, sub: string, value: stri
     t.strong(value, 15),
   ]);
 
-export const BLOCKS: readonly BlockDefinition[] = [
+const GENERAL: BlockDefinition[] = [
   // ── interface parts ─────────────────────────────────────────────────────────
   block(
     "ui",
@@ -666,6 +472,32 @@ export const BLOCKS: readonly BlockDefinition[] = [
         ),
       ),
   ),
+];
+
+/** Workspaces that show an older part first. New parts say it themselves. */
+const SUITS: Record<string, readonly string[]> = {
+  "gfx-pill": ["email", "social", "ads", "presentation"],
+  "gfx-burst": ["ads", "packaging", "print"],
+  "gfx-seal": ["logo", "packaging", "print"],
+  "gfx-frame-double": ["print", "document", "photo", "packaging"],
+  "gfx-frame-offset": ["social", "photo", "presentation"],
+  "gfx-squiggle": ["illustration", "pattern", "social"],
+  "gfx-rule-label": ["email", "document", "print"],
+  "gfx-headline": ["email", "social", "ads", "presentation", "print"],
+  "gfx-stat": ["presentation", "document", "social"],
+  "gfx-quote": ["presentation", "document", "social"],
+  "gfx-date-place": ["print", "social"],
+  "gfx-note": ["document", "email"],
+  "gfx-speech": ["social", "illustration"],
+  "gfx-steps": ["presentation", "document"],
+};
+
+export const BLOCKS: readonly BlockDefinition[] = [
+  ...GENERAL.map((b) => ({
+    ...b,
+    suits: b.group === "ui" ? ["app", "website"] : (SUITS[b.id] ?? []),
+  })),
+  ...WORK_BLOCKS,
 ];
 
 export const getBlock = (id: string) => BLOCKS.find((b) => b.id === id);

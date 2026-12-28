@@ -14,6 +14,7 @@ import { AssetIdSchema, ColorValueSchema, GradientSchema, tokenRef } from "./pri
 import { SceneLayerPropsSchema } from "./scene.ts";
 import { FluidPropsSchema, ParticlesPropsSchema } from "./simulation.ts";
 import { SoundFxSchema } from "./sound.ts";
+import { StabiliseSchema } from "./stabilise.ts";
 import { TransitionInSchema, TransitionOutSchema } from "./transition.ts";
 import { TextAnimatorSchema } from "./type-animation.ts";
 
@@ -185,7 +186,14 @@ export const LAYER_PROPS_SCHEMAS = {
   /** Vector drawing at its view box size; 0,0 is the centre. */
   vector: z.strictObject({ assetId: AssetIdSchema }),
   /** Footage at its own pixel size; 0,0 is the centre. */
-  video: z.strictObject({ assetId: AssetIdSchema, ...playback, loop: z.boolean().optional() }),
+  video: z.strictObject({
+    assetId: AssetIdSchema,
+    ...playback,
+    loop: z.boolean().optional(),
+    stabilise: StabiliseSchema.optional(),
+    /** The camera of a multicam shoot this clip is: its source, or a cut taken from it. */
+    angle: z.number().int().min(1).max(16).optional(),
+  }),
   /** Sound only. Its transform, masks and effects do nothing. */
   audio: z.strictObject({ assetId: AssetIdSchema, ...playback, loop: z.boolean().optional() }),
   /** Another composition, with its own time. 0,0 is the centre. */

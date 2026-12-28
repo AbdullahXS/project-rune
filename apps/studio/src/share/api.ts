@@ -31,6 +31,9 @@ export const message = (failure: { code: string }) =>
 
 export function createShareApi(base: string, token: string, get: typeof fetch = fetch) {
   let passcode = "";
+  // A replaced delivery: whether this visitor moved on to the newest version.
+  let latest = false;
+  const version = (path: string) => (latest ? `${path}?latest=true` : path);
   const root = `${base}/share/${encodeURIComponent(token)}`;
 
   async function request<T>(
@@ -65,15 +68,18 @@ export function createShareApi(base: string, token: string, get: typeof fetch = 
     setPasscode: (value: string) => {
       passcode = value;
     },
-    describe: () => request<Shared>(""),
+    openLatest: () => {
+      latest = true;
+    },
+    describe: () => request<Shared>(version("")),
     document: () => request<S["SharedDocument"]>("/document"),
     asset: (sha256: string) => request<Blob>(`/assets/${sha256}`, undefined, "blob"),
     comments: () => request<SharedComment[]>("/comments"),
     comment: (body: S["SharedCommentIn"]) => request<SharedComment>("/comments", body),
     decide: (body: S["SharedDecisionIn"]) => request<S["SharedDecisionOut"]>("/decision", body),
-    item: (id: string) => request<Blob>(`/items/${id}/download`, undefined, "blob"),
-    archive: () => request<Blob>("/archive", undefined, "blob"),
-    receipt: (who: S["Identity"]) => request<S["ReceiptOut"]>("/receipt", who),
+    item: (id: string) => request<Blob>(version(`/items/${id}/download`), undefined, "blob"),
+    archive: () => request<Blob>(version("/archive"), undefined, "blob"),
+    receipt: (who: S["Identity"]) => request<S["ReceiptOut"]>(version("/receipt"), who),
   };
 }
 

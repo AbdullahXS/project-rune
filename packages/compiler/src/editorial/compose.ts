@@ -20,6 +20,7 @@ import {
   type Table,
   type TextRun,
 } from "@rune/document";
+import { firstStrong, hasRtl } from "@rune/graphics";
 import {
   fillFields,
   fillHref,
@@ -619,6 +620,14 @@ class Composer {
     const classes = [...(madeOf(node)?.classes ?? [])];
     const attrs: Record<string, string> = {};
     if (linked) {
+      // A box that goes on with a paragraph runs the way that paragraph began.
+      if (from > 0 && story.text[from - 1] !== "\n" && hasRtl(story.text)) {
+        const setting = box.style.base.direction;
+        const began = story.text.lastIndexOf("\n", from - 1) + 1;
+        if (setting !== "ltr" && setting !== "rtl") {
+          attrs.dir = firstStrong(story.text.slice(began)) ?? "ltr";
+        }
+      }
       classes.push("rf");
       const before = story.text.slice(0, from);
       if (box.props.list && from > 0) {
@@ -647,7 +656,7 @@ class Composer {
   private noteStyle(box: TextNode): StyleProps {
     const style: Record<string, unknown> = {};
     for (const key of FLOW_TEXT_KEYS) {
-      if (key === "color" || key.startsWith("font") || key === "textStyle") {
+      if (key === "color" || key.startsWith("font") || key === "textStyle" || key === "direction") {
         if (box.style.base[key] !== undefined) style[key] = box.style.base[key];
       }
     }

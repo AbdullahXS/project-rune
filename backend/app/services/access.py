@@ -15,10 +15,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.core.errors import AppError
-from app.models import Delivery, Membership, Organisation, Project, Review, ShareLink, Workspace
+from app.models import (
+    Delivery,
+    Membership,
+    Organisation,
+    Project,
+    Publication,
+    Review,
+    ShareLink,
+    Workspace,
+)
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import projects as project_repo
+from app.repositories import publications as publication_repo
 from app.repositories import review as review_repo
 from app.repositories import workspaces as workspace_repo
 from app.services.security_events import security_event
@@ -216,6 +226,38 @@ async def authorize_project(
             raise not_found("Project not found") from exc
         raise
     return project, ctx
+
+
+async def authorize_publishing(
+    session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID, *, change: bool
+) -> tuple[Project, OrgContext | None]:
+    """Publishing puts work in front of everyone, so changing a site needs edit access and,
+    in an organisation, a member's role: a guest with edit access does not suffice."""
+    project, ctx = await authorize_project(
+        session, user_id, project_id, "edit" if change else "view"
+    )
+    if change and ctx is not None:
+        require_role(ctx, "creator")
+    return project, ctx
+
+
+async def authorize_messages(
+    session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID
+) -> tuple[Project, OrgContext | None]:
+    """What visitors sent is personal data: read by whoever may publish the project, so never
+    by a guest or by someone who may only look."""
+    return await authorize_publishing(session, user_id, project_id, change=True)
+
+
+async def authorize_published(session: AsyncSession, name: str) -> Publication:
+    """How a visitor, who has no account, is authorised: by the address alone. Unknown,
+    unpublished, taken down and deleted all answer the same 404."""
+    site = await publication_repo.on_show(session, name)
+    if site is None:
+        raise not_found("Page not found")
+    if site.org_id is not None:
+        await set_tenant(session, site.org_id)
+    return site
 
 
 # Share links: how people without an account are authorised.

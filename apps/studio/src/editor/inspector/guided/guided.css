@@ -137,44 +137,6 @@
   display: inline;
   vertical-align: -2px;
 }
-.gd-more > summary,
-.gd-changed > summary {
-  padding: 6px 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-:is(.gd-more, .gd-changed) > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--row);
-  list-style: none;
-  cursor: default;
-  transition: color var(--dur) var(--ease);
-}
-:is(.gd-more, .gd-changed) > summary::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  margin: 0 3px 0 2px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(-45deg);
-  transition: transform var(--dur) var(--ease);
-}
-:is(.gd-more, .gd-changed)[open] > summary::before {
-  transform: rotate(45deg);
-}
-.gd-more > summary:hover,
-.gd-changed > summary:hover {
-  color: var(--text);
-}
-.gd-more > summary:focus-visible,
-.gd-changed > summary:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
 .gd-more[open] > :not(summary) {
   margin-top: 8px;
 }

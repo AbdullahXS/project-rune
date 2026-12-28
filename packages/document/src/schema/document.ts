@@ -16,6 +16,7 @@ import {
   PageIdSchema,
 } from "./primitives.ts";
 import { SceneIdSchema, SceneSchema } from "./scene.ts";
+import { PageSizeSchema } from "./sizes.ts";
 
 export const CURRENT_SCHEMA_VERSION = 1 as const;
 
@@ -67,6 +68,8 @@ export const PageSchema = z.strictObject({
   /** What the speaker says while this page is shown. Never part of an export. */
   notes: z.string().max(20_000).optional(),
   overlay: OverlaySchema.optional(),
+  /** Set on a page that is one size of another. */
+  size: PageSizeSchema.optional(),
   ...pageEditorialShape,
 });
 export type Page = z.infer<typeof PageSchema>;

@@ -3,7 +3,7 @@
  * canvas is redrawn from them after every change, so what is typed looks exactly like the result.
  * The page runs no scripts: all listeners live here, in the editor.
  */
-import type { RenderElement } from "@rune/compiler";
+import { type Inherited, type RenderElement, resolveDirection } from "@rune/compiler";
 import {
   formatRange,
   joinSegments,
@@ -47,6 +47,8 @@ interface State {
 export interface RichEditOptions {
   el: HTMLElement;
   node: TextNode;
+  /** The writing direction the elements around it hand down. */
+  around?: Inherited;
   /** Called once with the steps to store; none when the edit was cancelled or changed nothing. */
   onCommit(steps: TextStep[]): void;
   onEnd(): void;
@@ -153,6 +155,7 @@ export function beginRichEdit(options: RichEditOptions): RichEdit {
     editable: el.getAttribute("contenteditable"),
     whiteSpace: el.style.whiteSpace,
     spellcheck: el.getAttribute("spellcheck"),
+    dir: el.getAttribute("dir"),
   };
   const text = node.props.text;
   const states: State[] = [
@@ -184,7 +187,14 @@ export function beginRichEdit(options: RichEditOptions): RichEdit {
   const draw = () => {
     const { text, runs } = value();
     const props = { ...node.props, text, runs };
-    const items = text ? richMarkup({ ...node, props } as TextNode).map(toDom) : [];
+    const typed = { ...node, props } as TextNode;
+    const items = text ? richMarkup(typed, options.around).map(toDom) : [];
+    // The direction follows what is being typed, as it will once the edit is stored.
+    const flows = resolveDirection(typed, options.around);
+    if (flows.detected) {
+      if (flows.dir) el.setAttribute("dir", flows.dir);
+      else el.removeAttribute("dir");
+    }
     drawing = true;
     el.replaceChildren(...(items.length > 0 ? items : [doc.createElement("br")]));
     drawing = false;
@@ -482,6 +492,7 @@ export function beginRichEdit(options: RichEditOptions): RichEdit {
     for (const [name, v] of [
       ["contenteditable", before.editable],
       ["spellcheck", before.spellcheck],
+      ["dir", before.dir],
     ] as const) {
       if (v === null) el.removeAttribute(name);
       else el.setAttribute(name, v);

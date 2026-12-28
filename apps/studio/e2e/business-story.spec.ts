@@ -17,7 +17,7 @@ const problems: string[] = [];
 
 /** docs/design/interface.md at every size, both themes. Portals and gates name their own root. */
 async function audit(page: Page, name: string, fills = ".bz-main") {
-  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(800); // the live stream never goes idle
   await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
   problems.push(...(await look(page, name, { fills })));
 }
@@ -393,12 +393,12 @@ test("the second client sees none of it", async () => {
   await expect(other.getByText("Spring launch")).toHaveCount(0);
   for (const section of ["production", "reviews", "projects"]) {
     await open(other, `${orgUrl}/${section}`);
-    await other.waitForLoadState("networkidle");
+    await other.waitForTimeout(800);
     await expect(other.getByText("Spring launch")).toHaveCount(0);
   }
   for (const url of [requestUrl, jobUrl, deliveryUrl]) {
     await other.goto(url);
-    await other.waitForLoadState("networkidle");
+    await other.waitForTimeout(800);
     await expect(other.getByText("Spring launch")).toHaveCount(0);
     await expect(other.getByText("Harbor")).toHaveCount(0);
   }

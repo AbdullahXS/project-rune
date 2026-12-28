@@ -42,6 +42,7 @@ import {
 } from "../controls/index.tsx";
 import { DraftField } from "../inspector/DraftField.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { DirectionChoice } from "../text/Direction.tsx";
 import { selectCells } from "./cell-keys.ts";
 import { fitTable, setTable } from "./commands.ts";
 import { Check, Choice, numberInput } from "./parts.tsx";
@@ -80,9 +81,10 @@ export default function TableSection({ node }: { node: RuneNode }) {
   const store = useEditorStore();
   const hostId = useEditor((s) => tableHost(s.doc, node.id));
   const table = useEditor((s) => tableOf(s.doc, hostId));
+  const host = useEditor((s) => (hostId ? s.doc.nodes[hostId] : undefined));
   const cells = useEditorial((s) => s.cells);
   const [problem, setProblem] = useState<string | null>(null);
-  if (!hostId || !table) return null;
+  if (!hostId || !table || !host) return null;
   const set = (next: Table, label: string, group?: string) =>
     void setTable(store, hostId, next, label, group);
   const patch = (part: Partial<Table>, label: string, group?: string) =>
@@ -120,6 +122,10 @@ export default function TableSection({ node }: { node: RuneNode }) {
             Edit cells
           </Button>
         )}
+        {/* Right to left, the first column is on the right. */}
+        <Row>
+          <DirectionChoice nodes={[host]} />
+        </Row>
         <Row>
           <NumberField
             label="Header rows"

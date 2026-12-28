@@ -4,8 +4,10 @@
  */
 import { ChevronDown, type LucideIcon, Plus } from "lucide-react";
 import {
+  createContext,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -43,6 +45,9 @@ function Tipped({ label, hint, children }: { label: string; hint?: string; child
   );
 }
 
+/** Sections that start folded here, because they belong to another kind of work. */
+export const FoldedSections = createContext<ReadonlySet<string>>(new Set());
+
 /** A titled group. `actions` sit in the title row (add, more); a closed group shows `summary`. */
 export function PanelSection({
   id,
@@ -59,7 +64,8 @@ export function PanelSection({
   startOpen?: boolean;
   children?: ReactNode;
 }) {
-  const open = usePanelView((v) => v.sections[id]) ?? startOpen;
+  const folded = useContext(FoldedSections).has(id);
+  const open = usePanelView((v) => v.sections[id]) ?? (startOpen && !folded);
   const ref = useShownSection(id, title);
   const mark = markOf(id);
   const [shown, setShown] = useState(open);
@@ -524,7 +530,7 @@ export function PopoverButton({
       <Popover
         placement="left top"
         offset={offset}
-        className="ct-popover"
+        className="pop ct-popover"
         style={{ width }}
         {...(floating && {
           isNonModal: true,

@@ -261,31 +261,8 @@
   box-shadow: none;
 }
 .find {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: var(--row);
-  padding: 0 10px;
-  border-radius: 8px;
-  background: var(--fill);
-  color: var(--text-muted);
-}
-.find:focus-within {
-  outline: 2px solid var(--focus);
-  outline-offset: -1px;
-}
-.find input {
   flex: 1;
   min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: var(--text);
-  font: inherit;
 }
 .find-row {
   display: flex;
@@ -713,29 +690,9 @@
   background: repeating-conic-gradient(#9a9aa0 0 25%, #a5a5ab 0 50%) 0 0 / 12px 12px;
 }
 .panel-left summary {
-  display: flex;
-  align-items: center;
   height: var(--row);
   font-size: 12px;
   font-weight: 600;
-  list-style: none;
-  cursor: default;
-}
-.panel-left summary::-webkit-details-marker {
-  display: none;
-}
-.panel-left summary::after {
-  content: "";
-  width: 5px;
-  height: 5px;
-  margin-left: auto;
-  border: solid var(--text-muted);
-  border-width: 0 1.25px 1.25px 0;
-  transform: rotate(-45deg);
-  transition: transform var(--dur);
-}
-.panel-left details[open] > summary::after {
-  transform: rotate(45deg);
 }
 .panel-left .dna-colours :is(.dna-name, .dna-hex) {
   width: calc(100% + 6px);

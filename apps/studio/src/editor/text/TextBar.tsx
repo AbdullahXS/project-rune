@@ -21,12 +21,13 @@ import { linkTargets } from "../inspector/LinkField.tsx";
 import { StyleContext } from "../inspector/style-context.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { ALIGNS, ListToggles, SizeNumber } from "./AdvancedText.tsx";
+import { alignSide, applyAlign } from "./align.ts";
 import { FontButton } from "./FontBrowser.tsx";
 import { linkAround } from "./look.ts";
 import type { RichEdit, ToggleKind } from "./rich-edit.ts";
 import { textSession, toggleFormat, useTextSession } from "./session.ts";
 import { useNodeCtx, useTypeCtx } from "./use-type.ts";
-import { chosen, one } from "./values.tsx";
+import { one } from "./values.tsx";
 import "./text.css";
 
 function LinkForm({ session, close }: { session: RichEdit; close: () => void }) {
@@ -177,9 +178,9 @@ function Bar({ session, node }: { session: RichEdit; node: RuneNode }) {
             <span className="tx-sep" aria-hidden />
             <IconChoice
               label="Align"
-              value={chosen<(typeof ALIGNS)[number]["id"]>(ctx, "textAlign")}
+              value={alignSide(ctx)}
               options={ALIGNS.slice(0, 3)}
-              onChange={(v) => act(() => ctx.apply(one("textAlign", v), "Align text", "textAlign"))}
+              onChange={(v) => act(() => applyAlign(ctx, v))}
             />
             {node.type === "text" ? <ListToggles ctx={ctx} /> : null}
             <span className="tx-sep" aria-hidden />

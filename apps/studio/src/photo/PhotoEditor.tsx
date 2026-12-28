@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconAction, PanelSection } from "../editor/controls/index.tsx";
+import { ReportList } from "../editor/import-report/ReportList.tsx";
 import { useEditor, useEditorStore } from "../editor/store-context.tsx";
 import { Button, Dialog, IconButton, Menu, MenuItem } from "../ui/primitives.tsx";
 import { bringBack, editedAsset, filesOf } from "./finish.ts";
@@ -19,6 +20,7 @@ import { handlePhotoKey } from "./keys.ts";
 import { LayerSettings } from "./LayerSettings.tsx";
 import { LayersPanel } from "./LayersPanel.tsx";
 import { Menus } from "./menus.tsx";
+import type { Jobs } from "./protocol.ts";
 import { Stage } from "./Stage.tsx";
 import {
   createSession,
@@ -59,6 +61,7 @@ function Room({ assetId }: { assetId: string }) {
   const progress = useView((v) => v.progress);
   const compare = useView((v) => v.compare);
   const [notes, setNotes] = useState<string[] | null>(null);
+  const [opened, setOpened] = useState<ReturnType<Jobs["openPsd"]> | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -84,6 +87,20 @@ function Room({ assetId }: { assetId: string }) {
   }, [editor, client, view, assetId]);
 
   const close = useCallback(() => editor.getState().editPhoto(null), [editor]);
+
+  /** Rows of the import report; those about a layer that is there choose it. */
+  const entries = (report: ReturnType<Jobs["openPsd"]>, kind: "changed" | "dropped") =>
+    report.changes
+      .filter((change) => change.kind === kind)
+      .map(({ text, layerIds: [first] }) => ({
+        text,
+        onShow: first
+          ? () => {
+              client.send("choose", first, "pixels");
+              setOpened(null);
+            }
+          : undefined,
+      }));
 
   /** Ends a transform or crop under way. */
   const settle = useCallback(
@@ -177,7 +194,7 @@ function Room({ assetId }: { assetId: string }) {
         <span className="project-title" title={name}>
           {name}
         </span>
-        <Menus name={name} onNotes={setNotes} />
+        <Menus name={name} onNotes={setNotes} onOpened={setOpened} />
         <div className="spacer" />
         <ZoomMenu />
         <IconButton
@@ -257,6 +274,20 @@ function Room({ assetId }: { assetId: string }) {
         </ul>
         <div className="ph-actions">
           <Button variant="primary" onPress={() => setNotes(null)}>
+            OK
+          </Button>
+        </div>
+      </Dialog>
+      <Dialog title="Import report" isOpen={opened !== null} onOpenChange={() => setOpened(null)}>
+        {opened ? (
+          <ReportList
+            kept={opened.kept.map((text) => ({ text }))}
+            changed={entries(opened, "changed")}
+            dropped={entries(opened, "dropped")}
+          />
+        ) : null}
+        <div className="ph-actions">
+          <Button variant="primary" onPress={() => setOpened(null)}>
             OK
           </Button>
         </div>

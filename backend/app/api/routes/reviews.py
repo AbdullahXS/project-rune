@@ -9,6 +9,7 @@ from app.schemas.review import (
     CommentIn,
     CommentOut,
     DecisionIn,
+    EarlierComment,
     ResolveIn,
     ReviewCreate,
     ReviewCreated,
@@ -19,7 +20,7 @@ from app.schemas.review import (
     RoundCreate,
     SharedDocument,
 )
-from app.services import review_service
+from app.services import review_changes, review_service
 
 router = APIRouter(
     prefix="/orgs/{org_id}/reviews", tags=["reviews"], dependencies=[Depends(default_rate_limit)]
@@ -123,6 +124,15 @@ async def decide(
         await review_service.decide(session, user.id, org_id, review_id, body.decision, body.note),
         from_attributes=True,
     )
+
+
+@router.get("/{review_id}/earlier-comments")
+async def earlier_comments(
+    org_id: uuid.UUID, review_id: uuid.UUID, user: CurrentUser, session: SessionDep
+) -> list[EarlierComment]:
+    """Comments of earlier rounds, and whether the parts they are on have changed since."""
+    rows = await review_changes.earlier_comments(session, user.id, org_id, review_id)
+    return [EarlierComment.model_validate(r) for r in rows]
 
 
 @router.get("/{review_id}/comments")

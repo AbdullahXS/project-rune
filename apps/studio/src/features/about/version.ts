@@ -8,11 +8,28 @@ export const VERSION = __RUNE_VERSION__;
 export const stageOf = (version: string) =>
   version.includes("-alpha") ? "Alpha" : version.includes("-beta") ? "Beta" : "Stable";
 
+/** A line of news; `lead` is its bold beginning. */
+export interface NewsLine {
+  lead: string;
+  text: string;
+}
+
+function newsLine(raw: string): NewsLine {
+  const line = raw.replace(/`/g, "").replace(/ \(ADR-[^)]*\)/g, "");
+  const lead = /^\*\*(.+?)\*\*/.exec(line);
+  return {
+    lead: lead?.[1] ?? "",
+    text: line.slice(lead?.[0].length ?? 0).replace(/\*\*/g, ""),
+  };
+}
+
 export interface Release {
   version: string;
   /** Empty while it is not released. */
   date: string;
-  groups: { title: string; items: string[] }[];
+  /** The paragraph above the groups. */
+  intro?: NewsLine;
+  groups: { title: string; items: NewsLine[] }[];
 }
 
 /** Reads CHANGELOG.md: `## [version] - date`, `### group`, `- item`. */
@@ -31,8 +48,8 @@ export function parseChangelog(text: string): Release[] {
     if (group) at.groups.push({ title: group[1]!, items: [] });
     else if (item) {
       if (at.groups.length === 0) at.groups.push({ title: "", items: [] });
-      at.groups.at(-1)?.items.push(item[1]!.replace(/\*\*|`/g, "").replace(/ \(ADR-[^)]*\)/g, ""));
-    }
+      at.groups.at(-1)?.items.push(newsLine(item[1]!));
+    } else if (line.trim() && at.groups.length === 0 && !at.intro) at.intro = newsLine(line);
   }
   return releases;
 }

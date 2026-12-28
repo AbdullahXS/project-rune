@@ -289,7 +289,10 @@ export class Sources {
     const ink = grow(layout.ink, margin);
     const each = (ctx: Canvas2D, run: (line: string, x: number, y: number) => void) => {
       applyFont(ctx, content, family);
-      for (const l of layout.lines) run(l.text, l.x, l.y);
+      for (const l of layout.lines) {
+        ctx.direction = l.rtl ? "rtl" : "ltr";
+        run(l.text, l.x, l.y);
+      }
     };
     // Colour emoji would turn into silhouettes if only their coverage were kept.
     const colored = fill?.type === "tint" && EMOJI.test(text);
@@ -381,7 +384,7 @@ export class Sources {
         const spacing = atom.joined ? tracking : 0;
         const key = stroke ? `ls:${width}:${paint.strokeCap}:${paint.strokeJoin}` : `l:${colour}`;
         const drawn = this.raster(
-          `${key}|${face}|${spacing}|${atom.text}`,
+          `${key}|${face}|${spacing}|${atom.rtl ? "r|" : ""}${atom.text}`,
           grow(atom.ink, 2 + (stroke ? width * 2 : 0)),
           { ...at, matrix },
           [scale, scale],
@@ -389,6 +392,7 @@ export class Sources {
           (ctx) => {
             applyFont(ctx, unit, family);
             if (spacing) ctx.letterSpacing = `${spacing * LETTER_SIZE}px`;
+            if (atom.rtl) ctx.direction = "rtl";
             ctx.fillStyle = colour;
             ctx.strokeStyle = "#fff";
             ctx.lineWidth = width;

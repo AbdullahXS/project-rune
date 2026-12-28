@@ -20,7 +20,14 @@ import {
   Unlock,
   Waypoints,
 } from "lucide-react";
-import { type DragEvent, type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button as RacButton } from "react-aria-components";
 import { IconButton, Menu, MenuItem } from "../../ui/primitives.tsx";
 import { useSession, useView } from "../context.tsx";
@@ -108,6 +115,17 @@ export function ObjectList({
   const rows = rowsOf(scene);
   const locked = Boolean(layer.locked);
   const primary = picked.at(-1);
+  // Picked on the stage it is shown here too, without moving the rest of the panel.
+  useEffect(() => {
+    const row = elements.current.get(primary ?? "");
+    const tree = row?.parentElement;
+    if (!row || !tree) return;
+    const top = row.offsetTop - tree.offsetTop;
+    if (top < tree.scrollTop) tree.scrollTop = top;
+    else if (top + row.offsetHeight > tree.scrollTop + tree.clientHeight) {
+      tree.scrollTop = top + row.offsetHeight - tree.clientHeight;
+    }
+  }, [primary]);
   // One row is in the tab order: the focused one, or the primary pick, or the first.
   const stop = [focused, primary, rows[0]?.object.id].find((id) =>
     rows.some((r) => r.object.id === id),

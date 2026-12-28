@@ -13,6 +13,7 @@ import { AVERAGE, canTrace, Traces } from "../trace/index.ts";
 import type { TraceOptions } from "../trace/options.ts";
 import { Environments, type Surroundings } from "./environment.ts";
 import { Ground } from "./ground.ts";
+import { drawGrid, drawOutline, type SceneGuides } from "./guides.ts";
 import { drawHaze } from "./haze.ts";
 import { floorNearness, type LensView, lensFill, lensShare, lensView, mirrorView } from "./lens.ts";
 import {
@@ -52,6 +53,8 @@ export interface SceneRequest {
   draw: DrawFrame;
   /** Follows light paths instead; until the first are there the picture is the usual one. */
   traced?: TraceOptions;
+  /** Drawn over the picture while somebody works on the scene; never for an export. */
+  guides?: SceneGuides;
 }
 
 const MAP_USES: Record<keyof SceneFrame["materials"][string]["maps"], MapUse> = {
@@ -195,6 +198,32 @@ export class SceneRenderer {
     });
     three.clippingPlanes = [];
     this.develop(run.accumulate, frame, out);
+    if (request.guides) this.guides(request.guides, run, maps, out);
+  }
+
+  /** Measured from the middle of the lens and the shutter, whatever render came last. */
+  private guides(
+    { grid, outline }: SceneGuides,
+    run: Run,
+    maps: Map<string, LoadedMaps>,
+    out: Target,
+  ) {
+    const { gpu } = this;
+    const { frame, moments, width, height } = run.request;
+    if (moments.length > 1) this.objects.build(frame.solids, this.maker, frame.materials, maps);
+    const sight = sightOf(this.objects, frame.camera, run.request, frame.ground?.y);
+    if (grid) {
+      const depth = run.sample.target.depthTexture as Texture;
+      drawGrid(gpu, grid, frame.camera, depth, sight, out);
+    }
+    if (outline?.objects.length) {
+      const { blur: _blur, ...sharp } = frame.camera;
+      this.look(lensView(sharp, { width, height }, sight, [0, 0], [0, 0]), sight);
+      const mask = this.targets.get("mask", width, height, "plain");
+      const render = () => gpu.three.render(this.scene, this.camera);
+      drawOutline(gpu, outline, this.objects.drawn, mask, render, out);
+    }
+    gpu.three.setRenderTarget(null);
   }
 
   /** The average so far of a traced picture. False while there is none. */

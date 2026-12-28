@@ -47,7 +47,9 @@ import { ColorRow } from "../inspector/fields.tsx";
 import { GradientEditor } from "../inspector/GradientEditor.tsx";
 import { parseNumber, stepNumber } from "../inspector/units.ts";
 import { useEditorStore } from "../store-context.tsx";
+import { alignSide, applyAlign } from "./align.ts";
 import { type Fit, fitOf, listOf, setFit, setList } from "./blocks.ts";
+import { DirectionChoice } from "./Direction.tsx";
 import { FontButton } from "./FontBrowser.tsx";
 import { weightName, weightOps, weightsOf } from "./fonts.ts";
 import { startMatch, stopMatch, useMatching } from "./match.ts";
@@ -600,9 +602,9 @@ export function AdvancedText() {
                   <Named label="Alignment">
                     <IconChoice
                       label="Align"
-                      value={chosen<(typeof ALIGNS)[number]["id"]>(ctx, "textAlign")}
+                      value={alignSide(ctx)}
                       options={ALIGNS}
-                      onChange={(v) => ctx.apply(one("textAlign", v), "Align text", "textAlign")}
+                      onChange={(v) => applyAlign(ctx, v)}
                     />
                   </Named>
                 </Cell>
@@ -611,6 +613,11 @@ export function AdvancedText() {
                     <Lines ctx={ctx} />
                   </Named>
                 </Cell>
+              </Row>
+              <Row>
+                <Named label="Direction">
+                  <DirectionChoice nodes={ctx.nodes} />
+                </Named>
               </Row>
               {fit === "fixed" || texts ? (
                 <Row>

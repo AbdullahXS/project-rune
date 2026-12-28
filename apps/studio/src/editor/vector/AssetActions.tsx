@@ -1,9 +1,11 @@
 /** Above the asset list: import an SVG, or add a shape or icon from the library. */
 import type { VectorAsset } from "@rune/document";
+import type { ImportChanges } from "@rune/graphics";
 import { FileCode, Shapes } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { getPlatform } from "../../platform/index.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
+import { ReportList } from "../import-report/ReportList.tsx";
 import { centrePlacement, insertNode } from "../insert.ts";
 import { useEditorStore } from "../store-context.tsx";
 import { placedSize } from "./drag-place.ts";
@@ -12,7 +14,10 @@ const LibraryDialog = lazy(() => import("./LibraryDialog.tsx"));
 
 interface Report {
   title: string;
-  messages: string[];
+  /** Why nothing was imported. */
+  reason?: string;
+  changes?: ImportChanges;
+  nodeId?: string | null;
 }
 
 export function AssetActions() {
@@ -20,20 +25,19 @@ export function AssetActions() {
   const [library, setLibrary] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
 
-  const place = (asset: VectorAsset) => {
+  const place = (asset: VectorAsset) =>
     insertNode(
       store,
       "rectangle",
       { ...centrePlacement(store, "rectangle"), size: placedSize(asset) },
       { vector: asset },
     );
-  };
 
   const importFile = async () => {
     const file = await getPlatform().files.open([".svg", "image/svg+xml"]);
     if (!file) return;
     const failed = (reason: string) =>
-      setReport({ title: `${file.name} was not imported`, messages: [reason] });
+      setReport({ title: `${file.name} was not imported`, reason });
     // The importer is loaded only when it is first needed.
     const { importSvg } = await import("./import-svg.ts");
     if (file.size > 1024 * 1024) return failed("The file is larger than 1 MB.");
@@ -41,9 +45,10 @@ export function AssetActions() {
       name: file.name.replace(/\.svg$/i, "").slice(0, 120) || "Drawing",
     });
     if (!result.ok) return failed(result.reason);
-    place(result.asset);
+    const nodeId = place(result.asset);
     if (result.warnings.length > 0) {
-      setReport({ title: `${file.name} was imported with changes`, messages: result.warnings });
+      const title = `${file.name} was imported with changes`;
+      setReport({ title, changes: result.changes, nodeId });
     }
   };
 
@@ -68,11 +73,22 @@ export function AssetActions() {
       ) : null}
       {report ? (
         <Dialog title={report.title} isOpen onOpenChange={(open) => !open && setReport(null)}>
-          <ul>
-            {report.messages.map((m) => (
-              <li key={m}>{m}</li>
-            ))}
-          </ul>
+          {report.reason ? <p>{report.reason}</p> : null}
+          {report.changes ? (
+            <ReportList
+              kept={report.changes.kept.map((text) => ({
+                text,
+                onShow: report.nodeId
+                  ? () => {
+                      store.getState().select(report.nodeId ?? null);
+                      setReport(null);
+                    }
+                  : undefined,
+              }))}
+              changed={report.changes.changed.map((text) => ({ text }))}
+              dropped={report.changes.dropped.map((text) => ({ text }))}
+            />
+          ) : null}
           <div className="dialog-actions">
             <Button variant="primary" onPress={() => setReport(null)}>
               OK

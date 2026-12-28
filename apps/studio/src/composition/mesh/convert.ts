@@ -1,8 +1,10 @@
 import {
   createMaterial,
+  createModifier,
   createSceneObject,
   type LayerOf,
   type Material,
+  type Modifier,
   type Operation,
   type Scene,
   type SceneObject,
@@ -97,10 +99,18 @@ export function toMesh(
   let notice = "";
   const t = toSceneTime(layer, session.view.getState().time);
   const bare = !apply || !list.length;
-  if (bare && object.type === "shape" && !object.radius?.v && !object.radius?.keys) {
+  // Rounding that went into the points would leave hundreds of faces where six are meant, so it
+  // stays what it was: a number that can still be changed.
+  // Only these two have edges that can be rounded.
+  const edged = object.type === "shape" && (object.shape === "box" || object.shape === "cylinder");
+  const radius = edged ? object.radius : undefined;
+  let rounding: Modifier[] = [];
+  if (bare && object.type === "shape") {
     // Even faces with four sides instead of what the drawing needs.
     mesh = shape(object.shape, frameSize(frame, object.id) ?? object.size.v, 32);
     materials = [object.material];
+    if (radius?.v || radius?.keys)
+      rounding = [createModifier("bevel", { width: radius, segments: 6 })];
   } else {
     const body = renderer.meshOf(frame, object.id, apply);
     if (!body) return say(`"${object.name}" is not loaded yet.`);
@@ -131,7 +141,7 @@ export function toMesh(
   }
   if (!mesh.faceCount) return say(`"${object.name}" has no faces.`);
   const asset = meshAsset(object.name, mesh, "drawn", failed(session));
-  const kept = apply ? [] : list;
+  const kept = apply ? [] : [...rounding, ...list];
   const next = createSceneObject("mesh", {
     ...shell(object),
     assetId: asset.id,

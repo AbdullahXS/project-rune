@@ -455,3 +455,38 @@ it("keeps variables, overlays and parent pages working together", () => {
   ).toThrow();
   expect(() => apply(next, [op("page.layout", { pageId: page, role: "parent" })])).toThrow();
 });
+
+describe("right to left", () => {
+  const long = "שלום עולם ".repeat(60).trim();
+  const shown = (html: string) => html.match(/<p [^>]*dir="rtl"/g)?.length ?? 0;
+
+  it("carries the direction of a paragraph into the next linked box", () => {
+    // The second box begins in the middle of a paragraph that opens with a Latin word.
+    const { doc, pages } = flow(`שלום ${"Rune ".repeat(80).trim()}`);
+    expect(shown(html(doc, pages[0]!))).toBe(1);
+    expect(shown(html(doc, pages[1]!))).toBe(1);
+  });
+
+  it("sets footnotes in their own direction", () => {
+    const { doc, pages } = flow(`${long}{{note: הערה ראשונה}}`, { height: "600px" }, 1);
+    expect(html(doc, pages[0]!)).toContain("הערה ראשונה");
+    expect(shown(html(doc, pages[0]!))).toBe(2);
+  });
+
+  it("mirrors a table whose frame says so", () => {
+    const { doc, pages, section } = sheets(1);
+    const next = apply(doc, [
+      node(section(0), { id: "n_table00000", type: "frame" }),
+      op("table.set", { nodeId: "n_table00000", table: createTable([["שם", "Rune"]], doc.dna) }),
+      op("node.updateStyle", {
+        nodeId: "n_table00000",
+        target: "base",
+        set: { direction: "rtl" },
+      }),
+    ]);
+    const out = html(next, pages[0]!);
+    expect(out).toMatch(/<div [^>]*dir="rtl"[^>]*>.*<table/s);
+    // A cell of Latin words follows the table, without a direction of its own.
+    expect(out).not.toContain('dir="ltr"');
+  });
+});

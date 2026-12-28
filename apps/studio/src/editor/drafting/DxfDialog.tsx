@@ -3,6 +3,7 @@ import { DRAFT_UNITS, type DraftUnit } from "@rune/document";
 import { type DxfResult, extent, MAX_DXF_BYTES } from "@rune/drafting";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Dialog, Segmented } from "../../ui/primitives.tsx";
+import { ReportList } from "../import-report/ReportList.tsx";
 import { useEditorStore } from "../store-context.tsx";
 import type { DxfJob } from "./dxf.worker.ts";
 import { placeDrafting } from "./make.ts";
@@ -71,13 +72,11 @@ export default function DxfDialog({ file, onClose }: { file: File; onClose: () =
               onChange={setUnit}
             />
           </div>
-          {result.report.notes.length ? (
-            <ul className="dr-notes">
-              {result.report.notes.map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-            </ul>
-          ) : null}
+          <ReportList
+            kept={[]}
+            changed={result.report.changed.map((text) => ({ text }))}
+            dropped={result.report.dropped.map((text) => ({ text }))}
+          />
         </>
       ) : (
         <p role="alert">{result.reason}</p>

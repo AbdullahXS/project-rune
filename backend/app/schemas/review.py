@@ -135,6 +135,20 @@ class CommentOut(BaseModel):
     edited_at: datetime | None
 
 
+class EarlierComment(BaseModel):
+    """A comment of an earlier round, and whether its part differs in this one."""
+
+    id: uuid.UUID
+    review_id: uuid.UUID
+    round: int
+    body: str
+    author_name: str
+    internal: bool
+    resolved: bool
+    part: str
+    state: Literal["changed", "unchanged", "removed", "unplaced"]
+
+
 class ResolveIn(BaseModel):
     resolved: bool
 
@@ -195,6 +209,7 @@ class SharedDelivery(BaseModel):
     sent_at: datetime
     archive_ready: bool
     items: list[SharedItem]
+    replaced_at: datetime | None
 
 
 class SharedOut(BaseModel):

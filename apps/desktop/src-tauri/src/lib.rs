@@ -5,6 +5,7 @@ mod extension_frame;
 mod fonts;
 mod media;
 mod opened;
+mod panels;
 mod service;
 mod store;
 mod update;
@@ -69,8 +70,10 @@ pub fn run() {
             app.manage(downloads);
             let cwd = std::env::current_dir().unwrap_or_default();
             app.state::<Opened>().queue(std::env::args().skip(1), &cwd);
+            panels::editor_window(app)?;
             Ok(())
         })
+        .on_window_event(panels::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::store_get,
             commands::store_put,

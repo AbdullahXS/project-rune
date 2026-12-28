@@ -10,6 +10,8 @@ x-api: &api
   environment: &api-env
     APP_ENV: prod
     DATABASE_URL: postgresql+asyncpg://rune:${POSTGRES_PASSWORD:?set in infrastructure/.env}@db:5432/rune
+    # Where the API asks whether the publishing server is up.
+    PUBLISH_CHECK_URL: http://publish:8000
   volumes: [files:/data]
   restart: unless-stopped
 
@@ -55,6 +57,28 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # Published websites, on an origin of their own (ADR-0029). Answers nothing until PUBLISH_URL
+  # is set. No access log: visitors are not recorded.
+  publish:
+    <<: *api
+    command:
+      [
+        "uvicorn",
+        "app.publishing:app_from_env",
+        "--factory",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--proxy-headers",
+        "--forwarded-allow-ips",
+        "*",
+        "--no-server-header",
+        "--no-access-log",
+      ]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   web:
     build:
       context: ..
@@ -65,6 +89,7 @@ services:
       STORAGE_ORIGIN: ${STORAGE_ORIGIN:-}
       AI_ORIGINS: ${AI_ORIGINS-https://api.anthropic.com https://api.openai.com}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+      PUBLISH_ADDRESS: ${PUBLISH_ADDRESS:-http://sites.invalid}
     ports: ["80:80", "443:443"]
     volumes: [caddy:/data]
     depends_on:

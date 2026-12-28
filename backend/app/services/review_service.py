@@ -25,7 +25,7 @@ from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import review as review_repo
 from app.repositories import snapshots as snapshot_repo
-from app.services import access, asset_service, job_service, link_service, members
+from app.services import access, asset_service, job_service, link_service, live, members
 from app.services.access import OrgContext
 from app.services.activity_service import notify, record_activity
 from app.services.pagination import decode_cursor, page
@@ -41,7 +41,12 @@ def content_hash(document: dict[str, Any]) -> str:
 
 
 async def _log(
-    session: AsyncSession, review: Review, actor_id: uuid.UUID | None, verb: str, **meta: Any
+    session: AsyncSession,
+    review: Review,
+    actor_id: uuid.UUID | None,
+    verb: str,
+    staff_only: bool = False,
+    **meta: Any,
 ) -> None:
     await record_activity(
         session,
@@ -52,6 +57,21 @@ async def _log(
         object_id=review.id,
         workspace_id=review.workspace_id,
         meta={"title": review.title, "round": review.round, **meta},
+        staff_only=staff_only,
+    )
+
+
+async def _comment_changed(session: AsyncSession, comment: ReviewComment) -> None:
+    """Edits, removals and resolutions are not news for the feed, only for open screens."""
+    review = await repo.get_in_org(session, Review, comment.org_id, comment.review_id)
+    await live.publish(
+        session,
+        "activity",
+        org_id=comment.org_id,
+        workspace_id=review.workspace_id,
+        object_type="review",
+        object_id=review.id,
+        staff_only=comment.internal,
     )
 
 
@@ -499,7 +519,7 @@ async def add_comment(
             **data,
         ),
     )
-    await _log(session, review, user.id, "review.commented")
+    await _log(session, review, user.id, "review.commented", staff_only=comment.internal)
     return comment_fields(comment)
 
 
@@ -527,6 +547,7 @@ async def edit_comment(
     if comment.author_id != user_id or comment.deleted_at:
         raise access.forbidden("You can only edit your own comments")
     await repo.update(session, comment, {"body": body, "edited_at": datetime.now(UTC)})
+    await _comment_changed(session, comment)
     return comment_fields(comment)
 
 
@@ -542,6 +563,7 @@ async def delete_comment(
         raise access.forbidden("You can only delete your own comments")
     # The row stays so that replies keep their place.
     await repo.update(session, comment, {"body": "", "deleted_at": datetime.now(UTC)})
+    await _comment_changed(session, comment)
 
 
 async def resolve_comment(
@@ -561,4 +583,5 @@ async def resolve_comment(
             "resolved_by": user_id if resolved else None,
         },
     )
+    await _comment_changed(session, comment)
     return comment_fields(comment)

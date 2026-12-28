@@ -1,6 +1,7 @@
 /** A name is a heading. It turns into a field only for renaming: menu, F2 or double-click. */
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Button as RacButton } from "react-aria-components";
+import { listenKeys } from "../../second-window/window.ts";
 import { isTypingTarget } from "../shortcuts.ts";
 import "./controls.css";
 
@@ -48,7 +49,8 @@ export function NameTitle({
       if (e.key !== "F2" || e.defaultPrevented || isTypingTarget(e.target)) return;
       // From anywhere else the layer list renames in its own place, when it is there.
       const here = title.current?.closest("aside")?.contains(e.target as Node);
-      const free = e.target === document.body && !document.querySelector('[role="treegrid"]');
+      const at = (e.target as Node).ownerDocument ?? document;
+      const free = e.target === at.body && !at.querySelector('[role="treegrid"]');
       if (!here && !free) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -56,10 +58,10 @@ export function NameTitle({
     };
     window.addEventListener(ASK, start);
     // Buttons keep their keys to themselves, so this listens on the way down.
-    window.addEventListener("keydown", key, true);
+    const unlisten = listenKeys(key, true);
     return () => {
       window.removeEventListener(ASK, start);
-      window.removeEventListener("keydown", key, true);
+      unlisten();
     };
   }, []);
   if (editing) {
