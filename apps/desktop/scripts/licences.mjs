@@ -61,6 +61,8 @@ function rust(manifest) {
   const texts = new Map();
   const list = [];
   for (const p of meta.packages.filter((p) => used.has(p.id))) {
+    // Its known fault is ignored in src-tauri/.cargo/audit.toml because it is not in the app.
+    if (p.name === "zbus") throw new Error("zbus is in the app: see .cargo/audit.toml");
     list.push(`${p.name} ${p.version}: ${p.license ?? "see its text"} ${p.repository ?? ""}`);
     const folder = dirname(p.manifest_path);
     for (const file of readdirSync(folder, { withFileTypes: true })) {

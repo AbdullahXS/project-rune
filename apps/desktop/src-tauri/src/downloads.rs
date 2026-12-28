@@ -43,7 +43,10 @@ const SHELVES: [Shelf; 1] = [Shelf {
     address: RELEASES,
     // Decided when Rune is built, and only for a build under another name (build-check.mjs): nothing
     // on a person's computer can turn it on.
-    from: match (option_env!("RUNE_APP_ID"), option_env!("RUNE_DOWNLOADS_FROM")) {
+    from: match (
+        option_env!("RUNE_APP_ID"),
+        option_env!("RUNE_DOWNLOADS_FROM"),
+    ) {
         (Some(_), Some(from)) => from,
         _ => RELEASES,
     },
@@ -248,7 +251,13 @@ impl Job {
             tokio::time::sleep(wait.unwrap_or(self.pause * 2u32.pow(failed - 1))).await;
         }
         part.confirm().map_err(disk)?;
-        let found: String = part.hash.clone().finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let found: String = part
+            .hash
+            .clone()
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         drop(part);
         if found != self.sha256 {
             forget(&self.part);
@@ -279,13 +288,17 @@ impl Job {
                 let expected = format!("bytes {}-{}/{}", part.have, self.bytes - 1, self.bytes);
                 let range = answer.headers().get(header::CONTENT_RANGE);
                 if range.is_none_or(|r| r.as_bytes() != expected.as_bytes()) {
-                    return Err(Fault::Lasting("The file on the server is another one".into()));
+                    return Err(Fault::Lasting(
+                        "The file on the server is another one".into(),
+                    ));
                 }
                 0
             }
             StatusCode::OK => {
                 if answer.content_length().is_some_and(|n| n != self.bytes) {
-                    return Err(Fault::Lasting("The file on the server is another one".into()));
+                    return Err(Fault::Lasting(
+                        "The file on the server is another one".into(),
+                    ));
                 }
                 part.have
             }
@@ -298,9 +311,16 @@ impl Job {
                     .get(header::RETRY_AFTER)
                     .and_then(|v| v.to_str().ok()?.parse().ok())
                     .map(|s: u64| Duration::from_secs(s.min(60)));
-                return Err(Fault::Passing("The server is busy. Try again later.".into(), wait));
+                return Err(Fault::Passing(
+                    "The server is busy. Try again later.".into(),
+                    wait,
+                ));
             }
-            s => return Err(Fault::Lasting(format!("The server answered with an error ({s})"))),
+            s => {
+                return Err(Fault::Lasting(format!(
+                    "The server answered with an error ({s})"
+                )))
+            }
         };
         let mut said = Instant::now();
         while let Some(piece) = answer.chunk().await.map_err(passing)? {
@@ -308,7 +328,9 @@ impl Job {
             skip -= from as u64;
             let piece = &piece[from..];
             if part.have + piece.len() as u64 > self.bytes {
-                return Err(Fault::Lasting("The file on the server is another one".into()));
+                return Err(Fault::Lasting(
+                    "The file on the server is another one".into(),
+                ));
             }
             part.write(piece).map_err(lasting)?;
             if said.elapsed() > Duration::from_millis(100) || part.have == self.bytes {
@@ -324,11 +346,21 @@ impl Job {
 fn free_space(path: &Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-    let folder: Vec<u16> = path.parent()?.as_os_str().encode_wide().chain([0]).collect();
+    let folder: Vec<u16> = path
+        .parent()?
+        .as_os_str()
+        .encode_wide()
+        .chain([0])
+        .collect();
     let mut free = 0u64;
     // SAFETY: the path ends in a zero, and `free` outlives the call; the other two may be null.
     let done = unsafe {
-        GetDiskFreeSpaceExW(folder.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut())
+        GetDiskFreeSpaceExW(
+            folder.as_ptr(),
+            &mut free,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
     };
     (done != 0).then_some(free)
 }
@@ -373,7 +405,11 @@ impl Downloads {
             Some(SystemTime::now().duration_since(changed).ok()? > FORGOTTEN)
         };
         for shelf in &SHELVES {
-            for entry in fs::read_dir(self.root.join(shelf.name)).into_iter().flatten().flatten() {
+            for entry in fs::read_dir(self.root.join(shelf.name))
+                .into_iter()
+                .flatten()
+                .flatten()
+            {
                 let path = entry.path();
                 if path.extension().is_some_and(|e| e == "part") && old(&path) == Some(true) {
                     forget(&path);
@@ -399,7 +435,12 @@ impl Downloads {
         if whole.exists() {
             return Ok(Some(whole));
         }
-        Ok(self.checked.lock().unwrap().contains(sha256).then_some(part))
+        Ok(self
+            .checked
+            .lock()
+            .unwrap()
+            .contains(sha256)
+            .then_some(part))
     }
 }
 
@@ -606,7 +647,9 @@ mod tests {
     }
 
     fn body(mb: usize) -> Vec<u8> {
-        (0..mb * MB as usize).map(|i| (i * 31 + i / 977) as u8).collect()
+        (0..mb * MB as usize)
+            .map(|i| (i * 31 + i / 977) as u8)
+            .collect()
     }
 
     fn job(server: &Server, folder: &Path, body: &[u8]) -> Job {
@@ -617,7 +660,10 @@ mod tests {
             hops: &[],
             most: MB,
         }));
-        let sha256 = Sha256::digest(body).iter().map(|b| format!("{b:02x}")).collect();
+        let sha256 = Sha256::digest(body)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         Job {
             client: shelf.client().unwrap(),
             address: shelf.locate(&format!("{RELEASES}packs/a.bin")).unwrap(),
@@ -635,7 +681,9 @@ mod tests {
     #[test]
     fn only_rune_releases_are_fetched() {
         let shelf = Shelf::named("packs").unwrap();
-        assert!(shelf.locate(&format!("{RELEASES}packs/a-1.0.0.runepack")).is_ok());
+        assert!(shelf
+            .locate(&format!("{RELEASES}packs/a-1.0.0.runepack"))
+            .is_ok());
         for bad in [
             "https://example.com/a",
             "https://github.com/AbdullahXS/project-rune/releases/download",

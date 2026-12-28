@@ -1,0 +1,5 @@
+[advisories]
+# zbus can lose its connection to D-Bus. The fix is in a version Tauri's plugins do not take yet.
+# Only Linux builds contain zbus and Rune is made for Windows; scripts/licences.mjs stops a build
+# in which that is no longer true. Remove both once the plugins have moved on.
+ignore = ["RUSTSEC-2026-0724"]
