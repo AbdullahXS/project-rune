@@ -9,6 +9,7 @@
     "desktop:build": "tauri build && node scripts/build-setup.mjs",
     "build:setup": "node scripts/build-setup.mjs",
     "build:check": "node scripts/build-check.mjs",
+    "check:libraries": "node scripts/check-libraries.mjs",
     "check:setup": "node scripts/check-setup.mjs",
     "build:service": "node scripts/build-service.mjs",
     "check:app": "node scripts/check-app.mjs",

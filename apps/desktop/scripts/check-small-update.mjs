@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPackage } from "./setup-format.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const option = (name) => {
@@ -33,6 +34,16 @@ const to =
     readdirSync(bundle).find((f) => f.endsWith("_x64-setup.exe")),
   );
 if (!from) throw new Error("--from <older setup.exe>");
+const versionOf = (file) => {
+  const setup = readPackage(file);
+  setup.close();
+  return setup.version;
+};
+if (versionOf(from) === versionOf(to)) {
+  // A released version whose installer is built again: nobody updates from it to itself.
+  console.log(`both are ${versionOf(to)}, so there is no small update to check`);
+  process.exit(0);
+}
 
 const work = join(desktop, "../../.tmp/small update check");
 rmSync(work, { recursive: true, force: true });

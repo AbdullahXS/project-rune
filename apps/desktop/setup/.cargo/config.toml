@@ -1,0 +1,4 @@
+# The installer runs before anything of Rune is on the computer, so it carries the C++ runtime inside
+# itself. A new Windows has none (vcruntime140.dll). scripts/check-libraries.mjs watches over this.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

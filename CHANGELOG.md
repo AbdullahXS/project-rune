@@ -14,6 +14,9 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - **Charts** from a table, **packaging** cut and fold lines with a 3D view, and **sprite sheets**.
 - **Online AI, off by default:** use your own key for drafts and translations. Rune does everything else without it.
 
+### Fixed on 2026-12-28
+- **The installer starts on every computer.** On some it stopped with "vcruntime140.dll was not found". If you saw this, download the installer again. An installed Rune is not affected.
+
 ## [0.2.0-alpha.1]
 ### Added
 - **A new look:** a menu bar with every command, a calmer toolbar, and roomy tools on both sides. Rune now has colours of its own: verdigris on black or white, with a mineral colour for each kind of tool.

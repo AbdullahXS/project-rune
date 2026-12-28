@@ -100,6 +100,17 @@ rmSync(folder, { recursive: true, force: true });
 mkdirSync(folder, { recursive: true });
 const mb = (bytes) => Math.round(bytes / 1e6);
 for (const edition of option("--out") ? EDITIONS.slice(0, 1) : EDITIONS) await writeSetup(edition);
+// This computer has Microsoft's C++ runtime. A new one does not, and there nothing may ask for it.
+execFileSync(
+  process.execPath,
+  [
+    join(desktop, "scripts/check-libraries.mjs"),
+    ...readdirSync(folder)
+      .filter((f) => f.endsWith("-setup.exe"))
+      .map((f) => join(folder, f)),
+  ],
+  { stdio: "inherit" },
+);
 
 async function writeSetup({ end, webview }) {
   const file = join(folder, `Rune_${version}_x64-${end}.exe`);
