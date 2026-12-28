@@ -10,7 +10,13 @@
     "./blend": "./src/blend.ts",
     "./curves": "./src/curves.ts",
     "./gpu": "./src/gpu/index.ts",
+    "./letters": "./src/scene/solids/letters.ts",
     "./media": "./src/media/probe.ts",
+    "./speech": "./src/audio/speech.ts",
+    "./eq": "./src/audio/fx/eq.ts",
+    "./proxy": "./src/footage/proxy.ts",
+    "./track": "./src/track/footage.ts",
+    "./scopes": "./src/scopes/index.ts",
     "./scene-files": "./src/scene/files.ts"
   },
   "scripts": {
@@ -21,6 +27,7 @@
   "dependencies": {
     "@rune/document": "workspace:*",
     "@rune/graphics": "workspace:*",
+    "@rune/mesh": "workspace:*",
     "@rune/motion": "workspace:*",
     "@rune/print": "workspace:*",
     "clipper2-ts": "3.0.1",

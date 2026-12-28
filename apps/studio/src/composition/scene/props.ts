@@ -4,10 +4,12 @@ import type {
   Layer,
   LayerOf,
   Material,
+  Modifier,
   Operation,
   Scene,
   SceneObject,
 } from "@rune/document";
+import { MODIFIER_NAMES } from "@rune/document";
 import { ANIMATOR_PROPS, type Prop, type PropKind } from "../properties.ts";
 import { fromSceneTime, sceneOf, toSceneTime } from "./bind.ts";
 
@@ -59,6 +61,36 @@ export function sceneOp(layer: LayerOf<"scene">, full: string, value: unknown): 
 }
 
 type Add = (path: string, label: string, kind: PropKind, anim: unknown, extra?: Extra) => void;
+
+const degrees = { min: -36000, max: 36000, unit: "°" } as const;
+function modifierValues(m: Modifier, add: Add) {
+  const at = `modifiers.${m.id}`;
+  const name = MODIFIER_NAMES[m.kind];
+  switch (m.kind) {
+    case "mirror":
+      add(`${at}.at`, `${name} position`, "number", m.at);
+      break;
+    case "array":
+      add(`${at}.offset`, `${name} step`, "vec3", m.offset, { axes: XYZ });
+      add(`${at}.turn`, `${name} turn`, "vec3", m.turn, { axes: XYZ, unit: "°" });
+      break;
+    case "bevel":
+      add(`${at}.width`, `${name} width`, "number", m.width, length);
+      break;
+    case "thickness":
+      add(`${at}.amount`, name, "number", m.amount, length);
+      break;
+    case "bend":
+    case "twist":
+      add(`${at}.angle`, `${name} angle`, "number", m.angle, degrees);
+      if (m.kind === "bend") {
+        add(`${at}.direction`, `${name} direction`, "number", m.direction, degrees);
+      }
+      add(`${at}.from`, `${name} from`, "number", m.from, percent);
+      add(`${at}.to`, `${name} to`, "number", m.to, percent);
+      break;
+  }
+}
 
 function objectValues(o: SceneObject, add: Add) {
   add("position", "Position", "position3", o.position, { axes: XYZ });
@@ -115,6 +147,7 @@ function objectValues(o: SceneObject, add: Add) {
       add("copies.box", "Scatter box", "vec3", c.box, { ...length, axes: XYZ });
     }
   }
+  if ("modifiers" in o) for (const m of o.modifiers ?? []) modifierValues(m, add);
   if (o.type !== "text") return;
   for (const a of o.animators ?? []) {
     const at = `animators.${a.id}`;

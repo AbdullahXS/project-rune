@@ -8,7 +8,8 @@ export function vectorOf(doc: RuneDocument, nodeId: string): VectorAsset | null 
   const node = doc.nodes[nodeId];
   if ((node?.type !== "vector" && node?.type !== "icon") || !node.props.assetId) return null;
   const asset = doc.assets[node.props.assetId];
-  return asset?.kind === "vector" ? asset : null;
+  // The colours of a technical drawing belong to its layers.
+  return asset?.kind === "vector" && !asset.drafting ? asset : null;
 }
 
 export const shapeOf = (doc: RuneDocument, nodeId: string): LiveShape | null => {

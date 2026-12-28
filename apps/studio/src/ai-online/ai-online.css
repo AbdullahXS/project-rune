@@ -1,0 +1,117 @@
+.ai-setup,
+.ai-panel,
+.ai-form,
+.ai-part {
+  display: grid;
+  gap: 12px;
+}
+.ai-form .btn {
+  justify-self: start;
+}
+.ai-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.ai-setup [role="status"] {
+  min-height: 1.4em;
+  margin: 0;
+}
+.ai-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ai-busy {
+  align-items: center;
+}
+.ai-part {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.ai-part > p {
+  margin: 0;
+}
+.ai-sent {
+  min-width: 0;
+}
+.ai-sent summary {
+  color: var(--text-muted);
+  cursor: default;
+}
+.ai-sent img {
+  max-width: 96px;
+  max-height: 96px;
+  margin: 8px 8px 0 0;
+}
+.ai-sent pre {
+  max-height: 200px;
+  margin: 8px 0 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--fill);
+  font: 11px / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-choices li {
+  border-bottom: 1px solid var(--border);
+}
+.ai-choices label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+}
+.ai-choices input {
+  margin: 2px 0 0;
+  accent-color: var(--accent-fill);
+}
+.ai-choice {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.ai-choice > :empty {
+  display: none;
+}
+.ai-title {
+  font-weight: 500;
+}
+.ai-choice del {
+  color: var(--text-muted);
+}
+.ai-choice em {
+  color: var(--hue-text);
+  font-style: normal;
+  font-size: 12px;
+}
+.ai-colours {
+  display: flex;
+  gap: 4px;
+}
+.ai-colours i {
+  width: 28px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+.ai-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}

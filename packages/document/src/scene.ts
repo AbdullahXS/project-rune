@@ -1,4 +1,5 @@
 import { createId, type IdFactory } from "./ids.ts";
+import type { ModifierKind, ModifierOf } from "./schema/mesh.ts";
 import type {
   Material,
   Scene,
@@ -22,9 +23,47 @@ export function objectMaterials(o: SceneObject): string[] {
       return [o.material];
     case "model":
       return Object.values(o.parts ?? {});
+    case "mesh":
+      return o.materials;
     default:
       return [];
   }
+}
+
+/** Other bodies the modifiers of an object need. */
+export const modifierObjects = (o: SceneObject): string[] =>
+  ("modifiers" in o ? (o.modifiers ?? []) : []).flatMap((m) =>
+    m.kind === "boolean" && m.objectId ? [m.objectId] : [],
+  );
+/** Objects that have a surface, so that they can be cut, joined and bent. */
+export const isSolid = (o: SceneObject | undefined): boolean =>
+  o !== undefined && o.type !== "group" && o.type !== "light" && o.type !== "camera";
+
+/** What is wrong with the modifiers of one object, in words. */
+export function modifierIssues(scene: Scene, o: SceneObject): string[] {
+  if (!("modifiers" in o) || !o.modifiers?.length) return [];
+  const out: string[] = [];
+  if (new Set(o.modifiers.map((m) => m.id)).size !== o.modifiers.length) {
+    out.push("Modifiers need their own ids");
+  }
+  for (const id of modifierObjects(o)) {
+    const other = Object.hasOwn(scene.objects, id) ? scene.objects[id] : undefined;
+    if (!isSolid(other)) out.push(`"${o.name}" is combined with something that is no body`);
+  }
+  // Followed to the end: a body cannot be cut by something that needs the cut body.
+  const seen = new Set<string>();
+  const queue = modifierObjects(o);
+  for (const id of queue) {
+    if (id === o.id) {
+      out.push(`"${o.name}" cannot be combined with itself`);
+      break;
+    }
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const other = Object.hasOwn(scene.objects, id) ? scene.objects[id] : undefined;
+    if (other) queue.push(...modifierObjects(other));
+  }
+  return out;
 }
 
 const textures = (scene: Pick<Scene, "materials">) =>
@@ -40,7 +79,7 @@ export const sceneCompositions = (scene: Pick<Scene, "materials">): string[] =>
 export const sceneAssets = (scene: Scene): string[] => [
   ...textures(scene).flatMap((s) => (s.kind === "asset" ? [s.assetId] : [])),
   ...Object.values(scene.objects).flatMap((o) =>
-    o.type === "vector" || o.type === "model" ? [o.assetId] : [],
+    o.type === "vector" || o.type === "model" || o.type === "mesh" ? [o.assetId] : [],
   ),
   ...(scene.environment.source.kind === "asset" ? [scene.environment.source.assetId] : []),
 ];
@@ -159,6 +198,7 @@ const NAMES: Record<SceneObjectType, string> = {
   shape: "Shape",
   plane: "Plane",
   model: "Model",
+  mesh: "Mesh",
   light: "Light",
   camera: "Camera",
 };
@@ -179,6 +219,7 @@ const DEFAULTS: Record<SceneObjectType, object> = {
   shape: { shape: "box", size: { v: [300, 300, 300] }, radius: { v: 12 } },
   plane: { size: { v: [800, 800] } },
   model: { fit: 600 },
+  mesh: {},
   light: {
     light: "area",
     color: { v: "#ffffff" },
@@ -206,4 +247,45 @@ export function createSceneObject<T extends SceneObjectType>(
     ...structuredClone(DEFAULTS[type]),
     ...set,
   } as unknown as SceneObjectOf<T>;
+}
+
+export const MODIFIER_NAMES: Record<ModifierKind, string> = {
+  mirror: "Mirror",
+  array: "Array",
+  subdivide: "Subdivide",
+  bevel: "Bevel",
+  boolean: "Boolean",
+  thickness: "Thickness",
+  smooth: "Smooth",
+  bend: "Bend",
+  twist: "Twist",
+};
+const MODIFIERS: { [K in ModifierKind]: Omit<ModifierOf<K>, "id" | "kind" | "off"> } = {
+  mirror: { axis: "x", at: { v: 0 }, cut: true },
+  array: { count: 3, offset: { v: [100, 0, 0] }, turn: { v: [0, 0, 0] }, join: false },
+  subdivide: { levels: 2, smooth: true },
+  bevel: { width: { v: 6 }, segments: 4, profile: 0.5, angle: 30 },
+  boolean: { how: "subtract" },
+  thickness: { amount: { v: 10 }, side: -1 },
+  smooth: { strength: 0.5, repeat: 5 },
+  bend: {
+    axis: "x",
+    angle: { v: 90 },
+    direction: { v: 0 },
+    from: { v: 0 },
+    to: { v: 1 },
+  },
+  twist: { axis: "y", angle: { v: 90 }, from: { v: 0 }, to: { v: 1 } },
+};
+export function createModifier<K extends ModifierKind>(
+  kind: K,
+  set: Partial<Omit<ModifierOf<K>, "id" | "kind">> = {},
+  ids: IdFactory = createId,
+): ModifierOf<K> {
+  return {
+    id: ids("m"),
+    kind,
+    ...structuredClone(MODIFIERS[kind]),
+    ...set,
+  } as unknown as ModifierOf<K>;
 }

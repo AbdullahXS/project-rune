@@ -1,6 +1,14 @@
 /** One page of a document as a static, script-free HTML document, for previews and thumbnails. */
 
-import { compilePageCss, googleFontsHref, renderPage, toHtml } from "@rune/compiler";
+import {
+  compilePageCss,
+  compileStylesheet,
+  composeDocument,
+  googleFontsHref,
+  overlaysOf,
+  renderPage,
+  toHtml,
+} from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
 import { APP_FONTS, fontSource } from "../fonts.ts";
 
@@ -50,4 +58,35 @@ export function frameHtml(
   ].join("");
   if (!assetUrl && !runeIds) pages.set(pageId, html);
   return html;
+}
+
+/** A page for the preview: with the overlays it can open, ready for `startInteractions`. */
+export function previewHtml(
+  source: RuneDocument,
+  pageId: string,
+  assetUrl: (assetId: string) => string | undefined,
+): string {
+  // What a parent page lends can open overlays too.
+  const doc = composeDocument(source);
+  const page = renderPage(doc, pageId, {
+    mode: "canvas",
+    placeholders: true,
+    assetUrl,
+    live: true,
+  });
+  const overlays = overlaysOf(doc, pageId);
+  const css = compileStylesheet(doc, [pageId, ...overlays], {
+    mode: "canvas",
+    assetUrl,
+    overlays,
+    live: "preview",
+  });
+  const fonts = fontSource(googleFontsHref(doc.dna));
+  return [
+    "<!doctype html><html><head><meta charset='utf-8'>",
+    `<meta http-equiv="Content-Security-Policy" content="${POLICY}">`,
+    fonts ? `<link rel="stylesheet" href="${fonts.replaceAll("&", "&amp;")}">` : "",
+    `<style>${css}html{height:auto}body{min-height:0}</style></head>`,
+    `<body class="${page.className}">${toHtml([...page.children, ...page.overlays])}</body></html>`,
+  ].join("");
 }

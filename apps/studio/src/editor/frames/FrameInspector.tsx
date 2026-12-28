@@ -16,11 +16,13 @@ import {
   Watch,
 } from "lucide-react";
 import { Fragment } from "react";
+import { Region } from "../../engine/Region.tsx";
 import { useEngineSettings } from "../../engine/settings.ts";
 import { Button, IconButton } from "../../ui/primitives.tsx";
 import { getBridge } from "../bridge.ts";
 import { run } from "../commands.ts";
 import { NameTitle } from "../controls/NameTitle.tsx";
+import { PageLayout, PageSettings } from "../extensions.ts";
 import { openDesignDialog } from "../generate/state.ts";
 import { gridFor } from "../geometry/measure.ts";
 import { DraftField } from "../inspector/DraftField.tsx";
@@ -234,6 +236,12 @@ export function FrameInspector() {
           </div>
         ) : null}
       </section>
+      {page && id ? (
+        <Region key={id} name="page">
+          <PageSettings pageId={id} />
+        </Region>
+      ) : null}
+      {frames.length > 0 ? <PageLayout pageIds={frames} /> : null}
     </aside>
   );
 }

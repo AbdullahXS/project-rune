@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Button, Dialog, Segmented } from "../../ui/primitives.tsx";
 import { useEditorStore } from "../store-context.tsx";
 import { Amount } from "../vector/Amount.tsx";
-import { develop, keep } from "./develop.ts";
+import { develop, keep, maskOf } from "./develop.ts";
 
 const weight = (bytes: number) =>
   bytes >= 1e6 ? `${(bytes / 1e6).toFixed(2)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`;
@@ -64,7 +64,9 @@ export function ReduceDialog({
       const smaller = { ...source, storage };
       const ops: Operation[] = [{ type: "asset.replace", params: { asset: smaller } }];
       if (shown.id !== source.id) {
-        const again = await keep(await develop(storage, adjust, { quality: quality / 100 }));
+        const again = await keep(
+          await develop(storage, adjust, { quality: quality / 100, mask: maskOf(start, adjust) }),
+        );
         ops.push({ type: "asset.replace", params: { asset: { ...shown, storage: again } } });
       }
       const { doc, dispatch } = store.getState();

@@ -12,6 +12,9 @@ import {
   vectorToElement,
 } from "@rune/graphics";
 import { nodeClass, pageNodeIds } from "./document-css.ts";
+import { composeDocument } from "./editorial/compose.ts";
+import { classOf, madeOf } from "./editorial/made.ts";
+import { initialNode, makeLive, overlayElement, overlaysOf } from "./interactive/live.ts";
 import { compileMotion } from "./motion.ts";
 import { pictureGeometry } from "./picture.ts";
 import { cssColor, tokenOf } from "./style-css.ts";
@@ -37,6 +40,8 @@ export interface RenderOptions {
    * anchors would repeat with every instance. Turn off when rendering a component on its own.
    */
   anchors?: boolean | undefined;
+  /** Add what the interaction runtime needs. Otherwise pages show their first state. */
+  live?: boolean | undefined;
 }
 
 /** Hooks for exporters that need to know which node produced which element. */
@@ -60,11 +65,12 @@ interface Instance {
 const MAX_DEPTH = 40;
 
 export function renderNode(
-  doc: RuneDocument,
+  source: RuneDocument,
   id: string,
   options: RenderOptions,
   hooks: RenderHooks = {},
 ): RenderElement | null {
+  const doc = composeDocument(source);
   const canvas = options.mode === "canvas";
   const runeIds = options.runeIds ?? canvas;
   const placeholders = options.placeholders ?? canvas;
@@ -77,9 +83,10 @@ export function renderNode(
     host: RuneNode | null,
     depth: number,
   ): RenderElement | null => {
-    const source = doc.nodes[nodeId];
-    if (!source || depth > MAX_DEPTH) return null;
-    const node = scope ? applyOverride(source, scope.overrides[nodeId]) : source;
+    const stored = doc.nodes[nodeId];
+    if (!stored || depth > MAX_DEPTH) return null;
+    const own = scope ? applyOverride(stored, scope.overrides[nodeId]) : stored;
+    const node = options.live ? own : initialNode(doc, own);
     if (node.hidden && !hooks.includeHidden) return null;
     const replaced = hooks.replace?.(node);
     if (replaced) {
@@ -101,12 +108,18 @@ export function renderNode(
         el.attrs["data-rune-id"] = node.id;
         delete el.attrs["data-rune-part"];
       }
+      if (options.live) makeLive(doc, node, el, href);
       hooks.onElement?.(node, el);
       return el;
     }
 
-    const classes = [nodeClass(node.id), ...(options.classes?.get(node.id) ?? [])];
-    const attrs: Record<string, string> = {};
+    const made = madeOf(node);
+    const classes = [
+      classOf(node),
+      ...(made?.classes ?? []),
+      ...(options.classes?.get(node.id) ?? []),
+    ];
+    const attrs: Record<string, string> = { ...made?.attrs };
     if (host) classes.push(nodeClass(host.id), ...(options.classes?.get(host.id) ?? []));
     const label = host?.a11y?.label ?? node.a11y?.label;
     const finish = (tag: string, children: (RenderElement | string)[] = []): RenderElement => {
@@ -114,6 +127,7 @@ export function renderNode(
       if (!scope && !host && node.anchor && options.anchors !== false) merged.id = node.anchor;
       if (runeIds) merged[scope ? "data-rune-part" : "data-rune-id"] = node.id;
       const el = element(tag, merged, children);
+      if (options.live) makeLive(doc, node, el, href);
       hooks.onElement?.(node, el);
       return el;
     };
@@ -130,14 +144,14 @@ export function renderNode(
         return finish(node.props.tag ?? "section", kids());
       case "frame":
         aria();
-        return finish(node.props.tag ?? "div", kids());
+        return finish(made?.tag ?? node.props.tag ?? "div", kids());
       case "heading":
       case "text": {
         aria();
         const extra = textClass(node);
         if (extra) classes.push(extra);
         return finish(
-          textTag(node),
+          made?.tag ?? textTag(node),
           textChildren(contentOfText(node), {
             color: cssColor,
             font: (value) => tokenOf(value, "font"),
@@ -246,28 +260,41 @@ export interface RenderedPage {
   rootId: string;
   className: string;
   children: RenderElement[];
+  /** Dialogs that can be opened from this page. Only when rendered `live`. */
+  overlays: RenderElement[];
 }
 
 export function renderPage(
-  doc: RuneDocument,
+  source: RuneDocument,
   pageId: string,
   options: RenderOptions,
   hooks: RenderHooks = {},
 ): RenderedPage {
+  const doc = composeDocument(source);
   const page = doc.pages[pageId];
   if (!page) throw new Error(`Unknown page: ${pageId}`);
   const classes =
     options.classes ??
     (options.mode === "export"
-      ? compileMotion(doc, pageNodeIds(doc, [pageId]), { mode: "export" }).classes
+      ? compileMotion(
+          doc,
+          pageNodeIds(doc, [pageId, ...(options.live ? overlaysOf(doc, pageId) : [])]),
+          { mode: "export" },
+        ).classes
       : undefined);
-  const root = doc.nodes[page.rootId];
+  const contents = (rootId: string, more: Partial<RenderOptions> = {}) =>
+    (doc.nodes[rootId]?.children ?? []).flatMap(
+      (id) => renderNode(doc, id, { ...options, classes, ...more }, hooks) ?? [],
+    );
   return {
     rootId: page.rootId,
     className: nodeClass(page.rootId),
-    children: (root?.children ?? []).flatMap(
-      (id) => renderNode(doc, id, { ...options, classes }, hooks) ?? [],
-    ),
+    children: contents(page.rootId),
+    overlays: (options.live ? overlaysOf(doc, pageId) : []).map((id) => {
+      const { rootId } = doc.pages[id] as { rootId: string };
+      // An anchor of the overlay could be one of the page's as well.
+      return overlayElement(doc, id, nodeClass(rootId), contents(rootId, { anchors: false }));
+    }),
   };
 }
 

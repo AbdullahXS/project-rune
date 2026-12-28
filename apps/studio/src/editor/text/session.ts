@@ -4,6 +4,7 @@ import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { EditorStore } from "../../store/editor-store.ts";
 import { run, styleTarget } from "../commands.ts";
+import { storyPart } from "../editorial/story.ts";
 import { useEditorStore } from "../store-context.tsx";
 import {
   beginRichEdit,
@@ -153,7 +154,9 @@ export function beginTextEdit(
   onDraw: () => void,
 ): RichEdit {
   const state = textSession(store);
-  let shown = node.props.text;
+  // A linked box holds only its part of a longer text.
+  const part = storyPart(store.getState().doc, node.id);
+  let shown = (part?.node ?? node).props.text;
   let box = "";
   const drawn = () => {
     const { left, top, width, height } = el.getBoundingClientRect();
@@ -172,13 +175,13 @@ export function beginTextEdit(
   };
   const session = beginRichEdit({
     el,
-    node,
+    node: part?.node ?? node,
     onCommit: (steps) => {
       // The canvas may draw the element again from here on.
       editing.delete(node.id);
       clearTimeout(timer);
       state.setState({ session: null, linking: false });
-      commitSteps(store, node.id, steps);
+      commitSteps(store, part?.headId ?? node.id, part ? steps.map(part.whole) : steps);
     },
     onEnd,
     onChange: () => {

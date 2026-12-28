@@ -107,6 +107,29 @@ describe("handleEditorKey", () => {
     for (const el of [input, area, editable]) el.remove();
   });
 
+  it("takes tool letters and undo after a tick box was clicked, and leaves it its own keys", () => {
+    const { store, t1 } = setup();
+    store.getState().select(t1);
+    for (const type of ["checkbox", "radio"]) {
+      const input = document.body.appendChild(document.createElement("input"));
+      input.type = type;
+      store.getState().setTool("select");
+      expect(press(store, input, { key: "t" })).toBe(true);
+      expect(store.getState().tool).toBe("text");
+      for (const key of ["Delete", "ArrowRight", "Enter"])
+        expect(press(store, input, { key })).toBe(false);
+      expect(store.getState().doc.nodes[t1]).toBeDefined();
+      expect(press(store, input, { key: "z", ctrlKey: true })).toBe(true);
+      expect(press(store, input, { key: "z", ctrlKey: true, shiftKey: true })).toBe(true);
+      const dialog = document.body.appendChild(document.createElement("div"));
+      dialog.setAttribute("role", "dialog");
+      dialog.append(input);
+      store.getState().setTool("select");
+      expect(press(store, input, { key: "t" })).toBe(false);
+      dialog.remove();
+    }
+  });
+
   it("takes tool letters from a toolbar, but not its arrow keys", () => {
     const { store, t1 } = setup();
     store.getState().select(t1);

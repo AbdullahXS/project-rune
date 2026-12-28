@@ -1,5 +1,5 @@
 /** What can be chosen for an export: the formats, their groups and every setting. */
-import type { RuneDocument } from "@rune/document";
+import { outputPages, type RuneDocument } from "@rune/document";
 import type { Chroma } from "@rune/print";
 import { workspaceOf } from "../../workspaces/registry.ts";
 import { DEFAULT_PRINT, type PrintSettings } from "./print-settings.ts";
@@ -169,7 +169,7 @@ export function defaultSettings(
   return {
     format: workspace ? first! : kind === "website" ? "website" : "png",
     // Interface and graphic projects are sets of frames: all of them are chosen to begin with.
-    pageIds: kind === "website" ? [activePageId] : [...doc.pageOrder],
+    pageIds: kind === "website" ? [activePageId] : outputPages(doc),
     scales: kind === "ui" ? [2] : [1],
     viewportWidth,
     pattern: DEFAULT_PATTERN,
@@ -196,7 +196,7 @@ export interface QuickExport {
 
 /** One-press starting points, for people who do not want to think about formats. */
 export function quickExports(doc: RuneDocument): QuickExport[] {
-  const all = [...doc.pageOrder];
+  const all = outputPages(doc);
   const png = (id: string, label: string, hint: string, scales: number[]): QuickExport => ({
     id,
     label,

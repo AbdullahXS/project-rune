@@ -1,10 +1,12 @@
 import {
   compositionContents,
+  MAX_LOOK_BYTES,
   type RuneDocument,
   sceneAssets,
   type VectorAsset,
 } from "@rune/document";
 import { vectorToSvg } from "@rune/graphics";
+import { type Lut, readCube } from "../look/cube.ts";
 import type { RenderAssets } from "../types.ts";
 
 export interface Face {
@@ -20,6 +22,7 @@ export class AssetStore {
   private readonly pictures = new Map<string, ImageBitmap>();
   private readonly drawings = new Map<string, HTMLImageElement>();
   private readonly faces = new Map<string, Face>();
+  private readonly looks = new Map<string, { key: string; lut: Lut }>();
   /** The last drawing loaded per asset, shown until a changed one is prepared. */
   private readonly latest = new Map<string, string>();
   private svgCache = new WeakMap<VectorAsset, { colors: unknown; svg: string }>();
@@ -47,6 +50,11 @@ export class AssetStore {
     return image ? { key, image } : null;
   }
 
+  look(doc: RuneDocument, assetId: string): { key: string; lut: Lut } | null {
+    const asset = doc.assets[assetId];
+    return asset?.kind === "look" ? (this.looks.get(asset.storage.sha256) ?? null) : null;
+  }
+
   private svg(doc: RuneDocument, asset: VectorAsset): string {
     let entry = this.svgCache.get(asset);
     if (!entry || entry.colors !== doc.dna.color) {
@@ -71,6 +79,7 @@ export class AssetStore {
 
   async prepare(doc: RuneDocument, compositionId: string): Promise<{ missing: string[] }> {
     const images = new Set<string>();
+    const looks = new Set<string>();
     const faces = new Map<
       string,
       { font: string; weight: number; italic: boolean; text: string }
@@ -88,13 +97,20 @@ export class AssetStore {
     }
     for (const id of compositions) {
       for (const layer of Object.values(doc.compositions?.[id]?.layers ?? {})) {
+        for (const fx of layer.effects) {
+          if (fx.type === "look" && fx.params.lut) looks.add(fx.params.lut);
+        }
         if (layer.type === "image" || layer.type === "vector") images.add(layer.props.assetId);
         if (layer.type === "particles" && layer.props.look.kind === "asset") {
           for (const assetId of layer.props.look.assetIds) images.add(assetId);
         }
-        if (layer.type === "text") {
+        if (layer.type === "text" || (layer.type === "captions" && layer.props.burn)) {
           const font = layer.props.font.token.slice("font.".length);
-          const { weight, italic = false, text } = layer.props;
+          const { weight, italic = false } = layer.props;
+          const text =
+            layer.type === "text"
+              ? layer.props.text
+              : layer.props.cues.map((c) => c.text).join("\n");
           const key = faceKey(doc, font, weight, italic);
           const face = faces.get(key);
           if (face) face.text += text;
@@ -104,6 +120,19 @@ export class AssetStore {
     }
     const missing = new Set<string>();
     await Promise.all([
+      ...[...looks].map(async (assetId) => {
+        const asset = doc.assets[assetId];
+        if (asset?.kind !== "look" || this.looks.has(asset.storage.sha256)) return;
+        const key = asset.storage.sha256;
+        try {
+          const file = await this.host.file?.(assetId);
+          if (!file || file.size > MAX_LOOK_BYTES) throw new Error("missing");
+          this.looks.set(key, { key, lut: readCube(await file.text()) });
+          this.version++;
+        } catch {
+          missing.add(asset.name);
+        }
+      }),
       ...[...faces].map(async ([key, { font, weight, italic, text }]) => {
         try {
           const face = await this.host.font(font, { weight, italic, text });
@@ -147,6 +176,7 @@ export class AssetStore {
     this.pictures.clear();
     this.drawings.clear();
     this.faces.clear();
+    this.looks.clear();
     this.latest.clear();
   }
 }

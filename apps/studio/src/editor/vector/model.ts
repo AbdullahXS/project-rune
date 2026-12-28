@@ -42,6 +42,11 @@ export interface Result {
   ids: string[];
 }
 
+/** Whether the outline has ends that can carry an arrow. */
+export function isOpen(node: VectorNode): boolean {
+  return node.type === "line" || (node.type === "path" && !node.live && !/z\s*$/i.test(node.d));
+}
+
 /** The group that lists this node, or `null` for a root. */
 export function parentOf(asset: VectorAsset, id: string): string | null {
   for (const node of Object.values(asset.nodes)) {
@@ -218,7 +223,13 @@ function applyLocal(asset: VectorAsset, id: string, matrix: Matrix): VectorAsset
   }
   if (node.type === "group" && !node.combine) {
     const { transform: _old, ...rest } = node;
-    let next = withNodes(asset, { [id]: rest as VectorNode });
+    const { blend } = node;
+    // The line of a blend is in the group's coordinates, like its shapes.
+    const spine =
+      blend?.spine && serializePath(transformSegments(parsePath(blend.spine), combined));
+    let next = withNodes(asset, {
+      [id]: { ...rest, ...(spine && { blend: { ...blend, spine } }) } as VectorNode,
+    });
     for (const child of node.children) next = applyLocal(next, child, combined);
     return next;
   }
@@ -433,6 +444,8 @@ export type StylePatch = {
     | "strokeEnd"
     | "strokeEndSize"
     | "strokeTaper"
+    | "strokeProfile"
+    | "brush"
     | "opacity"
     | "hidden"
     | "name"]?: VectorNode[K] | undefined;

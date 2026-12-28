@@ -135,6 +135,56 @@ function resample([left, right]: Stereo, x: number, step: number, out: [number, 
   out[1] = r / sum;
 }
 
+/** The clip's sound before volume and edges, reaching as far as its file does on both sides. */
+export function bare(clip: AudioClip, duration: number): AudioClip {
+  const long = 1e6;
+  const before = clip.loop ? long : clip.offset / clip.speed;
+  const { sound: _, ...rest } = clip;
+  return {
+    ...rest,
+    start: clip.start - before,
+    end: clip.loop ? clip.end + long : clip.start + (duration - clip.offset) / clip.speed,
+    offset: clip.loop ? clip.offset - before * clip.speed : 0,
+    joined: { start: true, end: true },
+    gain: () => 1,
+  };
+}
+
+/** Adds sound that has been through the clip's effects, with the clip's volume and edges. */
+export function mixReady(
+  out: Stereo,
+  base: number,
+  rate: number,
+  clip: AudioClip,
+  ready: Stereo,
+  from: number,
+) {
+  const volume = (sample: number) =>
+    clip.gain(Math.min(clip.end, Math.max(clip.start, sample / rate)));
+  const ramp = EDGE * rate;
+  let block = Number.NaN;
+  let g0 = 0;
+  let g1 = 0;
+  for (let i = 0; i < ready[0].length; i++) {
+    const n = from + i;
+    const at = Math.floor(n / CONTROL);
+    if (at !== block) {
+      block = at;
+      g0 = volume(at * CONTROL);
+      g1 = volume((at + 1) * CONTROL);
+    }
+    const edge = Math.min(
+      1,
+      clip.joined?.start ? 1 : (n - clip.start * rate) / ramp,
+      clip.joined?.end ? 1 : (clip.end * rate - n) / ramp,
+    );
+    const gain = (g0 + ((g1 - g0) * (n - at * CONTROL)) / CONTROL) * Math.max(0, edge);
+    const k = n - base;
+    out[0][k] = (out[0][k] as number) + (ready[0][i] as number) * gain;
+    out[1][k] = (out[1][k] as number) + (ready[1][i] as number) * gain;
+  }
+}
+
 /** Adds one segment of a clip into `out`, whose element 0 is output sample `base`. */
 export function mixSegment(
   out: Stereo,

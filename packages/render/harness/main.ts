@@ -1,4 +1,5 @@
 /** Test page for Playwright: renders documents handed in from the test and reads real pixels. */
+
 import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import type { RuneDocument } from "@rune/document";
 import { unzipSync } from "fflate";
@@ -15,6 +16,7 @@ import {
 } from "../src/index.ts";
 import type { CompositionRenderer } from "../src/renderer.ts";
 import type { ExportRequest, RenderAssets, RenderOptions, VideoFormat } from "../src/types.ts";
+import { swirlCube } from "./cube.ts";
 
 const assets: RenderAssets = {
   async image(id) {
@@ -41,6 +43,7 @@ const assets: RenderAssets = {
     return canvas.convertToBlob();
   },
   async file(id) {
+    if (id === "a_look0000") return new Blob([swirlCube()]);
     // An evenly white sky of brightness 1, for checking colours.
     if (id !== "a_white000") return null;
     const head = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 8\n";
@@ -189,6 +192,69 @@ const harness = {
     const { canvas, renderer: r } = renderer();
     r.render(id, time, options);
     return canvas.toDataURL("image/png").split(",")[1] as string;
+  },
+
+  /** A frame with ray-traced scenes, finished; `before` is lit and thrown away first. */
+  async traced(
+    doc: RuneDocument,
+    id: string,
+    time: number,
+    options: RenderOptions,
+    before?: { doc: RuneDocument; time: number },
+  ) {
+    const { renderer: r } = renderer();
+    const started = performance.now();
+    let longest = 0;
+    let steps = 0;
+    const finish = async (d: RuneDocument, t: number, share: number) => {
+      await load(d, id);
+      frame(d, id, t, options);
+      for (;;) {
+        const began = performance.now();
+        const done = await r.refine(50);
+        longest = Math.max(longest, performance.now() - began);
+        steps++;
+        if (done >= share) return;
+      }
+    };
+    if (before) await finish(before.doc, before.time, 0.3);
+    await finish(doc, time, 1);
+    const { width, height, data } = frame(doc, id, time, options);
+    const { device } = r.limits;
+    const took = performance.now() - started;
+    return { width, height, data: Array.from(data), took, longest, steps, device };
+  },
+
+  /** Exports a ray-traced picture and says what it told on the way; stops at `stopAt`. */
+  async tracedPicture(doc: RuneDocument, id: string, samples: number, stopAt = 2) {
+    const control = new AbortController();
+    const shares: number[] = [];
+    let previews = 0;
+    const started = performance.now();
+    try {
+      const blob = await exportPicture({
+        doc,
+        compositionId: id,
+        assets,
+        scale: 1,
+        time: 0,
+        transparent: false,
+        traced: { samples, clean: true },
+        signal: control.signal,
+        onProgress(share) {
+          shares.push(share);
+          if (share >= stopAt) control.abort();
+        },
+        onPreview(picture) {
+          previews++;
+          picture.close();
+        },
+      });
+      const picture = await base64(blob);
+      return { shares, previews, picture, took: performance.now() - started };
+    } catch (error) {
+      return { shares, previews, error: (error as Error).name };
+    }
   },
 
   /** The whole float buffer of a frame. */

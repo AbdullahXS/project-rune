@@ -1,6 +1,7 @@
 import { tokenVar } from "@rune/compiler";
 import { type Asset, isMediaAsset } from "@rune/document";
 import {
+  Aperture,
   Brush,
   ImagePlus,
   MoreHorizontal,
@@ -23,6 +24,7 @@ import {
 import { Region } from "../../engine/Region.tsx";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { FONT_ACCEPT, IMAGE_ACCEPT } from "../../features/assets/import.ts";
+import { developRoom } from "../../raw/room.tsx";
 import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { run } from "../commands.ts";
 import { editorExtensions } from "../extensions.ts";
@@ -31,7 +33,7 @@ import { FindField } from "../panels/FindField.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { dropOnPage, placedSize, useDragOntoPage } from "../vector/drag-place.ts";
 import { ArtPreview } from "../vector/Preview.tsx";
-import { addFiles, removeUnused, replaceAsset, usedAssets } from "./asset-commands.ts";
+import { addFiles, isMask, removeUnused, replaceAsset, usedAssets } from "./asset-commands.ts";
 import { UsesDialog } from "./UsesDialog.tsx";
 
 const GROUPS = [
@@ -103,6 +105,7 @@ export function AssetsPanel() {
     (a) =>
       // An adjusted picture is shown once, as the file it was made from.
       !(a.kind === "image" && a.edit && assets[a.edit.source]) &&
+      !isMask(a.id, assets) &&
       a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const unused = own.filter((a) => !used.has(a.id)).length;
@@ -208,6 +211,7 @@ export function AssetsPanel() {
                             if (key === "insert") insert(asset);
                             else if (key === "edit") store.getState().editVector(asset.id);
                             else if (key === "photo") store.getState().editPhoto(asset.id);
+                            else if (key === "develop") developRoom.setState({ assetId: asset.id });
                             else if (key === "rename") setRenaming(asset);
                             else if (key === "uses") setUses(asset.id);
                             else if (key === "replace") {
@@ -235,6 +239,11 @@ export function AssetsPanel() {
                           {asset.kind === "image" && asset.storage.mime !== "image/gif" ? (
                             <MenuItem id="photo" icon={Brush}>
                               Edit photo
+                            </MenuItem>
+                          ) : null}
+                          {asset.kind === "image" && asset.raw ? (
+                            <MenuItem id="develop" icon={Aperture}>
+                              Develop
                             </MenuItem>
                           ) : null}
                           <MenuItem id="rename" icon={Pencil}>

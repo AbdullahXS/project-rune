@@ -1,11 +1,17 @@
 /** 3D models and pictures of light: opened in a worker, then stored as they are. */
-import { createId, type EnvironmentAsset, type ModelAsset } from "@rune/document";
+import {
+  createId,
+  type EnvironmentAsset,
+  MESH_MIME,
+  type MeshAsset,
+  type ModelAsset,
+} from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
 import { StorageFullError } from "../../platform/types.ts";
 import { assetName, type ImportResult } from "./import.ts";
 import type { SceneFileResult } from "./scene-file.worker.ts";
 
-export const MODEL_ACCEPT = [".glb", "model/gltf-binary"];
+export const MODEL_ACCEPT = [".glb", "model/gltf-binary", ".obj"];
 export const LIGHT_ACCEPT = [".hdr", ".exr"];
 const MAX_BYTES = 500 * 1024 * 1024;
 /** Longer than this and the file is not worth waiting for. */
@@ -31,8 +37,17 @@ function inspect(file: File): Promise<SceneFileResult> {
   });
 }
 
+export type SceneAsset = ModelAsset | EnvironmentAsset | MeshAsset;
 export type SceneImport =
   | { ok: true; asset: ModelAsset | EnvironmentAsset; warnings: string[] }
+  | {
+      ok: true;
+      asset: MeshAsset;
+      warnings: string[];
+      /** What its materials are called, and how large it is in its own units. */
+      materials: string[];
+      size: [number, number, number];
+    }
   | Extract<ImportResult, { ok: false }>;
 
 /** The caller adds the asset, and shows the warnings: what the file had that Rune leaves out. */
@@ -41,6 +56,29 @@ export async function importSceneFile(file: File): Promise<SceneImport> {
   if (file.size > MAX_BYTES) return fail("The file is over 500 MB.");
   const found = await inspect(file);
   if (!found.ok) return fail(found.message);
+  if (found.kind === "mesh") {
+    try {
+      const { sha256 } = await getPlatform().blobs.put(found.bytes, MESH_MIME);
+      const { warnings, materials, size, stats } = found;
+      return {
+        ok: true,
+        warnings,
+        materials,
+        size,
+        asset: {
+          id: createId("a"),
+          name: assetName(file.name),
+          origin: "upload",
+          kind: "mesh",
+          storage: { key: `local/${sha256}`, sha256, bytes: found.bytes.length, mime: MESH_MIME },
+          stats,
+        },
+      };
+    } catch (error) {
+      if (error instanceof StorageFullError) return fail(error.message);
+      throw error;
+    }
+  }
   const mime = found.kind === "model" ? "model/gltf-binary" : found.mime;
   let sha256: string;
   try {

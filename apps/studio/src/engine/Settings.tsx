@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Switch } from "react-aria-components";
 import { updates, useUpdates } from "../features/updates.ts";
 import { getPlatform } from "../platform/index.ts";
@@ -12,6 +12,8 @@ import {
   useEngineSettings,
 } from "./settings.ts";
 import "./settings.css";
+
+const AiSetup = lazy(() => import("../ai-online/Setup.tsx"));
 
 const TOOLS: { id: ModuleId; label: string }[] = [
   { id: "quality", label: "Quality checks" },
@@ -54,8 +56,16 @@ function Updates({ current }: { current: () => Promise<string> }) {
 }
 
 export function Settings({ onClose }: { onClose: () => void }) {
-  const { effects, off } = useEngineSettings();
+  const { effects, off, onlineAi } = useEngineSettings();
+  const [ai, setAi] = useState(false);
   const installed = getPlatform().updates;
+  if (ai) {
+    return (
+      <Suspense>
+        <AiSetup onClose={() => setAi(false)} />
+      </Suspense>
+    );
+  }
   return (
     <Dialog title="Settings" isOpen onOpenChange={(open) => !open && onClose()}>
       <div className="settings">
@@ -85,6 +95,10 @@ export function Settings({ onClose }: { onClose: () => void }) {
             <span className="switch" aria-hidden />
           </Switch>
         ))}
+        <div className="settings-row">
+          <span>Online AI</span>
+          <Button onPress={() => setAi(true)}>{onlineAi ? "On" : "Set up"}</Button>
+        </div>
         {installed ? <Updates current={installed.current} /> : null}
       </div>
       <div className="dialog-actions">

@@ -41,6 +41,7 @@ import { clampZoom, fitZoom, zoomStep } from "../geometry/zoom.ts";
 import { isFree, viewRootId } from "../selection.ts";
 import { isTypingTarget } from "../shortcuts.ts";
 import "../text/TextBar.tsx";
+import { EditorialLayer } from "../editorial/EditorialLayer.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { CommandMenu } from "./CommandMenu.tsx";
 import { Connectors } from "./Connectors.tsx";
@@ -906,8 +907,16 @@ export function Canvas() {
       <div className="canvas-body">
         <Toolbar />
         <div className="canvas-area">
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer shortcuts; frames have keyboard routes */}
-          <div className="canvas-scroll" ref={scrollRef} onPointerDown={onSurfaceDown}>
+          {/* biome-ignore lint/a11y/useSemanticElements: a scrolling surface, measured as a div in many places */}
+          <div
+            className="canvas-scroll"
+            ref={scrollRef}
+            role="region"
+            aria-label="Canvas"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it
+            tabIndex={0}
+            onPointerDown={onSurfaceDown}
+          >
             <div
               className="canvas-stage"
               style={
@@ -1016,6 +1025,16 @@ export function Canvas() {
                             onFit={fitEdge}
                             onGuideDrag={dragGuide}
                             onGuideKey={guideKey}
+                          />
+                        ) : null}
+                        {live && !component ? (
+                          <EditorialLayer
+                            pageId={id}
+                            w={rect.w}
+                            h={rect.h}
+                            scale={scale}
+                            frame={handles_.current.get(id)?.doc}
+                            still={!ui.dragging && !editing}
                           />
                         ) : null}
                         {only === id && doc.pages[id]?.artboard

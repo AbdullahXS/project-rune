@@ -2,7 +2,7 @@
 import type { ImageAsset, Operation, PictureAdjust, RuneNode } from "@rune/document";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorStore } from "../../store/editor-store.ts";
-import { develop, keep, showOps, sourceOf } from "./develop.ts";
+import { develop, keep, maskOf, showOps, sourceOf } from "./develop.ts";
 import { showDocument, showOnPage } from "./on-page.ts";
 import { type Look, type Treatment, tidyAdjust } from "./picture-model.ts";
 
@@ -63,6 +63,7 @@ export function useTreatment(store: EditorStore, node: ImageNode, asset: ImageAs
         try {
           const made = await develop(latest.current.source.storage, tidyAdjust(wanted), {
             max: PREVIEW,
+            mask: maskOf(store.getState().doc.assets, wanted),
             quality: 0.8,
           });
           if (mine !== wish.current) continue;
@@ -80,7 +81,13 @@ export function useTreatment(store: EditorStore, node: ImageNode, asset: ImageAs
   const commit = async (
     treatment: Treatment,
     label: string,
-    options: { part?: string; source?: ImageAsset; more?: Operation[] } = {},
+    options: {
+      part?: string;
+      source?: ImageAsset;
+      /** A new mask that `treatment` names. */
+      mask?: ImageAsset;
+      more?: Operation[];
+    } = {},
   ): Promise<void> => {
     const mine = ++wish.current;
     next.current = null;
@@ -100,7 +107,8 @@ export function useTreatment(store: EditorStore, node: ImageNode, asset: ImageAs
       setDraft(treatment);
       setBusy(true);
       try {
-        storage = await keep(await develop(base.storage, wanted));
+        const mask = options.mask?.storage ?? maskOf(start.assets, wanted);
+        storage = await keep(await develop(base.storage, wanted, { mask }));
       } catch {
         if (mine === wish.current) {
           finish(false);
@@ -124,6 +132,9 @@ export function useTreatment(store: EditorStore, node: ImageNode, asset: ImageAs
     }
     const ops: Operation[] = [
       ...(options.more ?? []),
+      ...(options.mask
+        ? [{ type: "asset.add", params: { asset: options.mask } } as Operation]
+        : []),
       ...(remake ? showOps(doc, current, base, wanted, storage) : []),
     ];
     if (!same(treatment.filter, filter)) {
@@ -154,22 +165,32 @@ export function useTreatment(store: EditorStore, node: ImageNode, asset: ImageAs
 export function useLookPictures(
   source: ImageAsset,
   looks: readonly Look[],
-  cutout: PictureAdjust["cutout"],
+  cut: Pick<PictureAdjust, "cutout" | "mask">,
+  mask: ImageAsset["storage"] | undefined,
 ): ReadonlyMap<string, string> {
   const [urls, setUrls] = useState<ReadonlyMap<string, string>>(new Map());
-  const key = JSON.stringify([source.storage.sha256, cutout, looks.map((l) => l.adjust ?? 0)]);
+  const key = JSON.stringify([
+    source.storage.sha256,
+    cut,
+    mask?.sha256,
+    looks.map((l) => l.adjust ?? 0),
+  ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key names everything that counts
-  const wanted = useMemo(() => ({ source, looks, cutout }), [key]);
+  const wanted = useMemo(() => ({ source, looks, cut, mask }), [key]);
   useEffect(() => {
     let stopped = false;
     const made = new Map<string, string>();
     void (async () => {
       for (const look of wanted.looks) {
-        const adjust = { ...look.adjust, ...(wanted.cutout && { cutout: wanted.cutout }) };
+        const adjust = { ...look.adjust, ...wanted.cut };
         const shared = JSON.stringify(adjust);
         let url = made.get(shared);
         if (!url) {
-          const { blob } = await develop(wanted.source.storage, adjust, { max: 200, quality: 0.8 });
+          const { blob } = await develop(wanted.source.storage, adjust, {
+            max: 200,
+            quality: 0.8,
+            mask: wanted.mask,
+          });
           if (stopped) return;
           url = URL.createObjectURL(blob);
           made.set(shared, url);

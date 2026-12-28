@@ -2,6 +2,8 @@
 import { createId, type VectorAsset, type VectorNode } from "@rune/document";
 import {
   type Anchor,
+  curveLength,
+  cutProfile,
   fromAnchors,
   invert,
   isIdentity,
@@ -10,11 +12,15 @@ import {
   multiply,
   type Point,
   parsePath,
+  profileOf,
   type SubPath,
   serializePath,
   toAnchors,
+  toCubicSubpaths,
   transformSegments,
+  turnProfile,
 } from "@rune/graphics";
+import { withProfile } from "./line-widths.ts";
 import { asPath, childrenOf, leavesOf, type PathNode, parentMatrix, removeNodes } from "./model.ts";
 
 export type End = "start" | "end";
@@ -62,6 +68,14 @@ function write(asset: VectorAsset, id: string, subpaths: readonly SubPath[]): Ve
   const d = serializePath(mapped(fromAnchors(subpaths), inverse));
   return { ...asset, nodes: { ...asset.nodes, [id]: { ...asPath(node), d } } };
 }
+
+const pathLength = (path: SubPath | null) =>
+  path
+    ? toCubicSubpaths(fromAnchors([path])).reduce(
+        (sum, s) => sum + s.curves.reduce((a, c) => a + curveLength(c), 0),
+        0,
+      )
+    : 0;
 
 /** The end of an open path within `reach` of the point, topmost first. */
 export function endAt(
@@ -215,14 +229,17 @@ export function splitPath(
       ...(arc && { arc }),
     };
     const opened = { anchors: [head, ...turned.slice(1), tail], closed: false };
-    return {
-      asset: write(
-        asset,
-        id,
-        subpaths.map((p, i) => (i === at.subpath ? opened : p)),
-      ),
-      ids: [id],
-    };
+    let next = write(
+      asset,
+      id,
+      subpaths.map((p, i) => (i === at.subpath ? opened : p)),
+    );
+    if (node.strokeProfile) {
+      const before = pathLength({ anchors: anchors.slice(0, at.anchor + 1), closed: false });
+      const share = before / (pathLength(path) || 1);
+      next = withProfile(next, id, turnProfile(node.strokeProfile, share));
+    }
+    return { asset: next, ids: [id] };
   }
   if (at.anchor === 0 || at.anchor === anchors.length - 1) return null;
   const head = subpaths.map((p, i) =>
@@ -244,5 +261,13 @@ export function splitPath(
   next.nodes[second.id] = second;
   next = write(next, id, head);
   next = write(next, second.id, [{ anchors: anchors.slice(at.anchor), closed: false }]);
+  if (node.strokeProfile || node.strokeTaper) {
+    // Each piece keeps the widths it had as part of the whole.
+    const length = (which: string) => pathLength(artSubpaths(next, which)[at.subpath] ?? null);
+    const [a, b] = [length(id), pathLength(artSubpaths(next, second.id)[0] ?? null)];
+    const cut = a / (a + b || 1);
+    next = withProfile(next, id, cutProfile(profileOf(node), 0, cut));
+    next = withProfile(next, second.id, cutProfile(profileOf(node), cut, 1));
+  }
   return { asset: next, ids: [id, second.id] };
 }

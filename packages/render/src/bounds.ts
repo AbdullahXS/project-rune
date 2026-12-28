@@ -118,6 +118,7 @@ export function contentBounds(content: FrameContent, doc: RuneDocument, family?:
     case "fluid":
       return centred(content.field);
     case "particles":
+    case "transition":
     case "adjustment":
       return empty();
   }

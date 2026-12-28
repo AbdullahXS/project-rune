@@ -50,6 +50,10 @@ import "../inspector/inspector.css";
 import { useEditor } from "../store-context.tsx";
 import { Amount } from "./Amount.tsx";
 import { colorOf } from "./Artwork.tsx";
+import { BlendSection } from "./BlendSection.tsx";
+import { BrushSection } from "./BrushSection.tsx";
+import { expandLine } from "./expand.ts";
+import { KIND_NAMES, nodeLabel } from "./labels.ts";
 import {
   alignNodes,
   asPath,
@@ -57,6 +61,7 @@ import {
   convertToPath,
   distributeNodes,
   expandRepeat,
+  isOpen,
   type Leaf,
   leavesOf,
   nodeBounds,
@@ -73,14 +78,7 @@ import {
   withAnchors,
 } from "./model.ts";
 import { deletePoints, movePointsBy, type PointRef } from "./point-tools.ts";
-import {
-  Exact,
-  isOpen,
-  LiveFields,
-  PaintButton,
-  RepeatFields,
-  StrokeFields,
-} from "./ShapeFields.tsx";
+import { Exact, LiveFields, PaintButton, RepeatFields, StrokeFields } from "./ShapeFields.tsx";
 
 /** Changes that are felt from a slider and always start from the same original. */
 export type AdjustKind = "round" | "offset" | "simplify" | "skewX" | "skewY";
@@ -103,6 +101,8 @@ export interface PanelProps {
   onJoinPoints: (() => void) | null;
   onOutline: (() => void) | null;
   onReverse: (() => void) | null;
+  /** The section of the tool in hand, above the others. */
+  lead?: React.ReactNode;
 }
 
 const ALIGN = [
@@ -113,31 +113,6 @@ const ALIGN = [
   ["middle", "Align middle", AlignCenterHorizontal],
   ["bottom", "Align bottom", AlignEndHorizontal],
 ] as const;
-
-const KIND_NAMES = {
-  rect: "Rectangle",
-  ellipse: "Ellipse",
-  polygon: "Polygon",
-  star: "Star",
-  arrow: "Arrow",
-  bubble: "Speech bubble",
-};
-const COMBINED = {
-  union: "Union",
-  subtract: "Subtract",
-  intersect: "Intersect",
-  exclude: "Exclude",
-};
-
-export function nodeLabel(node: VectorNode): string {
-  if (node.name) return node.name;
-  if (node.type === "group") {
-    return node.combine ? COMBINED[node.combine.kind] : node.repeat ? "Repeat" : "Group";
-  }
-  if (node.type === "line") return node.strokeEnd || node.strokeStart ? "Arrow" : "Line";
-  const live = liveOf(node);
-  return live ? KIND_NAMES[live.kind] : "Path";
-}
 
 /** Lets the inspector's colour field be used outside a node's style. */
 const styleContext = (dna: VisualDNA) => ({ dna }) as StyleCtx;
@@ -319,6 +294,19 @@ function Appearance({ asset, selected, commit }: PanelProps) {
       <PanelSection id="ve-line" title="Line">
         <StrokeFields node={first} dna={dna} open={painted.some(isOpen)} onStyle={style} />
       </PanelSection>
+      <BrushSection
+        id="ve-brush"
+        node={first}
+        asset={asset}
+        assetId={asset.id}
+        onStyle={style}
+        onExpand={() =>
+          commit(
+            painted.reduce((next, n) => (n.brush ? expandLine(next, n.id) : next), asset),
+            "Expand brush",
+          )
+        }
+      />
     </>
   );
 }
@@ -509,6 +497,19 @@ function PathSection(props: PanelProps) {
   );
 }
 
+function BlendPanel({ asset, selected, commit, onSelect, scopeId }: PanelProps) {
+  return (
+    <BlendSection
+      asset={asset}
+      selected={selected}
+      onChange={(made, label, key) => {
+        commit(made.asset, label, key);
+        onSelect(made.ids, scopeId);
+      }}
+    />
+  );
+}
+
 function RepeatSection({ asset, selected, commit, onSelect, scopeId }: PanelProps) {
   if (selected.length === 0) return null;
   const node = selected.length === 1 ? asset.nodes[selected[0]!] : undefined;
@@ -598,7 +599,7 @@ function Layers({ asset, selected, scopeId, onSelect, commit }: PanelProps) {
       if (!node) return null;
       const label = nodeLabel(node);
       const chosen = selected.includes(id);
-      const folds = node.type === "group" && Boolean(node.combine || node.repeat);
+      const folds = node.type === "group" && Boolean(node.combine || node.repeat || node.blend);
       const inside = scopeId === id || (scopeId !== null && leavesInclude(asset, id, scopeId));
       const shown = node.type === "group" && (!folds || open.has(id) || inside);
       return (
@@ -683,10 +684,12 @@ export function SidePanel(props: PanelProps) {
   return (
     <StyleContext.Provider value={styleContext(dna)}>
       <div className="ve-panel">
+        {props.lead}
         <PointSection {...props} />
         <ShapeNumbers {...props} />
         <Arrange {...props} />
         <Appearance {...props} />
+        <BlendPanel {...props} />
         <RepeatSection {...props} />
         <PathSection {...props} />
         <Recolour {...props} />

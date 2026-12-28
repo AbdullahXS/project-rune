@@ -7,9 +7,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { Segmented } from "../ui/primitives.tsx";
 import * as act from "./actions.ts";
 import { useComposition, useSession, useView } from "./context.tsx";
 import { moveKeys, setOp } from "./edits.ts";
+import { SpeedGraph } from "./film/SpeedGraph.tsx";
 import { drag } from "./gesture.ts";
 import {
   curveAt,
@@ -34,6 +36,7 @@ export function CurveEditor({ axis }: { axis: Axis }) {
   const named = useView((s) => s.props);
   const keys = useView((s) => s.keys);
   const layers = useView((s) => s.layers);
+  const speeds = useView((s) => s.speeds);
   const wrap = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(180);
   // The scale holds still while something is dragged, or the curve would run from the pointer.
@@ -262,8 +265,9 @@ export function CurveEditor({ axis }: { axis: Axis }) {
       data-testid="curve-editor"
       onPointerDown={() => session.view.getState().set({ keys: [] })}
     >
+      {speeds ? <SpeedGraph curves={curves} axis={axis} height={height} /> : null}
       {/* biome-ignore lint/a11y/useSemanticElements: a graph, not a form group */}
-      <svg aria-label="Value graph" role="group">
+      <svg aria-label="Value graph" role="group" data-hidden={speeds || undefined}>
         {lines.map((f) => {
           const [lo, hi] = first?.range ?? [0, 1];
           const v = lo + (hi - lo) * f;
@@ -368,6 +372,18 @@ export function CurveEditor({ axis }: { axis: Axis }) {
           });
         })}
       </svg>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: keeps a press here from unpicking keys */}
+      <div className="graph-kind" onPointerDown={(e) => e.stopPropagation()}>
+        <Segmented<"value" | "speed">
+          label="Graph"
+          value={speeds ? "speed" : "value"}
+          onChange={(v) => session.view.getState().set({ speeds: v === "speed" })}
+          options={[
+            { id: "value", label: "Value" },
+            { id: "speed", label: "Speed" },
+          ]}
+        />
+      </div>
       <div className="graph-legend">
         {curves.map((c) => (
           <span key={c.id}>{`${c.layer.name} · ${propName(c.prop)}`}</span>

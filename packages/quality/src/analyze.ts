@@ -2,7 +2,10 @@ import {
   applyOverride,
   backgroundLayersOf,
   checkIntegrity,
+  dnaInModes,
+  flowOf,
   isTokenRef,
+  modesAt,
   type Operation,
   parseTokenPath,
   type RuneDocument,
@@ -89,11 +92,13 @@ interface Typography {
 
 function typography(doc: RuneDocument, visit: Visit, viewport: Viewport): Typography {
   const chain = [visit.node, ...visit.ancestors];
+  const seen = seenFrom(doc, chain);
   let size: number | undefined;
   let weight: number | undefined;
-  for (const node of chain) {
+  for (const [i, node] of chain.entries()) {
+    const { dna } = seen[i] ?? doc;
     const s = styleAt(node, viewport);
-    const token = s.textStyle ? doc.dna.text[parseTokenPath(s.textStyle.token)?.key ?? ""] : null;
+    const token = s.textStyle ? dna.text[parseTokenPath(s.textStyle.token)?.key ?? ""] : null;
     size ??= s.fontSize ?? token?.size;
     weight ??= s.fontWeight ?? token?.weight;
     // Headings have their own user-agent size and weight, which beats inheritance.
@@ -125,6 +130,18 @@ function colorOf(doc: RuneDocument, value: unknown): Rgba | null {
   return token ? parseColor(token.value) : null;
 }
 
+/** The document as each element of a chain (nearest first) sees it: in the modes in force there. */
+function seenFrom(doc: RuneDocument, chain: readonly RuneNode[]): RuneDocument[] {
+  if (!doc.modeGroups || !chain.some((n) => n.modes)) return chain.map(() => doc);
+  const out: RuneDocument[] = [];
+  let seen = doc;
+  for (let i = chain.length - 1; i >= 0; i--) {
+    if (chain[i]?.modes) seen = { ...doc, dna: dnaInModes(doc, modesAt(chain.slice(i))) };
+    out[i] = seen;
+  }
+  return out;
+}
+
 const byRole = (doc: RuneDocument, role: string) =>
   Object.keys(doc.dna.color)
     .sort()
@@ -145,22 +162,24 @@ function backgrounds(
   hover: boolean,
 ): Rgba[] | null {
   const chain = [visit.node, ...visit.ancestors];
+  const seen = seenFrom(doc, chain);
   const resolve = (index: number): Rgba[] | null => {
     const node = chain[index];
-    if (!node) return [pageColor(doc, "bg")];
+    if (!node) return [pageColor(seen.at(-1) ?? doc, "bg")];
     const s = styleAt(node, viewport, hover && index === 0);
+    const here = seen[index] ?? doc;
     // From the lowest paint up: what covers completely hides what is below it.
     let layers: Rgba[] | null = null;
-    const base = colorOf(doc, s.backgroundColor);
+    const base = colorOf(here, s.backgroundColor);
     if (base && base.a > 0) layers = [base];
     for (const paint of [...backgroundLayersOf(s)].reverse()) {
       if (paint.hidden) continue;
       if (paint.type === "image") return null;
-      const seen =
+      const colors =
         paint.type === "gradient"
-          ? paint.gradient.stops.flatMap((stop) => colorOf(doc, stop.color) ?? [])
-          : [colorOf(doc, paint.color) ?? []].flat();
-      const top = seen.map((c) => ({ ...c, a: c.a * (paint.opacity ?? 1) }));
+          ? paint.gradient.stops.flatMap((stop) => colorOf(here, stop.color) ?? [])
+          : [colorOf(here, paint.color) ?? []].flat();
+      const top = colors.map((c) => ({ ...c, a: c.a * (paint.opacity ?? 1) }));
       if (top.length === 0) continue;
       const under: Rgba[] | null = layers;
       if (top.every((c) => c.a >= 1) && paint.type !== "pattern") layers = top;
@@ -255,19 +274,27 @@ function checkContrast(doc: RuneDocument, visit: Visit, report: Report) {
   ];
   for (const [viewport, hover] of states) {
     const chain = [node, ...visit.ancestors];
+    const seen = seenFrom(doc, chain);
     let color: Rgba | null = null;
     for (const [i, n] of chain.entries()) {
-      color = colorOf(doc, styleAt(n, viewport, hover && i === 0).color);
+      const here = seen[i] ?? doc;
+      color = colorOf(here, styleAt(n, viewport, hover && i === 0).color);
+      // A mode with another colour for text gives it to everything inside.
+      const outside = seen[i + 1] ?? doc;
+      if (!color && n.modes && here !== outside) {
+        const own = pageColor(here, "text");
+        if (JSON.stringify(own) !== JSON.stringify(pageColor(outside, "text"))) color = own;
+      }
       if (color) break;
     }
-    color ??= pageColor(doc, "text");
+    color ??= pageColor(seen.at(-1) ?? doc, "text");
     const behind = backgrounds(doc, visit, viewport, hover);
     if (!behind) return;
     const { size, weight } = typography(doc, visit, viewport);
     const needed = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5;
     const ratio = worst(color, behind);
     if (ratio >= needed - 0.005) continue;
-    const token = readableToken(doc, color, behind, needed);
+    const token = readableToken(seen[0] ?? doc, color, behind, needed);
     report({
       key: hover ? "hover" : "",
       rule: "contrast",
@@ -397,6 +424,8 @@ function checkLink(
 ) {
   const { node, pageId, shared } = visit;
   const at = { nodeId: node.id, pageId };
+  // An interaction does the leading then.
+  if (href === "#" && visit.node.interactions) return;
   if (href === "#") {
     report({
       ...at,
@@ -521,7 +550,13 @@ function checkNode(
         message: `${label(node)} shows only an icon. Add an accessible label that says what it does`,
       });
     }
-  } else if (text !== null && !text.trim() && !node.a11y?.label?.trim()) {
+  } else if (
+    text !== null &&
+    !text.trim() &&
+    !node.a11y?.label?.trim() &&
+    // A later box of linked text gets its words from the first.
+    !flowOf(doc, node.id)
+  ) {
     const interactive = node.type === "button" || node.type === "link";
     report({
       ...at,
@@ -780,6 +815,7 @@ export function createAnalyzer() {
         doc.assets,
         doc.meta,
         targets,
+        visits.some((v) => v.node.modes) ? doc.modeGroups : undefined,
         // Component nodes with overrides are new objects each walk, so compare their source.
         ...visits.map((v) => doc.nodes[v.node.id]),
       ];
@@ -799,7 +835,16 @@ export function createAnalyzer() {
         checkNode(doc, visit, layout, pages, local);
         const first = !drifted.has(visit.node.id);
         drifted.add(visit.node.id);
-        const colorDeps = [...visit.ancestors, doc.dna, doc.assets, pageId, visit.shared, first];
+        const varies = visit.node.modes || visit.ancestors.some((n) => n.modes);
+        const colorDeps = [
+          ...visit.ancestors,
+          doc.dna,
+          varies ? doc.modeGroups : undefined,
+          doc.assets,
+          pageId,
+          visit.shared,
+          first,
+        ];
         let entry = nodeCache.get(visit.node);
         if (!entry || !same(entry.deps, colorDeps)) {
           stats.nodes++;

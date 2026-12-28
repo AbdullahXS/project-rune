@@ -29,8 +29,19 @@
     "allow-secret-set",
     "allow-secret-delete",
     "allow-service-start",
+    "allow-download-fetch",
+    "allow-download-stop",
+    "allow-download-list",
+    "allow-download-read",
+    "allow-download-keep",
+    "allow-download-remove",
     "allow-update-check",
     "allow-update-install",
+    "allow-ai-connect",
+    "allow-ai-connection",
+    "allow-ai-forget",
+    "allow-ai-send",
+    "allow-ai-stop",
     "core:app:allow-version"
   ]
 }

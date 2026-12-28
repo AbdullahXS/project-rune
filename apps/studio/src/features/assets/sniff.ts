@@ -32,7 +32,7 @@ export function sniffFont(b: Uint8Array): FontMime | null {
 export function looksLikeMedia(b: Uint8Array): boolean {
   if (b.length < 12) return false;
   const brand = ascii(b, 4, 4);
-  if (brand === "ftyp") return !/^(avi[fs]|hei[cx]|mif1)$/.test(ascii(b, 8, 4));
+  if (brand === "ftyp") return !/^(avi[fs]|hei[cx]|mif1|crx )$/.test(ascii(b, 8, 4));
   if (brand === "moov" || brand === "mdat" || brand === "wide") return true;
   if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return true;
   if (ascii(b, 0, 4) === "RIFF") return ascii(b, 8, 4) === "WAVE";
@@ -44,3 +44,8 @@ export function looksLikeMedia(b: Uint8Array): boolean {
 /** Whether the first bytes are those of a 3D model or a picture of light. */
 export const looksLikeSceneFile = (b: Uint8Array): boolean =>
   ["glTF", "v/1\x01"].includes(ascii(b, 0, 4)) || /^#\?(RADIANCE|RGBE)/.test(ascii(b, 0, 10));
+
+/** Whether the first bytes are those of a camera's RAW file, or of a TIFF, which begins the same. */
+export const looksLikeCamera = (b: Uint8Array): boolean =>
+  ["II*\0", "MM\0*", "IIRO", "IIRS", "MMOR", "IIU\0", "FUJI"].includes(ascii(b, 0, 4)) ||
+  ascii(b, 4, 8) === "ftypcrx ";

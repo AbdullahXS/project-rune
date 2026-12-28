@@ -1,9 +1,10 @@
 /** Click through the project at device size: links between frames work, nothing is edited. */
+import { freshState, interactionData, startInteractions } from "@rune/compiler";
 import { ArrowLeft, RotateCcw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, ModalOverlay, Dialog as RacDialog } from "react-aria-components";
 import { useAssetUrls } from "../features/assets/asset-urls.ts";
-import { frameHtml, frameSize } from "../features/projects/doc-html.ts";
+import { frameSize, previewHtml } from "../features/projects/doc-html.ts";
 import { IconButton } from "../ui/primitives.tsx";
 import { pageForHref } from "./frames/links.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
@@ -14,6 +15,9 @@ export function Present({ start, onClose }: { start: string; onClose: () => void
   const urls = useAssetUrls(doc.assets);
   const [history, setHistory] = useState([start]);
   const pageId = history.at(-1) ?? start;
+  // Variables and modes keep their values from page to page until a restart.
+  const state = useRef(freshState(doc));
+  const [run, setRun] = useState(0);
   const size = frameSize(doc, pageId);
   const stage = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -37,31 +41,43 @@ export function Present({ start, onClose }: { start: string; onClose: () => void
 
   const back = () => setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h));
 
-  /** Page scripts never run here; this window follows the links itself. */
+  const follow = (inside: Document, href: string) => {
+    if (href.startsWith("#")) {
+      inside.getElementById(href.slice(1))?.scrollIntoView();
+      return;
+    }
+    const next = pageForHref(store.getState().doc, href);
+    if (next) setHistory((h) => (h.at(-1) === next ? h : [...h, next]));
+  };
+
+  /** Page scripts never run here; this window follows links and interactions itself. */
   const bind = (frame: HTMLIFrameElement) => {
     const inside = frame.contentDocument;
     if (!inside) return;
+    startInteractions(inside, interactionData(doc), {
+      state: state.current,
+      go: (href) => follow(inside, href),
+      back,
+    });
     inside.addEventListener("click", (e) => {
       const link = (e.target as Element).closest?.("a[href]");
-      if (!link) return;
+      if (!link || e.defaultPrevented) return;
       e.preventDefault();
-      const href = link.getAttribute("href") ?? "";
-      if (href.startsWith("#")) {
-        inside.getElementById(href.slice(1))?.scrollIntoView();
-        return;
-      }
-      const next = pageForHref(store.getState().doc, href);
-      if (next) setHistory((h) => (h.at(-1) === next ? h : [...h, next]));
+      follow(inside, link.getAttribute("href") ?? "");
     });
     inside.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") onClose();
+      // The key belongs to an open overlay first.
+      if (e.key === "Escape" && !inside.querySelector("dialog[open]")) onClose();
     });
   };
 
-  const html = frameHtml(doc, pageId, (id) => urls.get(id)).replace(
-    "</head>",
-    "<style>html{overflow:auto!important}</style></head>",
-  );
+  const restart = () => {
+    state.current = freshState(doc);
+    setRun((n) => n + 1);
+    setHistory([start]);
+  };
+
+  const html = useMemo(() => previewHtml(doc, pageId, (id) => urls.get(id)), [doc, pageId, urls]);
 
   return (
     <ModalOverlay className="present" isOpen onOpenChange={(open) => !open && onClose()}>
@@ -74,14 +90,14 @@ export function Present({ start, onClose }: { start: string; onClose: () => void
               isDisabled={history.length < 2}
               onPress={back}
             />
-            <IconButton icon={RotateCcw} label="Restart" onPress={() => setHistory([start])} />
+            <IconButton icon={RotateCcw} label="Restart" onPress={restart} />
             <span className="present-name">{doc.pages[pageId]?.name}</span>
             <IconButton icon={X} label="Close preview" autoFocus onPress={onClose} />
           </header>
           <div className="present-stage" ref={stage}>
             <div style={{ width: size.width * scale, height: size.height * scale }}>
               <iframe
-                key={pageId}
+                key={`${run}:${pageId}`}
                 title="Preview screen"
                 sandbox="allow-same-origin"
                 srcDoc={html}

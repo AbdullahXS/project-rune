@@ -4,6 +4,7 @@ import {
   Crop,
   Image,
   LayoutGrid,
+  ListOrdered,
   type LucideIcon,
   MousePointerClick,
   Move,
@@ -17,8 +18,10 @@ import {
   Spline,
   Square,
   SunMedium,
+  Table2,
   TextCursorInput,
   Type,
+  WrapText,
 } from "lucide-react";
 
 export type Hue = "arrange" | "text" | "paint" | "draw" | "media" | "motion" | "parts";
@@ -44,6 +47,9 @@ export const MARKS: Record<string, { icon: LucideIcon; hue: Hue }> = {
   "picture-light": { icon: SunMedium, hue: "media" },
   "picture-colour": { icon: Palette, hue: "media" },
   "picture-detail": { icon: Sparkles, hue: "media" },
+  story: { icon: WrapText, hue: "text" },
+  contents: { icon: ListOrdered, hue: "text" },
+  table: { icon: Table2, hue: "parts" },
   content: { icon: TextCursorInput, hue: "parts" },
 };
 

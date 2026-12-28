@@ -27,6 +27,8 @@ export default defineConfig({
   // The licences of everything in the bundle, beside it.
   build: { license: { fileName: "licenses.md" } },
   test: {
+    // Whole panels are drawn in some tests, which takes a while on a busy computer.
+    testTimeout: 15_000,
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],

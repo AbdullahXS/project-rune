@@ -43,7 +43,10 @@ export function visitAssets(
     if ("assetId" in node.props) at(use("content"), node.props);
     if (node.type === "button") at(use("icon"), node.props.icon);
     if (node.type === "instance") {
-      for (const o of Object.values(node.props.overrides ?? {})) at(use("override"), o);
+      for (const o of Object.values(node.props.overrides ?? {})) {
+        at(use("override"), o);
+        for (const part of Object.values(o.parts ?? {})) at(use("override"), part);
+      }
     }
     for (const target of STYLE_TARGETS) paints(use("background"), node.style[target]);
   }
@@ -54,6 +57,11 @@ export function visitAssets(
   };
   share(null, doc.meta.seo);
   for (const page of Object.values(doc.pages)) share(page.id, page.seo);
+  for (const page of Object.values(doc.pages)) {
+    for (const [nodeId, o] of Object.entries(page.parent?.overrides ?? {})) {
+      at({ key: `node:${nodeId}:page:${page.id}`, at: "node", nodeId, as: "override" }, o);
+    }
+  }
   for (const [token, font] of Object.entries(doc.dna.font)) {
     at({ key: `font:${token}`, at: "font", token }, font);
   }
@@ -79,7 +87,7 @@ export function visitAssets(
       }
     }
     for (const o of Object.values(scene.objects)) {
-      if (o.type === "vector" || o.type === "model") at(use, o);
+      if (o.type === "vector" || o.type === "model" || o.type === "mesh") at(use, o);
     }
     if (scene.environment.source.kind === "asset") at(use, scene.environment.source);
   }
@@ -88,6 +96,10 @@ export function visitAssets(
     const use: AssetUse = { key: `source:${asset.id}`, at: "source", assetId: asset.id };
     const next = visit(use, asset.edit.source);
     if (next !== undefined && next !== asset.edit.source) asset.edit.source = next;
+    const { mask } = asset.edit.adjust;
+    if (!mask) continue;
+    const other = visit(use, mask.asset);
+    if (other !== undefined && other !== mask.asset) mask.asset = other;
   }
 }
 

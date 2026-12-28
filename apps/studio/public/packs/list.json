@@ -1,0 +1,211 @@
+{
+  "packs": [
+    {
+      "id": "illustrations",
+      "version": "1.0.0",
+      "name": "Illustrations",
+      "url": "https://github.com/AbdullahXS/project-rune/releases/download/packs/illustrations-1.0.0.runepack",
+      "bytes": 74510822,
+      "sha256": "d928b5efe7c8f6e0161d99a4831821d2bcacd451f4703a3fea207003d355c3ee",
+      "published": false,
+      "contents": {
+        "illustration": 79
+      },
+      "licences": ["CC0-1.0", "Public domain"],
+      "sources": ["Open Doodles", "Wikimedia Commons"],
+      "examples": [
+        {
+          "name": "Floating",
+          "picture": "illustrations/0.svg"
+        },
+        {
+          "name": "Selfie",
+          "picture": "illustrations/1.svg"
+        },
+        {
+          "name": "Sea pens",
+          "picture": "illustrations/2.jpg"
+        },
+        {
+          "name": "Foraminifera, shells",
+          "picture": "illustrations/3.jpg"
+        },
+        {
+          "name": "Rose and butterfly",
+          "picture": "illustrations/4.jpg"
+        }
+      ]
+    },
+    {
+      "id": "objects",
+      "version": "1.0.0",
+      "name": "Objects and light",
+      "url": "https://github.com/AbdullahXS/project-rune/releases/download/packs/objects-1.0.0.runepack",
+      "bytes": 229024445,
+      "sha256": "99b53afe5c01aaf5059e15c8e6738fb436b19d760c47ba3d73170bd0822beb14",
+      "published": false,
+      "contents": {
+        "model": 37,
+        "light": 23
+      },
+      "licences": ["CC0-1.0"],
+      "sources": ["Poly Haven"],
+      "examples": [
+        {
+          "name": "Concrete Cat Statue",
+          "picture": "objects/0.webp"
+        },
+        {
+          "name": "Vintage Grandfather Clock",
+          "picture": "objects/1.webp"
+        },
+        {
+          "name": "Coffee Table Round",
+          "picture": "objects/2.webp"
+        },
+        {
+          "name": "Photo Studio",
+          "picture": "objects/3.webp"
+        },
+        {
+          "name": "Rogland Clear Night",
+          "picture": "objects/4.webp"
+        }
+      ]
+    },
+    {
+      "id": "photographs",
+      "version": "1.0.0",
+      "name": "Photographs",
+      "url": "https://github.com/AbdullahXS/project-rune/releases/download/packs/photographs-1.0.0.runepack",
+      "bytes": 297368431,
+      "sha256": "a99d16a0405a9273529bc27052f2631025de2cf5bdef9f737674634e98361fd0",
+      "published": false,
+      "contents": {
+        "picture": 151
+      },
+      "licences": ["CC0-1.0"],
+      "sources": ["Wikimedia Commons"],
+      "examples": [
+        {
+          "name": "Speckled eggs",
+          "picture": "photographs/0.jpg"
+        },
+        {
+          "name": "Green fields",
+          "picture": "photographs/1.jpg"
+        },
+        {
+          "name": "Pine branch in snow",
+          "picture": "photographs/2.jpg"
+        },
+        {
+          "name": "Green hill",
+          "picture": "photographs/3.jpg"
+        },
+        {
+          "name": "Cloud",
+          "picture": "photographs/4.jpg"
+        }
+      ]
+    },
+    {
+      "id": "sounds",
+      "version": "1.0.0",
+      "name": "Sounds",
+      "url": "https://github.com/AbdullahXS/project-rune/releases/download/packs/sounds-1.0.0.runepack",
+      "bytes": 169537194,
+      "sha256": "9b22366789ec5cea4aed38b36d5d459582f1fc84524cd3ed2f8cf2f6dc3c777b",
+      "published": false,
+      "contents": {
+        "sound": 104
+      },
+      "licences": ["CC0-1.0", "Public domain"],
+      "sources": ["National Park Service", "Versilian Community Sample Library"],
+      "examples": [
+        {
+          "name": "Killdeer"
+        },
+        {
+          "name": "Ear Spring"
+        },
+        {
+          "name": "Gong, Loud"
+        },
+        {
+          "name": "Referee Whistle, Short"
+        },
+        {
+          "name": "Marimba, High C"
+        }
+      ]
+    },
+    {
+      "id": "textures",
+      "version": "1.0.0",
+      "name": "Surfaces",
+      "url": "https://github.com/AbdullahXS/project-rune/releases/download/packs/textures-1.0.0.runepack",
+      "bytes": 196640747,
+      "sha256": "c3c5e3f2c972130b5d10630e11ae38ac782c590ec17f115c2273b2b203fec392",
+      "published": false,
+      "contents": {
+        "texture": 75
+      },
+      "licences": ["CC0-1.0"],
+      "sources": ["Poly Haven"],
+      "examples": [
+        {
+          "name": "Wood Floor Worn",
+          "picture": "textures/0.webp"
+        },
+        {
+          "name": "Gravel Concrete",
+          "picture": "textures/1.webp"
+        },
+        {
+          "name": "Sandstone Blocks",
+          "picture": "textures/2.webp"
+        },
+        {
+          "name": "Aerial Rocks",
+          "picture": "textures/3.webp"
+        },
+        {
+          "name": "Floor Tiles 06",
+          "picture": "textures/4.webp"
+        }
+      ]
+    },
+    {
+      "id": "typefaces",
+      "version": "1.0.0",
+      "name": "Typefaces",
+      "url": "https://github.com/AbdullahXS/project-rune/releases/download/packs/typefaces-1.0.0.runepack",
+      "bytes": 60721765,
+      "sha256": "08eb058497c100179481e8176f1fbf5f323314cc4ef1e3db9fc76e4b3f9603ca",
+      "published": false,
+      "contents": {
+        "font": 116
+      },
+      "licences": ["OFL-1.1"],
+      "sources": ["Google Fonts"],
+      "examples": [
+        {
+          "name": "Instrument Serif Italic"
+        },
+        {
+          "name": "Roboto Serif Italic"
+        },
+        {
+          "name": "League Spartan"
+        },
+        {
+          "name": "Imperial Script"
+        },
+        {
+          "name": "Gilda Display"
+        }
+      ]
+    }
+  ]
+}

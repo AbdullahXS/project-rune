@@ -1,6 +1,9 @@
 import type { Composition, LayerOf, RuneDocument } from "@rune/document";
 import { useSession } from "../context.tsx";
 import { setOp } from "../edits.ts";
+import { ProxyLine } from "../film/ProxyLine.tsx";
+import { SoundFxSection } from "../film/SoundFx.tsx";
+import { TrackSection } from "../film/TrackSection.tsx";
 import { layerProps } from "../properties.ts";
 import { NumberField } from "../ValueFields.tsx";
 import { Line, PropLine, Section, Select, Toggle } from "./parts.tsx";
@@ -49,6 +52,7 @@ export function MediaSection({
           onChange={(id) => set("props.assetId", id, "Replace source")}
           disabled={layer.locked}
         />
+        {layer.type === "video" ? <ProxyLine doc={doc} assetId={props.assetId} /> : null}
         {seconds("offset", "From", "Start in the file")}
         <Line label="Speed">
           <NumberField
@@ -87,6 +91,8 @@ export function MediaSection({
           </Line>
         </Section>
       ) : null}
+      {layer.type === "video" ? <TrackSection doc={doc} comp={comp} layer={layer} /> : null}
+      {heard ? <SoundFxSection comp={comp} layer={layer} /> : null}
     </>
   );
 }

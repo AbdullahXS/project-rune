@@ -1,5 +1,6 @@
-import type { Composition, Layer, LayerOf, RuneDocument } from "@rune/document";
-import { numberAt } from "./interpolate.ts";
+import type { Composition, Layer, LayerOf, RuneDocument, SoundFx } from "@rune/document";
+import { bindExpressions, numberAt } from "./expression/values.ts";
+import { type TransitionSpan, transitionSpans } from "./transition.ts";
 
 /** What is heard and when. Pure data, so preview and export mix exactly the same. */
 export interface AudioClip {
@@ -16,6 +17,8 @@ export interface AudioClip {
   loop: boolean;
   /** Another clip goes on exactly where this one begins or ends: a cut nobody should hear. */
   joined?: { start: boolean; end: boolean };
+  /** Done to the sound before its volume. */
+  sound?: SoundFx;
   /** Volume at a composition time: keys, fades and nesting included. */
   gain(t: number): number;
 }
@@ -30,12 +33,34 @@ export function mediaTime(layer: MediaLayer, duration: number, t: number): numbe
   return time < duration - 1e-6 ? time : null;
 }
 
-const fade = (layer: MediaLayer, t: number) => {
-  const { fadeIn, fadeOut } = layer.props;
+/** How a clip crosses into its neighbours; a fade of its own does not apply on such a side. */
+interface Crossing {
+  arrive?: TransitionSpan;
+  leave?: TransitionSpan;
+}
+
+/** One file playing on over the cut: its two halves are the same sound and simply add up. */
+function carriesOn({ from: a, to: b }: TransitionSpan): boolean {
+  if (!a || !b || (a.type !== "video" && a.type !== "audio") || a.type !== b.type) return false;
+  const [p, q] = [a.props, b.props as typeof a.props];
+  const place = p.offset + (b.start - a.start) * p.speed;
+  return p.assetId === q.assetId && p.speed === q.speed && Math.abs(place - q.offset) < 1e-4;
+}
+
+const cross = (span: TransitionSpan, t: number, rising: boolean) => {
+  const x = Math.min(1, Math.max(0, (t - span.start) / (span.end - span.start)));
+  const k = rising ? x : 1 - x;
+  return carriesOn(span) ? k : Math.sin((k * Math.PI) / 2);
+};
+
+const fade = (layer: MediaLayer, t: number, { arrive, leave }: Crossing = {}) => {
+  const fadeIn = arrive ? 0 : layer.props.fadeIn;
+  const fadeOut = leave ? 0 : layer.props.fadeOut;
+  const crossed = (arrive ? cross(arrive, t, true) : 1) * (leave ? cross(leave, t, false) : 1);
   const rise = fadeIn > 0 ? Math.min(1, (t - layer.start) / fadeIn) : 1;
   const fall = fadeOut > 0 ? Math.min(1, (layer.end - t) / fadeOut) : 1;
   // Equal-power curve: two clips that cross-fade keep the same loudness.
-  return Math.sin((Math.max(0, Math.min(rise, fall)) * Math.PI) / 2);
+  return crossed * Math.sin((Math.max(0, Math.min(rise, fall)) * Math.PI) / 2);
 };
 
 /** Marks clips that carry on one another: same file, same speed, same place, same volume. */
@@ -55,6 +80,7 @@ function join(clips: AudioClip[]): AudioClip[] {
     const next = (starts.get(key(a, a.end)) ?? []).find(
       (b) =>
         !before.has(b) &&
+        JSON.stringify(a.sound) === JSON.stringify(b.sound) &&
         Math.abs(b.offset - place) < 1e-5 * a.speed + 1e-6 &&
         Math.abs(a.gain(a.end) - b.gain(b.start)) < 0.01,
     );
@@ -69,19 +95,30 @@ function join(clips: AudioClip[]): AudioClip[] {
 }
 
 /** Every sound of a composition, those inside nested compositions included. */
-export const audioClips = (doc: RuneDocument, comp: Composition): AudioClip[] =>
-  join(collect(doc, comp, 0));
+export function audioClips(doc: RuneDocument, comp: Composition): AudioClip[] {
+  bindExpressions(doc);
+  return join(collect(doc, comp, 0));
+}
 
 function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip[] {
   const layers = Object.values(comp.layers);
   const mattes = new Set(layers.flatMap((l) => (l.matte ? [l.matte.layerId] : [])));
   const solo = layers.some((l) => l.solo);
   const out: AudioClip[] = [];
+  const silent = (l: Layer) => l.hidden || mattes.has(l.id) || (solo && !l.solo);
+  const crossings = new Map<string, Crossing>();
+  for (const span of transitionSpans(comp)) {
+    // Out of nothing or into nothing only the picture changes; sound has its own fades.
+    if (!span.from || !span.to || silent(span.from) || silent(span.to)) continue;
+    crossings.set(span.from.id, { ...crossings.get(span.from.id), leave: span });
+    crossings.set(span.to.id, { ...crossings.get(span.to.id), arrive: span });
+  }
   for (const id of comp.layerOrder) {
     const layer = comp.layers[id] as Layer;
-    if (layer.hidden || mattes.has(id) || (solo && !layer.solo)) continue;
-    const from = Math.max(0, layer.start);
-    const to = Math.min(comp.duration, layer.end);
+    if (silent(layer)) continue;
+    const crossing = crossings.get(id) ?? {};
+    let from = Math.max(0, crossing.arrive?.start ?? layer.start);
+    const to = Math.min(comp.duration, crossing.leave?.end ?? layer.end);
     if (to <= from) continue;
     if (layer.type === "video" || layer.type === "audio") {
       const { props } = layer;
@@ -89,8 +126,11 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
       if (asset?.kind !== layer.type || props.muted) continue;
       if (asset.kind === "video" && !asset.storage.hasAudio) continue;
       const { duration } = asset.storage;
+      // A crossing may begin before the file does.
+      if (!props.loop) from = Math.max(from, layer.start - props.offset / props.speed);
       const offset = (from - layer.start) * props.speed + props.offset;
       const loop = props.loop ?? false;
+      if (to <= from) continue;
       const end = loop ? to : Math.min(to, from + (duration - offset) / props.speed);
       if (end <= from) continue;
       out.push({
@@ -98,10 +138,11 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
         assetId: asset.id,
         start: from,
         end,
-        offset: loop ? offset % duration : offset,
+        offset: loop ? ((offset % duration) + duration) % duration : offset,
         speed: props.speed,
         loop,
-        gain: (t) => numberAt(props.volume, t) * fade(layer, t),
+        ...(props.sound && { sound: props.sound }),
+        gain: (t) => numberAt(props.volume, t) * fade(layer, t, crossing),
       });
     } else if (layer.type === "comp" && depth < 32) {
       const nested = doc.compositions?.[layer.props.compId];

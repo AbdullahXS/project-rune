@@ -2,8 +2,8 @@ import { z } from "zod";
 import { ColorValueSchema, SafeHrefSchema, tokenRef } from "./primitives.ts";
 
 /** Longest text a node may hold, and the most formatted ranges in it. */
-export const MAX_TEXT = 10000;
-export const MAX_TEXT_RUNS = 500;
+export const MAX_TEXT = 100000;
+export const MAX_TEXT_RUNS = 5000;
 
 /**
  * Formatting of one range of a node's plain text. `start` and `end` are UTF-16 offsets, `end`

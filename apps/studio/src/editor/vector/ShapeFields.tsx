@@ -1,6 +1,6 @@
 /** The numbers of a shape, its line and its repetition. Used on the page and in the shape editor. */
 import type { LiveShape, VectorNode, VisualDNA } from "@rune/document";
-import { gradientCss } from "@rune/graphics";
+import { gradientCss, profileOf } from "@rune/graphics";
 import {
   ArrowRightLeft,
   Ban,
@@ -24,7 +24,9 @@ import { parseNumber, stepNumber } from "../inspector/units.ts";
 import { Amount } from "./Amount.tsx";
 import { colorOf } from "./Artwork.tsx";
 import { FillControls } from "./FillControls.tsx";
-import type { Paint, Repeat, StylePatch } from "./model.ts";
+import { isOpen, type Paint, type Repeat, type StylePatch } from "./model.ts";
+import { Choice } from "./Preview.tsx";
+import { WidthProfile } from "./WidthProfile.tsx";
 
 type Change = (live: LiveShape, label: string, key: string) => void;
 type Style = (patch: StylePatch, label: string, key?: string) => void;
@@ -427,13 +429,6 @@ function EndChoice({
   );
 }
 
-const TAPERS: [string, string, { start: number; end: number } | undefined][] = [
-  ["even", "Even", undefined],
-  ["both", "Both", { start: 0, end: 0 }],
-  ["start", "Start", { start: 0, end: 1 }],
-  ["end", "End", { start: 1, end: 0 }],
-];
-
 /** Everything about the line. `open` shapes also have ends. `scale` turns artwork units into pixels. */
 export function StrokeFields({
   node,
@@ -451,6 +446,9 @@ export function StrokeFields({
   const on = node.stroke !== undefined && node.stroke !== "none";
   const width = node.strokeWidth ?? 1;
   const dash = node.strokeDash;
+  const { brush } = node;
+  // Pens draw dashes; motifs are laid along the whole line.
+  const motif = brush !== undefined && brush.kind !== "pen";
   const cap = node.strokeLinecap ?? "round";
   const inWidths = (n: number) => Math.round((n / (width || 1)) * 100) / 100;
   const setDash = (pattern: number[] | undefined, key?: string) =>
@@ -459,12 +457,13 @@ export function StrokeFields({
         strokeDash: pattern?.map((n) => Math.min(1000, n * width)),
         // A dot is a dash without length: only round or square ends make it visible.
         ...(pattern?.includes(0) && cap === "butt" && { strokeLinecap: "round" }),
-        ...(pattern && { strokeTaper: undefined }),
+        // The older taper knows no dashes; as widths it does.
+        ...(pattern &&
+          node.strokeTaper && { strokeTaper: undefined, strokeProfile: profileOf(node) }),
       },
       "Change dashes",
       key,
     );
-  const taper = node.strokeTaper;
   const style =
     DASHES.find(([, , p]) => JSON.stringify(p) === JSON.stringify(dash?.map(inWidths)))?.[0] ??
     "custom";
@@ -507,32 +506,34 @@ export function StrokeFields({
               );
             }}
           />
-          <div className="sf-dashes" role="radiogroup" aria-label="Line style">
-            {DASHES.map(([id, label, pattern]) => (
-              <RacButton
-                key={id}
-                {...{ role: "radio", "aria-checked": style === id }}
-                className="sf-dash"
-                aria-label={label}
-                data-on={style === id || undefined}
-                onPress={() => setDash(pattern)}
-              >
-                <svg viewBox="0 0 48 12" aria-hidden>
-                  <line
-                    x1="4"
-                    x2="44"
-                    y1="6"
-                    y2="6"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeDasharray={pattern?.map((n) => n * 2.5).join(" ")}
-                  />
-                </svg>
-              </RacButton>
-            ))}
-          </div>
-          {dash ? (
+          {motif ? null : (
+            <div className="sf-dashes" role="radiogroup" aria-label="Line style">
+              {DASHES.map(([id, label, pattern]) => (
+                <Choice
+                  key={id}
+                  isOn={style === id}
+                  className="sf-dash"
+                  aria-label={label}
+                  data-on={style === id || undefined}
+                  onClick={() => setDash(pattern)}
+                >
+                  <svg viewBox="0 0 48 12" aria-hidden>
+                    <line
+                      x1="4"
+                      x2="44"
+                      y1="6"
+                      y2="6"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeDasharray={pattern?.map((n) => n * 2.5).join(" ")}
+                    />
+                  </svg>
+                </Choice>
+              ))}
+            </div>
+          )}
+          {dash && !motif ? (
             <Row>
               {dash.slice(0, 4).map((value, i) => (
                 <Exact
@@ -554,7 +555,7 @@ export function StrokeFields({
               ))}
             </Row>
           ) : null}
-          {open ? (
+          {open && !brush ? (
             <Row label="Ends">
               <EndChoice
                 at="start"
@@ -584,7 +585,7 @@ export function StrokeFields({
               />
             </Row>
           ) : null}
-          {open && (node.strokeStart || node.strokeEnd) ? (
+          {open && !brush && (node.strokeStart || node.strokeEnd) ? (
             <Amount
               label="End size"
               value={node.strokeEndSize ?? 4}
@@ -597,17 +598,19 @@ export function StrokeFields({
               onChange={(n) => onStyle({ strokeEndSize: n }, "End size", "end-size")}
             />
           ) : null}
-          <Segmented
-            label="Line caps"
-            value={cap}
-            options={[
-              { id: "butt", label: "Flat" },
-              { id: "round", label: "Round" },
-              { id: "square", label: "Square" },
-            ]}
-            onChange={(v) => onStyle({ strokeLinecap: v }, "Line caps")}
-          />
-          {node.type === "line" ? null : (
+          {brush ? null : (
+            <Segmented
+              label="Line caps"
+              value={cap}
+              options={[
+                { id: "butt", label: "Flat" },
+                { id: "round", label: "Round" },
+                { id: "square", label: "Square" },
+              ]}
+              onChange={(v) => onStyle({ strokeLinecap: v }, "Line caps")}
+            />
+          )}
+          {node.type === "line" || brush ? null : (
             <Segmented
               label="Line corners"
               value={node.strokeLinejoin ?? "round"}
@@ -619,43 +622,7 @@ export function StrokeFields({
               onChange={(v) => onStyle({ strokeLinejoin: v }, "Line corners")}
             />
           )}
-          {dash ? null : (
-            <Row label="Taper">
-              <Segmented
-                label="Taper"
-                value={
-                  TAPERS.find(([, , t]) => JSON.stringify(t) === JSON.stringify(taper))?.[0] ??
-                  "both"
-                }
-                options={TAPERS.map(([id, label]) => ({ id, label }))}
-                onChange={(id) =>
-                  onStyle({ strokeTaper: TAPERS.find((t) => t[0] === id)?.[2] }, "Taper line")
-                }
-              />
-            </Row>
-          )}
-          {taper ? (
-            <Row>
-              {(["start", "end"] as const).map((end) => (
-                <Exact
-                  key={end}
-                  label={`Width at the ${end}`}
-                  prefix={end === "start" ? "Start" : "End"}
-                  unit="%"
-                  value={taper[end] * 100}
-                  min={0}
-                  max={100}
-                  onCommit={(v) =>
-                    onStyle(
-                      { strokeTaper: { ...taper, [end]: v / 100 } },
-                      "Taper line",
-                      `taper-${end}`,
-                    )
-                  }
-                />
-              ))}
-            </Row>
-          ) : null}
+          <WidthProfile node={node} onStyle={onStyle} />
         </>
       ) : null}
     </>
@@ -817,9 +784,4 @@ export function RepeatFields({
       ) : null}
     </>
   );
-}
-
-/** Whether the outline has ends that can carry an arrow. */
-export function isOpen(node: VectorNode): boolean {
-  return node.type === "line" || (node.type === "path" && !node.live && !/z\s*$/i.test(node.d));
 }

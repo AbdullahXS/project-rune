@@ -1,0 +1,155 @@
+.lai-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap, 6px);
+}
+.lai-tools > button {
+  flex: 1 1 auto;
+}
+.lai-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+}
+.lai-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--fill);
+}
+.lai-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-fill);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lai-bar[data-unknown] span {
+    animation: lai-wait 1.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes lai-wait {
+  to {
+    transform: translateX(233%);
+  }
+}
+.lai-label,
+.lai-small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.lai-files {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.lai-form {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+}
+.lai-models {
+  display: grid;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.lai-models li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.lai-models li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lai-models strong {
+  font-weight: 600;
+}
+.lai-models a {
+  color: var(--accent);
+}
+.lai-cut {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.lai-cut-tools,
+.lai-cut-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lai-cut-tools > :last-child {
+  margin-left: auto;
+}
+.lai-cut-foot {
+  min-height: 44px;
+}
+.lai-cut-foot > * {
+  flex: 0 1 280px;
+}
+.lai-stage {
+  display: grid;
+  place-items: center;
+}
+.lai-canvas {
+  position: relative;
+  width: min(100%, calc(56vh * var(--shape)));
+  overflow: hidden;
+  background: repeating-conic-gradient(#8c8c8c 0 25%, #b4b4b4 0 50%) 0 0 / 20px 20px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.lai-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lai-canvas:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.lai-cursor {
+  position: absolute;
+  aspect-ratio: 1;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.lai-cues {
+  display: grid;
+  gap: 4px;
+  max-height: 50vh;
+  margin: 8px 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.lai-cues li {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: start;
+  gap: 10px;
+}
+.lai-cues li > span {
+  padding-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.lai-cues textarea {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  resize: none;
+}

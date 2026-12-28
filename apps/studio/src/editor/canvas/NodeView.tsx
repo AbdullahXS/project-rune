@@ -2,10 +2,20 @@ import {
   buttonIconClass,
   compileMotion,
   compileNodeCss,
+  initialNode,
+  isGenerated,
+  madeOf,
+  modeDeclarations,
   nodeClass,
   pictureGeometry,
 } from "@rune/compiler";
-import { applyOverride, type InstanceOverride, type RuneNode, styleAssetIds } from "@rune/document";
+import {
+  applyOverride,
+  conditionsOf,
+  type InstanceOverride,
+  type RuneNode,
+  styleAssetIds,
+} from "@rune/document";
 import {
   type ElementType,
   memo,
@@ -14,6 +24,8 @@ import {
   useLayoutEffect,
   useMemo,
 } from "react";
+import { MadeView } from "../editorial/MadeView.tsx";
+import { useShown } from "../editorial/shown.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { RichText } from "../text/rich-view.tsx";
 import { CanvasEnvContext } from "./env.ts";
@@ -55,13 +67,45 @@ interface Host {
   label: string | undefined;
   /** The instance to select, when it sits directly on the page. */
   selectId: string | null;
+  /** Those instance nodes, innermost first. */
+  ids: readonly string[];
 }
+
+/** The declarations of the node's modes. Only nodes with modes follow the design system. */
+function useModes(node: RuneNode | undefined): string {
+  const store = useEditorStore();
+  const own = node?.modes !== undefined;
+  const dna = useEditor((s) => (own ? s.doc.dna : undefined));
+  const groups = useEditor((s) => (own ? s.doc.modeGroups : undefined));
+  const root = useEditor((s) =>
+    own && node.type === "instance"
+      ? s.doc.nodes[s.doc.components?.[node.props.componentId]?.rootId ?? ""]?.style
+      : undefined,
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these stand for the parts of the document used
+  return useMemo(
+    () => (own ? modeDeclarations(store.getState().doc, node).join(";") : ""),
+    [node, own, dna, groups, root, store],
+  );
+}
+
+/** The first values of the variables that a node shows or asks for, as a key to compare. */
+const boundValues = (
+  doc: { variables?: Record<string, { value: unknown }> | undefined },
+  node: RuneNode,
+) => {
+  if (!node.bind) return "";
+  const ids = conditionsOf(node).flatMap((c) => c.tests.map((t) => t.variable));
+  if (node.bind.text) ids.push(node.bind.text);
+  return JSON.stringify(ids.map((id) => doc.variables?.[id]?.value));
+};
 
 function useNodeCss(node: RuneNode | undefined) {
   const env = useContext(CanvasEnvContext)!;
   const breakpoints = useEditor((s) => s.doc.settings.breakpoints);
   const intensity = useEditor((s) => s.doc.dna.motion.intensity);
   const store = useEditorStore();
+  const modes = useModes(node);
   const id = node?.id;
   const bg = node ? Object.values(node.style).flatMap(styleAssetIds) : undefined;
   const bgUrls = bg?.map((a) => (a ? env.urls.get(a) : "")).join("|") ?? "";
@@ -73,6 +117,7 @@ function useNodeCss(node: RuneNode | undefined) {
     const { hidden: _hidden, ...shown } = node;
     const css = compileNodeCss(shown as RuneNode, {
       breakpoints,
+      modes: () => (modes ? [modes] : []),
       assetUrl: (a) => env.urls.get(a),
       node: (nodeId) => store.getState().doc.nodes[nodeId],
       assetSize: (a) => {
@@ -85,7 +130,7 @@ function useNodeCss(node: RuneNode | undefined) {
       ? compileMotion(store.getState().doc, [node.id], { mode: "canvas" }).css
       : "";
     env.styles.set(node.id, motion ? `${css}\n${motion}` : css);
-  }, [node, breakpoints, intensity, bgUrls, env.styles]);
+  }, [node, breakpoints, intensity, bgUrls, modes, env.styles]);
 }
 
 /** Same box the compiler's renderer draws for an image or shape with nothing to show. */
@@ -116,17 +161,27 @@ export const NodeView = memo(function NodeView({
   instance?: Instance | undefined;
   host?: Host | undefined;
 }): ReactNode {
-  const stored = useEditor((s) => s.doc.nodes[id]);
-  useNodeCss(stored);
+  const stored = useShown(({ doc }) => doc.nodes[id]);
+  const generated = isGenerated(stored);
+  useNodeCss(generated ? undefined : stored);
+  const store = useEditorStore();
+  useEditor((s) => (stored?.bind ? boundValues(s.doc, stored) : ""));
   if (!stored) return null;
-  const node = instance ? applyOverride(stored, instance.overrides?.[id]) : stored;
+  if (generated) return <MadeView id={id} />;
+  const node = initialNode(
+    store.getState().doc,
+    instance ? applyOverride(stored, instance.overrides?.[id]) : stored,
+  );
   if (node.hidden) return null;
   if (node.type === "instance") return <InstanceView node={node} scope={instance} host={host} />;
 
   // Markup matches the compiler's renderer: inside an instance, nodes carry `data-rune-part`
   // and only the component root can be selected, as the instance.
+  const made = madeOf(node);
+  const own = [nodeClass(id), ...(made?.classes ?? [])].join(" ");
   const attrs: Record<string, string> = {
-    className: host ? `${nodeClass(id)} ${host.classes}` : nodeClass(id),
+    ...made?.attrs,
+    className: host ? `${own} ${host.classes}` : own,
   };
   if (host?.selectId) attrs["data-rune-id"] = host.selectId;
   if (instance) {
@@ -295,7 +350,18 @@ function InstanceView({
   const label = node.a11y?.label;
   const classes = host ? `${own} ${host.classes}` : own;
   const selectId = scope ? (host?.selectId ?? null) : node.id;
-  const next = useMemo<Host>(() => ({ classes, label, selectId }), [classes, label, selectId]);
+  const env = useContext(CanvasEnvContext)!;
+  const outer = host?.ids;
+  const ids = useMemo(() => [node.id, ...(outer ?? [])], [node.id, outer]);
+  const next = useMemo<Host>(
+    () => ({ classes, label, selectId, ids }),
+    [classes, label, selectId, ids],
+  );
+  // Another component brings its own styles, which must not beat those of the place it goes to.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the component is what matters
+  useLayoutEffect(() => {
+    for (const id of ids) env.styles.raise(id);
+  }, [ids, componentId, env.styles]);
   if (!component || seen?.includes(componentId)) return null;
   return <NodeView id={component.rootId} instance={instance} host={next} />;
 }

@@ -155,6 +155,8 @@ export function insertNode(
     assetOps?: Operation[];
     /** Artwork to place instead of the drawn shape; added to the project in the same step. */
     vector?: Asset;
+    /** What it shows, for people who cannot see it. */
+    label?: string;
   } = {},
 ): string | null {
   const state = store.getState();
@@ -197,7 +199,15 @@ export function insertNode(
   } else if (sized && (kind === "frame" || kind === "section")) {
     base.minHeight = Math.round(size.h);
   }
-  const node: NodeSpec = { ...spec, id, style: { base: base as never } };
+  const node: NodeSpec = {
+    ...spec,
+    id,
+    style: { base: base as never },
+    // A picture is described by its alt text; everything else by its label.
+    ...(options.label && {
+      a11y: kind === "image" ? { alt: options.label } : { label: options.label },
+    }),
+  };
 
   if (containerId) {
     const container = state.doc.nodes[containerId]!;

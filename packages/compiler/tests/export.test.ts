@@ -16,6 +16,7 @@ import {
   validateExport,
 } from "../src/index.ts";
 import { apply, assets, HOSTILE, richDocument } from "./fixture.ts";
+import { interactiveDocument } from "./interactive-fixture.ts";
 
 const template = (id: string) =>
   createFromTemplate(id, {
@@ -166,6 +167,7 @@ describe("exportReact", () => {
       rich: rich.files,
       template: exportReact(template("local-business")).files,
       formatted: exportReact(formatted, { assets }).files,
+      interactive: exportReact(interactiveDocument()).files,
     });
   }, 120_000);
 });

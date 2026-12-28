@@ -1,8 +1,10 @@
 import type { Vec2 } from "@rune/document";
 import { objectMatrix } from "@rune/motion";
-import { Grid2x2, Maximize, Minus, Plus } from "lucide-react";
+import { Activity, Grid2x2, Maximize, Minus, Plus } from "lucide-react";
 import {
+  lazy,
   type PointerEvent as ReactPointerEvent,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -12,7 +14,9 @@ import { Button as RacButton } from "react-aria-components";
 import { IconButton, Menu, MenuItem } from "../ui/primitives.tsx";
 import { SafeAreas } from "../workspaces/SafeAreas.tsx";
 import { useComposition, useSession, useStillTime, useView } from "./context.tsx";
+import { useProxies } from "./film/proxies.ts";
 import { drag } from "./gesture.ts";
+import { linkStage } from "./mesh/stage-link.ts";
 import { type Guide, moveDrag, type Screen, StageOverlay, toScreen } from "./StageOverlay.tsx";
 import { sceneOf, toSceneTime, withScenes } from "./scene/bind.ts";
 import { dollyOrbit, panOrbit, startOrbit, turnOrbit, viewedDoc } from "./scene/orbit.ts";
@@ -23,12 +27,15 @@ import { stageModel } from "./stage-model.ts";
 import { useRenderer } from "./use-renderer.ts";
 import type { Quality } from "./view-store.ts";
 
+const ScopesPanel = lazy(() => import("./film/ScopesPanel.tsx"));
 const QUALITY: Record<Quality, string> = {
   auto: "Auto",
   full: "Full",
   half: "Half",
   quarter: "Quarter",
 };
+const MeshLayer = lazy(async () => ({ default: (await import("./mesh/index.ts")).MeshLayer }));
+const MeshTools = lazy(async () => ({ default: (await import("./mesh/index.ts")).MeshTools }));
 const MIN_ZOOM = 0.02;
 const MAX_ZOOM = 16;
 
@@ -40,6 +47,9 @@ export function Stage() {
   const zoom = useView((s) => s.zoom);
   const pan = useView((s) => s.pan);
   const grid = useView((s) => s.grid);
+  const scopes = useView((s) => s.scopes);
+  const proxies = useProxies((s) => s.shown);
+  const anyProxy = useProxies((s) => [...s.of.values()].some((p) => p.is === "ready"));
   const quality = useView((s) => s.quality);
   const selected = useView((s) => s.layers);
   const pathEdit = useView((s) => s.pathEdit);
@@ -51,6 +61,7 @@ export function Stage() {
   const orbit = useView((s) => s.orbit);
   useView((s) => s.objects);
   useView((s) => s.tool);
+  const meshEdit = useView((s) => s.meshEdit);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 800, height: 450 });
@@ -94,6 +105,12 @@ export function Stage() {
     const shown = seen === doc ? comp : withScenes(seen, seen.compositions?.[comp.id] ?? comp);
     return stageModel(engine, seen, shown, time, families);
   }, [engine, doc, comp, time, families, orbit, selected]);
+  if (renderer && model) {
+    linkStage(session, {
+      renderer,
+      scene: (id) => sightOf(model.frame(id))?.frame ?? null,
+    });
+  }
   const primary = comp.layers[selected.at(-1) ?? ""];
   const sceneStage = (): SceneStage | null => {
     const layer = session.comp().layers[session.view.getState().layers.at(-1) ?? ""];
@@ -254,7 +271,7 @@ export function Stage() {
               model={model}
               doc={doc}
               screen={screen}
-              selected={selected}
+              selected={meshEdit ? [] : selected}
               pathEdit={pathEdit}
               point={point}
               pointer={pointer}
@@ -271,6 +288,11 @@ export function Stage() {
             );
           })}
         </svg>
+        {meshEdit && !playing ? (
+          <Suspense fallback={null}>
+            <MeshLayer stage={sceneStage()} screen={(p) => toScreen(screen, p)} {...size} />
+          </Suspense>
+        ) : null}
       </div>
       {problem ? (
         <p className="comp-notice" role="alert">
@@ -285,7 +307,18 @@ export function Stage() {
           Missing: {missing.join(", ")}
         </p>
       ) : null}
-      {primary?.type === "scene" ? <SceneTools layer={primary} start={freeView} /> : null}
+      {scopes ? (
+        <Suspense fallback={null}>
+          <ScopesPanel />
+        </Suspense>
+      ) : null}
+      {meshEdit ? (
+        <Suspense fallback={null}>
+          <MeshTools />
+        </Suspense>
+      ) : primary?.type === "scene" ? (
+        <SceneTools layer={primary} start={freeView} />
+      ) : null}
       <div className="comp-zoom" role="toolbar" aria-label="View">
         <IconButton icon={Minus} label="Zoom out" onPress={() => zoomTo(scale / 1.25)} />
         <Menu
@@ -313,6 +346,12 @@ export function Stage() {
           aria-pressed={grid}
           onPress={() => session.view.getState().set({ grid: !grid })}
         />
+        <IconButton
+          icon={Activity}
+          label="Scopes"
+          aria-pressed={scopes}
+          onPress={() => session.view.getState().set({ scopes: !scopes })}
+        />
         <Menu
           trigger={
             <RacButton className="btn btn-ghost" aria-label="Preview quality">
@@ -325,6 +364,11 @@ export function Stage() {
               {QUALITY[q]}
             </MenuItem>
           ))}
+          {anyProxy ? (
+            <MenuItem id="proxies" onAction={() => useProxies.setState({ shown: !proxies })}>
+              {proxies ? "Show original footage" : "Show proxies"}
+            </MenuItem>
+          ) : null}
         </Menu>
       </div>
     </div>

@@ -205,8 +205,8 @@ test("line: arrowheads, taper and outline paint the same thing", async ({ page }
   await editor.getByRole("button", { name: /^Line end:/ }).click();
   await page.getByRole("menuitem", { name: "No end" }).click();
   await editor
-    .getByRole("radiogroup", { name: "Taper" })
-    .getByText("Start", { exact: true })
+    .getByRole("radiogroup", { name: "Widths" })
+    .getByRole("radio", { name: "Thin start" })
     .click();
   // Pointed at the start, full at the end.
   await expect.poll(() => art.ink([24, 133], [80, 130], [136, 133])).toEqual([false, true, true]);

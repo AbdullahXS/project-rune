@@ -1,5 +1,6 @@
 import type { VectorAsset, VectorNode } from "@rune/document";
 import { cubicPoint } from "./anchors.ts";
+import { shownChildren } from "./blend.ts";
 import {
   applyMatrix,
   IDENTITY,
@@ -13,6 +14,7 @@ import {
   translation,
 } from "./matrix.ts";
 import { type Cubic, parsePath, type Segment, serializePath, toCubicSubpaths } from "./path.ts";
+import { widestOf } from "./stroke-profile.ts";
 
 export interface Rect {
   x: number;
@@ -102,6 +104,8 @@ export function toPathNode(node: Leaf): Extract<VectorNode, { type: "path" }> {
     "strokeEnd",
     "strokeEndSize",
     "strokeTaper",
+    "strokeProfile",
+    "brush",
     "transform",
   ] as const) {
     if (node[key] !== undefined) out[key] = node[key];
@@ -182,9 +186,8 @@ export function bounds(
   const rects: Rect[] = [];
   for (const copy of copyMatrices(node, asset)) {
     const placed = multiply(m, copy);
-    for (const id of node.children) {
-      const child = asset.nodes[id];
-      if (!child || child.hidden) continue;
+    for (const child of shownChildren(node, asset)) {
+      if (child.hidden) continue;
       const r = bounds(child, asset, placed);
       if (r) rects.push(r);
     }
@@ -255,6 +258,8 @@ export function assetBounds(asset: VectorAsset): Rect | null {
 }
 
 interface Placed {
+  /** The shape to choose: steps of a blend stand for its first shape. */
+  id: string;
   node: Leaf;
   matrix: Matrix;
   fill: boolean;
@@ -273,9 +278,9 @@ function placedLeaves(asset: VectorAsset): Placed[] {
     width: number;
     rule: "nonzero" | "evenodd";
   }
-  const visit = (id: string, up: Inherited) => {
-    const node = asset.nodes[id];
-    if (!node || node.hidden || path.has(id)) return;
+  const visit = (node: VectorNode | undefined, up: Inherited, first?: string) => {
+    if (!node || node.hidden || path.has(node.id)) return;
+    const { id } = node;
     const own: Inherited = {
       matrix: multiply(up.matrix, matrixOf(node.transform)),
       fill: node.fill ?? up.fill,
@@ -288,31 +293,43 @@ function placedLeaves(asset: VectorAsset): Placed[] {
         path.add(id);
         for (const copy of copyMatrices(node, asset)) {
           const placed = { ...own, matrix: multiply(own.matrix, copy) };
-          for (const child of node.children) visit(child, placed);
+          for (const child of shownChildren(node, asset)) {
+            visit(child, placed, node.children[0]);
+          }
         }
         path.delete(id);
         return;
       }
     }
     out.push({
+      id: asset.nodes[id] ? id : (first ?? id),
       node: node.type === "group" ? combinedPath(node) : node,
       matrix: own.matrix,
       fill: own.fill !== "none" && node.type !== "line",
-      stroke: own.stroke !== undefined && own.stroke !== "none" ? own.width : null,
+      stroke: own.stroke !== undefined && own.stroke !== "none" ? own.width * widestOf(node) : null,
       rule: own.rule,
     });
   };
   for (const id of asset.rootIds) {
-    visit(id, { matrix: IDENTITY, fill: undefined, stroke: undefined, width: 1, rule: "nonzero" });
+    visit(asset.nodes[id], {
+      matrix: IDENTITY,
+      fill: undefined,
+      stroke: undefined,
+      width: 1,
+      rule: "nonzero",
+    });
   }
   return out;
 }
 
 /** Leaf ids from topmost to bottommost: the order a click should try them. */
-export const hitOrder = (asset: VectorAsset): string[] =>
-  placedLeaves(asset)
-    .map((p) => p.node.id)
-    .reverse();
+export const hitOrder = (asset: VectorAsset): string[] => [
+  ...new Set(
+    placedLeaves(asset)
+      .map((p) => p.id)
+      .reverse(),
+  ),
+];
 
 function distanceToSegment(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
@@ -327,7 +344,7 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
 export function hitTest(asset: VectorAsset, point: Point, tolerance = 2): string | null {
   const leaves = placedLeaves(asset);
   for (let i = leaves.length - 1; i >= 0; i--) {
-    const { node, matrix, fill, stroke, rule } = leaves[i] as Placed;
+    const { id, node, matrix, fill, stroke, rule } = leaves[i] as Placed;
     const inverse = invert(matrix);
     if (!inverse) continue;
     // Signed ray crossings across all subpaths, so that holes follow the node's fill rule.
@@ -355,7 +372,7 @@ export function hitTest(asset: VectorAsset, point: Point, tolerance = 2): string
       }
     }
     const inside = rule === "evenodd" ? crossings % 2 === 1 : winding !== 0;
-    if ((fill && inside) || ((stroke !== null || !fill) && near)) return node.id;
+    if ((fill && inside) || ((stroke !== null || !fill) && near)) return id;
   }
   return null;
 }

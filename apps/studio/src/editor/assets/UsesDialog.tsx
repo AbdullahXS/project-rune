@@ -11,7 +11,7 @@ import { run } from "../commands.ts";
 import { componentOf } from "../quality/model.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { ArtPreview } from "../vector/Preview.tsx";
-import { ACCEPT } from "./asset-commands.ts";
+import { ACCEPT, isMask } from "./asset-commands.ts";
 import { PlaceThumb } from "./PlaceThumb.tsx";
 import { type Place, placesOf, swapOps } from "./uses.ts";
 import "./uses.css";
@@ -34,7 +34,8 @@ export function UsesDialog({ assetId, onClose }: { assetId: string; onClose: () 
         (a) =>
           a.kind === asset?.kind &&
           a.id !== assetId &&
-          !(a.kind === "image" && a.edit && doc.assets[a.edit.source]),
+          !(a.kind === "image" && a.edit && doc.assets[a.edit.source]) &&
+          !isMask(a.id, doc.assets),
       ),
     ],
     [doc.assets, asset, assetId, uploaded],

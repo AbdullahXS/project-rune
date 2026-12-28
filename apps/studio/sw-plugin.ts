@@ -3,6 +3,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 
+/** Large and only for some people: kept when first used, not fetched with the application. */
+const LATER = /\/ort-wasm[^/]*\.wasm$/;
+
 /** Emits `sw.js` with the list of built files, versioned by their contents. */
 export function serviceWorker(): Plugin {
   return {
@@ -31,13 +34,15 @@ export function serviceWorker(): Plugin {
       const files = [
         ...new Set(["/index.html", ...[...names, ...copied].map((name) => `/${name}`)]),
       ];
+      const later = files.filter((name) => LATER.test(name));
       const version = hash.digest("hex").slice(0, 16);
       this.emitFile({
         type: "asset",
         fileName: "sw.js",
         source: template
           .replace("__VERSION__", version)
-          .replace("self.__FILES__", JSON.stringify(files)),
+          .replace("self.__FILES__", JSON.stringify(files.filter((name) => !LATER.test(name))))
+          .replace("self.__LATER__", JSON.stringify(later)),
       });
     },
   };

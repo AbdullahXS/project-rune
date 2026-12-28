@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { AssetSchema } from "./assets.ts";
+import { ComponentSetIdSchema, ComponentSetSchema } from "./component-sets.ts";
 import { CompositionIdSchema, CompositionSchema } from "./composition.ts";
 import { VisualDNASchema } from "./dna.ts";
+import { DataTableSchema, FlowIdSchema, FlowSchema, pageEditorialShape } from "./editorial.ts";
+import { OverlaySchema, VariableIdSchema, VariableSchema } from "./interactions.ts";
+import { ModeGroupIdSchema, ModeGroupSchema } from "./modes.ts";
 import { NodeSchema } from "./nodes.ts";
 import {
   AssetIdSchema,
@@ -62,6 +66,8 @@ export const PageSchema = z.strictObject({
   position: PagePositionSchema.optional(),
   /** What the speaker says while this page is shown. Never part of an export. */
   notes: z.string().max(20_000).optional(),
+  overlay: OverlaySchema.optional(),
+  ...pageEditorialShape,
 });
 export type Page = z.infer<typeof PageSchema>;
 
@@ -107,8 +113,13 @@ export const DocumentSchema = z.strictObject({
   nodes: z.record(NodeIdSchema, NodeSchema),
   assets: z.record(AssetIdSchema, AssetSchema),
   components: z.record(ComponentIdSchema, ComponentSchema).optional(),
+  componentSets: z.record(ComponentSetIdSchema, ComponentSetSchema).optional(),
+  modeGroups: z.record(ModeGroupIdSchema, ModeGroupSchema).optional(),
+  variables: z.record(VariableIdSchema, VariableSchema).optional(),
   compositions: z.record(CompositionIdSchema, CompositionSchema).optional(),
   scenes: z.record(SceneIdSchema, SceneSchema).optional(),
+  flows: z.record(FlowIdSchema, FlowSchema).optional(),
+  data: DataTableSchema.optional(),
 });
 
 export type RuneDocument = z.infer<typeof DocumentSchema>;

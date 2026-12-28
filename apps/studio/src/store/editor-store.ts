@@ -92,7 +92,11 @@ export interface EditorState {
   saveState: SaveState;
   /** Why the last save failed, while `saveState` is "error". */
   saveProblem: Problem | null;
-  dispatch(ops: Operation[], meta: { label: string; coalesceKey?: string }): CommitResult;
+  dispatch(
+    ops: Operation[],
+    /** `actor: "ai"` for a proposal the person accepted: locked elements then refuse it. */
+    meta: { label: string; coalesceKey?: string; actor?: "ai" },
+  ): CommitResult;
   undo(): void;
   redo(): void;
   select(id: string | null): void;
@@ -223,13 +227,14 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       dispatch(ops, meta) {
         const gesture = meta.coalesceKey === undefined ? null : currentGesture();
         // Escape took this drag back; what is left of it changes nothing.
-        const result = commit(get().doc, gesture?.cancelled ? [] : ops, { actor: "user" });
+        const actor = meta.actor ?? "user";
+        const result = commit(get().doc, gesture?.cancelled ? [] : ops, { actor });
         if (!result.ok) return result;
         if (result.patches.length === 0) return result;
         const key = gesture ? `${meta.coalesceKey}#${gesture.id}` : meta.coalesceKey;
         const entry: HistoryEntry = {
           label: meta.label,
-          actor: "user",
+          actor,
           patches: result.patches,
           inversePatches: result.inversePatches,
           at: now(),

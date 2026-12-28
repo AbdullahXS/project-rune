@@ -62,18 +62,21 @@ export function wrapText(
 
 /** `align` is relative to x = 0, or to the box from 0 to `width` when one is set. */
 export function placeLines(
-  content: Pick<TextContent, "size" | "leading" | "align" | "width">,
+  content: Pick<TextContent, "size" | "leading" | "align" | "width" | "fromBottom">,
   lines: string[],
   measure: (s: string) => number,
 ): TextLine[] {
+  const first = content.fromBottom ? 1 - lines.length : 0;
   const share = content.align === "center" ? 0.5 : content.align === "right" ? 1 : 0;
   return lines.map((text, i) => {
     const width = text ? measure(text) : 0;
     return {
       text,
       width,
-      x: ((content.width ?? 0) - width) * share,
-      y: i * content.size * content.leading,
+      x:
+        ((content.width ?? 0) - width) * share +
+        (content.fromBottom ? -(content.width ?? 0) / 2 : 0),
+      y: (first + i) * content.size * content.leading,
     };
   });
 }
@@ -141,10 +144,20 @@ export function layoutText(
   const metrics = ctx.measureText("Hg");
   const ascent = metrics.fontBoundingBoxAscent || content.size * 0.9;
   const descent = metrics.fontBoundingBoxDescent || content.size * 0.25;
+  const top = lines[0]?.y ?? 0;
   const last = lines.at(-1)?.y ?? 0;
-  const left = content.width !== undefined ? 0 : Math.min(0, ...lines.map((l) => l.x));
-  const right = content.width ?? Math.max(0, ...lines.map((l) => l.x + l.width));
-  const box = { x: left, y: -ascent, width: right - left, height: last + ascent + descent };
+  const side = content.fromBottom ? -(content.width ?? 0) / 2 : 0;
+  const left = content.width !== undefined ? side : Math.min(0, ...lines.map((l) => l.x));
+  const right =
+    content.width !== undefined
+      ? side + content.width
+      : Math.max(0, ...lines.map((l) => l.x + l.width));
+  const box = {
+    x: left,
+    y: top - ascent,
+    width: right - left,
+    height: last - top + ascent + descent,
+  };
   let [x0, y0, x1, y1] = [box.x, box.y, box.x + box.width, box.y + box.height];
   for (const l of lines) {
     const m = ctx.measureText(l.text);

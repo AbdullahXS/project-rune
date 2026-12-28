@@ -1,5 +1,6 @@
 import { current, isDraft } from "immer";
 import { z } from "zod";
+import { tidyFlows } from "../editorial/flows.ts";
 import { checkIntegrity } from "../integrity.ts";
 import { loadDocument } from "../migrate.ts";
 import type { RuneDocument } from "../schema/document.ts";
@@ -16,6 +17,8 @@ import {
   plainCopy,
   subtreeIds,
 } from "./core.ts";
+import { tidyParents } from "./editorial-ops.ts";
+import { bringVariables, dropOverlay } from "./interaction-ops.ts";
 
 type Entries = Record<string, unknown>;
 
@@ -49,6 +52,18 @@ function restoreAll(draft: DocDraft, from: RuneDocument): void {
     draft.components ??= {};
     become(draft.components, from.components);
   } else delete draft.components;
+  for (const key of ["componentSets", "modeGroups", "variables"] as const) {
+    const then = from[key];
+    if (!then) delete draft[key];
+    else {
+      draft[key] ??= {};
+      become(draft[key] as Entries, then);
+    }
+  }
+  for (const key of ["flows", "data"] as const) {
+    if (!from[key]) delete draft[key];
+    else if (!same(draft[key], from[key])) Object.assign(draft, { [key]: plainCopy(from[key]) });
+  }
   if (!same(draft.pageOrder, from.pageOrder)) draft.pageOrder = [...from.pageOrder];
   become(draft.settings as Entries, from.settings);
   // The project itself stays the same one: its age is not part of a version.
@@ -118,6 +133,7 @@ function bringTree(draft: DocDraft, from: RuneDocument, rootId: string, ctx: OpC
     return node;
   });
   bringNeeds(draft, from, nodes);
+  bringVariables(draft, from, nodes);
 }
 
 function restoreNode(draft: DocDraft, from: RuneDocument, nodeId: string, ctx: OpContext): void {
@@ -165,6 +181,7 @@ function restorePage(draft: DocDraft, from: RuneDocument, pageId: string, ctx: O
     page.slug = `${base}-${n}`;
   }
   draft.pages[pageId] = page;
+  if (!page.overlay) dropOverlay(draft, pageId);
   bringTree(draft, from, old.rootId, ctx);
   bringNeeds(draft, from, page);
   if (!draft.pageOrder.includes(pageId)) {
@@ -192,6 +209,8 @@ export const versionRestore = defineOp({
     if (p.nodeId) restoreNode(draft, loaded.doc, p.nodeId, ctx);
     else if (p.pageId) restorePage(draft, loaded.doc, p.pageId, ctx);
     else return restoreAll(draft, loaded.doc);
+    tidyFlows(draft);
+    tidyParents(draft);
     const issue = checkIntegrity(plainCopy(asDoc(draft)))[0];
     if (issue) throw new OpError("INVALID_RESULT", issue.message, issue.path);
   },

@@ -19,6 +19,7 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from "three";
+import { pictureSky, type Sky } from "../trace/sky.ts";
 import type { RenderAssets } from "../types.ts";
 import { readLight } from "./light-file.ts";
 import { type Panel, type Preset, panelAxes, STUDIO_SETS, shown } from "./studio-sets.ts";
@@ -65,6 +66,9 @@ export interface Surroundings {
 
 interface Picture {
   data: DataTexture;
+  bottomUp: boolean;
+  /** Made when paths are traced to it. */
+  table?: Sky;
   sky: number;
 }
 
@@ -122,7 +126,11 @@ export class Environments {
       data.minFilter = data.magFilter = LinearFilter;
       data.flipY = !bottomUp;
       data.needsUpdate = true;
-      this.pictures.set(sha, { data, sky: skyOf(read as Parameters<typeof skyOf>[0], bottomUp) });
+      this.pictures.set(sha, {
+        data,
+        bottomUp,
+        sky: skyOf(read as Parameters<typeof skyOf>[0], bottomUp),
+      });
       return true;
     } catch {
       return false;
@@ -147,6 +155,24 @@ export class Environments {
     }
     entry.used = this.frame;
     return { texture: entry.target.texture, sky: entry.sky };
+  }
+
+  /** A loaded picture as a table to aim light paths with. */
+  sky(doc: RuneDocument, source: Source): Sky | null {
+    const picture = source.kind === "asset" ? this.pictures.get(shaOf(doc, source.assetId)) : null;
+    if (!picture) return null;
+    const { data, bottomUp } = picture;
+    const {
+      width,
+      height,
+      data: values,
+    } = data.image as unknown as {
+      width: number;
+      height: number;
+      data: ArrayLike<number>;
+    };
+    picture.table ??= pictureSky({ data: values, width, height, type: data.type, bottomUp });
+    return picture.table;
   }
 
   private studio(pmrem: PMREMGenerator, preset: Preset) {

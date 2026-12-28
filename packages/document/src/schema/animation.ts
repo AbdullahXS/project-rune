@@ -5,7 +5,7 @@ import { ColorValueSchema } from "./primitives.ts";
 export const TimeSchema = z.number().min(-3600).max(36000);
 
 /** Handle of the easing curve between two keys, normalised to the segment. y may overshoot. */
-const HandleSchema = z.tuple([z.number().min(0).max(1), z.number().min(-10).max(10)]);
+export const HandleSchema = z.tuple([z.number().min(0).max(1), z.number().min(-10).max(10)]);
 
 export const Vec2Schema = z.tuple([z.number().min(-1e6).max(1e6), z.number().min(-1e6).max(1e6)]);
 export type Vec2 = z.infer<typeof Vec2Schema>;
@@ -37,7 +37,20 @@ export const keyed = <S extends z.ZodType, K extends typeof keyShape>(value: S, 
       .optional(),
   });
 
-export const animated = <S extends z.ZodType>(value: S) => keyed(value, { ...keyShape, v: value });
+/** A formula in Rune's own small language, worked out on top of the keys. Read by `@rune/motion`. */
+export const ExpressionSchema = z.string().min(1).max(1000);
+
+const isNumeric = (value: z.ZodType) => {
+  if (value instanceof z.ZodNumber) return true;
+  return value instanceof z.ZodTuple && value.def.items.length === 2;
+};
+
+/** Numbers and pairs of numbers may also have a formula. */
+export const animated = <S extends z.ZodType>(value: S) => {
+  const plain = keyed(value, { ...keyShape, v: value });
+  const withFormula = plain.extend({ expr: ExpressionSchema.optional() });
+  return isNumeric(value) ? withFormula : (plain as unknown as typeof withFormula);
+};
 
 export const NumberAnim = animated(z.number().min(-1e6).max(1e6));
 export const Vec2Anim = animated(Vec2Schema);
@@ -59,6 +72,7 @@ export const PositionAnim = z.strictObject({
     .max(5000)
     .refine(ascending, { message: "Keyframes must be in ascending time order" })
     .optional(),
+  expr: ExpressionSchema.optional(),
 });
 
 /** Points with Bézier tangents relative to each point. */
@@ -85,4 +99,5 @@ export interface Keyframe<T> {
 export interface Animated<T> {
   v: T;
   keys?: Keyframe<T>[] | undefined;
+  expr?: string | undefined;
 }

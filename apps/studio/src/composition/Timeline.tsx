@@ -1,4 +1,4 @@
-import { EASINGS, type EasingName, snapToFrame } from "@rune/motion";
+import { EASINGS, type EasingName, snapToFrame, transitionSpans } from "@rune/motion";
 import { ChartSpline, Magnet, Maximize, Minus, Pause, Play, Plus, Repeat } from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
@@ -15,6 +15,11 @@ import * as act from "./actions.ts";
 import { CurveEditor } from "./CurveEditor.tsx";
 import { useComposition, useSession, useView } from "./context.tsx";
 import { eventTimes, groupKeys, moveKeys, moveLayers, trimLayers } from "./edits.ts";
+import { CutBar } from "./film/CutBar.tsx";
+import { cut } from "./film/cut.ts";
+import { stepName } from "./film/cut-actions.ts";
+import { RecordButton } from "./film/RecordButton.tsx";
+import { TransitionMark } from "./film/TransitionMark.tsx";
 import { drag } from "./gesture.ts";
 import { LayerHead } from "./LayerRow.tsx";
 import { layersTopDown, type Prop, propAt } from "./properties.ts";
@@ -150,6 +155,8 @@ export function Timeline() {
   const work = useView((s) => s.work);
   const zoomPps = useView((s) => s.pps);
   const viewLeft = useView((s) => s.left);
+  const cutTool = useView((s) => s.cut);
+  const cutEdge = useView((s) => s.cutEdge);
   const [snap, setSnap] = useState(true);
   const [size, setSize] = useState({ width: 1200, height: 240 });
   const [scroll, setScroll] = useState(0);
@@ -187,6 +194,7 @@ export function Timeline() {
   const latest = useRef({ axis, headWidth, snap });
   latest.current = { axis, headWidth, snap };
 
+  const transitions = useMemo(() => transitionSpans(comp), [comp]);
   const rows = useMemo(() => buildRows(comp, open, objects), [comp, open, objects]);
   const [first, last] = visibleRange(scroll, size.height, rowHeight, rows.length);
 
@@ -412,6 +420,7 @@ export function Timeline() {
     const layer = comp.layers[id];
     const ids = session.view.getState().layers;
     if (!layer || layer.locked || !ids.includes(id)) return;
+    if (view.cut !== "select") return cutDown(e, id, part, view.cut);
     const times = snapPoints(ids);
     const edit = session.begin(part === "move" ? "Move layers" : "Trim layers");
     const anchor = part === "end" ? layer.end : layer.start;
@@ -437,6 +446,47 @@ export function Timeline() {
         else edit.cancel();
       },
       cancel: () => edit.cancel(),
+    });
+  };
+
+  /** The same drag with a cutting tool: the edge nearest to the pointer, or the whole clip. */
+  const cutDown = (
+    e: ReactPointerEvent,
+    id: string,
+    part: "move" | "start" | "end",
+    tool: Exclude<typeof cutTool, "select">,
+  ) => {
+    const comp = session.comp();
+    const { doc } = session.editor.getState();
+    const layer = comp.layers[id];
+    if (!layer) return;
+    const { axis: now } = latest.current;
+    const at = toTime(trackX(e.clientX), now.left, now.pps);
+    const near = at - layer.start < layer.end - at ? "start" : "end";
+    const edge = part === "move" ? near : part;
+    const { layers: ids, set } = session.view.getState();
+    set({ cutEdge: edge });
+    const anchor = layer[edge];
+    const times = snapPoints(ids);
+    const edit = session.begin(stepName(tool));
+    drag(e, {
+      move(ev, dx) {
+        const { pps: zoomed } = latest.current.axis;
+        let t = anchor + dx / zoomed;
+        if (tool !== "slip" && latest.current.snap && !ev.ctrlKey) t = snapTime(t, times, zoomed);
+        const { ops, by } = cut(doc, comp, { tool, edge, id, ids }, t - anchor);
+        edit.update(ops);
+        set({ cutBy: Math.round(by * comp.fps) });
+      },
+      end(moved) {
+        set({ cutBy: null });
+        if (moved) edit.commit();
+        else edit.cancel();
+      },
+      cancel() {
+        set({ cutBy: null });
+        edit.cancel();
+      },
     });
   };
 
@@ -547,6 +597,7 @@ export function Timeline() {
     <section
       className="comp-timeline"
       aria-label="Timeline"
+      data-cut={cutTool}
       style={{ "--tl-head": `${headWidth}px`, "--tl-row": `${rowHeight}px` } as React.CSSProperties}
     >
       <div className="tl-bar">
@@ -562,7 +613,10 @@ export function Timeline() {
           aria-pressed={loop}
           onPress={() => session.view.getState().set({ loop: !loop })}
         />
+        <RecordButton />
         <TimeField fps={comp.fps} />
+        <span className="sep" />
+        <CutBar />
         <div className="spacer" />
         {keys.length > 0 ? (
           <>
@@ -676,12 +730,25 @@ export function Timeline() {
                   )}
                   <div className="tl-track">
                     {graph ? null : row.kind === "layer" ? (
-                      <LayerBar
-                        layer={row.layer}
-                        axis={axis}
-                        selected={layers.includes(row.layer.id)}
-                        onDown={barDown}
-                      />
+                      <>
+                        <LayerBar
+                          layer={row.layer}
+                          axis={axis}
+                          selected={layers.includes(row.layer.id)}
+                          edge={
+                            (cutTool === "ripple" || cutTool === "roll") &&
+                            layers.at(-1) === row.layer.id
+                              ? cutEdge
+                              : undefined
+                          }
+                          onDown={barDown}
+                        />
+                        {transitions
+                          .filter((t) => t.owner.id === row.layer.id)
+                          .map((t) => (
+                            <TransitionMark key={t.to ? "in" : "out"} span={t} axis={axis} />
+                          ))}
+                      </>
                     ) : (
                       <KeyTrack
                         layerId={row.layer.id}

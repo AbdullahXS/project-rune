@@ -274,3 +274,51 @@ function switchNamed(name: string): HTMLElement | null {
   );
   return found?.querySelector("input") ?? found ?? null;
 }
+
+describe("bodies", () => {
+  it("adds, orders and removes modifiers, one step each", async () => {
+    insert({ type: "shape", shape: "box" });
+    const list = () => {
+      const o = primary();
+      return ("modifiers" in o && o.modifiers) || [];
+    };
+    const add = async (name: string) => {
+      await act(async () => byLabel("Add modifier")?.click());
+      const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (e) => e.textContent === name,
+      );
+      await act(async () => entry?.click());
+    };
+    await add("Bevel");
+    await add("Twist");
+    expect(list().map((m) => m.kind)).toEqual(["bevel", "twist"]);
+    click(byLabel("Move Twist up"));
+    expect(list().map((m) => m.kind)).toEqual(["twist", "bevel"]);
+    click(byLabel("Twist on"));
+    expect(list()[0]?.off).toBe(true);
+    click(byLabel("Delete Bevel"));
+    expect(list()).toHaveLength(1);
+    act(() => editor.getState().undo());
+    expect(list()).toHaveLength(2);
+  });
+
+  it("sets how several fall at once, and says where they differ", () => {
+    insert({ type: "shape", shape: "box" });
+    const box = primary().id;
+    insert({ type: "shape", shape: "sphere" });
+    const ball = primary().id;
+    const physics = (id: string) => {
+      const o = scene().objects[id];
+      return o && "physics" in o ? o.physics : undefined;
+    };
+    select("Body", "falls");
+    expect(physics(ball)?.kind).toBe("falls");
+    expect(physics(box)).toBeUndefined();
+    act(() => view().set({ objects: [box, ball] }));
+    expect(byLabel<HTMLSelectElement>("Body")?.selectedOptions[0]?.textContent).toBe("Mixed");
+    select("Body", "stands");
+    expect([physics(box)?.kind, physics(ball)?.kind]).toEqual(["stands", "stands"]);
+    act(() => editor.getState().undo());
+    expect(physics(box)).toBeUndefined();
+  });
+});

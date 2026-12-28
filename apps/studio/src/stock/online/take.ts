@@ -3,7 +3,7 @@ import { type Asset, createId } from "@rune/document";
 import { run } from "../../editor/commands.ts";
 import { centrePlacement, insertNode, placeArtwork } from "../../editor/insert.ts";
 import { importFont, importImage } from "../../features/assets/import.ts";
-import { importSceneFile } from "../../features/assets/scene-import.ts";
+import { importSceneFile, type SceneAsset } from "../../features/assets/scene-import.ts";
 import type { EditorStore } from "../../store/editor-store.ts";
 import { checkPicture, checkSvg } from "./check.ts";
 import { commonsFile } from "./commons.ts";
@@ -93,12 +93,12 @@ async function assetFor(store: EditorStore, result: Result, ask: Ask): Promise<A
       const address = await lightFile(result.id, ask);
       const bytes = await getBytes("polyhaven", address, LIMITS.light, ask);
       const done = await importSceneFile(new File([bytes], `${result.id}.hdr`));
-      return { ...unwrap(done), name, origin: "library", credit };
+      return { ...unwrap<SceneAsset>(done), name, origin: "library", credit };
     }
     case "model": {
       const bytes = await modelGlb(result.id, ask);
       const done = await importSceneFile(new File([bytes], `${result.id}.glb`));
-      return { ...unwrap(done), name, origin: "library", credit };
+      return { ...unwrap<SceneAsset>(done), name, origin: "library", credit };
     }
   }
 }

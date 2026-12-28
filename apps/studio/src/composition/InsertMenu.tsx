@@ -1,10 +1,17 @@
 import { toHtml } from "@rune/compiler";
-import { compositionReaches, createLayer, type Layer, type RuneDocument } from "@rune/document";
+import {
+  compositionReaches,
+  createLayer,
+  type Layer,
+  outputPages,
+  type RuneDocument,
+} from "@rune/document";
 import { vectorToElement } from "@rune/graphics";
 import { resolveColor } from "@rune/motion";
 import {
   AudioLines,
   Box,
+  Captions,
   Circle,
   Crosshair,
   Film,
@@ -36,6 +43,7 @@ import { Button, Dialog, Menu, MenuItem } from "../ui/primitives.tsx";
 import type { LayerId } from "../workspaces/setup.ts";
 import * as act from "./actions.ts";
 import { useEditor, useSession } from "./context.tsx";
+import { addCaptions } from "./film/caption-actions.ts";
 import { MediaPicker } from "./MediaPicker.tsx";
 import { SHAPE_NAMES, SHAPES } from "./scene/build.ts";
 import { insert3d, SceneFileDialog } from "./scene/SceneInsert.tsx";
@@ -126,6 +134,9 @@ export function InsertMenu() {
         </MenuItem>
         <MenuItem id="audio" icon={AudioLines} onAction={add.audio}>
           Sound…
+        </MenuItem>
+        <MenuItem id="captions" icon={Captions} onAction={() => addCaptions(session)}>
+          Subtitles
         </MenuItem>
         <SubmenuTrigger>
           <MenuItem id="particles" icon={Sparkles}>
@@ -364,7 +375,7 @@ function Picker({ kind, onClose }: { kind: Exclude<Picking, null>; onClose: () =
               add(createLayer(comp, "comp", { name: c.name, props: { compId: c.id } }) as Layer),
           }))
       : kind === "page"
-        ? doc.pageOrder.flatMap((id) => {
+        ? outputPages(doc).flatMap((id) => {
             const page = doc.pages[id];
             return page ? [{ id, name: page.name, pick: () => void addPage(id) }] : [];
           })

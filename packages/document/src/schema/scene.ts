@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { animated, ColorAnim, keyed, keyShape, NumberAnim, TimeSchema } from "./animation.ts";
+import { ModifiersSchema } from "./mesh.ts";
 import { AssetIdSchema, ColorValueSchema, tokenRef } from "./primitives.ts";
 import { TextAnimatorIdSchema, TextSelectorSchema } from "./type-animation.ts";
 
@@ -136,6 +137,16 @@ export const SceneTextAnimatorSchema = z.strictObject({
 });
 export type SceneTextAnimator = z.infer<typeof SceneTextAnimatorSchema>;
 
+/** How a body behaves when falling is worked out. The result is keyframes, not something live. */
+export const PhysicsSchema = z.strictObject({
+  kind: z.enum(["falls", "stands"]),
+  /** Against a body of the same size. */
+  weight: z.number().min(0.01).max(100).optional(),
+  bounce: z.number().min(0).max(1).optional(),
+  friction: z.number().min(0).max(2).optional(),
+});
+export type Physics = z.infer<typeof PhysicsSchema>;
+
 const objectBase = {
   id: ObjectIdSchema,
   name,
@@ -151,6 +162,9 @@ const solid = {
   copies: CopiesSchema.optional(),
   castShadow: z.boolean().optional(),
   receiveShadow: z.boolean().optional(),
+  /** Worked out in this order each time; what the object is made of stays editable. */
+  modifiers: ModifiersSchema.optional(),
+  physics: PhysicsSchema.optional(),
 };
 
 export const SceneObjectSchema = z.discriminatedUnion("type", [
@@ -212,6 +226,15 @@ export const SceneObjectSchema = z.discriminatedUnion("type", [
     /** Longest side in scene units, so files made in metres arrive at a usable size. */
     fit: z.number().min(0.001).max(1e5),
     parts: z.record(z.string().min(1).max(200), MaterialIdSchema).optional(),
+  }),
+  /** Points and faces edited by hand. Each face names one of the materials by its place here. */
+  z.strictObject({
+    ...solid,
+    type: z.literal("mesh"),
+    assetId: AssetIdSchema,
+    materials: z.array(MaterialIdSchema).min(1).max(64),
+    /** Smooth faces that meet at more degrees than this keep an edge. */
+    edgeAngle: z.number().min(0).max(180).optional(),
   }),
   z.strictObject({
     ...objectBase,

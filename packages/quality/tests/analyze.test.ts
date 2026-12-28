@@ -337,4 +337,54 @@ describe("remembering", () => {
     while (!steps.next().done);
     expect(of(drain(analyzer, doc), "overflow")).toHaveLength(1);
   });
+
+  it("judges colours in the modes where they are, again only where a mode is used", () => {
+    const op = (type: string, params: Record<string, unknown>): Operation => ({ type, params });
+    const base = page([
+      text("n_plain0000001"),
+      {
+        id: "n_frame0000001",
+        type: "frame",
+        style: { base: { backgroundColor: { token: "color.bg" } } },
+        children: [text("n_night0000001")],
+      },
+    ]);
+    const dark = apply(base, [
+      op("modeGroup.add", {
+        groupId: "g_theme001",
+        name: "Theme",
+        modes: [
+          { id: "i_light001", name: "Light" },
+          { id: "i_dark0001", name: "Dark" },
+        ],
+      }),
+      op("mode.setValue", {
+        groupId: "g_theme001",
+        modeId: "i_dark0001",
+        group: "color",
+        key: "bg",
+        value: "#111111",
+      }),
+      op("node.setMode", {
+        nodeId: "n_frame0000001",
+        groupId: "g_theme001",
+        modeId: "i_dark0001",
+      }),
+    ]);
+    const analyzer = createAnalyzer();
+    // Dark ground, and still the dark words of the light theme.
+    expect(of(drain(analyzer, dark), "contrast").map((f) => f.nodeId)).toEqual(["n_night0000001"]);
+    const fixed = apply(dark, [
+      op("mode.setValue", {
+        groupId: "g_theme001",
+        modeId: "i_dark0001",
+        group: "color",
+        key: "text",
+        value: "#eeeeee",
+      }),
+    ]);
+    expect(of(drain(analyzer, fixed), "contrast")).toEqual([]);
+    // The frame and the words in it; not the plain ones, nor the section.
+    expect(analyzer.stats).toEqual({ pages: 1, nodes: 2 });
+  });
 });

@@ -48,3 +48,25 @@ export function ease(out: Handle, into: Handle, x: number): number {
   }
   return axis(out[1], into[1], s);
 }
+
+/** Steepness of a side whose handle lies on its key: towards the other handle, else straight. */
+const slopeOf = (dx: number, dy: number, dx2: number, dy2: number) =>
+  dx > 1e-6 ? dy / dx : dx2 > 1e-6 ? dy2 / dx2 : 1;
+
+/** Progress per share of the segment's time at `x`: 1 throughout for a linear segment. */
+export function easeSpeed(out: Handle, into: Handle, x: number): number {
+  if (x <= 0) return slopeOf(out[0], out[1], into[0], into[1]);
+  if (x >= 1) return slopeOf(1 - into[0], 1 - into[1], 1 - out[0], 1 - out[1]);
+  if (out[0] === out[1] && into[0] === into[1]) return 1;
+  let lo = 0;
+  let hi = 1;
+  let s = x;
+  for (let i = 0; i < 40; i++) {
+    if (axis(out[0], into[0], s) < x) lo = s;
+    else hi = s;
+    s = (lo + hi) / 2;
+  }
+  const r = 1 - s;
+  const slope = (a: number, b: number) => 3 * r * r * a + 6 * r * s * (b - a) + 3 * s * s * (1 - b);
+  return slope(out[1], into[1]) / Math.max(1e-6, slope(out[0], into[0]));
+}

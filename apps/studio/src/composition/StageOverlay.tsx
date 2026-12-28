@@ -13,6 +13,7 @@ import type { Renderer } from "@rune/render";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { EffectPoints } from "./EffectPoints.tsx";
 import { setOp, writeValue } from "./edits.ts";
+import { TrackPoint } from "./film/TrackPoint.tsx";
 import {
   aabb,
   type Box,
@@ -582,6 +583,14 @@ export function StageOverlay(props: Props) {
           zoom={screen.zoom}
         />
       ) : null}
+      <TrackPoint
+        session={session}
+        doc={doc}
+        comp={comp}
+        time={time}
+        toScreen={at}
+        pointer={pointer}
+      />
       {shown && !pathEdit && !shown.locked ? (
         <EffectPoints
           session={session}

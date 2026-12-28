@@ -1,0 +1,734 @@
+{
+  "name": "Sounds",
+  "version": "1.0.0",
+  "items": [
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "American Dipper",
+      "page": "sounds-dipper",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "American Robin",
+      "page": "sounds-americanrobins",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Anemone Geysers",
+      "page": "sounds-anemone-geysers",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Artists Paintpots",
+      "page": "sounds-artistpaintpots",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Beehive Geyser",
+      "page": "sounds-beehivegeyser",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Beryl Spring",
+      "page": "sounds-berylspring",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Canada Goose",
+      "page": "sounds-canadagoose",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Common Loon",
+      "page": "sounds-commonloon",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Common Yellowthroat",
+      "page": "sounds-commonyellowthroat",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Common Raven",
+      "page": "sounds-raven",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Killdeer",
+      "page": "sounds-killdeer",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Mountain Bluebird",
+      "page": "sounds-mountainbluebird",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Red-Winged Blackbird",
+      "page": "sounds-redwingedblackbird",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Ruffed Grouse",
+      "page": "sounds-ruffedgrouse",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Sandhill Crane",
+      "page": "sounds-sandhillcrane",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Savannah Sparrow",
+      "page": "sounds-savannahsparrow",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Townsend's Solitaire",
+      "page": "sounds-townsendssolitaire",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Warbling Vireos",
+      "page": "sounds-warblingvireo",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Western Meadowlark",
+      "page": "sounds-westernmeadowlark",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Wilson's Snipe",
+      "page": "sounds-wilsonssnip",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Bird Chorus",
+      "page": "sounds-birdchorus",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Dawn Chorus",
+      "page": "sounds-dawnchorus",
+      "tags": ["nature", "ambience", "bird"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Bison",
+      "page": "sounds-bison",
+      "tags": ["nature", "ambience", "animal"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Bison Eating",
+      "page": "sounds-bisoneating",
+      "tags": ["nature", "ambience", "animal"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Black Growler Steam Vent",
+      "page": "sounds-blackgrowler",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Black Sand Pool",
+      "page": "sounds-blacksandpool",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Chorus Frogs",
+      "page": "sounds-chorusfrogs",
+      "tags": ["nature", "ambience", "frog"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Castle Geyser",
+      "page": "sounds-castlegeyser",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Cliff Geyser",
+      "page": "sounds-cliffgeyser",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Coyote",
+      "page": "sounds-coyote",
+      "tags": ["nature", "ambience", "animal"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "The Dragon's Mouth",
+      "page": "sounds-dragonsmouth",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Ear Spring",
+      "page": "sounds-earspring",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Elk",
+      "page": "sounds-elk",
+      "tags": ["nature", "ambience", "animal"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Forest Fire",
+      "page": "sounds-fire",
+      "tags": ["nature", "ambience", "crackle"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Fountain Paint Pot",
+      "page": "sounds-fountainpaintpots",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Fumaroles",
+      "page": "sounds-fumaroles",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Old Faithful",
+      "page": "sounds-oldfaithful",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Sawmill Geyser",
+      "page": "sounds-sawmillgeyser",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Veteran Geyser",
+      "page": "sounds-veterangeyser",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Vixen Geyser",
+      "page": "sounds-vixengeyser",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Horse-Drawn Wagon",
+      "page": "sounds-horsebackriders",
+      "tags": ["nature", "ambience", "transport"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Hurricane Vent",
+      "page": "sounds-hurricanevent",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Puff 'n Stuff Geyser",
+      "page": "sounds-puffnstuff",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Red Fox",
+      "page": "sounds-redfox",
+      "tags": ["nature", "ambience", "animal"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Scissors Springs",
+      "page": "sounds-scissorsspringsgeyser",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Singing Lake",
+      "page": "sounds-singinglake",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Snowmobile",
+      "page": "sounds-snowmobile",
+      "tags": ["nature", "ambience", "transport"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Spadefoot Toad",
+      "page": "sounds-spadefoottoad",
+      "tags": ["nature", "ambience", "animal"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Spouter Geyser",
+      "page": "sounds-spoutergeyser",
+      "tags": ["nature", "ambience", "water", "steam", "geyser"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Thunder",
+      "page": "sounds-thunder",
+      "tags": ["nature", "ambience", "rain", "storm", "weather"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Uinta Ground Squirrel",
+      "page": "sounds-uintagroundsquirrel",
+      "tags": ["nature", "ambience", "animal"]
+    },
+    {
+      "from": "yellowstone",
+      "kind": "sound",
+      "name": "Wolves",
+      "page": "sounds-wolves",
+      "tags": ["nature", "ambience", "animal"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Gong, Loud",
+      "path": "Idiophones/Struck Idiophones/Gong 1/gong_f.wav",
+      "tags": ["metal", "impact"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Wind Chimes, Rising",
+      "path": "Idiophones/Struck Idiophones/Mark Trees/Legacy/windchimes_asc1.wav",
+      "tags": ["magic", "transition"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Wind Chimes, Falling",
+      "path": "Idiophones/Struck Idiophones/Mark Trees/Legacy/windchimes_desc1.wav",
+      "tags": ["magic", "transition"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Wind Chimes, Drifting",
+      "path": "Idiophones/Struck Idiophones/Mark Trees/Legacy/windchimes_random.wav",
+      "tags": ["ambience", "magic"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Hand Chime, High C",
+      "path": "Idiophones/Struck Idiophones/Hand Chimes/sus_C6_r01_main.wav",
+      "tags": ["bell", "notification"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Hand Chime, E",
+      "path": "Idiophones/Struck Idiophones/Hand Chimes/sus_E5_r01_main.wav",
+      "tags": ["bell", "notification"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Wine Glass, Slow",
+      "path": "Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow/glass1_D#4_Slow_1_Main.wav",
+      "tags": ["ambience", "glass"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Wine Glass, High",
+      "path": "Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow/glass4_D5_Slow_2_Main.wav",
+      "tags": ["ambience", "glass"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Clap",
+      "path": "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav",
+      "tags": ["hand", "hit"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Single Clap",
+      "path": "Idiophones/Struck Idiophones/Claps/SoloClap_vl3.wav",
+      "tags": ["hand", "hit"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Sleigh Bells",
+      "path": "Idiophones/Struck Idiophones/Sleigh Bells/sleighbell1_shake1.wav",
+      "tags": ["christmas", "winter"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Sleigh Bells, Hit",
+      "path": "Idiophones/Struck Idiophones/Sleigh Bells/sleighbell2_hit_loud.wav",
+      "tags": ["christmas", "winter"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Nepalese Bell",
+      "path": "Idiophones/Struck Idiophones/Hand Bells, Nepalese/HB_1.wav",
+      "tags": ["bell", "calm"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Nepalese Bell, Low",
+      "path": "Idiophones/Struck Idiophones/Hand Bells, Nepalese/HB_3.wav",
+      "tags": ["bell", "calm"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Finger Cymbals",
+      "path": "Idiophones/Struck Idiophones/Finger Cymbals/Fing_Cymb.wav",
+      "tags": ["bell", "calm"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Vibraslap",
+      "path": "Idiophones/Struck Idiophones/Vibraslap/Legacy/vibraslap_rr1.wav",
+      "tags": ["comic", "accent"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Slapstick",
+      "path": "Idiophones/Struck Idiophones/Slapstick/slapstick_rr1.wav",
+      "tags": ["comic", "whip", "hit"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Flexatone",
+      "path": "Idiophones/Struck Idiophones/Flexatone/flexatone1.wav",
+      "tags": ["comic", "wobble"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Flexatone, Long",
+      "path": "Idiophones/Struck Idiophones/Flexatone/flexatone_long.wav",
+      "tags": ["comic", "wobble"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Referee Whistle, Long",
+      "path": "Aerophones/Edge-blown Aerophones/Ball Whistle/Main_BallWhistle_Long-001.wav",
+      "tags": ["sport", "signal"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Referee Whistle, Short",
+      "path": "Aerophones/Edge-blown Aerophones/Ball Whistle/Main_BallWhistle_Short-001.wav",
+      "tags": ["sport", "signal"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Wood Click",
+      "path": "Idiophones/Struck Idiophones/Woodblock/wood_click_mp.wav",
+      "tags": ["click", "interface"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Wood Click, Soft",
+      "path": "Idiophones/Struck Idiophones/Woodblock/wood_click_pp_rr2.wav",
+      "tags": ["click", "interface"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Wood Click, Loud",
+      "path": "Idiophones/Struck Idiophones/Woodblock/wood_click_f_rr2.wav",
+      "tags": ["click", "interface"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Cymbal Swell",
+      "path": "Idiophones/Struck Idiophones/Suspended Cymbal 1/susCymb1_cresc_2s.wav",
+      "tags": ["rise", "transition"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Cymbal Hit",
+      "path": "Idiophones/Struck Idiophones/Suspended Cymbal 1/susCymb1_hit_stick_f1.wav",
+      "tags": ["accent"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Triangle",
+      "path": "Idiophones/Struck Idiophones/Triangles/Legacy/1/triangle1_hit_mf_pt2.wav",
+      "tags": ["bell", "notification"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Triangle, Muted",
+      "path": "Idiophones/Struck Idiophones/Triangles/Triangle1_hitFM_v2_rr2_Mid.wav",
+      "tags": ["bell", "notification"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Cabasa",
+      "path": "Idiophones/Struck Idiophones/Cabasa/Cabasa1_Rub_v2_rr1_Mid.wav",
+      "tags": ["rhythm"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Anvil, Loud",
+      "path": "Idiophones/Struck Idiophones/Anvil/Anvil_Hit1_v3_rr1_Mid.wav",
+      "tags": ["metal", "impact"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Ratchet, Slow",
+      "path": "Idiophones/Struck Idiophones/Ratchet/Ratchet1_Slow_rr1_Mid.wav",
+      "tags": ["mechanical"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Ratchet, Fast",
+      "path": "Idiophones/Struck Idiophones/Ratchet/Ratchet1_Fast_rr1_Mid.wav",
+      "tags": ["mechanical"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Didgeridoo Phrase",
+      "path": "Aerophones/Lip Aerophones/Didgeridoo/Didgeridoo1_Phrase1_Main.wav",
+      "tags": ["drone", "ambience"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Didgeridoo Drone",
+      "path": "Aerophones/Lip Aerophones/Didgeridoo/Didgeridoo1_Sus2_Main.wav",
+      "tags": ["drone", "ambience"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Church Bell, Soft",
+      "path": "Idiophones/Struck Idiophones/Tubular Bells 1/chimes_C3_pp_rr2.wav",
+      "tags": ["bell"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Church Bell, Loud",
+      "path": "Idiophones/Struck Idiophones/Tubular Bells 1/chimes_D3_ff_rr1.wav",
+      "tags": ["bell"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Cajon, Low",
+      "path": "Idiophones/Struck Idiophones/Cajon/Cajon_hit1_f_rr1.wav",
+      "tags": ["drum", "hit"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Cajon, High",
+      "path": "Idiophones/Struck Idiophones/Cajon/Cajon_hit3_f_rr1.wav",
+      "tags": ["drum", "hit"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Tambourine Hit",
+      "path": "Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v2_rr1_Mid.wav",
+      "tags": ["rhythm"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Harp Note, E",
+      "path": "Chordophones/Composite Chordophones/Concert Harp/KSHarp_E3_f1.wav",
+      "tags": ["music", "calm"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Marimba, F",
+      "path": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F3_loud_01.wav",
+      "tags": ["music", "notification"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Marimba, High C",
+      "path": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav",
+      "tags": ["music", "notification"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Timpani Hit",
+      "path": "Membranophones/Struck Membranophones/Timpani 1/Hit/Timpani2_Hit_v3_rr1_Sum.wav",
+      "tags": ["drum", "impact"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Snare Roll",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Modern 1/Snare2_rollNS_v4_rr1_Mid.wav",
+      "tags": ["drum", "rise"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Snare Hit",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Modern 1/Snare2_HitSN_v5_rr1_Mid.wav",
+      "tags": ["drum", "hit"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Bass Drum, Loud",
+      "path": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v7_rr1_Sum.wav",
+      "tags": ["drum", "impact"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Bass Drum, Soft",
+      "path": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v3_rr1_Sum.wav",
+      "tags": ["drum", "impact"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Claves",
+      "path": "Idiophones/Struck Idiophones/Claves/Claves1_Hit_v3_rr1_Mid.wav",
+      "tags": ["rhythm", "click"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Cowbell",
+      "path": "Idiophones/Struck Idiophones/Cowbells/Cowbell1_Hit_v4_rr1_Mid.wav",
+      "tags": ["rhythm", "bell"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Cymbal Crash",
+      "path": "Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_ff2.wav",
+      "tags": ["accent", "impact"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Cymbal Crash, Short",
+      "path": "Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_short1.wav",
+      "tags": ["accent", "impact"]
+    },
+    {
+      "from": "vcsl",
+      "kind": "sound",
+      "name": "Metal Hit",
+      "path": "Idiophones/Struck Idiophones/Brake Drum/BrakeDrum1_Hammer_v3_rr1_Mid.wav",
+      "tags": ["metal", "impact"]
+    }
+  ]
+}

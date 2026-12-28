@@ -40,6 +40,7 @@ import { getPlatform } from "../platform/index.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { Button } from "../ui/primitives.tsx";
 import type { StockKind } from "./kinds.ts";
+import { createSearch, type Described } from "./search.ts";
 import { Tile } from "./Tile.tsx";
 
 export interface ShelfProps {
@@ -49,15 +50,22 @@ export interface ShelfProps {
   onClose: () => void;
 }
 
-const matches = (words: string[], ...texts: string[]) => {
-  const text = texts.join(" ").toLowerCase();
-  return words.every((w) => text.includes(w));
-};
+/** What was asked for, best first. `describe` must stay the same function. */
+export function useFound<T>(
+  items: readonly T[],
+  describe: (item: T) => Described,
+  words: string[],
+): T[] {
+  const search = useMemo(() => createSearch(items, describe), [items, describe]);
+  const query = words.join(" ");
+  return useMemo(() => search(query), [search, query]);
+}
+
 const save = (bytes: BlobPart, name: string, type: string) =>
   getPlatform().files.save(new Blob([bytes], { type }), name);
 
 /** A grid that shows a first part of a long list, and the rest when asked. */
-function Grid<T>({
+export function Grid<T>({
   items,
   step,
   render,
@@ -178,6 +186,8 @@ const DRAWINGS = [
   "squiggle",
 ] as const;
 
+const named = ({ name }: { name: string }) => ({ name });
+
 function Illustrations(props: ShelfProps) {
   const { colors, resolve } = useColours();
   const { placing, keeping } = useUse(props);
@@ -189,11 +199,12 @@ function Illustrations(props: ShelfProps) {
       }),
     [colors],
   );
+  const found = useFound(all, named, props.words);
   // New ids each time, so two copies never share shapes.
   const made = (asset: VectorAsset) => ({ ...asset, id: createId("a") });
   return (
     <Grid
-      items={all.filter((a) => matches(props.words, a.name))}
+      items={found}
       step={60}
       wide
       render={(a) => (
@@ -216,13 +227,12 @@ const ALL_ICONS: IconRow[] = [...ICON_DATA, ...MORE_ICON_DATA].sort((a, b) =>
   a[0] < b[0] ? -1 : 1,
 );
 
+const describeIcon = ([name, more]: IconRow) => ({ name, more });
+
 function Icons(props: ShelfProps) {
   const { colors } = useColours();
   const { placing, keeping } = useUse(props);
-  const found = useMemo(
-    () => ALL_ICONS.filter(([name, keywords]) => matches(props.words, name, keywords)),
-    [props.words],
-  );
+  const found = useFound(ALL_ICONS, describeIcon, props.words);
   const made = ([name, , d]: IconRow) =>
     iconFromPath(name, d, { ...(!("text" in colors) && { stroke: FALLBACK.text as string }) });
   return (
@@ -251,10 +261,15 @@ function Icons(props: ShelfProps) {
   );
 }
 
+const describeShape = (s: (typeof SHAPES)[number]) => ({
+  name: s.name,
+  more: s.keywords.join(" "),
+});
+
 function Shapes(props: ShelfProps) {
   const { resolve } = useColours();
   const { placing, keeping } = useUse(props);
-  const found = SHAPES.filter((s) => matches(props.words, s.name, s.keywords.join(" ")));
+  const found = useFound(SHAPES, describeShape, props.words);
   return (
     <Grid
       items={found}
@@ -285,9 +300,10 @@ const css = ({ type, angle = 180, stops }: (typeof GRADIENTS)[number]["gradient"
 
 function Gradients(props: ShelfProps) {
   const { store, placing, keeping } = useUse(props);
+  const found = useFound(GRADIENTS, named, props.words);
   return (
     <Grid
-      items={GRADIENTS.filter((g) => matches(props.words, g.name))}
+      items={found}
       step={80}
       render={(g) => (
         <Tile
@@ -350,12 +366,15 @@ async function textureAsset(t: StockTexture) {
 /** Light and soft ones also serve as pictures. */
 const PICTURE_LIKE = ["mesh", "bokeh", "light-leak", "clouds"];
 
+const PICTURE_TEXTURES = STOCK_TEXTURES.filter((t) => PICTURE_LIKE.includes(t.generator));
+const describeTexture = (t: StockTexture) => ({ name: t.name, more: t.generator });
+
 function Textures({ pictures, ...props }: ShelfProps & { pictures?: boolean }) {
   const { store, placing, keeping } = useUse(props);
-  const found = STOCK_TEXTURES.filter(
-    (t) =>
-      (!pictures || PICTURE_LIKE.includes(t.generator)) &&
-      matches(props.words, t.name, t.generator),
+  const found = useFound(
+    pictures ? PICTURE_TEXTURES : STOCK_TEXTURES,
+    describeTexture,
+    props.words,
   );
   const paint = async (
     t: StockTexture,
@@ -403,6 +422,8 @@ function Textures({ pictures, ...props }: ShelfProps & { pictures?: boolean }) {
 
 // ── sounds ───────────────────────────────────────────────────────────────────
 
+const describeSound = (s: StockSound) => ({ name: s.name, more: s.group });
+
 function Sounds(props: ShelfProps) {
   const { keeping } = useUse(props);
   const player = useRef<HTMLAudioElement | null>(null);
@@ -439,7 +460,7 @@ function Sounds(props: ShelfProps) {
       keeping({ ...result.asset, origin: "generated" });
     else props.say(result.ok ? "That is not a sound." : result.message);
   };
-  const found = SOUNDS.filter((s) => matches(props.words, s.name, s.group));
+  const found = useFound(SOUNDS, describeSound, props.words);
   return (
     <ul className="stock-list">
       {found.map((s) => (
@@ -528,9 +549,10 @@ function Looks(props: ShelfProps) {
       props.say("The look could not be applied.");
     }
   };
+  const found = useFound(LOOKS, named, props.words);
   return (
     <Grid
-      items={LOOKS.filter((l) => matches(props.words, l.name))}
+      items={found}
       step={48}
       render={(look) => (
         <Tile
@@ -574,6 +596,8 @@ function thumbOfLight(rig: LightRig): string {
   return canvas.toDataURL();
 }
 
+const describeLight = (l: LightRig) => ({ name: l.name, more: "light" });
+
 function Lights(props: ShelfProps) {
   const { keeping } = useUse(props);
   const add = async (rig: LightRig) => {
@@ -591,9 +615,10 @@ function Lights(props: ShelfProps) {
       },
     });
   };
+  const found = useFound(LIGHTS, describeLight, props.words);
   return (
     <Grid
-      items={LIGHTS.filter((l) => matches(props.words, l.name, "light"))}
+      items={found}
       step={24}
       wide
       render={(rig) => (

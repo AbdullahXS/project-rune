@@ -1,8 +1,22 @@
 /** Test page for footage and sound. */
 import type { RuneDocument } from "@rune/document";
 import { unzipSync } from "fflate";
-import { ALL_FORMATS, AudioSampleSink, BlobSource, Input, VideoSampleSink } from "mediabunny";
+import {
+  ALL_FORMATS,
+  AudioSampleSink,
+  BlobSource,
+  BufferTarget,
+  CanvasSource,
+  EncodedPacketSink,
+  Input,
+  Mp4OutputFormat,
+  Output,
+  Quality,
+  type StreamTargetChunk,
+  VideoSampleSink,
+} from "mediabunny";
 import { openSoundtrack } from "../src/audio/offline.ts";
+import { makeProxy } from "../src/footage/proxy.ts";
 import {
   createAudioPlayer,
   createRenderer,
@@ -13,14 +27,17 @@ import {
   probeMedia,
 } from "../src/index.ts";
 import type { CompositionRenderer } from "../src/renderer.ts";
+import { followPoint } from "../src/track/footage.ts";
 import type { RenderAssets, VideoFormat } from "../src/types.ts";
 import { BITS, type FileSpec, makeFile, RATE } from "./media-files.ts";
 
 const files = new Map<string, Blob>();
+const proxies = new Map<string, Blob>();
 const assets: RenderAssets = {
   image: async () => null,
   font: async () => ({ family: "sans-serif" }),
   media: async (id) => files.get(id) ?? null,
+  proxy: async (id) => proxies.get(id) ?? null,
 };
 
 let shared: CompositionRenderer | undefined;
@@ -107,6 +124,89 @@ const media = {
     files.set(id, blob);
     return blob.size;
   },
+  /** Makes a stand-in, shows it from now on, and says how much there is to decode for a jump. */
+  async stand(id: string) {
+    let bytes = new Uint8Array(0);
+    const out = new WritableStream<StreamTargetChunk>({
+      write({ data, position }) {
+        if (position + data.length > bytes.length) {
+          const more = new Uint8Array(position + data.length);
+          more.set(bytes);
+          bytes = more;
+        }
+        bytes.set(data, position);
+      },
+    });
+    const file = files.get(id) as Blob;
+    const shares: number[] = [];
+    await makeProxy({ file, out, onProgress: (s) => shares.push(s) });
+    const proxy = new Blob([bytes], { type: "video/mp4" });
+    proxies.set(id, proxy);
+    shared?.reopenFootage();
+    /** Mean pixels decoded to show a moment out of the blue. */
+    const effort = async (blob: Blob) => {
+      const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+      const track = await input.getPrimaryVideoTrack();
+      if (!track) throw new Error("no video");
+      const [w, h] = [await track.getDisplayWidth(), await track.getDisplayHeight()];
+      let [run, sum, count] = [0, 0, 0];
+      for await (const packet of new EncodedPacketSink(track).packets()) {
+        run = packet.type === "key" ? 1 : run + 1;
+        sum += run;
+        count++;
+      }
+      return { width: w, height: h, frames: count, pixels: (sum / count) * w * h };
+    };
+    return { original: await effort(file), proxy: await effort(proxy), shares };
+  },
+  forget(id: string) {
+    proxies.delete(id);
+    shared?.reopenFootage();
+  },
+
+  /** Footage of a textured disc on a textured ground, going along a known path. */
+  async wander(id: string, path: [number, number][], fps: number) {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+    const target = new BufferTarget();
+    const output = new Output({ format: new Mp4OutputFormat(), target });
+    const source = new CanvasSource(canvas, { codec: "avc", quality: new Quality("high") });
+    output.addVideoTrack(source, { frameRate: fps });
+    await output.start();
+    const blots = (seed: number, n: number, w: number, h: number) => {
+      let s = seed;
+      const next = () => {
+        s = (s * 16807) % 2147483647;
+        return s / 2147483647;
+      };
+      for (let i = 0; i < n; i++) {
+        const g = Math.floor(next() * 255);
+        ctx.fillStyle = `rgb(${g} ${g} ${g})`;
+        ctx.fillRect(next() * w - 6, next() * h - 6, 5 + next() * 18, 5 + next() * 18);
+      }
+    };
+    for (const [i, [x, y]] of path.entries()) {
+      ctx.fillStyle = "#777";
+      ctx.fillRect(0, 0, 960, 540);
+      blots(7, 1500, 960, 540);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.beginPath();
+      ctx.arc(0, 0, 60, 0, 7);
+      ctx.clip();
+      ctx.translate(-60, -60);
+      ctx.fillStyle = "#ccc";
+      ctx.fillRect(0, 0, 120, 120);
+      blots(91, 90, 120, 120);
+      ctx.restore();
+      await source.add(i / fps, 1 / fps);
+    }
+    await output.finalize();
+    files.set(id, new Blob([target.buffer as ArrayBuffer]));
+  },
+  follow: (id: string, times: number[], x: number, y: number, radius: number) =>
+    followPoint({ file: files.get(id) as Blob, times, x, y, radius }),
+
   remove: (id: string) => void files.delete(id),
 
   async probe(id: string) {

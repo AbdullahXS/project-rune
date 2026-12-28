@@ -1,6 +1,11 @@
 import type { RuneDocument } from "@rune/document";
+import type { Mesh } from "@rune/mesh";
 import type { SceneFrame } from "@rune/motion";
 import type { SceneBox, SceneRay } from "./scene/pick.ts";
+import type { Body } from "./scene/solids/meshes.ts";
+import type { TraceOptions } from "./trace/options.ts";
+
+export type { TraceOptions } from "./trace/options.ts";
 
 /** What the host gives the renderer. Everything is local; nothing here may need a paid service. */
 export interface RenderAssets {
@@ -11,6 +16,11 @@ export interface RenderAssets {
    * a Blob backed by disk stays there. A host without it has no footage or sound.
    */
   media?(assetId: string): Promise<Blob | null>;
+  /**
+   * A small stand-in made by `makeProxy`, shown instead of the footage; null for the footage itself.
+   * Only a preview's host has this: an export reads the originals.
+   */
+  proxy?(assetId: string): Promise<Blob | null>;
   /**
    * Makes a font of `dna.font` usable on canvas and returns its CSS family list. Resolves with the
    * fallback when the font cannot be loaded; `missing` then names it.
@@ -29,6 +39,8 @@ export interface RenderAssets {
   ): Promise<FontFile[]>;
   /** Bytes of a 3D model or a picture of light, or null when it is not on this device. */
   file?(assetId: string): Promise<Blob | null>;
+  /** A mesh that is being edited and is not stored yet, by the hash its asset names. */
+  mesh?(sha256: string): Mesh | undefined;
 }
 
 /** One font file, with what it covers when a family is split over several. */
@@ -69,6 +81,11 @@ export interface RenderOptions {
   patience?: number;
   /** Keep transparency instead of the composition's background. */
   transparent?: boolean;
+  /**
+   * Follows light paths in 3D scenes. The picture shows what `CompositionRenderer.refine` has
+   * reached; before that, the usual one.
+   */
+  traced?: TraceOptions;
 }
 
 export interface Renderer {
@@ -87,10 +104,16 @@ export interface Renderer {
   render(compositionId: string, time: number, options: RenderOptions): void;
   /** The last picture shows smoke at an earlier moment than asked for: draw again. */
   readonly behind: boolean;
+  /** Stand-ins came or went: the next `prepare` opens the footage again. */
+  reopenFootage(): void;
   /** The object of a scene a ray meets first. Text, drawings and models must be prepared. */
   pick(scene: SceneFrame, ray: SceneRay): string | null;
   /** The box around one copy of an object, in the object's own space. */
   boxOf(scene: SceneFrame, objectId: string): SceneBox | null;
+  /** An object as a mesh to edit, with its materials, before its modifiers or after them. */
+  meshOf(scene: SceneFrame, objectId: string, after: boolean): Body | null;
+  /** Why modifiers of an object did nothing or less, by their place among those that are on. */
+  modifierProblems(scene: SceneFrame, objectId: string): ReadonlyMap<number, string>;
   /** The graphics chip dropped its memory; the renderer restores itself, then calls this. */
   onRestored: (() => void) | null;
   /** A footage frame asked for by `render` has arrived: draw again when not playing. */
@@ -123,6 +146,13 @@ export const SCENE_SAMPLES = {
   high: 96,
   master: 256,
 } as const satisfies Record<ExportQuality | "preview" | "still", number>;
+
+/** Light paths per pixel of a ray-traced picture. */
+export const TRACE_SAMPLES = {
+  standard: 64,
+  high: 256,
+  master: 1024,
+} as const satisfies Record<ExportQuality, number>;
 
 /** Why an export stopped, in words a person can act on. */
 export class ExportError extends Error {

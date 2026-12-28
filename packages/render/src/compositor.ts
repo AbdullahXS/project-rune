@@ -4,6 +4,8 @@ import {
   emitterAt,
   type Frame,
   type FrameLayer,
+  type FrameTransition,
+  familyOf,
   frameAt,
   invert,
   type Matrix,
@@ -33,6 +35,8 @@ import type { SceneRenderer } from "./scene/scene-renderer.ts";
 import type { AssetStore } from "./sources/assets.ts";
 import { drawPart, drawParts } from "./sources/draw.ts";
 import { type Sources, stepScale } from "./sources/sources.ts";
+import type { TraceOptions } from "./trace/options.ts";
+import { mixTransition } from "./transition.ts";
 import { steadyWiggle } from "./wiggle.ts";
 
 /** Most moments of the shutter a 3D scene is evaluated at; its renders share them. */
@@ -57,6 +61,8 @@ interface Stage {
   shutter: number;
   /** Renders averaged into each 3D scene. */
   sceneSamples: number;
+  /** Scenes follow light paths. Those shown on surfaces of others do not. */
+  traced: TraceOptions | undefined;
   /** Milliseconds this frame may spend on catching up with a fluid. */
   patience: number;
   /** Layers of the frame by id, mattes included. */
@@ -113,6 +119,7 @@ export class Compositor {
       /** Seconds; a nested composition gets its parent's shutter in its own time. */
       shutter?: number;
       patience?: number;
+      traced?: TraceOptions | undefined;
     },
   ): Target {
     this.doc = doc;
@@ -127,6 +134,7 @@ export class Compositor {
       limit: options.samples ?? comp.motionBlur.samples,
       shutter: options.shutter ?? comp.motionBlur.shutter / 360 / comp.fps,
       sceneSamples: options.sceneSamples,
+      traced: options.traced,
       patience: options.patience ?? Number.POSITIVE_INFINITY,
       moments: new Map(),
       depth: options.depth ?? 0,
@@ -142,6 +150,9 @@ export class Compositor {
   private composite(stage: Stage, below: Target, layer: FrameLayer): Target {
     if (layer.content.type === "adjustment") return this.adjustment(stage, below, layer);
     if (layer.opacity <= 0) return below;
+    if (layer.content.type === "transition") {
+      return this.transition(stage, below, layer, layer.content);
+    }
     const { gpu } = this;
     const samples = this.samplesFor(stage, layer);
     const plain =
@@ -198,6 +209,48 @@ export class Compositor {
     }
     gpu.release(surface.target);
     return below;
+  }
+
+  /** Two clips, each drawn on its own over nothing, mixed and put on the buffer as one layer. */
+  private transition(
+    stage: Stage,
+    below: Target,
+    layer: FrameLayer,
+    content: FrameTransition,
+  ): Target {
+    const { gpu } = this;
+    const side = (l: FrameLayer | null) => {
+      const target = gpu.acquire(stage.width, stage.height);
+      gpu.clear(target);
+      return l ? this.composite(stage, target, l) : target;
+    };
+    const from = side(content.from);
+    const to = side(content.to);
+    const mixed = mixTransition(gpu, from, to, content);
+    gpu.release(from);
+    gpu.release(to);
+    if (layer.blend === "normal") {
+      gpu.pass(COPY, { uTex: mixed.texture, uOpacity: 1, uOffset: [0, 0] }, below, {
+        blend: "over",
+      });
+      gpu.release(mixed);
+      return below;
+    }
+    const out = gpu.acquire(stage.width, stage.height);
+    gpu.pass(
+      BLEND,
+      {
+        uTex: mixed.texture,
+        uBackdrop: below.texture,
+        uMode: blendIndex(layer.blend),
+        uOpacity: 1,
+        uAt: [0, 0],
+      },
+      out,
+    );
+    gpu.release(mixed);
+    gpu.release(below);
+    return out;
   }
 
   /** Motion blur of a layer on its own: every moment composited, then averaged as light. */
@@ -367,6 +420,7 @@ export class Compositor {
       time: stage.frame.time,
       fps: stage.comp.fps,
       box: [own.x - rect.x, own.y - rect.y, own.width, own.height],
+      look: (assetId) => this.assets.look(this.doc, assetId),
       ...(below && {
         backdrop: () => {
           const copy = this.gpu.acquire(rect.width, rect.height);
@@ -429,6 +483,7 @@ export class Compositor {
         height,
         samples: stage.limit,
         sceneSamples: stage.sceneSamples,
+        traced: stage.traced,
         transparent: true,
         depth: stage.depth + 1,
         shutter: stage.shutter * this.speed(stage, layer.id),
@@ -469,7 +524,12 @@ export class Compositor {
         const place: Matrix = [scale, 0, 0, height / h, width / 2, height / 2];
         // What a flow is made of must be the same in every render: the step's own time, no
         // limit of patience and one quality for scenes.
-        const then = { ...stage, patience: Number.POSITIVE_INFINITY, sceneSamples: 4 };
+        const then = {
+          ...stage,
+          patience: Number.POSITIVE_INFINITY,
+          sceneSamples: 4,
+          traced: undefined,
+        };
         // Effects and masks of the source are measured in the pixels of the flow's layer.
         return from && this.alone(then, from, place, width, height, { time, scale });
       },
@@ -503,7 +563,12 @@ export class Compositor {
       // As it looks when the particles begin, whichever frame asks first, and the same in every
       // render: no limit of patience and one quality for scenes.
       draw: (place, w, h) => {
-        const then = { ...stage, patience: Number.POSITIVE_INFINITY, sceneSamples: 4 };
+        const then = {
+          ...stage,
+          patience: Number.POSITIVE_INFINITY,
+          sceneSamples: 4,
+          traced: undefined,
+        };
         const at = { time: content.field.begin, scale: maxScale(place) / pixel };
         return this.alone(then, from, place, w, h, at);
       },
@@ -593,6 +658,7 @@ export class Compositor {
           width,
           height,
           samples: stage.sceneSamples,
+          ...(stage.traced && { traced: stage.traced }),
           backdrop:
             below && toView && (view.background?.[3] ?? 0) < 1
               ? () => {
@@ -655,12 +721,12 @@ export class Compositor {
     let layers = stage.moments.get(time);
     if (!layers) {
       layers = new Map();
-      const middle = new Map(stage.frame.layers.map((l) => [l.id, l]));
-      for (const sampled of frameAt(this.doc, stage.comp, time, stage.depth).layers) {
-        const now = middle.get(sampled.id);
-        const l = steadyWiggle(now, holdFootage(now, sampled), stage.scale);
-        layers.set(l.id, l);
-        for (let m = l.matte; m; m = m.layer.matte) layers.set(m.layer.id, m.layer);
+      const middle = byId(stage.frame.layers);
+      for (const top of frameAt(this.doc, stage.comp, time, stage.depth).layers) {
+        for (const sampled of familyOf(top)) {
+          const now = middle.get(sampled.id);
+          layers.set(sampled.id, steadyWiggle(now, holdFootage(now, sampled), stage.scale));
+        }
       }
       stage.moments.set(time, layers);
     }
@@ -727,8 +793,10 @@ export class Compositor {
     if (content.type === "particles") return { x: -1e7, y: -1e7, width: 2e7, height: 2e7 };
     let spill = 1;
     // Glyphs reach past their layout box, and sharp stroke corners past the outline.
-    if (content.type === "text") spill = content.size * 0.5 + content.paint.strokeWidth * 2;
-    else if (content.type === "shape") {
+    if (content.type === "text") {
+      spill =
+        content.size * 0.5 + content.paint.strokeWidth * 2 + (content.plate?.padding ?? 0) * 2;
+    } else if (content.type === "shape") {
       // Copies can be larger than the shape, and their outlines with them.
       const zoom = Math.max(1, ...(content.copies ?? []).map((c) => maxScale(c.matrix)));
       spill = content.paint.strokeWidth * 5 * zoom + 1;
@@ -792,11 +860,9 @@ export class Compositor {
   }
 }
 
-/** Every layer of a frame by id, the mattes that shape them included. */
+/** Every layer of a frame by id, mattes and the clips of transitions included. */
 function byId(layers: readonly FrameLayer[]): Map<string, FrameLayer> {
   const out = new Map<string, FrameLayer>();
-  for (const layer of layers) {
-    for (let l: FrameLayer | undefined = layer; l; l = l.matte?.layer) out.set(l.id, l);
-  }
+  for (const layer of layers) for (const l of familyOf(layer)) out.set(l.id, l);
   return out;
 }

@@ -1,0 +1,25 @@
+{
+  "name": "@rune/mesh",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Editable polygon meshes: structure, editing, modifiers, unwrapping and files. No DOM, no renderer.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./wasm": "./src/wasm.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "manifold-3d": "4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

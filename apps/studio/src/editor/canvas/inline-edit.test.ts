@@ -1,4 +1,4 @@
-import type { RuneNode } from "@rune/document";
+import { MAX_TEXT, type RuneNode } from "@rune/document";
 import { describe, expect, it, vi } from "vitest";
 import { beginInlineEdit, editableText, readEditedText, sanitizePlainText } from "./inline-edit.ts";
 
@@ -19,7 +19,7 @@ describe("sanitizePlainText", () => {
   it("truncates to the schema limits", () => {
     expect(sanitizePlainText("x".repeat(900), "heading")).toHaveLength(500);
     expect(sanitizePlainText("x".repeat(900), "button")).toHaveLength(200);
-    expect(sanitizePlainText("x".repeat(20000), "text")).toHaveLength(10000);
+    expect(sanitizePlainText("x".repeat(MAX_TEXT + 5), "text")).toHaveLength(MAX_TEXT);
   });
 });
 

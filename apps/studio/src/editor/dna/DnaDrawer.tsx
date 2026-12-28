@@ -10,12 +10,32 @@ import { ScalesSection } from "./ScalesSection.tsx";
 import { TypographySection } from "./TypographySection.tsx";
 import "./dna.css";
 
+const ModesTab = lazy(() => import("../interface/ModesTab.tsx"));
+const VariablesTab = lazy(() => import("../interface/VariablesTab.tsx"));
 const StylesTab = lazy(() => import("../generate/StylesTab.tsx"));
 
 const TABS = [
   { id: "colours", label: "Colours", panel: <ColorsSection /> },
   { id: "type", label: "Typography", panel: <TypographySection /> },
   { id: "scales", label: "Scales", panel: <ScalesSection /> },
+  {
+    id: "modes",
+    label: "Modes",
+    panel: (
+      <Suspense fallback={<p className="hint">Loading…</p>}>
+        <ModesTab />
+      </Suspense>
+    ),
+  },
+  {
+    id: "variables",
+    label: "Variables",
+    panel: (
+      <Suspense fallback={<p className="hint">Loading…</p>}>
+        <VariablesTab />
+      </Suspense>
+    ),
+  },
   { id: "presets", label: "Presets", panel: <PresetsSection /> },
   { id: "kits", label: "Brand kits", panel: <KitsSection /> },
   {

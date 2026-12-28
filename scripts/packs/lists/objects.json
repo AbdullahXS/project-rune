@@ -1,0 +1,306 @@
+{
+  "name": "Objects and light",
+  "version": "1.0.0",
+  "items": [
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "potted_plant_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "potted_plant_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "potted_plant_04"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "anthurium_botany_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "marble_bust_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "horse_statue_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "concrete_cat_statue"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "carved_wooden_elephant"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "brass_vase_03"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "antique_ceramic_vase_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "brass_candleholders"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "brass_goblets"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "tea_set_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "food_apple_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "croissant"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "chess_set"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "book_encyclopedia_set_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "alarm_clock_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "vintage_grandfather_clock_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "rubber_duck_toy"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "cardboard_box_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "wooden_crate_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "Lantern_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "desk_lamp_arm_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "modern_ceiling_lamp_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "lightbulb_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "sofa_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "modern_arm_chair_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "mid_century_lounge_chair"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "ArmChair_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "coffee_table_round_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "round_wooden_table_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "wooden_display_shelves_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "throw_pillows_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "boulder_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "Ukulele_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "model",
+      "id": "treasure_chest"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "studio_small_03"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "studio_small_08"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "studio_small_09"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "brown_photostudio_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "blue_photo_studio"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "photo_studio_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "photo_studio_loft_hall"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "christmas_photo_studio_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "kloofendal_48d_partly_cloudy_puresky"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "kloofendal_43d_clear_puresky"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "overcast_soil_puresky"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "belfast_sunset_puresky"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "industrial_sunset_puresky"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "qwantani_dusk_2_puresky"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "the_sky_is_on_fire"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "spruit_sunrise"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "moonlit_golf"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "rogland_clear_night"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "lebombo"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "empty_warehouse_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "autumn_park"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "snowy_field"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "light",
+      "id": "venice_sunset"
+    }
+  ]
+}

@@ -1,6 +1,13 @@
 import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { type Actor, commit, OPERATIONS, sequentialIds, validateDocument } from "../src/index.ts";
+import {
+  type Actor,
+  commit,
+  MAX_TEXT,
+  OPERATIONS,
+  sequentialIds,
+  validateDocument,
+} from "../src/index.ts";
 import { fixture, insert, mustCommit } from "./helpers.ts";
 
 // Thousands of random cases take seconds, and longer on a busy machine.
@@ -136,7 +143,7 @@ describe("fuzz: commit never throws and never corrupts", () => {
     const r2 = commit(doc, [insert("n_sec0000001", big)], { actor: "ai", ids: sequentialIds("e") });
     expect(r2.ok).toBe(false);
     if (!r2.ok) expect(r2.error.code).toBe("LIMIT");
-    const text = { type: "text", props: { text: "x".repeat(10001) } };
+    const text = { type: "text", props: { text: "x".repeat(MAX_TEXT + 1) } };
     expect(commit(doc, [insert("n_frm0000001", text)], { actor: "ai" }).ok).toBe(false);
   });
 });

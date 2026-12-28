@@ -8,10 +8,13 @@ import {
   TimeSchema,
   Vec2Anim,
 } from "./animation.ts";
+import { CaptionsPropsSchema } from "./captions.ts";
 import { EffectSchema } from "./effects.ts";
 import { AssetIdSchema, ColorValueSchema, GradientSchema, tokenRef } from "./primitives.ts";
 import { SceneLayerPropsSchema } from "./scene.ts";
 import { FluidPropsSchema, ParticlesPropsSchema } from "./simulation.ts";
+import { SoundFxSchema } from "./sound.ts";
+import { TransitionInSchema, TransitionOutSchema } from "./transition.ts";
 import { TextAnimatorSchema } from "./type-animation.ts";
 
 /** Compositions: animated layers on a timeline, drawn by the GPU compositor (ADR-0020). */
@@ -98,6 +101,7 @@ const playback = {
   /** Seconds, inside the layer's own start and end. */
   fadeIn: z.number().min(0).max(3600),
   fadeOut: z.number().min(0).max(3600),
+  sound: SoundFxSchema.optional(),
 };
 
 export const LAYER_PROPS_SCHEMAS = {
@@ -197,6 +201,8 @@ export const LAYER_PROPS_SCHEMAS = {
   particles: ParticlesPropsSchema,
   /** Smoke, fire and ink. 0,0 is the centre. */
   fluid: FluidPropsSchema,
+  /** Subtitles, all on one layer with their own times. */
+  captions: CaptionsPropsSchema,
   /** Effects on everything below. */
   adjustment: z.strictObject({}),
   /** Draws nothing; other layers follow it. */
@@ -221,6 +227,9 @@ const base = {
   /** Shown only where another layer is. That layer is then not drawn by itself. */
   matte: z.strictObject({ layerId: LayerIdSchema, mode: z.enum(MATTE_MODES) }).optional(),
   motionBlur: z.boolean().optional(),
+  /** How the layer comes and goes. Between two layers the later one carries it. */
+  transitionIn: TransitionInSchema.optional(),
+  transitionOut: TransitionOutSchema.optional(),
   transform: LayerTransformSchema,
   masks: z.array(MaskSchema).max(64),
   /** Applied from first to last. */
@@ -240,6 +249,7 @@ export const LayerSchema = z.discriminatedUnion("type", [
   layerOf("scene"),
   layerOf("particles"),
   layerOf("fluid"),
+  layerOf("captions"),
   layerOf("adjustment"),
   layerOf("null"),
 ]);

@@ -1,11 +1,12 @@
 /** Pointer, keyboard, clipboard and drop wiring for the canvas (frame document and overlay). */
 
-import { applyOverride } from "@rune/document";
+import { applyOverride, looksLikeTable, parseTable } from "@rune/document";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { FONT_ACCEPT, IMAGE_ACCEPT } from "../../features/assets/import.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { copySelection, cutSelection, parseClipboard, paste, readClipboard } from "../clipboard.ts";
 import { run } from "../commands.ts";
+import { insertTable, openCell } from "../editorial/commands.ts";
 import { editorExtensions } from "../extensions.ts";
 import { type Point, type Rect, rectFromPoints } from "../geometry/rect.ts";
 import { TYPED_KEY } from "../geometry/typed.ts";
@@ -350,7 +351,12 @@ export function useInteractions(options: Options) {
         const files = [...(e.clipboardData?.files ?? [])];
         e.preventDefault();
         if (files.length > 0) return void dropFiles(files, null);
-        paste(store, parseClipboard(e.clipboardData?.getData("text/plain")) ?? readClipboard());
+        const text = e.clipboardData?.getData("text/plain") ?? "";
+        // Cells copied from a spreadsheet become a table.
+        if (looksLikeTable(text)) {
+          return void insertTable(store, parseTable(text, { delimiter: "\t" }).rows);
+        }
+        paste(store, parseClipboard(text) ?? readClipboard());
       };
       const listeners: [string, (e: Event) => void, boolean][] = [
         ["keydown", onKeyDown, true],
@@ -583,6 +589,7 @@ export function useInteractions(options: Options) {
         const node = id ? doc.nodes[id] : undefined;
         if (!id || !node) return;
         e.preventDefault();
+        if (openCell(store, id, e.target)) return;
         if ((node.type === "vector" || node.type === "icon") && editorExtensions.vectorEditor) {
           if (node.props.assetId) store.getState().editVector(node.props.assetId);
           return;

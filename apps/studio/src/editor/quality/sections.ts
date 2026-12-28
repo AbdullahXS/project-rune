@@ -1,5 +1,5 @@
 /** Which top-level parts of a page changed, told apart by the identity of their nodes. */
-import type { RuneDocument, RuneNode } from "@rune/document";
+import { instanceComponents, type RuneDocument, type RuneNode } from "@rune/document";
 
 export interface Section {
   id: string;
@@ -18,8 +18,10 @@ export function sectionsOf(doc: RuneDocument, pageId: string): Section[] {
       seen.add(nodeId);
       // A component comes before the instance showing it, so the placement's styles win.
       if (node.type === "instance") {
-        const component = doc.components?.[node.props.componentId];
-        if (component) visit(component.rootId);
+        for (const componentId of instanceComponents(node)) {
+          const component = doc.components?.[componentId];
+          if (component) visit(component.rootId);
+        }
       }
       nodes.push(node);
       node.children.forEach(visit);

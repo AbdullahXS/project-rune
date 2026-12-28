@@ -104,3 +104,21 @@ export const position3At = (value: Position3, t: number): Vec3 =>
       ? cubicAtLength([a.v, plus(a.v, a.pathOut), plus(b.v, b.pathIn), b.v], k)
       : mixVec3(a.v, b.v, k);
   });
+
+/** Undoes a matrix that moves, turns and scales. Null for one that flattens. */
+export function invert4(m: Matrix4): Matrix4 | null {
+  const [a, b, c] = [0, 1, 2].map((i) => m.slice(i * 4, i * 4 + 3) as Vec3) as [Vec3, Vec3, Vec3];
+  const rows = [cross(b, c), cross(c, a), cross(a, b)];
+  const det = a[0] * rows[0]![0] + a[1] * rows[0]![1] + a[2] * rows[0]![2];
+  const size = Math.hypot(...a) * Math.hypot(...b) * Math.hypot(...c);
+  if (!(Math.abs(det) > size * 1e-12) || size === 0) return null;
+  const inverse = rows.map((r) => r.map((v) => v / det)) as [Vec3, Vec3, Vec3];
+  const t = [m[12] as number, m[13] as number, m[14] as number];
+  const back = inverse.map((r) => -(r[0] * t[0]! + r[1] * t[1]! + r[2] * t[2]!));
+  return [
+    ...[inverse[0][0], inverse[1][0], inverse[2][0], 0],
+    ...[inverse[0][1], inverse[1][1], inverse[2][1], 0],
+    ...[inverse[0][2], inverse[1][2], inverse[2][2], 0],
+    ...[back[0]!, back[1]!, back[2]!, 1],
+  ];
+}

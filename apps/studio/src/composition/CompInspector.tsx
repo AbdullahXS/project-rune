@@ -1,6 +1,8 @@
 import { NameTitle } from "../editor/controls/NameTitle.tsx";
 import { useComposition, useSession, useView } from "./context.tsx";
 import { setOp, trimLayers } from "./edits.ts";
+import { TransitionSection } from "./film/TransitionSection.tsx";
+import { canTransition } from "./film/transitions.ts";
 import { Animators } from "./inspector/Animators.tsx";
 import { CompositionSettings } from "./inspector/CompositionSettings.tsx";
 import { Effects } from "./inspector/Effects.tsx";
@@ -118,6 +120,7 @@ export function CompInspector() {
         </Section>
       ) : null}
       <TypeSection doc={doc} comp={comp} layer={layer} />
+      {canTransition(layer) ? <TransitionSection doc={doc} comp={comp} layer={layer} /> : null}
       {layer.type === "text" ? <Animators comp={comp} layer={layer} /> : null}
       {visual ? <Masks comp={comp} layer={layer} /> : null}
       {visual ? <Effects comp={comp} layer={layer} /> : null}

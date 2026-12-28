@@ -1,4 +1,5 @@
 import type { RuneDocument, Scene, SceneObjectOf } from "@rune/document";
+import { solidsReady } from "@rune/mesh";
 import { type FrameShape3D, type Matrix4, multiply4, placeMatrix, type Rgba } from "@rune/motion";
 import type { BufferGeometry } from "three";
 import type { FontFile, RenderAssets } from "../../types.ts";
@@ -6,6 +7,7 @@ import type { PieceSurface, SolidMaker, SolidPiece } from "../solids.ts";
 import { type ExtrudeOptions, extrude } from "./extrude.ts";
 import { type Face, facesFor, type Lettering, letter, placeUnits, unitArea } from "./letters.ts";
 import { type LogoPart, logoParts } from "./logo.ts";
+import { type Body, bodyOf, MeshFiles, modified, type Shown, show } from "./meshes.ts";
 import { disposeModel, type Model, openModel } from "./model.ts";
 import type { Ring } from "./outline.ts";
 import { plane, primitive } from "./primitives.ts";
@@ -72,6 +74,11 @@ const weighGeometry = (g: BufferGeometry) =>
   Object.values(g.attributes).reduce((sum, a) => sum + a.array.byteLength, 0) +
   (g.getIndex()?.array.byteLength ?? 0);
 
+const weighBody = (body: Body | null) => (body ? body.mesh.cornerCount * 24 : 1);
+
+/** WebAssembly, so loaded only for scenes that join or cut bodies: not every host allows it. */
+const loadKernel = async () => (await import("@rune/mesh/wasm")).loadSolidsInPage();
+
 /** Letters, logos, basic bodies and models as triangles, made when drawing and never stored. */
 export class Solids implements SolidMaker {
   private doc: RuneDocument | null = null;
@@ -83,6 +90,14 @@ export class Solids implements SolidMaker {
   private readonly faces = new Kept<Face[]>(100, () => 1);
   private readonly letterings = new Kept<Lettering>(500, () => 1);
   private readonly logos = new Kept<LogoPart[]>(50, () => 1);
+
+  private readonly files = new MeshFiles();
+  private readonly bodies = new Kept<Body | null>(128 * 2 ** 20, weighBody);
+  private readonly shown = new Kept<Shown | null>(
+    256 * 2 ** 20,
+    (s) => (s ? weighGeometry(s.geometry) : 1),
+    (s) => s?.geometry.dispose(),
+  );
 
   setDocument(doc: RuneDocument): void {
     this.doc = doc;
@@ -105,6 +120,10 @@ export class Solids implements SolidMaker {
       const key = this.fontKey(o.font.token.slice("font.".length), o.weight, o.italic ?? false);
       texts.set(key, { of: o, text: (texts.get(key)?.text ?? "") + o.text });
     }
+    const solids = scenes.flatMap((s) => Object.values(s.objects));
+    const needsKernel = solids.some(
+      (o) => "modifiers" in o && o.modifiers?.some((m) => m.kind === "boolean" && !m.off),
+    );
     const wanted = new Set(
       Object.values(doc.assets).flatMap((a) => (a.kind === "model" ? [a.storage.sha256] : [])),
     );
@@ -113,7 +132,19 @@ export class Solids implements SolidMaker {
       disposeModel(model);
       this.models.delete(hash);
     }
+    // Without it the modifier says that it cannot work here.
+    const kernel = needsKernel && !solidsReady() ? loadKernel() : null;
     await Promise.all([
+      kernel?.then(
+        () => {
+          this.shown.clear();
+          this.bodies.clear();
+        },
+        () => {},
+      ),
+      this.files.prepare(doc, scenes, assets).then((names) => {
+        for (const name of names) missing.add(name);
+      }),
       ...[...texts].map(async ([key, { of, text }]) => {
         const font = of.font.token.slice("font.".length);
         const { weight, italic = false } = of;
@@ -166,19 +197,80 @@ export class Solids implements SolidMaker {
       case "vector":
         return this.logo(shape);
       case "shape":
-        return this.body(
+        return this.basic(
           `${shape.shape}|${shape.size}|${shape.radius}|${copies > 2000 ? 2 : copies > 100 ? 1 : 0}`,
           () => primitive(shape, copies),
           shape.material,
         );
       case "plane":
-        return this.body(`plane|${shape.size}`, () => plane(...shape.size), shape.material);
+        return this.basic(`plane|${shape.size}`, () => plane(...shape.size), shape.material);
       case "model":
         return this.model(shape);
+      case "mesh":
+      case "modified": {
+        const shown = this.solidMesh(shape);
+        return shown ? [{ ...shown, matrix: HERE }] : [];
+      }
     }
   }
 
-  private body(key: string, make: () => BufferGeometry, material: string): SolidPiece[] {
+  body(shape: FrameShape3D): Body | null {
+    if (shape.type === "mesh") {
+      const asset = this.doc?.assets[shape.assetId];
+      const mesh = asset?.kind === "mesh" ? this.files.get(asset.storage.sha256) : undefined;
+      if (!mesh) return null;
+      const surfaces = shape.materials.map(
+        (material): PieceSurface => ({ type: "scene", material }),
+      );
+      return { mesh, surfaces, opacity: 1, edgeAngle: shape.edgeAngle };
+    }
+    return this.bodies.get(this.key(shape), () => {
+      if (shape.type !== "modified") return bodyOf(this.pieces(shape));
+      const base = this.body(shape.base);
+      return base && modified(base, shape.steps, (other) => this.body(other)).body;
+    });
+  }
+
+  problems(shape: FrameShape3D): ReadonlyMap<number, string> {
+    return (shape.type === "modified" && this.solidMesh(shape)?.problems) || new Map();
+  }
+
+  private solidMesh(shape: Shape<"mesh" | "modified">): Shown | null {
+    return this.shown.get(this.key(shape), () => {
+      const base = this.body(shape.type === "modified" ? shape.base : shape);
+      if (!base) return null;
+      if (shape.type === "mesh") return show(base);
+      const { body, problems } = modified(base, shape.steps, (other) => this.body(other));
+      return show(body, problems);
+    });
+  }
+
+  /** Everything the look of a shape depends on, what it takes from the document included. */
+  private key(shape: FrameShape3D): string {
+    const from: unknown[] = [];
+    const visit = (s: FrameShape3D) => {
+      const asset = "assetId" in s ? this.doc?.assets[s.assetId] : undefined;
+      if (s.type === "mesh") from.push(asset?.kind === "mesh" && asset.storage.sha256);
+      if (s.type === "mesh" && asset?.kind === "mesh")
+        from.push(!!this.files.get(asset.storage.sha256));
+      if (s.type === "vector" && asset) from.push(idOf(asset), idOf(this.doc!.dna.color));
+      if (s.type === "model" && asset?.kind === "model") {
+        from.push(asset.storage.sha256, this.models.has(asset.storage.sha256));
+      }
+      if (s.type === "text") {
+        const key = this.fontKey(s.font, s.weight, s.italic);
+        from.push(key, [...(this.fonts.get(key)?.keys() ?? [])]);
+      }
+      if (s.type !== "modified") return;
+      visit(s.base);
+      for (const step of s.steps)
+        if (step.kind === "boolean" && step.other) visit(step.other.shape);
+    };
+    visit(shape);
+    return JSON.stringify([shape, from]);
+  }
+
+  private basic(key: string, make: () => BufferGeometry, material: string): SolidPiece[] {
     const geometry = this.geometries.get(key, make);
     return [{ geometry, surfaces: [{ type: "scene", material }], matrix: HERE, opacity: 1 }];
   }
@@ -247,14 +339,20 @@ export class Solids implements SolidMaker {
 
   reset(): void {
     this.geometries.clear();
+    this.shown.clear();
   }
 
   endFrame(): void {
+    this.shown.endFrame();
+    this.bodies.endFrame();
     for (const kept of [this.geometries, this.faces, this.letterings, this.logos]) kept.endFrame();
   }
 
   dispose(): void {
     this.geometries.clear();
+    this.shown.clear();
+    this.bodies.clear();
+    this.files.clear();
     for (const model of this.models.values()) disposeModel(model);
     this.models.clear();
     this.fonts.clear();

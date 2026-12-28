@@ -50,6 +50,7 @@ export type TokenRefLocation =
   | { kind: "vector"; assetId: string; vectorNodeId: string }
   | { kind: "composition"; compositionId: string; layerId?: string }
   | { kind: "scene"; sceneId: string }
+  | { kind: "overlay"; pageId: string }
   | { kind: "illustration-palette" };
 
 /** Every token reference in a document: node styles and motion, vector paints, illustration palette. */
@@ -62,6 +63,13 @@ export function forEachTokenRef(
     visitTokenRefs(node.style, (ref) => fn(ref, where));
     if (node.motion) visitTokenRefs(node.motion, (ref) => fn(ref, where));
     if ("runs" in node.props) visitTokenRefs(node.props.runs, (ref) => fn(ref, where));
+    if (node.type === "frame") {
+      visitTokenRefs([node.props.table, node.props.contents], (ref) => fn(ref, where));
+    }
+  }
+  for (const page of Object.values(doc.pages)) {
+    if (page.overlay)
+      visitTokenRefs(page.overlay, (r) => fn(r, { kind: "overlay", pageId: page.id }));
   }
   for (const asset of Object.values(doc.assets)) {
     if (asset.kind !== "vector") continue;

@@ -1,6 +1,7 @@
 /** The drawing tools, down the left edge. */
 import {
   Circle,
+  Combine,
   Hand,
   Hexagon,
   type LucideIcon,
@@ -13,11 +14,13 @@ import {
   Spline,
   Square,
   Star,
+  Tangent,
 } from "lucide-react";
 import { ToggleButton, ToggleButtonGroup, Tooltip, TooltipTrigger } from "react-aria-components";
 
 export type ShapeTool = "rect" | "ellipse" | "polygon" | "star" | "line" | "arrow";
-export type VectorTool = "select" | "points" | "pen" | "pencil" | "cut" | "hand" | ShapeTool;
+export type VectorTool =
+  "select" | "points" | "pen" | "pencil" | "cut" | "width" | "build" | "hand" | ShapeTool;
 
 export const TOOLS: { id: VectorTool; label: string; icon: LucideIcon; key: string }[] = [
   { id: "select", label: "Select", icon: MousePointer2, key: "v" },
@@ -25,6 +28,8 @@ export const TOOLS: { id: VectorTool; label: string; icon: LucideIcon; key: stri
   { id: "pen", label: "Pen", icon: PenTool, key: "p" },
   { id: "pencil", label: "Pencil", icon: Pencil, key: "b" },
   { id: "cut", label: "Cut", icon: Scissors, key: "c" },
+  { id: "width", label: "Width", icon: Tangent, key: "e" },
+  { id: "build", label: "Shape builder", icon: Combine, key: "m" },
   { id: "rect", label: "Rectangle", icon: Square, key: "r" },
   { id: "ellipse", label: "Ellipse", icon: Circle, key: "o" },
   { id: "polygon", label: "Polygon", icon: Hexagon, key: "y" },

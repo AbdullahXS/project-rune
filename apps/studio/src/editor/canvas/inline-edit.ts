@@ -1,4 +1,4 @@
-import type { NodeType, RuneNode } from "@rune/document";
+import { MAX_TEXT, type NodeType, type RuneNode } from "@rune/document";
 import { contentKey, contentOf } from "../node-meta.tsx";
 
 /** Pure text rules + the DOM controller for editing one canvas element in place. */
@@ -9,7 +9,7 @@ const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
 /** Schema limits (see @rune/document schema/nodes.ts). */
 const MAX_LENGTH: Partial<Record<NodeType, number>> = {
-  text: 10000,
+  text: MAX_TEXT,
   heading: 500,
   button: 200,
   link: 500,

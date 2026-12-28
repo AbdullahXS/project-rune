@@ -13,8 +13,11 @@ import "../inspector/inspector.css";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { Amount } from "./Amount.tsx";
 import { colorOf } from "./Artwork.tsx";
+import { BrushSection } from "./BrushSection.tsx";
+import { expandLine } from "./expand.ts";
 import { framed, placementOf } from "./frame.ts";
 import {
+  isOpen,
   type Leaf,
   paintedOf,
   type Repeat,
@@ -24,7 +27,7 @@ import {
   setStyle,
 } from "./model.ts";
 import { ArtPreview, Choice } from "./Preview.tsx";
-import { isOpen, LiveFields, PaintButton, RepeatFields, StrokeFields } from "./ShapeFields.tsx";
+import { LiveFields, PaintButton, RepeatFields, StrokeFields } from "./ShapeFields.tsx";
 import "./vector.css";
 
 const PatternDialog = lazy(() => import("./PatternDialog.tsx"));
@@ -166,24 +169,23 @@ function feel(live: LiveShape): {
   };
 }
 
+/** An ordinary line, whatever was set before. */
+const PLAIN: StylePatch = {
+  strokeDash: undefined,
+  strokeTaper: undefined,
+  strokeProfile: undefined,
+  brush: undefined,
+};
 const LINES: [string, (unit: number) => StylePatch][] = [
   ["None", () => ({ stroke: "none" })],
-  ["Fine", (u) => ({ strokeWidth: u, strokeDash: undefined, strokeTaper: undefined })],
-  ["Bold", (u) => ({ strokeWidth: u * 4, strokeDash: undefined, strokeTaper: undefined })],
-  ["Dashed", (u) => ({ strokeWidth: u * 2, strokeDash: [u * 6, u * 5], strokeTaper: undefined })],
+  ["Fine", (u) => ({ ...PLAIN, strokeWidth: u })],
+  ["Bold", (u) => ({ ...PLAIN, strokeWidth: u * 4 })],
+  ["Dashed", (u) => ({ ...PLAIN, strokeWidth: u * 2, strokeDash: [u * 6, u * 5] })],
   [
     "Dotted",
-    (u) => ({
-      strokeWidth: u * 3,
-      strokeDash: [0, u * 6],
-      strokeLinecap: "round",
-      strokeTaper: undefined,
-    }),
+    (u) => ({ ...PLAIN, strokeWidth: u * 3, strokeDash: [0, u * 6], strokeLinecap: "round" }),
   ],
-  [
-    "Brush",
-    (u) => ({ strokeWidth: u * 5, strokeDash: undefined, strokeTaper: { start: 0, end: 0 } }),
-  ],
+  ["Brush", (u) => ({ ...PLAIN, strokeWidth: u * 5, strokeTaper: { start: 0, end: 0 } })],
 ];
 
 export default function ShapeSection({ node }: { node: RuneNode }) {
@@ -193,7 +195,8 @@ export default function ShapeSection({ node }: { node: RuneNode }) {
   const [pattern, setPattern] = useState(false);
   const assetId = node.type === "vector" || node.type === "icon" ? node.props.assetId : null;
   const raw = assetId ? doc.assets[assetId] : undefined;
-  if (raw?.kind !== "vector" || raw.rootIds.length === 0) return null;
+  // Technical drawings have a section of their own.
+  if (raw?.kind !== "vector" || raw.rootIds.length === 0 || raw.drafting) return null;
   const { dna } = doc;
   const box = getBridge(store)?.box(node.id) ?? null;
   // In the panel one unit is one pixel, whatever the shape was drawn in.
@@ -391,6 +394,15 @@ export default function ShapeSection({ node }: { node: RuneNode }) {
           onStyle={style}
         />
       </PanelSection>
+      <BrushSection
+        id="shape-brush"
+        node={first}
+        asset={asset}
+        assetId={raw.id}
+        scale={scale}
+        onStyle={style}
+        onExpand={() => save(expandLine(asset, first.id), "Expand brush")}
+      />
       <PanelSection id="shape-repeat" title="Repeat" startOpen={Boolean(repeat)}>
         <RepeatFields repeat={repeat} size={size} onChange={setCopies} />
       </PanelSection>

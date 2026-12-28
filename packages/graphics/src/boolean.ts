@@ -11,10 +11,12 @@ import {
   pathFromPathData,
   pathToPathData,
 } from "path-bool";
+import { shownChildren } from "./blend.ts";
 import { combinedPath, copyMatrices, shapeSegments } from "./geometry.ts";
 import { type Matrix, matrixOf, multiply } from "./matrix.ts";
 import { parsePath, type Segment, serializePath, transformSegments } from "./path.ts";
 import { dashSegments, flattenPath, lineEndsPath, strokeOutline } from "./path-tools.ts";
+import { strokePath } from "./varying-stroke.ts";
 
 export type BooleanKind = "union" | "subtract" | "intersect" | "exclude";
 
@@ -28,8 +30,8 @@ const OPERATION: Record<BooleanKind, PathBooleanOperation> = {
 export type BooleanResult =
   { ok: true; asset: VectorAsset; id: string } | { ok: false; reason: string };
 
-type Leaf = Exclude<VectorNode, { type: "group" }>;
-interface Outline {
+export type Leaf = Exclude<VectorNode, { type: "group" }>;
+export interface Outline {
   d: string;
   rule: FillRule;
 }
@@ -49,27 +51,26 @@ function closed(segments: readonly Segment[]): Segment[] {
   return out;
 }
 
-const combine = (outlines: readonly Outline[], kind: BooleanKind): Path[] =>
+export const combine = (outlines: readonly Outline[], kind: BooleanKind): Path[] =>
   new PathBoolean(outlines.map((o) => ({ path: pathFromPathData(o.d), fillRule: o.rule }))).get(
     OPERATION[kind],
   );
 
-const pathData = (paths: readonly Path[]): string =>
+export const pathData = (paths: readonly Path[]): string =>
   serializePath(parsePath(paths.map((p) => pathToPathData(p)).join(" ")));
 
 /** The area of one selected item (a shape, or a whole group), in its parent's coordinates. */
-function operand(asset: VectorAsset, id: string): { outline: Outline; paint: Leaf } | null {
+export function operand(asset: VectorAsset, id: string): { outline: Outline; paint: Leaf } | null {
   const outlines: Outline[] = [];
   let paint: Leaf | undefined;
-  const visit = (nodeId: string, parent: Matrix | null) => {
-    const stored = asset.nodes[nodeId];
+  const visit = (stored: VectorNode | undefined, parent: Matrix | null) => {
     if (!stored || stored.hidden) return;
     const own = matrixOf(stored.transform);
     const matrix = parent ? multiply(parent, own) : own;
     const node = stored.type === "group" && stored.combine ? combinedPath(stored) : stored;
     if (node.type === "group") {
       for (const copy of copyMatrices(node, asset)) {
-        for (const child of node.children) visit(child, multiply(matrix, copy));
+        for (const child of shownChildren(node, asset)) visit(child, multiply(matrix, copy));
       }
       return;
     }
@@ -80,14 +81,14 @@ function operand(asset: VectorAsset, id: string): { outline: Outline; paint: Lea
     paint ??= node;
     outlines.push({ d: serializePath(segments), rule: ruleOf(node.fillRule) });
   };
-  visit(id, null);
+  visit(asset.nodes[id], null);
   const first = outlines[0];
   if (!first || !paint) return null;
   if (outlines.length === 1) return { outline: first, paint };
   return { outline: { d: pathData(combine(outlines, "union")), rule: FillRule.EvenOdd }, paint };
 }
 
-const PAINT_KEYS = [
+export const PAINT_KEYS = [
   "fill",
   "fillGradient",
   "stroke",
@@ -190,7 +191,7 @@ export function refreshCombined(asset: VectorAsset, before: VectorAsset | undefi
 }
 
 /** A point inside an outline: the middle of its widest stretch along a few level lines. */
-function insidePoint(d: string): { x: number; y: number } | null {
+export function insidePoint(d: string): { x: number; y: number } | null {
   const loops = flattenPath(parsePath(d), 8).map((l) => l.points);
   const ys = loops.flat().map((p) => p.y);
   const [low, high] = [Math.min(...ys), Math.max(...ys)];
@@ -213,7 +214,7 @@ function insidePoint(d: string): { x: number; y: number } | null {
   return best;
 }
 
-const covers = (outline: Outline, p: { x: number; y: number }) => {
+export const covers = (outline: Outline, p: { x: number; y: number }) => {
   let winding = 0;
   let crossings = 0;
   for (const { points } of flattenPath(parsePath(outline.d), 16)) {
@@ -283,17 +284,16 @@ export function outlineStroke(node: Leaf): string | null {
   const width = node.strokeWidth ?? 1;
   if (!(width > 0)) return null;
   const segments = shapeSegments(node);
-  const area = strokeOutline(
-    node.strokeDash && !node.strokeTaper ? dashSegments(segments, node.strokeDash) : segments,
-    {
-      width,
-      cap: node.strokeLinecap ?? "round",
-      join: node.strokeLinejoin ?? "round",
-      taper: node.strokeTaper,
-    },
-  );
-  const ends = lineEndsPath(node);
-  const d = serializePath(area) + (ends ?? "");
+  const area =
+    strokePath(node) ??
+    serializePath(
+      strokeOutline(node.strokeDash ? dashSegments(segments, node.strokeDash) : segments, {
+        width,
+        cap: node.strokeLinecap ?? "round",
+        join: node.strokeLinejoin ?? "round",
+      }),
+    );
+  const d = area + (lineEndsPath(node) ?? "");
   if (!d) return null;
   return pathData(combine([{ d, rule: FillRule.NonZero }], "union")) || null;
 }

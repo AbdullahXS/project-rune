@@ -2,6 +2,10 @@
 
 The Windows app also brings PostgreSQL, Python, fonts and Rust packages. Their licences are in the app's folder: `service/licences`, `service/python`, `service/site` and `fonts`. Those of the interface are in `licenses.md` of the built studio.
 
+## AI models
+
+Rune comes with no model. The optional ones are listed with maker, licence and page in `packages/local-ai/src/models.ts`; `scripts/models/fetch.mjs` puts the licence texts beside the files as `model-licences.txt`. ONNX Runtime Web, which runs them, is MIT (Microsoft).
+
 ## Lucide icons (via lucide-static)
 
 Icon path data in `packages/graphics/src/icons.data.ts` is generated from Lucide (https://lucide.dev).
@@ -163,3 +167,44 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## dcraw (tables and file formats)
+
+`packages/raw` was written for Rune, but the colour matrices in `src/cameras.data.ts` (Adobe's, as
+collected there), the Huffman trees and layouts of several makers' files and the X-Trans method of
+Frank Markesteijn follow dcraw 9.28 by Dave Coffin (https://www.dechifro.org/dcraw/). Its notice:
+
+    dcraw.c -- Dave Coffin's raw photo decoder
+    Copyright 1997-2018 by Dave Coffin, dcoffin a cybercom o net
+
+    This is a command-line ANSI C program to convert raw photos from
+    any digital camera on any computer running any operating system.
+
+    No license is required to download and use dcraw.c.  However,
+    to lawfully redistribute dcraw, you must either (a) offer, at
+    no extra charge, full source code* for all executable files
+    containing RESTRICTED functions, (b) distribute this code under
+    the GPL Version 2 or later, (c) remove all RESTRICTED functions,
+    re-implement them, or copy them from an earlier, unrestricted
+    Revision of dcraw.c, or (d) purchase a license from the author.
+
+    The functions that process Foveon images have been RESTRICTED
+    since Revision 1.237.  All other code remains free for all uses.
+
+Nothing of the Foveon functions was used.
+
+## Hyphenation patterns
+
+The files in `packages/compiler/src/editorial/patterns` come unchanged from https://github.com/hyphenation/tex-hyphen. Each one begins with its full copyright notice and licence, which stay in the built app because the files are used as they are.
+
+| File | Copyright | Licence |
+|---|---|---|
+| `hyph-en-us.tex` | 1990, 2004, 2005 Gerard D.C. Kuiken | Copying permitted with the notice kept |
+| `hyph-en-gb.tex` | 1992, 1996, 2005, 2016 Dominik Wujastyk, Graham Toal | MIT |
+| `hyph-de-1996.tex` | 2013-2024 Stephan Hennig, Werner Lemberg, Günter Milde, Sander van Geloven, Georg Pfeiffer, Gisbert W. Selke, Tobias Wendorf, Keno Wehr | MIT |
+| `hyph-fr.tex` | 1994-2002 Daniel Flipo, Bernard Gaulle, 2016 Arthur Reutenauer | MIT |
+| `hyph-es.tex` | 1993, 1997, 2001-2019 Javier Bezos, CervanTeX | MIT |
+| `hyph-it.tex` | 2008-2011 Claudio Beccari | MIT (chosen from LPPL or MIT) |
+| `hyph-nl.tex` | 1996 Piet Tutelaers | MIT |
+| `hyph-pt.tex` | 1987, 1994, 1996, 2015 Pedro J. de Rezende, 1996, 2015 J. Joao Dias Almeida, 2024 Leonardo Araujo and Aline Benevides | BSD-3-Clause |
+| `hyph-pl.tex` | 1987-1995 Hanna Kołodziejska, Bogusław Jackowski, Marek Ryćko | MIT |

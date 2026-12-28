@@ -1,0 +1,231 @@
+/* Tables, linked text, parent pages and data: over the canvas and in the panels. */
+.baseline-grid {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--hue-text) 55%, transparent) 0 1px,
+    transparent 1px
+  );
+}
+.flow-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.flow-box {
+  position: absolute;
+}
+.flow-box[data-chained] {
+  outline: calc(1px * var(--inv, 1)) solid var(--hue-text);
+}
+.flow-port {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent-fill);
+  color: #fff;
+  pointer-events: auto;
+  cursor: pointer;
+  /* The corner itself belongs to the resize handle. */
+  transform: translate(50%, -10px) scale(var(--inv, 1));
+  transform-origin: 50% 100%;
+}
+.flow-port[data-state="full"] {
+  background: #d70015;
+}
+.flow-port:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.flow-port svg {
+  width: 12px;
+  height: 12px;
+}
+.flow-order {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px 5px;
+  border-radius: 0 0 4px 0;
+  background: var(--hue-text);
+  color: #000;
+  font-size: 11px;
+  transform: scale(var(--inv, 1));
+  transform-origin: 0 0;
+}
+.flow-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.flow-target {
+  position: absolute;
+  background: var(--accent-bg);
+  outline: calc(2px * var(--inv, 1)) solid var(--accent);
+}
+.table-layer {
+  position: absolute;
+  z-index: 3;
+  cursor: cell;
+  outline: calc(1px * var(--inv, 1)) solid var(--accent);
+}
+.table-cell-on {
+  position: absolute;
+  pointer-events: none;
+  background: var(--accent-bg);
+  outline: calc(1px * var(--inv, 1)) solid var(--accent);
+  outline-offset: calc(-1px * var(--inv, 1));
+}
+.table-field {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  opacity: 0;
+  cursor: cell;
+}
+.table-field[data-editing] {
+  z-index: 1;
+  /* Grows with what is typed. */
+  height: auto !important;
+  opacity: 1;
+  cursor: text;
+}
+.table-field:focus {
+  outline: calc(2px * var(--inv, 1)) solid var(--accent);
+}
+.table-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: calc(8px * var(--inv, 1));
+  margin-left: calc(-4px * var(--inv, 1));
+  cursor: col-resize;
+  touch-action: none;
+}
+.table-edge:is([data-on], :hover, :focus-visible) {
+  outline: none;
+  background:
+    linear-gradient(var(--accent), var(--accent)) center / calc(2px * var(--inv, 1)) 100% no-repeat;
+}
+
+.ed-panel {
+  display: flex;
+  flex-direction: column;
+}
+.ed-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ed-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: var(--row, 28px);
+}
+.ed-check input {
+  accent-color: var(--accent-fill);
+}
+.ed-tools,
+.ed-buttons,
+.ed-record {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap, 8px);
+  align-items: center;
+}
+.ed-record span[aria-live] {
+  font-variant-numeric: tabular-nums;
+}
+.ed-record progress {
+  flex: 1;
+  accent-color: var(--accent-fill);
+}
+.ed-fact {
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.ed-fact strong {
+  color: var(--danger);
+  font-weight: 600;
+}
+.ed-level {
+  display: grid;
+  grid-template-columns: 1fr 1fr 56px auto;
+  gap: var(--gap, 8px);
+  align-items: end;
+}
+.ed-lent,
+.ed-columns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap, 8px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ed-lent li {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+}
+.ed-lent li > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.ed-lent-name {
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ed-lent-tools {
+  display: flex;
+}
+.ed-columns {
+  gap: 0;
+}
+.ed-columns button {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--row, 28px);
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.ed-columns button:hover {
+  background: var(--fill);
+}
+.ed-columns button:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ed-columns .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

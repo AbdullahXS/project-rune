@@ -1,5 +1,5 @@
 /** Choose a project, what was approved and which formats; make the files and upload them. */
-import type { RuneDocument } from "@rune/document";
+import { outputPages, type RuneDocument } from "@rune/document";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
@@ -64,7 +64,7 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
     setProgress(null);
   };
 
-  const pageIds = doc ? doc.pageOrder.filter((id) => !left.includes(id)) : [];
+  const pageIds = doc ? outputPages(doc).filter((id) => !left.includes(id)) : [];
 
   const add = async () => {
     if (!doc) return;
@@ -168,7 +168,7 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
             <fieldset className="bz-fieldset">
               <legend>Frames and pages</legend>
               <div className="bz-checks">
-                {doc.pageOrder.map((id) => (
+                {outputPages(doc).map((id) => (
                   <Check
                     key={id}
                     label={doc.pages[id]?.name ?? id}

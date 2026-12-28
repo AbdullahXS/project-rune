@@ -1,5 +1,5 @@
 /** A project's own frames as its thumbnail, read from local storage once it scrolls into view. */
-import { loadDocument, type RuneDocument } from "@rune/document";
+import { loadDocument, outputPages, type RuneDocument } from "@rune/document";
 import { useCallback, useEffect, useState } from "react";
 import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
@@ -17,7 +17,7 @@ function Frames({ doc }: { doc: RuneDocument }) {
     return <FilmThumb doc={doc} />;
   }
   // App kits are recognised by their screens side by side; everything else by its first page.
-  const pages = doc.pageOrder.slice(0, doc.meta.kind === "ui" ? 3 : 1);
+  const pages = outputPages(doc).slice(0, doc.meta.kind === "ui" ? 3 : 1);
   return pages.map((pageId) => (
     <FrameThumb key={pageId} doc={doc} pageId={pageId} assetUrl={stored ? assetUrl : undefined} />
   ));

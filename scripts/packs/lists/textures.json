@@ -1,0 +1,381 @@
+{
+  "name": "Surfaces",
+  "version": "1.0.0",
+  "items": [
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "plywood"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "oak_veneer_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "rosewood_veneer1"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "fine_grained_wood"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "dark_wood"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "wood_table_001"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "wood_floor"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "wood_floor_worn"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "weathered_planks"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "brown_planks_03"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "wood_planks_grey"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "wood_peeling_paint_weathered"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "bark_brown_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "bark_willow"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "marble_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "granite_tile"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "concrete"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "concrete_floor_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "concrete_floor_worn_001"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "concrete_wall_003"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "concrete_layers_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "cracked_concrete_wall"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "gravel_concrete_03"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "granular_concrete"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "white_plaster_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "grey_plaster"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "beige_wall_001"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "painted_plaster_wall"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "plastered_wall"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "red_brick"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "red_brick_03"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "brick_wall_001"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "brick_4"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "castle_brick_02_red"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "japanese_stone_wall"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "stone_wall"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "sandstone_cracks"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "sandstone_blocks_05"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "rock_face_03"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "rock_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "mossy_rock"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "ganges_river_pebbles"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "gray_rocks"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "aerial_beach_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "coast_sand_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "sand_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "snow_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "snow_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "brown_mud_dry"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "forrest_ground_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "forest_leaves_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "leafy_grass"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "aerial_rocks_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "aerial_grass_rock"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "denim_fabric"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "denmin_fabric_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "leather_white"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "brown_leather"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "fabric_leather_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "dirty_carpet"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "metal_plate"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "blue_metal_plate"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "green_metal_rust"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "rusty_metal_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "rust_coarse_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "corrugated_iron"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "rusty_metal_sheet"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "floor_tiles_06"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "floor_tiles_08"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "large_grey_tiles"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "large_square_pattern_01"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "rubber_tiles"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "asphalt_02"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "tiled_floor_001"
+    },
+    {
+      "from": "polyhaven",
+      "kind": "texture",
+      "id": "square_floor"
+    }
+  ]
+}

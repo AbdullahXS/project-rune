@@ -2,8 +2,10 @@ import {
   applyOverride,
   type BackgroundLayer,
   backgroundLayersOf,
+  dnaInModes,
   type InstanceOverride,
   isTokenRef,
+  type ModeChoice,
   parseTokenPath,
   type RuneDocument,
   type RuneNode,
@@ -18,7 +20,9 @@ import {
   toHex,
   vectorToElement,
 } from "@rune/graphics";
+import { composeDocument } from "./editorial/compose.ts";
 import type { ExportAsset } from "./export-assets.ts";
+import { initialNode } from "./interactive/live.ts";
 import { pictureGeometry } from "./picture.ts";
 import {
   backgroundPlacement,
@@ -146,10 +150,11 @@ const INHERITED = [
  * opened.
  */
 export function exportPageSvg(
-  doc: RuneDocument,
+  source: RuneDocument,
   pageId: string,
   options: ExportSvgOptions = {},
 ): ExportSvgResult {
+  const doc = composeDocument(source);
   const page = doc.pages[pageId];
   if (!page) return { ok: false, reason: "Unknown page" };
   if (!page.artboard) return { ok: false, reason: "Only artboard pages can be exported as SVG" };
@@ -164,21 +169,23 @@ export function exportPageSvg(
     return `url(#${id})`;
   };
 
+  // The modes in force where drawing is, and the design system in them.
+  let modes: ModeChoice = {};
+  let dna = doc.dna;
   const key = (value: { token: string }) => parseTokenPath(value.token)?.key ?? "";
   const color = (value: unknown): string | null => {
     if (typeof value === "string") return value === "transparent" ? null : value;
     if (!isTokenRef(value)) return null;
-    return doc.dna.color[key(value)]?.value ?? null;
+    return dna.color[key(value)]?.value ?? null;
   };
-  const roleColor = (role: string) =>
-    Object.values(doc.dna.color).find((c) => c.role === role)?.value;
+  const roleColor = (role: string) => Object.values(dna.color).find((c) => c.role === role)?.value;
   const space = (value: unknown): number => {
     if (typeof value === "number") return value;
-    return isTokenRef(value) ? (doc.dna.space[key(value)] ?? 0) : 0;
+    return isTokenRef(value) ? (dna.space[key(value)] ?? 0) : 0;
   };
   const radius = (value: unknown): number => {
     if (typeof value === "number") return value;
-    return isTokenRef(value) ? (doc.dna.radius[key(value)] ?? 0) : 0;
+    return isTokenRef(value) ? (dna.radius[key(value)] ?? 0) : 0;
   };
   const pixels = (value: unknown, whole: number): number | null => {
     if (typeof value === "number") return value;
@@ -211,7 +218,7 @@ export function exportPageSvg(
 
   const textStyle = (s: StyleProps, inherited: StyleProps): StyleProps => {
     const merged: StyleProps = { ...inherited, ...s };
-    const token = s.textStyle ? doc.dna.text[key(s.textStyle)] : undefined;
+    const token = s.textStyle ? dna.text[key(s.textStyle)] : undefined;
     if (token) {
       merged.fontSize = s.fontSize ?? token.size;
       merged.fontWeight = s.fontWeight ?? token.weight;
@@ -322,7 +329,7 @@ export function exportPageSvg(
   };
 
   const shadowLayers = (value: StyleProps["boxShadow"]) => {
-    const layers = isTokenRef(value) ? doc.dna.shadow[key(value)] : value;
+    const layers = isTokenRef(value) ? dna.shadow[key(value)] : value;
     // The first CSS layer is on top, so it is painted last.
     return Array.isArray(layers)
       ? [...layers].reverse().filter((l) => !("hidden" in l && l.hidden))
@@ -450,11 +457,11 @@ export function exportPageSvg(
         warnings.add("Text is not wrapped without measured lines");
       }
     }
-    const family = text.fontFamily ? doc.dna.font[key(text.fontFamily)] : doc.dna.font.body;
+    const family = text.fontFamily ? dna.font[key(text.fontFamily)] : dna.font.body;
     const values: TextValues = {
       color,
       font: (value) => {
-        const own = isTokenRef(value) ? doc.dna.font[key(value)] : undefined;
+        const own = isTokenRef(value) ? dna.font[key(value)] : undefined;
         return own ? `${own.family}, ${own.fallback}` : null;
       },
       paint: (name, value) => paintAttrs(name, value),
@@ -508,7 +515,27 @@ export function exportPageSvg(
     return pieces.marks.length > 0 ? element("g", {}, [...pieces.marks, drawn]) : drawn;
   };
 
-  const paint = (
+  /** Draws with the tokens as they are in the node's own modes. */
+  const paint = (...args: Parameters<typeof paintNode>): ElementNode | null => {
+    const own = doc.nodes[args[0]]?.modes;
+    if (!own) return paintNode(...args);
+    const [outer, outerDna, ink] = [modes, dna, roleColor("text")];
+    const carried = args[2].color === undefined ? null : color(args[2].color);
+    modes = { ...modes, ...own };
+    dna = dnaInModes(doc, modes);
+    // As in the browser: inherited text keeps the colour it had outside, unless the mode has
+    // another colour for text.
+    const repainted = roleColor("text") !== ink;
+    const inherited: StyleProps = { ...args[2] };
+    delete inherited.color;
+    if (!repainted && carried !== null) inherited.color = carried;
+    const drawn = paintNode(args[0], args[1], inherited, args[3], args[4], args[5]);
+    modes = outer;
+    dna = outerDna;
+    return drawn;
+  };
+
+  const paintNode = (
     id: string,
     parent: Box,
     inherited: StyleProps,
@@ -517,9 +544,9 @@ export function exportPageSvg(
     host: { style: StyleProps; key: string } | null,
     depth: number,
   ): ElementNode | null => {
-    const source = doc.nodes[id];
-    if (!source || depth > 40) return null;
-    let node = scope ? applyOverride(source, scope.overrides[id]) : source;
+    const stored = doc.nodes[id];
+    if (!stored || depth > 40) return null;
+    let node = initialNode(doc, scope ? applyOverride(stored, scope.overrides[id]) : stored);
     if (node.hidden) return null;
     const measureKey = host?.key ?? (scope ? `${scope.instance}/${id}` : id);
     if (host) node = { ...node, style: { base: { ...node.style.base, ...host.style } } };
@@ -791,8 +818,10 @@ export function exportPageSvg(
     return group;
   };
 
-  const full: Box = { x: 0, y: 0, width, height };
   const root = doc.nodes[page.rootId];
+  modes = root?.modes ?? {};
+  dna = dnaInModes(doc, modes);
+  const full: Box = { x: 0, y: 0, width, height };
   const background = color(root?.style.base.backgroundColor) ?? roleColor("bg") ?? "#FFFFFF";
   const children: ElementNode[] = [
     element("rect", { width: n(width), height: n(height), ...paintAttrs("fill", background) }),

@@ -11,6 +11,7 @@ import { IconButton, Menu, MenuItem } from "../../ui/primitives.tsx";
 import { CurveField } from "../CurveField.tsx";
 import { useSession, useStillTime } from "../context.tsx";
 import { setOp } from "../edits.ts";
+import { LookField } from "../film/LookField.tsx";
 import { effectParams, layerProps } from "../properties.ts";
 import { EffectPicker } from "./EffectPicker.tsx";
 import { Line, PropLine, Section } from "./parts.tsx";
@@ -112,6 +113,9 @@ export function Effects({ comp, layer }: { comp: Composition; layer: Layer }) {
                     </select>
                   </Line>
                 );
+              }
+              if (spec.kind === "asset") {
+                return <LookField key={key} layer={layer} path={path} assetId={value as string} />;
               }
               if (spec.kind === "curve") {
                 return (

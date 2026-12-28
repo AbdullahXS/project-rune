@@ -2,6 +2,7 @@ import type { Keyframe, Layer } from "@rune/document";
 import { EASINGS } from "@rune/motion";
 import { memo, type PointerEvent as ReactPointerEvent } from "react";
 import { eventTimes } from "./edits.ts";
+import { CueTrack } from "./film/CueTrack.tsx";
 import type { Prop } from "./properties.ts";
 import { keysBetween, timecode, toX } from "./timeline-math.ts";
 import type { KeyRef } from "./view-store.ts";
@@ -97,11 +98,14 @@ export const LayerBar = memo(function LayerBar({
   layer,
   axis,
   selected,
+  edge,
   onDown,
 }: {
   layer: Layer;
   axis: Axis;
   selected: boolean;
+  /** The edge that the cutting keys move. */
+  edge?: "start" | "end" | undefined;
   onDown(e: ReactPointerEvent, id: string, part: "move" | "start" | "end"): void;
 }) {
   const from = toX(layer.start, axis.left, axis.pps);
@@ -116,6 +120,7 @@ export const LayerBar = memo(function LayerBar({
       className="tl-clip"
       data-selected={selected || undefined}
       data-type={layer.type}
+      data-edge={edge}
       data-hidden={layer.hidden || undefined}
       data-testid={`bar-${layer.name}`}
       style={{ left: from, width }}
@@ -130,6 +135,7 @@ export const LayerBar = memo(function LayerBar({
       {layer.type === "audio" || layer.type === "video" ? (
         <Waveform layer={layer} axis={axis} />
       ) : null}
+      {layer.type === "captions" ? <CueTrack layer={layer} axis={axis} /> : null}
       {times.map(({ t }) => (
         <i key={t} style={{ left: (t - layer.start) * axis.pps }} />
       ))}

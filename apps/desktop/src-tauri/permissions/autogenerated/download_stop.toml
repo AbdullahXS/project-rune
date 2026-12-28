@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-download-stop"
+description = "Enables the download_stop command without any pre-configured scope."
+commands.allow = ["download_stop"]
+
+[[permission]]
+identifier = "deny-download-stop"
+description = "Denies the download_stop command without any pre-configured scope."
+commands.deny = ["download_stop"]

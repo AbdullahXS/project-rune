@@ -4,6 +4,7 @@ import { toPathNode } from "./geometry.ts";
 import { liveOf, scaleLive, withLive } from "./live.ts";
 import { IDENTITY, isIdentity, type Matrix, matrixOf, multiply, scaling } from "./matrix.ts";
 import { parsePath, serializePath, transformSegments } from "./path.ts";
+import { swapSides } from "./stroke-profile.ts";
 
 const upright = (m: Matrix) =>
   Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9 && m[0] > 0 && m[3] > 0;
@@ -19,6 +20,9 @@ export function bakeNode(
   const { transform: _, ...rest } = node;
   const plain = rest as Exclude<VectorNode, { type: "group" }>;
   if (isIdentity(m)) return plain;
+  if (plain.strokeProfile && m[0] * m[3] - m[1] * m[2] < 0) {
+    plain.strokeProfile = swapSides(plain.strokeProfile);
+  }
   if (plain.type === "line") {
     const at = (x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
     const [x1, y1] = at(plain.x1, plain.y1) as [number, number];
@@ -59,6 +63,10 @@ export function fitAsset(
       const d = serializePath(transformSegments(parsePath(node.combine.d), m));
       next = { ...next, combine: { ...node.combine, d } };
     }
+    if (node.blend?.spine) {
+      const spine = serializePath(transformSegments(parsePath(node.blend.spine), m));
+      next = { ...next, blend: { ...node.blend, spine } };
+    }
     if (node.repeat) {
       const { repeat } = node;
       next = {
@@ -79,14 +87,15 @@ export function fitAsset(
 
 /**
  * A drawn shape for an element of a known size. Outlines keep their thickness when a shape is
- * stretched, so what is measured in outline widths (line ends, tapers, dashes) has to as well.
+ * stretched, so what is measured in outline widths (line ends, varying widths, dashes) has to as well.
  */
 export function sizedShape(asset: VectorAsset, width: unknown, height: unknown): VectorAsset {
   if (asset.origin !== "drawn" || typeof width !== "number" || typeof height !== "number") {
     return asset;
   }
   const measured = Object.values(asset.nodes).some(
-    (n) => n.strokeDash || n.strokeStart || n.strokeEnd || n.strokeTaper,
+    (n) =>
+      n.strokeDash || n.strokeStart || n.strokeEnd || n.strokeTaper || n.strokeProfile || n.brush,
   );
   return measured ? fitAsset(asset, width, height, true) : asset;
 }

@@ -1,5 +1,5 @@
 /** Shapes a picture can be cut to. They are stored as clip shapes, which every export knows. */
-import type { StyleProps, VectorAsset } from "@rune/document";
+import type { StyleProps, VectorAsset, VectorNode } from "@rune/document";
 import {
   combinedPath,
   maskPolygon,
@@ -7,6 +7,7 @@ import {
   multiply,
   SHAPES,
   shapeSegments,
+  shownChildren,
   transformSegments,
 } from "@rune/graphics";
 
@@ -20,18 +21,20 @@ export interface Mask {
 /** The outline of artwork as a clip shape, in percent of its frame. */
 export function clipOf(asset: VectorAsset): Clip | null {
   const outlines: ReturnType<typeof shapeSegments>[] = [];
-  const walk = (ids: readonly string[], parent: ReturnType<typeof matrixOf>) => {
-    for (const id of ids) {
-      const node = asset.nodes[id];
-      if (!node || node.hidden) continue;
+  const walk = (nodes: readonly VectorNode[], parent: ReturnType<typeof matrixOf>) => {
+    for (const node of nodes) {
+      if (node.hidden) continue;
       const m = multiply(parent, matrixOf(node.transform));
-      if (node.type === "group" && !node.combine) walk(node.children, m);
+      if (node.type === "group" && !node.combine) walk(shownChildren(node, asset), m);
       else if (node.type === "group") {
         outlines.push(transformSegments(shapeSegments(combinedPath(node)), m));
       } else outlines.push(transformSegments(shapeSegments(node), m));
     }
   };
-  walk(asset.rootIds, matrixOf(undefined));
+  walk(
+    asset.rootIds.flatMap((id) => asset.nodes[id] ?? []),
+    matrixOf(undefined),
+  );
   const [x, y, width, height] = asset.viewBox;
   const points = maskPolygon(outlines, { x, y, width, height });
   return points && points.length >= 3 ? { type: "polygon", points } : null;

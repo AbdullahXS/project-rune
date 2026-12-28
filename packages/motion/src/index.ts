@@ -1,6 +1,10 @@
 export * from "./audio.ts";
+export * from "./captions.ts";
 export * from "./easing.ts";
 export * from "./evaluate.ts";
+export { ExpressionError, LAYER_PROPS, MAX_SOURCE } from "./expression/parse.ts";
+export { FUNCTIONS } from "./expression/run.ts";
+export { bindExpressions, tryExpression } from "./expression/values.ts";
 export * from "./fluid.ts";
 export * from "./interpolate.ts";
 export * from "./keys.ts";
@@ -12,3 +16,5 @@ export * from "./repeat.ts";
 export * from "./scene.ts";
 export * from "./selector.ts";
 export * from "./space.ts";
+export * from "./subtitle-file.ts";
+export * from "./transition.ts";

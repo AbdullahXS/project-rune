@@ -117,6 +117,7 @@ def test_animation_survives_and_bombs_do_not(monkeypatch):
         (b"\xff\xfb\x90\x64" + b"\x00" * 8, "audio/mpeg"),
         (b"\xff\xf1\x50\x80" + b"\x00" * 8, "audio/aac"),
         (b"glTF\x02\x00\x00\x00\x20\x00\x00\x00", "model/gltf-binary"),
+        (b"RMSH\x01\x00\x00\x00", "application/x-rune-mesh"),
         (b"#?RADIANCE\n", "image/vnd.radiance"),
         (b"v/1\x01\x02\x00\x00\x00", "image/x-exr"),
     ],
@@ -132,3 +133,12 @@ def test_footage_and_sound_are_accepted_only_where_asked(head, mime):
 def test_media_acceptance_does_not_widen_to_other_bytes():
     with pytest.raises(AppError):
         media.process(b"MZ\x90\x00 an executable", playable=True)
+
+
+def test_colour_looks_are_plain_text():
+    data = b'TITLE "Warm"\nLUT_3D_SIZE 2\n' + b"0 0 0\n" * 8
+    assert media.process(data, playable=True).mime == "application/x-cube"
+    with pytest.raises(AppError):
+        media.process(data)
+    with pytest.raises(AppError):
+        media.process(b"MZ\x00LUT_3D_SIZE 2", playable=True)

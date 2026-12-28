@@ -38,7 +38,7 @@ function transformKeys(layer: Layer, selected: readonly KeyRef[]) {
 export function available(layer: Layer, selected: readonly KeyRef[]): Capture {
   return {
     animators: layer.type === "text" && Boolean(layer.props.animators?.length),
-    effects: layer.effects.length > 0,
+    effects: layer.effects.some((e) => e.type !== "look"),
     shape:
       layer.type === "shape" &&
       Boolean(layer.props.trim || layer.props.dash || layer.props.wiggle || layer.props.repeat),
@@ -92,7 +92,8 @@ export function capturePreset(
   const em = fontSize(layer, layer.start) || 100;
   const tracks = take.keys ? transformKeys(layer, selected) : [];
   const animators = take.animators && layer.type === "text" ? (layer.props.animators ?? []) : [];
-  const effects = take.effects ? layer.effects : [];
+  // A look is a file of this project; a preset goes to others.
+  const effects = take.effects ? layer.effects.filter((e) => e.type !== "look") : [];
   const shape: Record<string, unknown> = {};
   if (take.shape && layer.type === "shape") {
     for (const key of ["trim", "dash", "wiggle", "repeat"] as const) {

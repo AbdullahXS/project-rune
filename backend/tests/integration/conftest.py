@@ -75,7 +75,7 @@ async def app(db_settings):
     async with app.state.engine.begin() as conn:
         from sqlalchemy import text
 
-        await conn.execute(text("TRUNCATE users, jobs_queue CASCADE"))
+        await conn.execute(text("TRUNCATE users, jobs_queue, billing_events, rate_windows CASCADE"))
     yield app
     await app.state.engine.dispose()
 

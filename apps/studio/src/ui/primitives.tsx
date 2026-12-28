@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import {
   FieldError,
   Heading,
@@ -105,6 +105,29 @@ export function TextField({
   );
 }
 
+/** A focused button that is disabled or taken away drops the focus out of the window, and Escape and
+ * Tab with it. The window takes it back. */
+function KeepFocus() {
+  const mark = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const dialog = mark.current?.closest<HTMLElement>("[role='dialog'], [role='alertdialog']");
+    if (!dialog) return;
+    const watch = new MutationObserver(() => {
+      const lost = !document.activeElement || document.activeElement === document.body;
+      const all = document.querySelectorAll("[role='dialog'], [role='alertdialog']");
+      if (lost && all[all.length - 1] === dialog) dialog.focus({ preventScroll: true });
+    });
+    watch.observe(dialog, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["disabled"],
+    });
+    return () => watch.disconnect();
+  }, []);
+  return <span ref={mark} hidden />;
+}
+
 export function Dialog({
   title,
   isOpen,
@@ -132,6 +155,7 @@ export function Dialog({
         <RacDialog className={wide ? "dialog dialog-wide" : "dialog"}>
           <Heading slot="title">{title}</Heading>
           {children}
+          <KeepFocus />
         </RacDialog>
       </Modal>
     </ModalOverlay>

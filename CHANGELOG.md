@@ -2,6 +2,18 @@
 
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
+## [0.3.0-alpha.1]
+### Added
+- **RAW photos:** open DNG and the files of common cameras, develop them and change your mind at any time.
+- **Film editing:** ripple, roll, slip and slide, transitions, subtitles, colour looks and scopes, sound effects, tracking and formulas.
+- **3D modelling:** edit bodies by their points, edges and faces, add modifiers, lay textures flat, let things fall, and make ray-traced pictures.
+- **Interfaces:** component variants, light, dark and other modes, variables, interactions, overlays, and a code view.
+- **Documents:** parent pages, text that flows from box to box, tables, a baseline grid, contents, hyphenation and pages filled from data.
+- **Vector:** lines of varying width, a shape builder, brushes along a line and blends between shapes.
+- **Technical drawing** at true scale, with dimensions, snapping, and DXF in and out.
+- **Charts** from a table, **packaging** cut and fold lines with a 3D view, and **sprite sheets**.
+- **Online AI, off by default:** use your own key for drafts and translations. Rune does everything else without it.
+
 ## [0.2.0-alpha.1]
 ### Added
 - **A new look:** a menu bar with every command, a calmer toolbar, and roomy tools on both sides. Rune now has colours of its own: verdigris on black or white, with a mineral colour for each kind of tool.

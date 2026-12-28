@@ -29,7 +29,9 @@ export const ACCEPT: Record<Asset["kind"], string[]> = {
   video: MEDIA_ACCEPT,
   audio: MEDIA_ACCEPT,
   model: MODEL_ACCEPT,
+  mesh: MODEL_ACCEPT,
   environment: LIGHT_ACCEPT,
+  look: [".cube"],
 };
 
 /** Picks a file of the same kind and swaps the asset's content; everything using it updates. */
@@ -47,6 +49,10 @@ export async function replaceAsset(store: EditorStore, asset: Asset): Promise<st
   return r.ok ? null : r.error.message;
 }
 
+/** Masks belong to the picture they cut out; nobody looks for one in a list. */
+export const isMask = (id: string, assets: RuneDocument["assets"]): boolean =>
+  Object.values(assets).some((a) => a.kind === "image" && a.edit?.adjust.mask?.asset === id);
+
 /** Asset ids something in the document refers to. */
 export function usedAssets(doc: RuneDocument): Set<string> {
   const { assets, ...rest } = doc;
@@ -55,7 +61,9 @@ export function usedAssets(doc: RuneDocument): Set<string> {
   // An adjusted picture needs the file it was made from.
   for (const id of [...used]) {
     const asset = assets[id];
-    if (asset?.kind === "image" && asset.edit) used.add(asset.edit.source);
+    if (asset?.kind !== "image" || !asset.edit) continue;
+    used.add(asset.edit.source);
+    if (asset.edit.adjust.mask) used.add(asset.edit.adjust.mask.asset);
   }
   return used;
 }

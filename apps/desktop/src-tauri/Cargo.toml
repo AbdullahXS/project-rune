@@ -18,8 +18,15 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "system-proxy"] }
+# Already part of the app through the updater.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# These four are part of Tauri and its updater already.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["time"] }
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
 
 [dev-dependencies]

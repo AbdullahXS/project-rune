@@ -6,6 +6,7 @@ import {
   commit,
   createDocument,
   formatRange,
+  MAX_TEXT_RUNS,
   normalizeRuns,
   type RuneDocument,
   type RuneNode,
@@ -113,7 +114,7 @@ describe("hostile ranges are refused", () => {
     ["raw font", [run(0, 2, { font: { token: 'font.x";}' } })]],
     ["unknown key", [{ ...run(0, 2), html: "<b>" } as unknown as TextRun]],
     ["huge size", [run(0, 2, { scale: 1e9 })]],
-    ["too many", Array.from({ length: 501 }, (_, i) => run(i * 2, i * 2 + 1))],
+    ["too many", Array.from({ length: MAX_TEXT_RUNS + 1 }, (_, i) => run(i * 2, i * 2 + 1))],
   ])("%s", (_name, runs) => {
     expect(TextRunsSchema.safeParse(runs).success).toBe(false);
   });

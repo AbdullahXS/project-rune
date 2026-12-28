@@ -1,4 +1,6 @@
+mod ai;
 mod commands;
+mod downloads;
 mod extension_frame;
 mod fonts;
 mod media;
@@ -55,11 +57,16 @@ pub fn run() {
         .manage(Opened::default())
         .manage(Uploads::default())
         .manage(update::Updates::default())
+        .manage(ai::Questions::default())
         .setup(|app| {
             update::tidy(app.handle());
             let store = Store::new(app.path().app_local_data_dir()?.join("library"));
             uploads::remove_abandoned(&store.dir("media")?);
             app.manage(store);
+            let downloads =
+                downloads::Downloads::new(app.path().app_local_data_dir()?.join("downloads"));
+            downloads.tidy();
+            app.manage(downloads);
             let cwd = std::env::current_dir().unwrap_or_default();
             app.state::<Opened>().queue(std::env::args().skip(1), &cwd);
             Ok(())
@@ -83,8 +90,19 @@ pub fn run() {
             commands::secret_set,
             commands::secret_delete,
             service::service_start,
+            downloads::download_fetch,
+            downloads::download_stop,
+            downloads::download_list,
+            downloads::download_read,
+            downloads::download_keep,
+            downloads::download_remove,
             update::update_check,
             update::update_install,
+            ai::ai_connect,
+            ai::ai_connection,
+            ai::ai_forget,
+            ai::ai_send,
+            ai::ai_stop,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Rune");

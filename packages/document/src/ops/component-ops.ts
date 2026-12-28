@@ -1,8 +1,10 @@
 import { z } from "zod";
-import { applyOverride, PLACEMENT_KEYS } from "../components.ts";
+import { applyOverride, instanceComponents, PLACEMENT_KEYS } from "../components.ts";
+import { releaseBoxes } from "../editorial/flows.ts";
 import { ComponentIdSchema, NodeIdSchema } from "../schema/primitives.ts";
 import { STYLE_TARGETS, type StyleSet } from "../schema/style.ts";
 import { cloneSubtree } from "./clone.ts";
+import { leaveSet } from "./component-set-ops.ts";
 import {
   ALL_ACTORS,
   assertEditable,
@@ -59,6 +61,7 @@ export const componentCreate = defineOp({
       throw new OpError("INVALID_TARGET", "This is already an instance of a component");
     }
     assertEditable(draft, node.id, ctx, "subtree");
+    releaseBoxes(draft, subtreeIds(draft, node.id));
     const componentId = p.componentId ?? ctx.ids("c");
     const instanceId = p.instanceId ?? ctx.ids("n");
     draft.components ??= {};
@@ -107,12 +110,13 @@ export const componentDelete = defineOp({
   apply(draft, p, ctx) {
     const component = getComponent(draft, p.componentId);
     const uses = Object.values(draft.nodes).filter(
-      (n) => n.type === "instance" && n.props.componentId === component.id,
+      (n) => n.type === "instance" && instanceComponents(n).includes(component.id),
     ).length;
     if (uses > 0) throw new OpError("IN_USE", `"${component.name}" is used ${uses} time(s)`);
     assertEditable(draft, component.rootId, ctx, "subtree");
     for (const id of subtreeIds(draft, component.rootId)) delete draft.nodes[id];
     delete draft.components?.[component.id];
+    leaveSet(draft, component.id);
     if (draft.components && Object.keys(draft.components).length === 0) delete draft.components;
   },
 });

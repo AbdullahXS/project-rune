@@ -1,5 +1,7 @@
 import { isTypingTarget } from "../editor/shortcuts.ts";
 import * as act from "./actions.ts";
+import type { CutTool } from "./film/cut.ts";
+import * as cut from "./film/cut-actions.ts";
 import type { Session } from "./session.ts";
 
 /** The composition workspace's own keys, as in After Effects where the browser leaves them free. */
@@ -51,6 +53,11 @@ export type CompAction =
   | "toolMove"
   | "toolRotate"
   | "toolScale"
+  | "rippleDelete"
+  | "closeGap"
+  | "transition"
+  | `cut:${CutTool}`
+  | `cutBy:${number}`
   | `nudge:${number}:${number}`;
 
 const PLAIN: Record<string, CompAction> = {
@@ -81,6 +88,24 @@ const PLAIN: Record<string, CompAction> = {
   w: "toolMove",
   e: "toolRotate",
   y: "toolScale",
+  v: "cut:select",
+};
+
+/** Premiere's letters with Shift, because they mean something else here without it. */
+const SHIFTED: Record<string, CompAction> = {
+  f3: "graph",
+  f9: "easeIn",
+  pageup: "back10",
+  pagedown: "forward10",
+  "+": "zoomIn",
+  delete: "rippleDelete",
+  backspace: "rippleDelete",
+  g: "closeGap",
+  d: "transition",
+  b: "cut:ripple",
+  n: "cut:roll",
+  y: "cut:slip",
+  u: "cut:slide",
 };
 
 export function resolveCompShortcut(e: KeyLike): CompAction | null {
@@ -109,20 +134,14 @@ export function resolveCompShortcut(e: KeyLike): CompAction | null {
       : bracket === "["
         ? "moveStart"
         : "moveEnd";
-  if (e.altKey) return null;
   const arrow = ARROWS[e.key];
+  if (e.altKey) return arrow?.[0] ? `cutBy:${arrow[0] * (e.shiftKey ? 10 : 1)}` : null;
   if (arrow) {
     const by = e.shiftKey ? 10 : 1;
     return `nudge:${arrow[0] * by}:${arrow[1] * by}`;
   }
   if (e.key === "F9") return e.shiftKey ? "easeIn" : "easyEase";
-  if (e.shiftKey) {
-    if (key === "f3") return "graph";
-    if (key === "f9") return "easeIn";
-    if (key === "pageup") return "back10";
-    if (key === "pagedown") return "forward10";
-    return key === "+" ? "zoomIn" : null;
-  }
+  if (e.shiftKey) return SHIFTED[key] ?? null;
   return PLAIN[key] ?? null;
 }
 
@@ -156,6 +175,16 @@ export function handleCompKey(s: Session, e: KeyboardEvent): boolean {
     const [, dx = 0, dy = 0] = action.split(":").map(Number);
     if (!act.nudge(s, dx, dy)) return false;
     e.preventDefault();
+    return true;
+  }
+  if (action.startsWith("cutBy:")) {
+    // Taken either way: the browser would go back a page.
+    e.preventDefault();
+    return cut.cutBy(s, Number(action.slice(6)));
+  }
+  if (action.startsWith("cut:")) {
+    e.preventDefault();
+    cut.setTool(s, action.slice(4) as CutTool);
     return true;
   }
   e.preventDefault();
@@ -202,7 +231,9 @@ export function handleCompKey(s: Session, e: KeyboardEvent): boolean {
       break;
     case "trimStart":
     case "trimEnd":
-      act.trimToPlayhead(s, action === "trimStart" ? "start" : "end");
+      if (!cut.cutToPlayhead(s, action === "trimStart" ? "start" : "end")) {
+        act.trimToPlayhead(s, action === "trimStart" ? "start" : "end");
+      }
       break;
     case "easyEase":
       act.ease(s, "easy");
@@ -220,6 +251,15 @@ export function handleCompKey(s: Session, e: KeyboardEvent): boolean {
     case "delete":
       act.remove(s);
       break;
+    case "rippleDelete":
+      cut.rippleRemove(s);
+      break;
+    case "closeGap":
+      cut.removeGap(s);
+      break;
+    case "transition":
+      cut.addTransitions(s);
+      break;
     case "copy":
       act.copy(s);
       break;
@@ -236,7 +276,8 @@ export function handleCompKey(s: Session, e: KeyboardEvent): boolean {
       act.selectAll(s);
       break;
     case "deselect":
-      act.deselect(s);
+      if (view.cut !== "select") cut.setTool(s, "select");
+      else act.deselect(s);
       break;
     case "layerUp":
     case "layerDown":

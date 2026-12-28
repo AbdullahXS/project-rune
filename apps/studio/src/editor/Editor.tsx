@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { lazy, Suspense, useEffect } from "react";
 import { Region } from "../engine/Region.tsx";
 import { useEnabled } from "../engine/settings.ts";
+import { DevelopMount, developRoom } from "../raw/room.tsx";
 import { IconButton } from "../ui/primitives.tsx";
 import { columnStyle, useArrangement, useRememberedPanels } from "../workspaces/arrangement.ts";
 import { workspaceOf } from "../workspaces/registry.ts";
@@ -37,6 +38,7 @@ export function Editor() {
       if (store.getState().presenting) return;
       // The composition workspace has its own keys; the page editor's stay out of it.
       if (store.getState().compositionId) return;
+      if (developRoom.getState().assetId) return;
       handleEditorKey(store, e);
     };
     window.addEventListener("keydown", onKey);
@@ -144,6 +146,7 @@ export function Editor() {
         {shortcuts ? (
           <ShortcutsDialog onClose={() => store.getState().showShortcuts(false)} />
         ) : null}
+        <DevelopMount />
         {presenting ? (
           <Region name="Preview">
             <Present start={presenting} onClose={() => store.getState().present(null)} />

@@ -2,7 +2,15 @@ import type { Operation, RuneNode } from "@rune/document";
 import { File } from "lucide-react";
 import { Region } from "../engine/Region.tsx";
 import { NameTitle } from "./controls/NameTitle.tsx";
-import { editorExtensions, SeveralPattern } from "./extensions.ts";
+import {
+  ComponentSettings,
+  editorExtensions,
+  PageLayout,
+  PageSettings,
+  SeveralCutouts,
+  SeveralPattern,
+  SeveralSettings,
+} from "./extensions.ts";
 import { FrameInspector } from "./frames/FrameInspector.tsx";
 import { ContentPanel } from "./inspector/ContentPanel.tsx";
 import { DraftField } from "./inspector/DraftField.tsx";
@@ -22,6 +30,7 @@ export function Inspector() {
   const frames = useEditor((s) => s.frames);
   const tool = useEditor((s) => s.tool);
   const mode = useEditor((s) => s.mode);
+  const componentId = useEditor((s) => s.componentId);
   const node = selection ? doc.nodes[selection] : undefined;
 
   const run = (ops: Operation[], label: string, coalesceKey?: string): string | null => {
@@ -31,6 +40,19 @@ export function Inspector() {
 
   if (frames.length > 0 || (!node && tool === "frame")) {
     return <FrameInspector />;
+  }
+
+  if (!node && componentId) {
+    return (
+      <aside className="panel panel-right" aria-label="Inspector">
+        <header className="eh">
+          <h2 className="eh-title">{doc.components?.[componentId]?.name}</h2>
+        </header>
+        <Region key={componentId} name="variants">
+          <ComponentSettings />
+        </Region>
+      </aside>
+    );
   }
 
   if (!node) {
@@ -75,6 +97,12 @@ export function Inspector() {
             />
           </section>
         ) : null}
+        {page ? (
+          <Region key={page.id} name="page">
+            <PageSettings pageId={page.id} />
+          </Region>
+        ) : null}
+        <PageLayout pageIds={[pageId]} />
         {rootNode ? <StyleInspector key={rootNode.id} node={rootNode} /> : null}
       </aside>
     );
@@ -86,9 +114,15 @@ export function Inspector() {
       <aside className="panel panel-right" aria-label="Inspector">
         {mode === "advanced" ? <SectionStrip /> : null}
         <ElementHeader nodes={nodes} />
+        <Region key={`several:${selected.join()}`} name="several">
+          <SeveralSettings nodes={nodes} />
+        </Region>
         <StyleInspector key={selected.join()} node={node} nodes={nodes} />
         <Region key={`pattern:${selected.join()}`} name="pattern">
           <SeveralPattern />
+        </Region>
+        <Region key={`cutouts:${selected.join()}`} name="cutouts">
+          <SeveralCutouts />
         </Region>
       </aside>
     );

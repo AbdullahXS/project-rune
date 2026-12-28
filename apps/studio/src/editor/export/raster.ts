@@ -21,6 +21,8 @@ export interface RenderImageOptions {
   quality?: number;
   /** `page` keeps the design's own, `none` leaves it see-through, or a colour as #rrggbb. */
   background?: string;
+  /** Display P3 keeps the colours of photos that are stronger than sRGB. */
+  colorSpace?: PredefinedColorSpace;
   resources?: Resources;
   signal?: AbortSignal;
 }
@@ -127,7 +129,7 @@ export async function drawPage(
     const canvas = document.createElement("canvas");
     canvas.width = size.width;
     canvas.height = size.height;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { colorSpace: options.colorSpace ?? "srgb" });
     if (!ctx) throw new Error("The browser could not create a drawing surface.");
     if (format === "jpeg") {
       // JPEG has no see-through.

@@ -6,7 +6,11 @@ import {
   type StyleState,
   type VisualDNA,
 } from "@rune/document";
+import { composeDocument } from "./editorial/compose.ts";
+import { classOf, EDITORIAL_PRELUDE, madeOf, nodeClass } from "./editorial/made.ts";
 import { fontFaceCss } from "./fonts.ts";
+import { isInteractive, LIVE_CSS, overlayCss } from "./interactive/live.ts";
+import { modeDeclarations, siteModesCss } from "./modes-css.ts";
 import { compileMotion } from "./motion.ts";
 import { pictureBox, pictureFit, pictureGeometry, pictureRules, pictureShape } from "./picture.ts";
 import { compileStyleProps, type StyleContext } from "./style-css.ts";
@@ -28,7 +32,7 @@ export interface NodeCssContext extends StyleContext {
   breakpoints: { tablet: number; mobile: number };
 }
 
-export const nodeClass = (id: string): string => `r-${id}`;
+export { nodeClass };
 
 const PRELUDE = [
   "*,*::before,*::after{box-sizing:border-box}",
@@ -64,6 +68,21 @@ function bodyDefaults(dna: VisualDNA): string | null {
   if (Object.hasOwn(dna.text, "body")) decls.push("font-family:var(--text-body-font)");
   return block("body", decls);
 }
+
+/** An overlay's ground and text, until its page has its own. */
+function overlayDefaults(dna: VisualDNA): string {
+  const body = bodyDefaults(dna) ?? "";
+  const own = (name: string) => new RegExp(`(?:\\{|;)${name}:([^;]+);`).exec(body)?.[1];
+  return `.ov{--ov-bg:${own("background") ?? "#fff"};--ov-ink:${own("color") ?? "#000"};}`;
+}
+
+/** A preview looks the same on every device. */
+const withoutSystemModes = (doc: RuneDocument): RuneDocument => ({
+  ...doc,
+  modeGroups: Object.fromEntries(
+    Object.entries(doc.modeGroups ?? {}).map(([id, { whenDark: _, ...group }]) => [id, group]),
+  ),
+});
 
 const OFF = ':disabled,[aria-disabled="true"]';
 
@@ -103,10 +122,10 @@ export interface NodeCssParts {
 
 /** Rules for one node, split by target so a page can group media queries. */
 export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssParts {
-  const sel = `.${nodeClass(node.id)}`;
+  const sel = `.${classOf(node)}`;
   const set = node.style;
   // node.motion is compiled separately (motion.ts).
-  const base: string[] = [];
+  const base: string[] = node.modes ? (ctx.modes?.(node) ?? []) : [];
   if (node.type === "root") base.push("min-height:100%");
   // Buttons with an href render as <a>; never inherit link underlines (user styles still win).
   if (node.type === "button") base.push("text-decoration:none");
@@ -179,13 +198,26 @@ export function compileNodeCss(node: RuneNode, ctx: NodeCssContext): string {
 
 /** Ids of every node a page renders, in document order, component trees expanded once. */
 export function pageNodeIds(
-  doc: RuneDocument,
+  source: RuneDocument,
   pageIds: readonly string[],
   /** Further tree roots, such as components that no page uses. */
   extraRoots: readonly string[] = [],
 ): string[] {
+  const doc = composeDocument(source);
   const out: string[] = [];
   const seen = new Set<string>();
+  // Components that instances put in place of a part, by the id of that part.
+  const swaps = new Map<string, Set<string>>();
+  for (const node of Object.values(doc.nodes)) {
+    if (node.type !== "instance") continue;
+    for (const [part, { componentId }] of Object.entries(node.props.overrides ?? {})) {
+      if (componentId) swaps.set(part, (swaps.get(part) ?? new Set()).add(componentId));
+    }
+  }
+  const componentRoots = (node: Extract<RuneNode, { type: "instance" }>) =>
+    [node.props.componentId, ...(swaps.get(node.id) ?? [])].flatMap(
+      (componentId) => doc.components?.[componentId]?.rootId ?? [],
+    );
   const visit = (id: string) => {
     if (seen.has(id)) return;
     seen.add(id);
@@ -193,10 +225,7 @@ export function pageNodeIds(
     if (!node) return;
     for (const child of node.children) visit(child);
     // The component comes before the instance, so the instance's placement styles win.
-    if (node.type === "instance") {
-      const component = doc.components?.[node.props.componentId];
-      if (component) visit(component.rootId);
-    }
+    if (node.type === "instance") componentRoots(node).forEach(visit);
     out.push(id);
   };
   for (const pageId of pageIds) {
@@ -212,10 +241,7 @@ export function pageNodeIds(
     const node = doc.nodes[id];
     if (!node || emitted.has(id) || !seen.has(id)) return;
     emitted.add(id);
-    if (node.type === "instance") {
-      const component = doc.components?.[node.props.componentId];
-      if (component) emit(component.rootId);
-    }
+    if (node.type === "instance") componentRoots(node).forEach(emit);
     ordered.push(id);
     for (const child of node.children) emit(child);
   };
@@ -238,7 +264,7 @@ function unhiddenByOverride(doc: RuneDocument): Set<string> {
 
 /** One stylesheet for one or more pages: tokens, fonts, reset, then node rules (mobile last). */
 export function compileStylesheet(
-  doc: RuneDocument,
+  source: RuneDocument,
   pageIds: readonly string[],
   options: CompileOptions & {
     bodySelector?: (rootId: string) => string;
@@ -246,11 +272,17 @@ export function compileStylesheet(
     shown?: ReadonlySet<string>;
     /** Component roots to style even when no page uses them. */
     extraRoots?: readonly string[];
+    /** Those of the pages that are shown as overlays on the others, not as pages. */
+    overlays?: readonly string[];
+    /** The pages will answer clicks and the visitor's own settings: a site or a preview. */
+    live?: "site" | "preview";
   },
 ): string {
+  const doc = composeDocument(source);
   const ids = pageNodeIds(doc, pageIds, options.extraRoots);
   const ctx: StyleContext = {
     node: (id) => doc.nodes[id],
+    modes: (node) => modeDeclarations(doc, node),
     assetUrl: options.assetUrl,
     assetSize: (id) => {
       const asset = doc.assets[id];
@@ -262,8 +294,12 @@ export function compileStylesheet(
   const hover: string[] = [];
   const tablet: string[] = [];
   const mobile: string[] = [];
+  const looks = new Set<string>();
   for (const id of ids) {
     let node = doc.nodes[id] as RuneNode;
+    const look = classOf(node);
+    if (looks.has(look)) continue;
+    looks.add(look);
     // The renderer leaves hidden elements out, so this class must not hide the shown ones.
     if (node.hidden && (unhidden.has(id) || options.shown?.has(id)))
       node = { ...node, hidden: false };
@@ -276,7 +312,7 @@ export function compileStylesheet(
 
   const artboards = pageIds.flatMap((pageId) => {
     const page = doc.pages[pageId];
-    if (!page?.artboard) return [];
+    if (!page?.artboard || options.overlays?.includes(pageId)) return [];
     const { width, height } = page.artboard;
     const selector = options.bodySelector?.(page.rootId) ?? "body";
     return [
@@ -286,14 +322,22 @@ export function compileStylesheet(
 
   const motion =
     options.motion === false ? "" : compileMotion(doc, ids, { mode: options.mode }).css;
+  const live = options.live !== undefined && isInteractive(doc, pageIds);
   const { tablet: tabletPx, mobile: mobilePx } = doc.settings.breakpoints;
   const sections = [
     compileTokens(doc.dna),
     fontFaceCss(doc, options.assetUrl),
     PRELUDE,
+    ...(ids.some((id) => madeOf(doc.nodes[id] as RuneNode)) ? EDITORIAL_PRELUDE : []),
     bodyDefaults(doc.dna),
+    options.live === undefined
+      ? ""
+      : siteModesCss(options.live === "site" ? doc : withoutSystemModes(doc)),
+    live ? LIVE_CSS : "",
+    live ? overlayDefaults(doc.dna) : "",
     ...base,
     ...artboards,
+    ...(live ? overlayCss(doc, options.overlays ?? [], nodeClass) : []),
     ...hover,
     ...media(tabletPx, tablet),
     ...media(mobilePx, mobile),

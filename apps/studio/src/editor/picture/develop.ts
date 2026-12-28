@@ -53,6 +53,8 @@ function fileOf(storage: ImageAsset["storage"]): Promise<Blob> {
 }
 
 export interface DevelopOptions {
+  /** The mask `adjust` names, from `maskOf`. */
+  mask?: ImageAsset["storage"] | undefined;
   max?: number;
   mime?: ToPixels["mime"];
   quality?: number;
@@ -63,17 +65,21 @@ export async function develop(
   adjust: PictureAdjust,
   options: DevelopOptions = {},
 ): Promise<Made> {
-  const file = await fileOf(storage);
+  const { mask } = options;
+  if (adjust.mask && !mask) throw new Error("The mask is missing");
+  const [file, maskFile] = await Promise.all([fileOf(storage), mask ? fileOf(mask) : null]);
   worker ??= start();
   const id = ++last;
   const mime =
-    options.mime ?? (storage.mime === "image/jpeg" && !adjust.cutout ? "image/jpeg" : "image/webp");
+    options.mime ??
+    (storage.mime === "image/jpeg" && !adjust.cutout && !adjust.mask ? "image/jpeg" : "image/webp");
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject });
     worker?.postMessage({
       id,
       sha: storage.sha256,
       file,
+      ...(mask && maskFile && { mask: { sha: mask.sha256, file: maskFile } }),
       adjust,
       max: options.max ?? 4096,
       mime,
@@ -107,6 +113,15 @@ export function sourceOf(
     : { source: asset, adjust: {} };
 }
 
+/** The stored mask that corrections name. */
+export function maskOf(
+  assets: RuneDocument["assets"],
+  adjust: PictureAdjust,
+): ImageAsset["storage"] | undefined {
+  const mask = adjust.mask ? assets[adjust.mask.asset] : undefined;
+  return mask?.kind === "image" ? mask.storage : undefined;
+}
+
 /** Whether only one place in the whole project shows this asset. */
 function usedOnce({ assets: _, ...rest }: RuneDocument, assetId: string): boolean {
   return JSON.stringify(rest).split(`"${assetId}"`).length === 2;
@@ -128,17 +143,30 @@ export function showOps(
     type: "node.updateProps",
     params: { nodeId: node.id, props: { assetId } },
   });
+  // A mask goes with the last picture it cuts out.
+  const old = own ? current.edit?.adjust.mask?.asset : undefined;
+  const shared = Object.values(doc.assets).some(
+    (a) => a.kind === "image" && a.id !== current?.id && a.edit?.adjust.mask?.asset === old,
+  );
+  const dropMask = (kept?: string): Operation[] =>
+    old && old !== kept && doc.assets[old] && !shared
+      ? [{ type: "asset.remove", params: { assetId: old } }]
+      : [];
   if (!storage) {
     if (current?.id === source.id) return [];
     return [
       show(source.id),
       ...(own ? [{ type: "asset.remove", params: { assetId: (current as Asset).id } }] : []),
+      ...dropMask(),
     ] as Operation[];
   }
   const edit = { source: source.id, adjust };
   // A version nobody else shows is changed in place; otherwise the others keep theirs.
   if (own && current.edit?.source === source.id) {
-    return [{ type: "asset.replace", params: { asset: { ...current, storage, edit } } }];
+    return [
+      { type: "asset.replace", params: { asset: { ...current, storage, edit } } },
+      ...dropMask(adjust.mask?.asset),
+    ];
   }
   const asset: ImageAsset = {
     id: createId("a"),
@@ -153,5 +181,6 @@ export function showOps(
     { type: "asset.add", params: { asset } },
     show(asset.id),
     ...(own ? [{ type: "asset.remove", params: { assetId: current.id } }] : []),
+    ...dropMask(adjust.mask?.asset),
   ] as Operation[];
 }

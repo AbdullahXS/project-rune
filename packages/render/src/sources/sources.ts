@@ -10,7 +10,7 @@ import {
   type Rgba,
 } from "@rune/motion";
 import { CanvasTexture, LinearFilter, type Texture } from "three";
-import { assetSize, centred, textAtoms, textLayout } from "../bounds.ts";
+import { assetSize, centred, textAtoms, textLayout, union } from "../bounds.ts";
 import { type Canvas2D, context2d, createCanvas } from "../canvas.ts";
 import type { Footage } from "../footage/footage.ts";
 import {
@@ -280,6 +280,7 @@ export class Sources {
       leading,
       align,
       width,
+      content.fromBottom,
     ]);
     const layout = textLayout(content, family);
     const stroked = paint.stroke && paint.stroke[3] > 0 && paint.strokeWidth > 0;
@@ -293,6 +294,28 @@ export class Sources {
     // Colour emoji would turn into silhouettes if only their coverage were kept.
     const colored = fill?.type === "tint" && EMOJI.test(text);
     const parts: Part[] = [];
+    const { plate } = content;
+    if (plate && plate.color[3] > 0) {
+      // All plates are one picture, so see-through ones do not show where they touch.
+      const rows = layout.lines.filter((l) => l.text.trim());
+      const height = layout.box.height - (layout.lines.length - 1) * size * leading;
+      const above = layout.box.y - (layout.lines[0]?.y ?? 0);
+      const boxes = rows.map((l) => ({ x: l.x, y: l.y + above, width: l.width, height }));
+      const key = `tp:${plate.padding}:${plate.radius}:${id}`;
+      const around = grow(union(boxes), plate.padding);
+      const tint: Paint = { type: "tint", color: plate.color };
+      parts.push(
+        ...this.raster(key, around, at, scale, tint, (ctx) => {
+          ctx.fillStyle = "#fff";
+          for (const row of boxes) {
+            const b = grow(row, plate.padding);
+            ctx.beginPath();
+            ctx.roundRect(b.x, b.y, b.width, b.height, Math.min(plate.radius, b.height / 2));
+            ctx.fill();
+          }
+        }),
+      );
+    }
     if (fill) {
       const color = colored ? rgba(fill.color) : "#fff";
       parts.push(

@@ -1,0 +1,329 @@
+/* Technical drawing. The stage is the paper; everything around it is one sheet with hairlines. */
+.dr {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+/* Its own settings take the place of the page's inspector, as in the shape editor. */
+@media (min-width: 900px) {
+  .workspace:has(> .dr) > .panel-right {
+    display: none;
+  }
+}
+.dr-bar,
+.dr-entry {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.dr-bar strong {
+  max-width: 220px;
+  margin-inline: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.dr-acts {
+  display: inline-flex;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
+}
+.dr-spacer {
+  flex: 1;
+}
+.dr-zoom {
+  min-width: 48px;
+  text-align: center;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.dr-entry {
+  margin: 0;
+  min-inline-size: 0;
+  border-width: 0 0 1px;
+  gap: 12px;
+  padding-inline: 14px;
+  overflow-x: auto;
+}
+.dr-prompt {
+  min-width: 150px;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.dr-value {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.dr-value .input {
+  width: 116px;
+  height: var(--row);
+  padding-right: 26px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.dr-value[data-words] .input {
+  width: 280px;
+  padding-right: 8px;
+}
+.dr-value .input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+.dr-value .input[aria-invalid] {
+  outline: 2px solid var(--danger);
+  outline-offset: -1px;
+}
+.dr-value i {
+  position: absolute;
+  right: 8px;
+  font-style: normal;
+  pointer-events: none;
+}
+.dr-entry .ct-field {
+  width: 116px;
+  flex: none;
+}
+.dr-entry select.input {
+  width: 130px;
+}
+.dr-why {
+  color: var(--danger);
+  white-space: nowrap;
+}
+.dr-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.dr-rail {
+  width: 116px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+}
+.dr-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur);
+}
+.dr-tool svg {
+  flex: none;
+  color: var(--hue);
+}
+.dr-tool[data-first]:not(:first-child) {
+  margin-top: 9px;
+}
+.dr-tool[data-hovered] {
+  background: var(--bg-hover);
+}
+.dr-tool[data-selected] {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.dr-tool[data-selected] svg {
+  color: inherit;
+}
+.dr-tool[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.dr-stage {
+  /* These lie on the paper, not on the interface, so they do not follow the theme. */
+  --dr-accent: #0a6cff;
+  --dr-grid: rgb(120 130 150 / 0.42);
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--dr-paper);
+}
+.dr-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.dr-canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+.dr-canvas[data-tool]:not([data-tool="select"]) {
+  cursor: crosshair;
+}
+.dr-canvas[data-tool="hand"] {
+  cursor: grab;
+}
+.dr-stage[data-panning] .dr-canvas {
+  cursor: grabbing;
+}
+.dr-tip {
+  position: absolute;
+  translate: 14px 14px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--dr-accent);
+  color: #fff;
+  font-size: 11px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.dr-side {
+  width: 268px;
+  flex: none;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+}
+.dr-side .ct-section:first-child {
+  border-top: 0;
+}
+.dr-side .segmented {
+  display: flex;
+  width: 100%;
+}
+.dr-side .seg {
+  flex: 1;
+  justify-content: center;
+}
+.dr-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+}
+.dr-readout {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-muted);
+}
+.dr-readout output {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.dr-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+}
+.dr-checks label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dr-layers {
+  margin: 0 -6px;
+  padding: 0;
+  list-style: none;
+}
+.dr-layers li {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.dr-layers li[data-on] {
+  background: var(--accent-bg);
+}
+.dr-layer {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--row);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dr-layer:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.dr-layer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Line samples stand on white, as on paper. */
+.dr-swatch {
+  fill: #fff;
+  stroke: var(--border);
+}
+@media (max-width: 1100px) {
+  .dr-rail {
+    width: 104px;
+  }
+  .dr-side {
+    width: 232px;
+  }
+  .dr-entry {
+    gap: 8px;
+  }
+  .dr-prompt {
+    min-width: 120px;
+  }
+  .dr-value .input {
+    width: 96px;
+  }
+}
+.dr-found {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.dr-notes {
+  max-height: 180px;
+  margin: 0 0 12px;
+  padding-left: 18px;
+  overflow: auto;
+  color: var(--text-muted);
+}
+.dr-rules {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline: -6px;
+}
+.dr-kept {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dr-kept li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}

@@ -11,6 +11,8 @@ export interface EngineSettings {
   effects: Effects;
   /** Modules that were switched off. */
   off: readonly ModuleId[];
+  /** Optional and off until the person sets it up (docs/architecture/0025-online-ai.md). */
+  onlineAi: boolean;
 }
 
 /** Stored text is untrusted: anything unknown falls back to the default. */
@@ -24,6 +26,7 @@ export function readSettings(text: string | null): EngineSettings {
   return {
     effects: EFFECTS.find((e) => e === raw.effects) ?? "auto",
     off: MODULES.filter((id) => off.includes(id)),
+    onlineAi: raw.onlineAi === true,
   };
 }
 
@@ -50,10 +53,14 @@ export const setModule = (id: ModuleId, on: boolean) =>
     off: on ? off.filter((m) => m !== id) : [...off.filter((m) => m !== id), id],
   }));
 
+export const setOnlineAi = (onlineAi: boolean) => engineSettings.setState({ onlineAi });
+
 export const useEngineSettings = () => useStore(engineSettings);
 
 /** Drops the entries (panels, commands) of modules that are off; others always stay. */
 export function useEnabled<T extends { id: string }>(items: readonly T[]): T[] {
-  const { off } = useEngineSettings();
-  return items.filter((item) => !off.some((id) => id === item.id));
+  const { off, onlineAi } = useEngineSettings();
+  return items.filter(
+    (item) => !off.some((id) => id === item.id) && (onlineAi || item.id !== "online-ai"),
+  );
 }

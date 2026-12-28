@@ -1,6 +1,8 @@
 import type {
   Animated,
   Material,
+  Modifier,
+  ModifierOf,
   RuneDocument,
   Scene,
   SceneObject,
@@ -9,11 +11,13 @@ import type {
   Vec3,
 } from "@rune/document";
 import { colorAt, type Frame, frameAt, resolveColor } from "./evaluate.ts";
-import { numberAt, type Rgba, vecAt } from "./interpolate.ts";
+import { numberAt, vecAt } from "./expression/values.ts";
+import type { Rgba } from "./interpolate.ts";
 import { hash } from "./noise.ts";
 import { type FrameSelector, selectorAt } from "./selector.ts";
 import {
   IDENTITY4,
+  invert4,
   lookAt,
   type Matrix4,
   multiply4,
@@ -116,7 +120,32 @@ export type FrameShape3D =
       material: string;
     }
   | { type: "plane"; size: Vec2; material: string; bothSides: boolean }
-  | { type: "model"; assetId: string; fit: number; parts: Record<string, string> };
+  | { type: "model"; assetId: string; fit: number; parts: Record<string, string> }
+  | { type: "mesh"; assetId: string; materials: string[]; edgeAngle: number }
+  /** Another shape after its modifiers. */
+  | { type: "modified"; base: FrameShape3D; steps: FrameModifier[] };
+
+type Settled<K extends "mirror" | "array" | "bevel" | "thickness" | "bend" | "twist"> = {
+  [P in keyof Omit<ModifierOf<K>, "id" | "off">]: ModifierOf<K>[P] extends Animated<infer V>
+    ? V
+    : ModifierOf<K>[P];
+};
+/** A modifier at one moment. */
+export type FrameModifier =
+  | Settled<"mirror">
+  | Settled<"array">
+  | Omit<ModifierOf<"subdivide">, "id" | "off">
+  | Settled<"bevel">
+  | {
+      kind: "boolean";
+      how: ModifierOf<"boolean">["how"];
+      /** The other body, and where it stands seen from this one. Null when none is chosen. */
+      other: { shape: FrameShape3D; matrix: Matrix4 } | null;
+    }
+  | Settled<"thickness">
+  | Omit<ModifierOf<"smooth">, "id" | "off">
+  | Settled<"bend">
+  | Settled<"twist">;
 
 export interface FrameSolid {
   id: string;
@@ -395,9 +424,110 @@ function shapeAt(o: SceneObject, t: number): FrameShape3D | null {
       };
     case "model":
       return { type: "model", assetId: o.assetId, fit: o.fit, parts: o.parts ?? {} };
+    case "mesh":
+      return {
+        type: "mesh",
+        assetId: o.assetId,
+        materials: o.materials,
+        edgeAngle: o.edgeAngle ?? 40,
+      };
     default:
       return null;
   }
+}
+
+/** Bodies one object may need for its booleans, theirs included: a file could ask for billions. */
+const MOST_BODIES = 64;
+
+/**
+ * The body with its modifiers. `inside` are the bodies already being worked out around it, `left`
+ * how many more there may be.
+ */
+function bodyAt(
+  scene: Scene,
+  o: SceneObject,
+  t: number,
+  inside: readonly string[] = [],
+  left = { bodies: MOST_BODIES },
+): FrameShape3D | null {
+  const base = shapeAt(o, t);
+  const list = ("modifiers" in o ? (o.modifiers ?? []) : []).filter((m) => !m.off);
+  if (!base || !list.length) return base;
+  const step = (m: Modifier): FrameModifier => {
+    switch (m.kind) {
+      case "mirror":
+        return { kind: m.kind, axis: m.axis, at: numberAt(m.at, t), cut: m.cut };
+      case "array":
+        return {
+          kind: m.kind,
+          count: m.count,
+          offset: vec3At(m.offset, t),
+          turn: vec3At(m.turn, t),
+          join: m.join,
+        };
+      case "subdivide":
+        return { kind: m.kind, levels: m.levels, smooth: m.smooth };
+      case "bevel":
+        return {
+          kind: m.kind,
+          width: numberAt(m.width, t),
+          segments: m.segments,
+          profile: m.profile,
+          angle: m.angle,
+        };
+      case "boolean": {
+        const other = m.objectId ? scene.objects[m.objectId] : undefined;
+        const loops = !other || other.id === o.id || inside.includes(other.id);
+        const shape =
+          loops || --left.bodies < 0 ? null : bodyAt(scene, other, t, [...inside, o.id], left);
+        const back = shape && invert4(objectMatrix(scene, o, t));
+        return {
+          kind: m.kind,
+          how: m.how,
+          other:
+            shape && back && other
+              ? { shape, matrix: multiply4(back, objectMatrix(scene, other, t)) }
+              : null,
+        };
+      }
+      case "thickness":
+        return { kind: m.kind, amount: numberAt(m.amount, t), side: m.side };
+      case "smooth":
+        return { kind: m.kind, strength: m.strength, repeat: m.repeat };
+      case "bend":
+        return {
+          kind: m.kind,
+          axis: m.axis,
+          angle: numberAt(m.angle, t),
+          direction: numberAt(m.direction, t),
+          from: numberAt(m.from, t),
+          to: numberAt(m.to, t),
+        };
+      case "twist":
+        return {
+          kind: m.kind,
+          axis: m.axis,
+          angle: numberAt(m.angle, t),
+          from: numberAt(m.from, t),
+          to: numberAt(m.to, t),
+        };
+    }
+  };
+  return { type: "modified", base, steps: list.map(step) };
+}
+
+/** Materials a shape shows, those of bodies cut into it included. */
+export function shapeMaterials(shape: FrameShape3D): string[] {
+  if (shape.type === "modified") {
+    return [
+      ...shapeMaterials(shape.base),
+      ...shape.steps.flatMap((s) =>
+        s.kind === "boolean" && s.other ? shapeMaterials(s.other.shape) : [],
+      ),
+    ];
+  }
+  if ("materials" in shape) return Object.values(shape.materials);
+  return "material" in shape ? [shape.material] : Object.values(shape.parts);
 }
 
 /** The scene at `t` seconds of its own time. */
@@ -428,11 +558,9 @@ export function sceneAt(
       });
       continue;
     }
-    const shape = shapeAt(o, t);
+    const shape = bodyAt(scene, o, t);
     if (!shape) continue;
-    if ("materials" in shape) for (const m of Object.values(shape.materials)) used.add(m);
-    else if ("material" in shape) used.add(shape.material);
-    else for (const m of Object.values(shape.parts)) used.add(m);
+    for (const m of shapeMaterials(shape)) used.add(m);
     solids.push({
       id,
       matrices: placesOf(scene, o, t, true),

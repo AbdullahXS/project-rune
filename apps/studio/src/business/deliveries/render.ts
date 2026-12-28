@@ -2,7 +2,7 @@
  * Turns a cloud project into delivery files in this browser, with the same export code as the
  * Studio. Loaded only when files are actually made.
  */
-import { loadDocument, type RuneDocument } from "@rune/document";
+import { loadDocument, outputPages, type RuneDocument } from "@rune/document";
 import { api } from "../../api/client.ts";
 import { errorMessage } from "../../api/messages.ts";
 import {
@@ -61,7 +61,7 @@ export async function renderFile(
     doc,
     {
       format: plan.format,
-      pageIds: paged ? [job.pageId] : [...doc.pageOrder],
+      pageIds: paged ? [job.pageId] : outputPages(doc),
       scales: [job.scale],
       viewportWidth: 1440,
       pattern: "{page}@{scale}x",

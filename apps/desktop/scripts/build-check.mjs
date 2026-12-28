@@ -46,7 +46,13 @@ execFileSync(
   {
     cwd: desktop,
     stdio: "inherit",
-    env: { ...process.env, RUNE_APP_ID: id, CARGO_TARGET_DIR: target },
+    env: {
+      ...process.env,
+      RUNE_APP_ID: id,
+      // check-packs.mjs plays this server.
+      RUNE_DOWNLOADS_FROM: "http://127.0.0.1:9336/",
+      CARGO_TARGET_DIR: target,
+    },
   },
 );
 copyFileSync(join(target, "release/rune.exe"), to);

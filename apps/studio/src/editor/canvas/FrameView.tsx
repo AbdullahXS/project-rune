@@ -1,6 +1,6 @@
 /** One page (or the edited component) rendered live in its own locked-down iframe. */
 
-import { compilePageCss, googleFontsHref, nodeClass } from "@rune/compiler";
+import { compilePageCss, EDITORIAL_PRELUDE, googleFontsHref, nodeClass } from "@rune/compiler";
 import {
   memo,
   type ReactNode,
@@ -66,6 +66,7 @@ export const FrameView = memo(function FrameView({
   onLayout,
 }: FrameViewProps): ReactNode {
   const dna = useEditor((s) => s.doc.dna);
+  const modeGroups = useEditor((s) => s.doc.modeGroups);
   const settings = useEditor((s) => s.doc.settings);
   const page = useEditor((s) => s.doc.pages[pageId]);
   const pageRoot = useEditor((s) => s.doc.nodes[s.doc.pages[pageId]?.rootId ?? ""]);
@@ -108,6 +109,7 @@ export const FrameView = memo(function FrameView({
         {
           schemaVersion: 1,
           dna,
+          modeGroups,
           settings,
           pages: { [pageId]: component ? responsive : page },
           pageOrder: [pageId],
@@ -121,7 +123,7 @@ export const FrameView = memo(function FrameView({
       reportError(error, "Canvas styles");
       return "";
     }
-  }, [dna, settings, assets, page, pageRoot, pageId, component, urls]);
+  }, [dna, modeGroups, settings, assets, page, pageRoot, pageId, component, urls]);
   const fontsHref = useMemo(() => fontSource(googleFontsHref(dna)), [dna]);
   const sizeCss = component ? "body{padding:32px}" : "";
   // The page root is not an element of its own: its class belongs on the body.
@@ -130,7 +132,7 @@ export const FrameView = memo(function FrameView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: generation re-runs this after the shell is rewritten
   useLayoutEffect(() => {
     if (!frameDoc) return;
-    upsert(frameDoc, "style", "rune-css").textContent = baseCss;
+    upsert(frameDoc, "style", "rune-css").textContent = [baseCss, ...EDITORIAL_PRELUDE].join("\n");
     upsert(frameDoc, "style", "rune-canvas").textContent = CANVAS_OVERRIDES + sizeCss;
     frameDoc.body.className = bodyClass;
     const link = upsert(frameDoc, "link", "rune-fonts");

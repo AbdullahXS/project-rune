@@ -282,6 +282,8 @@ def sniff_media(data: bytes) -> str | None:
         return "audio/wav"
     if head[:4] == b"glTF" and head[4:8] == b"\x02\x00\x00\x00":
         return "model/gltf-binary"
+    if head[:8] == b"RMSH\x01\x00\x00\x00":
+        return "application/x-rune-mesh"
     if head.startswith((b"#?RADIANCE", b"#?RGBE")):
         return "image/vnd.radiance"
     if head.startswith(b"v/1\x01"):
@@ -292,6 +294,9 @@ def sniff_media(data: bytes) -> str | None:
         return "audio/flac"
     if head.startswith(b"ID3"):
         return "audio/mpeg"
+    # A .cube colour look is plain text that says how many steps it has.
+    if b"LUT_3D_SIZE" in data[:4096] or b"LUT_1D_SIZE" in data[:4096]:
+        return "application/x-cube" if b"\x00" not in data[:4096] else None
     if len(head) >= 2 and head[0] == 0xFF:
         if head[1] & 0xF6 == 0xF0:
             return "audio/aac"

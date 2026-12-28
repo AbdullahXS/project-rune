@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Switch } from "react-aria-components";
+import { ExpressionRow, FormulaButton } from "../film/Expression.tsx";
 import type { Prop } from "../properties.ts";
 import { propName } from "../properties.ts";
 import { KeyNav, PropValue, Stopwatch, scrubRow } from "../ValueFields.tsx";
@@ -53,29 +54,33 @@ export function PropLine({
   onRemove?: (() => void) | undefined;
 }) {
   return (
-    <div className="ci-row" data-path={prop.path}>
-      <span className="ci-watch">
-        <Stopwatch layerId={layerId} prop={prop} />
-      </span>
-      <span className="ci-label" title={prop.label} onPointerDown={scrubRow}>
-        {prop.label}
-      </span>
-      <div className="ci-value">
-        <PropValue layerId={layerId} prop={prop} />
+    <>
+      <div className="ci-row" data-path={prop.path}>
+        <span className="ci-watch">
+          <Stopwatch layerId={layerId} prop={prop} />
+        </span>
+        <span className="ci-label" title={prop.label} onPointerDown={scrubRow}>
+          {prop.label}
+        </span>
+        <div className="ci-value">
+          <PropValue layerId={layerId} prop={prop} />
+        </div>
+        <FormulaButton layerId={layerId} prop={prop} />
+        <KeyNav layerId={layerId} prop={prop} />
+        {onRemove ? (
+          <button
+            type="button"
+            className="ci-remove"
+            aria-label={`Remove ${propName(prop)}`}
+            title="Remove"
+            onClick={onRemove}
+          >
+            <X size={12} aria-hidden />
+          </button>
+        ) : null}
       </div>
-      <KeyNav layerId={layerId} prop={prop} />
-      {onRemove ? (
-        <button
-          type="button"
-          className="ci-remove"
-          aria-label={`Remove ${propName(prop)}`}
-          title="Remove"
-          onClick={onRemove}
-        >
-          <X size={12} aria-hidden />
-        </button>
-      ) : null}
-    </div>
+      <ExpressionRow layerId={layerId} prop={prop} />
+    </>
   );
 }
 

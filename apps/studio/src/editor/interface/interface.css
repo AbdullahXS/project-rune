@@ -1,0 +1,243 @@
+/* Variants, modes, variables, interactions and code. */
+.nf-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap, 8px);
+  min-height: var(--row, 28px);
+}
+.nf-name {
+  flex: 0 0 84px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nf-control {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.nf-control > .ct-field {
+  flex: 1 1 0;
+  min-width: 72px;
+}
+.nf-control > .segmented {
+  flex: 1;
+  min-width: 0;
+}
+.nf-control > .segmented .seg {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.nf-control > .sw {
+  margin-left: auto;
+}
+.nf-select {
+  flex-wrap: nowrap;
+  padding: 0 8px 0 0;
+}
+.nf-select select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: var(--row, 28px);
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: none;
+  appearance: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  outline: none;
+}
+.nf-select option,
+.nf-select optgroup {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+.nf-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--row, 28px);
+}
+.nf-head > strong,
+.nf-head > h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nf-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nf-group + .nf-group {
+  padding-top: var(--gap, 8px);
+  border-top: 1px solid var(--border);
+}
+.nf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nf-list > li {
+  display: flex;
+  align-items: center;
+}
+.nf-list .list-item {
+  flex: 1;
+  min-width: 0;
+}
+.nf-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.nf-mark {
+  flex: none;
+  color: var(--hue-parts);
+}
+.nf-act {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  gap: 4px;
+}
+.nf-act > .nf-control {
+  grid-column: 1;
+}
+.nf-act > .ct-icon {
+  grid-column: 2;
+  grid-row: 1;
+}
+/* The set of a component, above its variants. */
+.nf-set {
+  padding: 8px 8px 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.asset-list .nf-variant .list-item {
+  padding-left: 20px;
+}
+
+/* Modes: one row per token, one column per mode. */
+.md-table {
+  overflow-x: auto;
+}
+.md-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.md-table th {
+  padding: 4px 8px 4px 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.md-table th > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.md-table td,
+.md-table tbody th {
+  padding: 3px 8px 3px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+.md-table tbody th {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+}
+.md-base {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.md-chip {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.md-cell {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 110px;
+}
+
+/* Code. */
+.cd {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px;
+}
+.cd section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cd dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 12px;
+}
+.cd dt {
+  color: var(--text-muted);
+}
+.cd dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.cd pre {
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  tab-size: 2;
+  user-select: text;
+}
+.cd pre:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.cd-token {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nf-rule {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

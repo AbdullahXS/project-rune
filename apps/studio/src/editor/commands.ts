@@ -2,6 +2,7 @@ import { createId, type Operation, type RuneDocument } from "@rune/document";
 import { reportError } from "../engine/errors.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { getBridge, type LayoutBox } from "./bridge.ts";
+import { storyPart } from "./editorial/story.ts";
 import { type AlignMode, align, distribute } from "./geometry/align.ts";
 import { type Rect, union } from "./geometry/rect.ts";
 import { resolveTarget } from "./inspector/style-target.ts";
@@ -96,6 +97,18 @@ export function duplicateNodes(store: EditorStore, ids: readonly string[]): void
     const newId = createId("n");
     copies.push(newId);
     ops.push({ type: "node.duplicate", params: { nodeId: id, newId } });
+    const part = storyPart(doc, id);
+    if (part) {
+      const { text, runs } = part.node.props;
+      ops.push({
+        type: "node.updateProps",
+        params: {
+          nodeId: newId,
+          props: { text, ...(runs && { runs }) },
+          unset: runs ? [] : ["runs"],
+        },
+      });
+    }
     // Freeform copies are offset so they do not hide the original.
     const { left, top } = node.style.base;
     if (isFree(node) && typeof left === "number" && typeof top === "number") {

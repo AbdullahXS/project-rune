@@ -9,6 +9,8 @@ import { Color, Matrix4, PerspectiveCamera, Plane, Scene, type Texture, Vector3 
 import { RectAreaLightTexturesLib } from "three/examples/jsm/lights/RectAreaLightTexturesLib.js";
 import type { Gpu, Target } from "../gpu/gpu.ts";
 import type { AssetStore } from "../sources/assets.ts";
+import { AVERAGE, canTrace, Traces } from "../trace/index.ts";
+import type { TraceOptions } from "../trace/options.ts";
 import { Environments, type Surroundings } from "./environment.ts";
 import { Ground } from "./ground.ts";
 import { drawHaze } from "./haze.ts";
@@ -31,6 +33,7 @@ import { type Sight, sightOf } from "./reach.ts";
 import { disk, STREAM, sample2, sphere } from "./sequence.ts";
 import { type PackedLight, Shadows, sharedUniforms } from "./shadows.ts";
 import type { SolidMaker } from "./solids.ts";
+import type { Preset } from "./studio-sets.ts";
 import { Targets } from "./targets.ts";
 import { inverseNeutral, toLinear } from "./tone.ts";
 import { unit, type V3 } from "./volume.ts";
@@ -47,6 +50,8 @@ export interface SceneRequest {
   /** The layers below, seen from the view: display colour, first row at the top. For glass. */
   backdrop: (() => Target) | null;
   draw: DrawFrame;
+  /** Follows light paths instead; until the first are there the picture is the usual one. */
+  traced?: TraceOptions;
 }
 
 const MAP_USES: Record<keyof SceneFrame["materials"][string]["maps"], MapUse> = {
@@ -89,6 +94,7 @@ export class SceneRenderer {
   private readonly shadows: Shadows;
   private readonly targets = new Targets();
   private readonly ground: Ground;
+  readonly traces: Traces;
   private readonly cameraWorld = new Matrix4();
   private readonly projection = new Matrix4();
   private readonly clip = new Plane(new Vector3(0, 1, 0), NOWHERE);
@@ -107,6 +113,7 @@ export class SceneRenderer {
     this.environments = new Environments(gpu.three);
     this.shadows = new Shadows(this.shared);
     this.ground = new Ground(this.shared);
+    this.traces = new Traces(gpu);
     this.floor.add(this.ground.mesh);
     this.floor.matrixWorldAutoUpdate = false;
     this.scene.matrixWorldAutoUpdate = false;
@@ -121,7 +128,13 @@ export class SceneRenderer {
   }
 
   get bytes() {
-    return this.targets.bytes + this.shadows.bytes + this.maps.bytes + this.environments.bytes;
+    return (
+      this.targets.bytes +
+      this.shadows.bytes +
+      this.maps.bytes +
+      this.environments.bytes +
+      this.traces.bytes
+    );
   }
 
   private ready() {
@@ -143,6 +156,7 @@ export class SceneRenderer {
     const { frame, width, height, moments } = request;
     // Surfaces first: a composition on one may draw another scene with this same renderer.
     const maps = this.load(doc, request);
+    if (request.traced && canTrace(frame) && this.traced(doc, request, maps, out)) return;
     const count = renderCount(frame, request.samples, moments.length > 1);
     const environment =
       frame.environment.intensity > 0 ? this.environments.get(doc, frame.environment.source) : null;
@@ -180,11 +194,63 @@ export class SceneRenderer {
       }
     });
     three.clippingPlanes = [];
+    this.develop(run.accumulate, frame, out);
+  }
+
+  /** The average so far of a traced picture. False while there is none. */
+  private traced(
+    doc: RuneDocument,
+    request: SceneRequest,
+    maps: Map<string, LoadedMaps>,
+    out: Target,
+  ): boolean {
+    const { gpu } = this;
+    const { frame, width, height, backdrop } = request;
+    const { source } = frame.environment;
+    const glass = Object.values(frame.materials).some((m) => m.transmission > 0);
+    const tracer = this.traces.get({
+      frame,
+      moments: request.moments,
+      width,
+      height,
+      options: request.traced as TraceOptions,
+      build: (moment) => {
+        this.objects.build(moment.solids, this.maker, frame.materials, maps);
+        return this.objects.drawn;
+      },
+      sky: () => {
+        const light = this.environments.get(doc, source);
+        if (!light) return null;
+        const sky =
+          source.kind === "studio"
+            ? this.traces.studio(source.preset as Preset)
+            : this.environments.sky(doc, source);
+        return sky && { sky, weight: light.sky };
+      },
+      backdrop:
+        glass && backdrop
+          ? (into) => {
+              const below = backdrop();
+              gpu.pass(BACKDROP, { uTex: below.texture }, into);
+              gpu.release(below);
+            }
+          : null,
+    });
+    if (tracer.blank) return false;
+    const { texture, count, ahead } = tracer.show();
+    const average = gpu.acquire(width, height, "float");
+    gpu.pass(AVERAGE, { uTex: texture, uCount: count, uAhead: ahead }, average);
+    this.develop(average, frame, out);
+    return true;
+  }
+
+  private develop(light: Target, frame: SceneFrame, out: Target) {
+    const { gpu } = this;
     const background = frame.background;
     gpu.pass(
       DEVELOP,
       {
-        uTex: run.accumulate.texture,
+        uTex: light.texture,
         uBackground: background
           ? [
               ...[0, 1, 2].map((i) => toLinear(background[i] as number) * background[3]),
@@ -194,8 +260,8 @@ export class SceneRenderer {
       },
       out,
     );
-    gpu.release(run.accumulate);
-    three.setRenderTarget(null);
+    gpu.release(light);
+    gpu.three.setRenderTarget(null);
   }
 
   private load(doc: RuneDocument, request: SceneRequest): Map<string, LoadedMaps> {
@@ -453,6 +519,7 @@ export class SceneRenderer {
     this.maps.endFrame();
     this.environments.endFrame();
     this.targets.endFrame();
+    this.traces.endFrame();
     this.maker.endFrame();
   }
 
@@ -464,6 +531,7 @@ export class SceneRenderer {
     this.environments.reset();
     this.shadows.dispose();
     this.targets.clear();
+    this.traces.clear();
     this.ground.mesh.geometry.dispose();
     this.ground.mesh.material.dispose();
     this.maker.reset();

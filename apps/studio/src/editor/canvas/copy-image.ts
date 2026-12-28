@@ -1,5 +1,5 @@
 /** Copies the selection as a picture. Loaded when first used: it brings the export code. */
-import { type ExportAsset, exportPageSvg } from "@rune/compiler";
+import { composeDocument, type ExportAsset, exportPageSvg } from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
 import type { EditorStore } from "../../store/editor-store.ts";
@@ -10,7 +10,9 @@ import { renderPageImage, unionBox } from "../export/raster.ts";
 import { ancestors } from "../selection.ts";
 
 /** The document with only `ids` (and what holds them) left to draw. */
-export function isolated(doc: RuneDocument, ids: readonly string[]): RuneDocument {
+export function isolated(source: RuneDocument, ids: readonly string[]): RuneDocument {
+  // What a parent page adds is hidden like everything else around the selection.
+  const doc = composeDocument(source);
   const holders = new Set(ids.flatMap((id) => ancestors(doc, id)));
   const nodes = { ...doc.nodes };
   for (const id of holders) {

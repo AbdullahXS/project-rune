@@ -61,7 +61,7 @@ export function documentBlobs(doc: RuneDocument): Map<string, string> {
   return out;
 }
 
-/** Files used only as footage, sound or picture layers, with the size the document declares. */
+/** Files used only as footage, sound, picture layers or a camera's RAW, with the size the document declares. */
 export function documentMedia(doc: RuneDocument): Map<string, number> {
   const out = new Map<string, number>();
   const other = new Set<string>();

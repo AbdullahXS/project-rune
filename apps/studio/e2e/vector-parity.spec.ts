@@ -1,4 +1,4 @@
-/** Lines, copies, line ends and masks look the same on the canvas and in every export. */
+/** Lines, brushes, blends, copies, line ends and masks look the same on the canvas and in every export. */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,14 @@ const CASES = [
   "mask-star",
   "mask-heart",
   "mask-oval",
+  "widths",
+  "widths-dash",
+  "pen",
+  "scatter",
+  "stretch",
+  "repeat",
+  "blend",
+  "blend-line",
 ] as const;
 
 /** For each cell: how much is drawn in it, and how much of that differs between two pictures. */
@@ -33,11 +41,13 @@ function compare(page: Page, a: Buffer, b: Buffer) {
         createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
       const images = await Promise.all([load(x!), load(y!)]);
       const [p, q] = images.map((image) => {
-        const ctx = new OffscreenCanvas(960, 720).getContext("2d")!;
-        ctx.drawImage(image, 0, 0);
-        return ctx.getImageData(0, 0, 960, 720).data;
+        const ctx = new OffscreenCanvas(960, 1200).getContext("2d")!;
+        // Pictures with more pixels are averaged down; the default skips some, and thin lines suffer.
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(image, 0, 0, 960, 1200);
+        return ctx.getImageData(0, 0, 960, 1200).data;
       });
-      return Array.from({ length: 12 }, (_, cell) => {
+      return Array.from({ length: 20 }, (_, cell) => {
         const [left, top] = [(cell % 4) * 240, Math.floor(cell / 4) * 240];
         let ink = 0;
         let off = 0;
@@ -57,7 +67,7 @@ function compare(page: Page, a: Buffer, b: Buffer) {
   );
 }
 
-test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agree", async ({
+test("lines, brushes, blends, copies and masks: canvas, PNG, SVG, PDF and website agree", async ({
   page,
   baseURL,
 }) => {
@@ -201,6 +211,78 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
         { kind: "grid", columns: 2, rows: 3, gapX: 10, gapY: 14, fade: 0.4 },
       ),
     ];
+    const motif = {
+      width: 20,
+      height: 10,
+      parts: [
+        { d: "M0 0L10 0L10 10L0 10Z", fill: "#c62828" },
+        { d: "M10 0L20 5L10 10Z", fill: { token: "color.accent" } },
+      ],
+    };
+    const profile = [
+      { at: 0, left: 0.2, right: 1 },
+      { at: 0.6, left: 1.5, right: 0.2 },
+      { at: 1, left: 0, right: 0 },
+    ];
+    const curve = { type: "path", d: wave, fill: "none", stroke: "#283593", strokeWidth: 14 };
+    const round = { type: "ellipse", cx: 50, cy: 50, rx: 34, ry: 34, fill: "#fff3e0" };
+    const scatter = {
+      kind: "scatter",
+      motif,
+      spacing: 0.9,
+      turn: 20,
+      follow: true,
+      varySize: 0.5,
+      varySpacing: 0.4,
+      varyTurn: 0.3,
+      spread: 0.4,
+      seed: 7,
+    };
+    const blend = (name: string, keys: Leaf[], more: Leaf) => {
+      const made = drawing(name, keys);
+      const id = createId("v");
+      made.nodes[id] = { id, type: "group", children: made.rootIds, blend: more };
+      return { ...made, rootIds: [id] };
+    };
+    const lines = [
+      drawing("widths", [{ ...curve, strokeProfile: profile }]),
+      drawing("widths-dash", [
+        {
+          ...round,
+          stroke: "#283593",
+          strokeWidth: 12,
+          strokeProfile: profile,
+          strokeDash: [16, 8],
+        },
+      ]),
+      drawing("pen", [{ ...curve, brush: { kind: "pen", angle: 40, flat: 0.15 } }]),
+      drawing("scatter", [{ ...curve, brush: scatter }]),
+      drawing("stretch", [{ ...curve, brush: { kind: "art", motif, flipY: true } }]),
+      drawing("repeat", [
+        {
+          ...round,
+          stroke: "#283593",
+          strokeWidth: 12,
+          brush: { kind: "pattern", motif, gap: 0.2 },
+        },
+      ]),
+      blend(
+        "blend",
+        [
+          { type: "rect", x: 4, y: 60, width: 30, height: 30, fill: { token: "color.accent" } },
+          { type: "ellipse", cx: 80, cy: 20, rx: 14, ry: 14, fill: "#ffd54f", opacity: 0.6 },
+        ],
+        { steps: 4 },
+      ),
+      blend(
+        "blend-line",
+        [
+          { ...round, cx: 12, cy: 70, rx: 10, ry: 10, stroke: "#283593", strokeWidth: 2 },
+          { type: "rect", x: 80, y: 60, width: 16, height: 16, fill: "#c62828" },
+        ],
+        { steps: 6, spine: "M12 70C20 -10 70 -10 88 68" },
+      ),
+    ];
     const clips = ["star", "heart", "oval"].map(
       (id) => masks().find((m: { id: string }) => m.id === id).clip,
     );
@@ -216,8 +298,11 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
     const result = commit(
       start,
       [
-        ...[picture, ...vectors].map((asset) => ({ type: "asset.add", params: { asset } })),
-        { type: "page.update", params: { pageId, artboard: { width: 960, height: 720 } } },
+        ...[picture, ...vectors, ...lines].map((asset) => ({
+          type: "asset.add",
+          params: { asset },
+        })),
+        { type: "page.update", params: { pageId, artboard: { width: 960, height: 1200 } } },
         {
           type: "node.insert",
           params: {
@@ -225,7 +310,12 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
             node: {
               type: "section",
               style: {
-                base: { position: "relative", width: 960, height: 720, backgroundColor: "#ffffff" },
+                base: {
+                  position: "relative",
+                  width: 960,
+                  height: 1200,
+                  backgroundColor: "#ffffff",
+                },
               },
               children: [
                 ...vectors.map((asset, i) => ({
@@ -238,6 +328,13 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
                   type: "image",
                   props: { assetId: picture.id },
                   style: { base: { ...at(9 + i), clipShape } },
+                  a11y: { decorative: true },
+                })),
+                ...lines.map((asset, i) => ({
+                  type: "vector",
+                  props: { assetId: asset.id },
+                  // One is stretched: its line keeps its thickness, and so does what draws it.
+                  style: { base: { ...at(12 + i), ...(i === 3 && { height: 120 }) } },
                   a11y: { decorative: true },
                 })),
               ],
@@ -260,7 +357,13 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
       });
       return { data: url.slice(url.indexOf(",") + 1), warnings: out.warnings as string[] };
     };
-    return { id: doc.id, png: await run("png"), svg: await run("svg"), site: await run("website") };
+    return {
+      id: doc.id,
+      png: await run("png"),
+      svg: await run("svg"),
+      site: await run("website"),
+      pdf: await run("pdf"),
+    };
   }, root);
 
   const files: Record<string, Uint8Array> = {
@@ -282,7 +385,7 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
       : route.fulfill({ status: 404, body: "" });
   });
   const viewer = await page.context().newPage();
-  await viewer.setViewportSize({ width: 960, height: 720 });
+  await viewer.setViewportSize({ width: 960, height: 1200 });
   const shoot = async (path: string) => {
     await viewer.goto(`${origin}/__site/${path}`);
     await viewer.waitForTimeout(200);
@@ -301,8 +404,9 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
         .evaluate((el: HTMLIFrameElement) => el.contentDocument?.querySelectorAll("img").length),
     )
     .toBe(3);
+  await page.setViewportSize({ width: 1600, height: 1300 });
   await expect(canvas(page).locator("img")).toHaveCount(3);
-  await expect(canvas(page).locator(".rv")).toHaveCount(9);
+  await expect(canvas(page).locator(".rv")).toHaveCount(17);
   await page.waitForTimeout(500);
   const frame = page.locator('iframe[title="Page preview"]');
   await frame.evaluate((el: HTMLIFrameElement) => {
@@ -316,7 +420,7 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
       position: "fixed",
       inset: "0 auto auto 0",
       width: "960px",
-      height: "720px",
+      height: "1200px",
       zIndex: "2147483647",
       margin: "0",
       scale: "none",
@@ -325,9 +429,33 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
     document.body.append(Object.assign(document.createElement("div"), { id: "parity" }));
   });
   await page.waitForTimeout(300);
-  const drawn = await page.screenshot({ clip: { x: 0, y: 0, width: 960, height: 720 } });
+  const drawn = await page.screenshot({ clip: { x: 0, y: 0, width: 960, height: 1200 } });
 
   const png = Buffer.from(built.png.data, "base64");
+  // The page picture inside the file, as a reader would show it.
+  const file = Buffer.from(built.pdf.data, "base64");
+  const pdf = file.subarray(
+    file.indexOf(Buffer.from([0xff, 0xd8, 0xff])),
+    file.lastIndexOf(Buffer.from([0xff, 0xd9])) + 2,
+  );
+  // The file holds the page in more detail than a screen, so it is compared with a page shot alike:
+  // at single size a browser draws the smallest dots coarsely.
+  const density = await viewer.evaluate(async (data) => {
+    const blob = await (await fetch(`data:image/jpeg;base64,${data}`)).blob();
+    return (await createImageBitmap(blob)).width / 960;
+  }, pdf.toString("base64"));
+  expect(density).toBeGreaterThanOrEqual(2);
+  const session = await viewer.context().newCDPSession(viewer);
+  await session.send("Emulation.setDeviceMetricsOverride", {
+    width: 960,
+    height: 1200,
+    deviceScaleFactor: density,
+    mobile: false,
+  });
+  await viewer.goto(`${origin}/__site/index.html`);
+  await viewer.waitForTimeout(200);
+  const shot = await session.send("Page.captureScreenshot", { format: "png" });
+  const fine = Buffer.from(shot.data, "base64");
   const dir = `${root}/.tmp/vector`;
   await mkdir(dir, { recursive: true });
   await Promise.all(
@@ -335,9 +463,9 @@ test("dash, line ends, taper, copies and masks: canvas, PNG, SVG and website agr
       writeFile(`${dir}/parity-${name}.png`, data),
     ),
   );
-  expect([...built.png.warnings, ...built.svg.warnings]).toEqual([]);
-  for (const [name, other] of Object.entries({ canvas: drawn, png, svg })) {
-    const cells = await compare(viewer, site, other);
+  expect([...built.png.warnings, ...built.svg.warnings, ...built.pdf.warnings]).toEqual([]);
+  for (const [name, other] of Object.entries({ canvas: drawn, png, svg, pdf })) {
+    const cells = await compare(viewer, name === "pdf" ? fine : site, other);
     console.log(name, cells.map((c, i) => `${CASES[i]} ${(c.off * 100).toFixed(1)}%`).join(", "));
     for (const [i, cell] of cells.entries()) {
       expect.soft(cell.ink, `${CASES[i]} is drawn`).toBeGreaterThan(600);

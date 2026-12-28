@@ -1,3 +1,4 @@
+import { outputPages } from "@rune/document";
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportError } from "../../engine/errors.ts";
@@ -70,19 +71,20 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   };
   const { format } = settings;
   const paged = usesPages(format);
-  const frameless = !doc.pageOrder.some((id) => doc.pages[id]?.artboard);
-  const pages = doc.pageOrder.flatMap((id) => {
+  const order = outputPages(doc);
+  const frameless = !order.some((id) => doc.pages[id]?.artboard);
+  const pages = order.flatMap((id) => {
     const page = doc.pages[id];
     return page && (!FRAMES_ONLY.includes(format) || page.artboard) ? [page] : [];
   });
   const cropped = isRaster(format) || format === "sprite" || format === "icons";
   const selectionOnly = cropped && settings.selectionOnly && selection.length > 0;
   const range = settings.range?.trim() ?? "";
-  const ranged = range ? parseRange(range, doc.pageOrder.length) : null;
+  const ranged = range ? parseRange(range, order.length) : null;
   const chosen = selectionOnly
     ? [activePageId]
     : ranged
-      ? ranged.map((i) => doc.pageOrder[i]!)
+      ? ranged.map((i) => order[i]!)
       : settings.pageIds.filter((id) => pages.some((p) => p.id === id));
   const custom = Boolean(settings.width || settings.height);
   const chosenKey = chosen.join();

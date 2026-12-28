@@ -1,5 +1,11 @@
+import { instanceComponents } from "./components.ts";
 import { sourceLayers } from "./composition.ts";
-import { objectMaterials, sceneCompositions } from "./scene.ts";
+import { editorialIssues, tableNodeIssues } from "./editorial/issues.ts";
+
+import { interactionIssues, variableIssues } from "./interactions.ts";
+import { modeIssues, nodeModeIssues } from "./modes.ts";
+import { modifierIssues, objectMaterials, sceneCompositions } from "./scene.ts";
+
 import type { Asset, VectorAsset } from "./schema/assets.ts";
 import type { Composition, Layer } from "./schema/composition.ts";
 import type { RuneDocument } from "./schema/document.ts";
@@ -8,6 +14,7 @@ import type { TokenRef } from "./schema/primitives.ts";
 import type { Scene } from "./schema/scene.ts";
 import { STYLE_TARGETS, styleAssetIds } from "./schema/style.ts";
 import { isTokenRef, resolveToken, visitTokenRefs } from "./tokens.ts";
+import { componentSetIssues } from "./variants.ts";
 
 export interface Issue {
   code: string;
@@ -55,6 +62,11 @@ export function nodeReferenceIssues(doc: RuneDocument, node: RuneNode): Issue[] 
   if (node.motion) tokenIssues(doc, node.motion, `${path}.motion`, out);
   if ("runs" in node.props) tokenIssues(doc, node.props.runs, `${path}.props.runs`, out);
 
+  if (node.type === "frame" && (node.props.table || node.props.contents)) {
+    tokenIssues(doc, [node.props.table, node.props.contents], `${path}.props`, out);
+    out.push(...tableNodeIssues(node));
+  }
+
   if (node.type === "image" && node.props.assetId) {
     const issue = assetIssue(doc, node.props.assetId, "image", `${path}.props.assetId`);
     if (issue) out.push(issue);
@@ -76,11 +88,20 @@ export function nodeReferenceIssues(doc: RuneDocument, node: RuneNode): Issue[] 
       });
     }
     for (const [target, override] of Object.entries(node.props.overrides ?? {})) {
-      if (override.assetId && !has(doc.assets, override.assetId)) {
+      for (const { assetId } of [override, ...Object.values(override.parts ?? {})]) {
+        if (assetId && !has(doc.assets, assetId)) {
+          out.push({
+            code: "missing-asset",
+            message: `Asset ${assetId} does not exist`,
+            path: `${path}.props.overrides.${target}.assetId`,
+          });
+        }
+      }
+      if (override.componentId && !has(doc.components ?? {}, override.componentId)) {
         out.push({
-          code: "missing-asset",
-          message: `Asset ${override.assetId} does not exist`,
-          path: `${path}.props.overrides.${target}.assetId`,
+          code: "missing-component",
+          message: `Component ${override.componentId} does not exist`,
+          path: `${path}.props.overrides.${target}.componentId`,
         });
       }
     }
@@ -91,6 +112,7 @@ export function nodeReferenceIssues(doc: RuneDocument, node: RuneNode): Issue[] 
       if (issue) out.push(issue);
     }
   }
+  out.push(...nodeModeIssues(doc, node), ...interactionIssues(doc, node));
   return out;
 }
 
@@ -119,7 +141,10 @@ function componentReaches(
   while (stack.length > 0 && guard++ < 200_000) {
     const node = doc.nodes[stack.pop() as string];
     if (!node) continue;
-    if (node.type === "instance" && componentReaches(doc, node.props.componentId, target, seen)) {
+    if (
+      node.type === "instance" &&
+      instanceComponents(node).some((id) => componentReaches(doc, id, target, seen))
+    ) {
       return true;
     }
     stack.push(...node.children);
@@ -148,8 +173,18 @@ export function instanceIssues(doc: RuneDocument, node: RuneNode): Issue[] {
     });
   }
   const owner = owningComponent(doc, node.id);
-  if (owner && componentReaches(doc, componentId, owner)) {
+  if (owner && instanceComponents(node).some((id) => componentReaches(doc, id, owner))) {
     out.push({ code: "component-cycle", message: "A component cannot contain itself", path });
+  }
+  for (const id of instanceComponents(node).slice(1)) {
+    const swapped = has(doc.components ?? {}, id) ? doc.components?.[id] : undefined;
+    if (swapped && doc.nodes[swapped.rootId]?.type === "section") {
+      out.push({
+        code: "containment",
+        message: `Section component "${swapped.name}" cannot take the place of a part`,
+        path,
+      });
+    }
   }
   return out;
 }
@@ -184,6 +219,11 @@ export function vectorAssetIssues(doc: RuneDocument, asset: VectorAsset): Issue[
     }
   }
   tokenIssues(doc, asset.nodes, `${path}.nodes`, out);
+  for (const [key, entity] of Object.entries(asset.drafting?.entities ?? {})) {
+    if (entity.id !== key) {
+      out.push({ code: "id-mismatch", message: `Shape key ${key} ≠ id ${entity.id}`, path });
+    }
+  }
   return out;
 }
 
@@ -195,6 +235,7 @@ export function layerIssues(doc: RuneDocument, comp: Composition, layer: Layer):
   if (layer.end <= layer.start) add("layer-time", `"${layer.name}" must end after it starts`);
   tokenIssues(doc, layer.props, `${path}.props`, out);
   tokenIssues(doc, layer.effects, `${path}.effects`, out);
+  tokenIssues(doc, [layer.transitionIn, layer.transitionOut], `${path}.transition`, out);
   if (
     layer.type === "image" ||
     layer.type === "vector" ||
@@ -202,6 +243,11 @@ export function layerIssues(doc: RuneDocument, comp: Composition, layer: Layer):
     layer.type === "audio"
   ) {
     const issue = assetIssue(doc, layer.props.assetId, layer.type, `${path}.props.assetId`);
+    if (issue) out.push(issue);
+  }
+  for (const fx of layer.effects) {
+    if (fx.type !== "look" || !fx.params.lut) continue;
+    const issue = assetIssue(doc, fx.params.lut, "look", `${path}.effects.${fx.id}`);
     if (issue) out.push(issue);
   }
   if (layer.type === "shape" && layer.props.shape === "path" && !layer.props.path) {
@@ -249,6 +295,10 @@ export function layerIssues(doc: RuneDocument, comp: Composition, layer: Layer):
         next = comp.layers[next]?.matte?.layerId;
       }
     }
+  }
+  const from = layer.transitionIn?.from;
+  if (from !== undefined && (from === layer.id || !has(comp.layers, from))) {
+    add("transition", "A transition comes out of a layer that does not exist");
   }
   const seen = new Set([layer.id]);
   let parent = layer.parentId;
@@ -348,6 +398,8 @@ export function sceneIssues(doc: RuneDocument, scene: Scene): Issue[] {
     }
     if (o.type === "vector") asset(o.assetId, "vector");
     if (o.type === "model") asset(o.assetId, "model");
+    if (o.type === "mesh") asset(o.assetId, "mesh");
+    for (const problem of modifierIssues(scene, o)) add("scene-modifier", problem);
     if (o.type === "text") {
       const own = (o.animators ?? []).map((a) => a.id);
       if (new Set(own).size !== own.length) add("id-mismatch", "Animators need their own ids");
@@ -430,6 +482,7 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
 
   const slugs = new Set<string>();
   for (const page of Object.values(doc.pages)) {
+    if (page.overlay) tokenIssues(doc, page.overlay, `pages.${page.id}.overlay`, out);
     if (slugs.has(page.slug)) {
       out.push({ code: "duplicate-slug", message: `Slug "${page.slug}" is used twice` });
     }
@@ -501,6 +554,7 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
   for (const node of Object.values(doc.nodes)) {
     out.push(...nodeReferenceIssues(doc, node), ...instanceIssues(doc, node));
   }
+  out.push(...editorialIssues(doc));
 
   for (const [key, text] of Object.entries(doc.dna.text)) {
     if (!has(doc.dna.font, text.font)) {
@@ -535,6 +589,7 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
   for (const asset of Object.values(doc.assets)) {
     if (asset.kind === "vector") out.push(...vectorAssetIssues(doc, asset));
   }
+  out.push(...componentSetIssues(doc), ...modeIssues(doc), ...variableIssues(doc));
   for (const [key, comp] of Object.entries(doc.compositions ?? {})) {
     if (comp.id !== key) {
       out.push({ code: "id-mismatch", message: `Composition key ${key} ≠ id ${comp.id}` });

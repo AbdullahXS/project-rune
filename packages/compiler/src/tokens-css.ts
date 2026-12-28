@@ -11,8 +11,8 @@ const sortedEntries = <T>(record: Record<string, T>): [string, T][] =>
     .sort()
     .map((key) => [key, record[key] as T]);
 
-/** Compile Visual DNA token groups to a `:root{...}` block of custom properties. Deterministic. */
-export function compileTokens(dna: VisualDNA): string {
+/** One custom property per token value, in a fixed order. */
+export function tokenDeclarations(dna: VisualDNA): string[] {
   const out: string[] = [];
   const add = (name: string, value: string | number) => out.push(`--${name}:${value};`);
 
@@ -42,5 +42,9 @@ export function compileTokens(dna: VisualDNA): string {
   for (const [key, e] of sortedEntries(dna.easing)) {
     add(`easing-${key}`, `cubic-bezier(${e.join(", ")})`);
   }
-  return `:root{\n${out.join("\n")}\n}`;
+  return out;
 }
+
+/** Compile Visual DNA token groups to a `:root{...}` block of custom properties. Deterministic. */
+export const compileTokens = (dna: VisualDNA): string =>
+  `:root{\n${tokenDeclarations(dna).join("\n")}\n}`;

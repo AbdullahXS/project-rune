@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { animated, ColorAnim, type NumberAnim, Vec2Anim } from "./animation.ts";
+import { AssetIdSchema } from "./primitives.ts";
 
 /**
  * Every effect a composition layer can carry. One table drives validation, the inspector and the
@@ -11,7 +12,9 @@ export type EffectParam =
   | { kind: "color"; label: string; default: string }
   | { kind: "point"; label: string; default: [number, number] }
   | { kind: "choice"; label: string; options: readonly string[]; default: string }
-  | { kind: "curve"; label: string };
+  | { kind: "curve"; label: string }
+  /** A file of the project. Without one the effect changes nothing. */
+  | { kind: "asset"; label: string; asset: "look" };
 
 const n = (label: string, min: number, max: number, value: number, step?: number) =>
   ({ kind: "number", label, min, max, default: value, ...(step && { step }) }) as const;
@@ -124,6 +127,14 @@ export const EFFECTS = {
       red: { kind: "curve", label: "Red" },
       green: { kind: "curve", label: "Green" },
       blue: { kind: "curve", label: "Blue" },
+    },
+  },
+  look: {
+    label: "Look",
+    group: "Colour",
+    params: {
+      lut: { kind: "asset", label: "Look", asset: "look" },
+      amount: n("Amount", 0, 1, 1, 0.01),
     },
   },
   gradientMap: {
@@ -441,6 +452,8 @@ const paramSchema = (param: EffectParam): z.ZodType => {
       return z.enum(param.options as [string, ...string[]]);
     case "curve":
       return CurvePointsSchema;
+    case "asset":
+      return AssetIdSchema;
   }
 };
 

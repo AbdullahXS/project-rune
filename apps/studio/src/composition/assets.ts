@@ -4,6 +4,7 @@ import type { RenderAssets } from "@rune/render";
 import { loadWebFonts } from "../editor/export/font-cache.ts";
 import { storedMedia } from "../features/assets/media-import.ts";
 import { getPlatform } from "../platform/index.ts";
+import { liveMesh } from "./mesh/live.ts";
 
 /** Pictures, fonts, footage and 3D files for the renderer, all from this device (web fonts once, then cached). */
 
@@ -88,9 +89,17 @@ const weights = (value: string | undefined): [number, number] => {
 export function renderAssets(getDoc: () => RuneDocument): RenderAssets {
   return {
     media: storedMedia(getDoc),
+    mesh: liveMesh,
     async file(assetId) {
       const asset = getDoc().assets[assetId];
-      if (asset?.kind !== "model" && asset?.kind !== "environment") return null;
+      if (
+        asset?.kind !== "model" &&
+        asset?.kind !== "environment" &&
+        asset?.kind !== "mesh" &&
+        asset?.kind !== "look"
+      ) {
+        return null;
+      }
       return (await getPlatform().blobs.getFile(asset.storage.sha256)) ?? null;
     },
     async fontFiles(key, face) {

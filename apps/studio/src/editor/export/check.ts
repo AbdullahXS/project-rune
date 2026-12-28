@@ -1,17 +1,22 @@
 /** What a format cannot keep, said before the export and not after it. */
-import { referencedAssets } from "@rune/compiler";
+import { compose, referencedAssets } from "@rune/compiler";
 import {
   assetFiles,
+  instanceComponents,
   isMediaAsset,
+  outputPages,
+  parentChain,
   type RuneDocument,
   type RuneNode,
   type StyleSet,
 } from "@rune/document";
-import { type ExportFormat, type ExportSettings, isRaster } from "./formats.ts";
+import { isWideAsset } from "../../raw/wide.ts";
+import { pageOf } from "../quality/model.ts";
+import { type ExportFormat, type ExportSettings, isRaster, usesPages } from "./formats.ts";
 import { outputSize } from "./raster.ts";
 
 export interface Loss {
-  id: "motion" | "states" | "links" | "blur" | "size";
+  id: "overset" | "motion" | "states" | "links" | "interactions" | "blur" | "size" | "colour";
   label: string;
   /** The elements it concerns, on pages or inside the components those pages use. */
   nodeIds: string[];
@@ -35,8 +40,10 @@ function drawnNodes(doc: RuneDocument, roots: readonly string[]): RuneNode[] {
     seen.set(id, node);
     for (const child of node.children) visit(child);
     if (node.type === "instance") {
-      const component = doc.components?.[node.props.componentId];
-      if (component) visit(component.rootId);
+      for (const componentId of instanceComponents(node)) {
+        const component = doc.components?.[componentId];
+        if (component) visit(component.rootId);
+      }
     }
   };
   for (const id of roots) visit(id);
@@ -45,7 +52,10 @@ function drawnNodes(doc: RuneDocument, roots: readonly string[]): RuneNode[] {
 
 function rootsOf(doc: RuneDocument, settings: ExportSettings, selection: readonly string[]) {
   if (settings.selectionOnly && isRaster(settings.format)) return [...selection];
-  return settings.pageIds.flatMap((id) => doc.pages[id]?.rootId ?? []);
+  // What a parent page lends is drawn as well.
+  return settings.pageIds
+    .flatMap((id) => [id, ...parentChain(doc, id)])
+    .flatMap((id) => doc.pages[id]?.rootId ?? []);
 }
 
 const leads = (href: string | undefined) => Boolean(href && href !== "#");
@@ -64,9 +74,16 @@ export function exportLosses(
 ): Loss[] {
   const { format } = settings;
   const raster = isRaster(format);
-  if (!raster && format !== "svg" && format !== "pdf") return [];
+  if (format === "tokens" || format === "rune") return [];
+  const page = new Set(usesPages(format) ? settings.pageIds : outputPages(doc));
+  const overset = [...compose(doc).overset].filter((id) => page.has(pageOf(doc, id) ?? ""));
+  const unfit: Loss[] =
+    overset.length > 0
+      ? [{ id: "overset", label: "Text that does not fit its boxes", nodeIds: overset, keptBy: [] }]
+      : [];
+  if (!raster && format !== "svg" && format !== "pdf") return unfit;
   const nodes = drawnNodes(doc, rootsOf(doc, settings, selection));
-  const losses: Loss[] = [];
+  const losses: Loss[] = [...unfit];
   const add = (
     id: Loss["id"],
     label: string,
@@ -88,7 +105,13 @@ export function exportLosses(
     ["website"],
     (n) => n.motion?.hover !== undefined || changesOnTouch(n.style),
   );
+  add("interactions", "Interactions", ["website"], (n) => n.interactions ?? n.bind);
   if (format !== "pdf") add("links", "Links", ["pdf", "website"], hasLink);
+  if (["pdf", "print", "bmp", "gif", "pptx"].includes(format)) {
+    add("colour", "Wide colours of photos", ["png", "jpeg", "webp", "website"], (n) =>
+      isWideAsset(doc.assets, "assetId" in n.props ? n.props.assetId : undefined),
+    );
+  }
   if (format === "svg") {
     add("blur", "Background blur", ["png", "pdf"], (n) => n.style.base.backdropBlur);
   }
@@ -141,7 +164,7 @@ export async function missingFiles(
   const pages = isRaster(format) || format === "svg" || format === "pdf";
   const roots = pages
     ? rootsOf(doc, settings, selection)
-    : doc.pageOrder.flatMap((id) => doc.pages[id]?.rootId ?? []);
+    : outputPages(doc).flatMap((id) => doc.pages[id]?.rootId ?? []);
   const used =
     format === "rune"
       ? new Set(Object.keys(doc.assets))

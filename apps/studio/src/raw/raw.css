@@ -1,0 +1,254 @@
+.rw-all {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.rw-room {
+  width: calc(100vw - 16px);
+  height: calc(100vh - 16px);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  outline: none;
+  --pad: 14px;
+  --gap: 8px;
+}
+.rw-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.rw-title {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.rw-title h2,
+.rw-title p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rw-title h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.rw-title p {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.rw-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rw-gap {
+  width: 10px;
+}
+.rw-end {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.rw-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+.rw-view {
+  position: relative;
+  min-width: 0;
+  padding: 12px;
+  background: var(--bg-canvas);
+}
+.rw-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: zoom-in;
+  touch-action: none;
+}
+.rw-stage:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rw-stage[data-near] {
+  cursor: grab;
+}
+.rw-stage[data-picking] {
+  cursor: crosshair;
+}
+.rw-stage canvas {
+  position: absolute;
+}
+.rw-wait,
+.rw-error {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 24px;
+  width: fit-content;
+  max-width: 80%;
+  margin: 0 auto;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: var(--material);
+}
+.rw-error {
+  color: var(--danger);
+}
+.rw-progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--accent-fill);
+}
+.rw-view .rw-progress {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 6px;
+  width: calc(100% - 24px);
+}
+.rw-side {
+  overflow: auto;
+  border-left: 1px solid var(--border);
+}
+.rw-histogram {
+  display: block;
+  width: calc(100% - 28px);
+  height: 72px;
+  margin: 12px 14px;
+}
+.rw-histogram [data-colour="red"] {
+  fill: rgb(255 80 80 / 0.5);
+}
+.rw-histogram [data-colour="green"] {
+  fill: rgb(70 200 100 / 0.5);
+}
+.rw-histogram [data-colour="blue"] {
+  fill: rgb(80 130 255 / 0.5);
+}
+.rw-note {
+  margin: 0 14px 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.rw-proof {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+}
+.rw-curve {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: var(--fill);
+  overflow: visible;
+  touch-action: none;
+}
+.rw-curve path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.rw-grid {
+  stroke: var(--border);
+}
+.rw-line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.rw-curve circle {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 2;
+  cursor: grab;
+  outline: none;
+}
+.rw-curve circle:focus-visible {
+  fill: var(--accent);
+  stroke: var(--focus);
+  stroke-width: 4;
+}
+.rw-hues {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+.rw-hue {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.rw-hue[data-selected] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.rw-hue[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.rw-hue[data-changed]::after {
+  content: "";
+  position: absolute;
+  bottom: -9px;
+  left: 8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.rw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rw-form-end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.rw-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 12px;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+}
+.rw-choices legend {
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.rw-choices label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .rw-head {
+    flex-wrap: wrap;
+  }
+  .rw-body {
+    grid-template-columns: none;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .rw-side {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}

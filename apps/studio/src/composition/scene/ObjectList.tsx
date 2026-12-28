@@ -18,6 +18,7 @@ import {
   Trash2,
   Type,
   Unlock,
+  Waypoints,
 } from "lucide-react";
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
 import { Button as RacButton } from "react-aria-components";
@@ -49,6 +50,7 @@ const ICONS: Record<SceneObjectType, LucideIcon> = {
   shape: Box,
   plane: RectangleHorizontal,
   model: Rotate3d,
+  mesh: Waypoints,
   light: Lightbulb,
   camera: Camera,
 };

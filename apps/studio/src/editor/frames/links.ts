@@ -1,5 +1,5 @@
 /** Prototype links: a button or link whose address is another page of the project. */
-import type { RuneDocument } from "@rune/document";
+import { actionsOf, outputPages, type RuneDocument } from "@rune/document";
 
 export interface PageLink {
   nodeId: string;
@@ -14,7 +14,7 @@ export const hrefForPage = (doc: RuneDocument, pageId: string): string =>
 export function pageForHref(doc: RuneDocument, href: string | undefined): string | null {
   if (!href?.startsWith("/") || href.startsWith("//")) return null;
   const slug = href.slice(1).split(/[#?]/)[0]!.replace(/\/$/, "");
-  return doc.pageOrder.find((id) => doc.pages[id]?.slug === slug) ?? null;
+  return outputPages(doc).find((id) => doc.pages[id]?.slug === slug) ?? null;
 }
 
 export function pageLinks(doc: RuneDocument): PageLink[] {
@@ -26,6 +26,17 @@ export function pageLinks(doc: RuneDocument): PageLink[] {
       if (node.type === "button" || node.type === "link") {
         const to = pageForHref(doc, node.props.href);
         if (to) links.push({ nodeId, from, to });
+      }
+      for (const action of actionsOf(node)) {
+        const to =
+          action.do === "go"
+            ? pageForHref(doc, action.href)
+            : action.do === "open" || action.do === "swap"
+              ? action.pageId
+              : null;
+        if (to && !links.some((l) => l.nodeId === nodeId && l.to === to)) {
+          links.push({ nodeId, from, to });
+        }
       }
       node.children.forEach(walk);
     };

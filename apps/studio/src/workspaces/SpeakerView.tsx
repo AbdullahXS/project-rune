@@ -2,6 +2,8 @@
  * For the person who speaks: this slide, the next one, the notes and the time. The audience sees
  * the slide alone in a second window that can be moved to the projector.
  */
+
+import { outputPages } from "@rune/document";
 import { ArrowLeft, ArrowRight, MonitorUp, RotateCcw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, ModalOverlay, Dialog as RacDialog } from "react-aria-components";
@@ -21,7 +23,7 @@ export const clock = (seconds: number) => {
 export function SpeakerView({ onClose }: { onClose: () => void }) {
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
-  const slides = doc.pageOrder.filter((id) => doc.pages[id]?.artboard);
+  const slides = outputPages(doc).filter((id) => doc.pages[id]?.artboard);
   const [index, setIndex] = useState(() =>
     Math.max(0, slides.indexOf(store.getState().activePageId)),
   );

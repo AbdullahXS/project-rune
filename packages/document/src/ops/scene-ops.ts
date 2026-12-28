@@ -164,6 +164,9 @@ export const objectRemove = defineOp({
     for (const id of gone) delete scene.objects[id];
     scene.objectOrder = scene.objectOrder.filter((id) => !gone.has(id));
     for (const o of Object.values(scene.objects)) {
+      for (const m of ("modifiers" in o && o.modifiers) || []) {
+        if (m.kind === "boolean" && gone.has(m.objectId ?? "")) delete m.objectId;
+      }
       if (o.type !== "camera") continue;
       if (o.targetId && gone.has(o.targetId)) delete o.targetId;
       if (o.blur?.focus.kind === "object" && gone.has(o.blur.focus.objectId)) delete o.blur;
@@ -223,6 +226,30 @@ export const objectSet = defineOp({
     const parsed = SceneObjectSchema.safeParse(next);
     if (!parsed.success) throw new OpError("INVALID_RESULT", formatZodError(parsed.error));
     scene.objects[p.objectId] = parsed.data;
+    assertSound(draft, scene);
+  },
+});
+
+export const objectReplace = defineOp({
+  type: "object.replace",
+  summary:
+    "Put another object in the place of one, under the same id: a shape that becomes an editable mesh. What points to it still does.",
+  params: z.strictObject({
+    ...inScene,
+    object: SceneObjectSchema,
+    materials: z.array(MaterialSchema).max(1000).optional(),
+  }),
+  actors: ACTORS,
+  apply(draft, p) {
+    const scene = getScene(draft, p.sceneId);
+    getObject(scene, p.object.id);
+    for (const m of p.materials ?? []) {
+      if (Object.hasOwn(scene.materials, m.id)) {
+        throw new OpError("CONFLICT", `Material ${m.id} already exists`);
+      }
+      scene.materials[m.id] = structuredClone(m);
+    }
+    scene.objects[p.object.id] = structuredClone(p.object);
     assertSound(draft, scene);
   },
 });
@@ -289,6 +316,7 @@ export const SCENE_OPS = [
   objectRemove,
   objectMove,
   objectSet,
+  objectReplace,
   materialAdd,
   materialSet,
   materialRemove,

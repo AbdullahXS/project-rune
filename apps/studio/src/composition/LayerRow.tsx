@@ -2,6 +2,7 @@ import { type Composition, LAYER_BLEND_MODES, type Layer, MATTE_MODES } from "@r
 import {
   AudioLines,
   Box as BoxIcon,
+  Captions,
   ChevronRight,
   Circle,
   Crosshair,
@@ -35,6 +36,7 @@ const ICONS = {
   fluid: Flame,
   video: Film,
   audio: AudioLines,
+  captions: Captions,
   adjustment: SlidersHorizontal,
   null: Crosshair,
 } as const;

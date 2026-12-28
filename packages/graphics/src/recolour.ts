@@ -1,4 +1,4 @@
-import { isTokenRef, type VectorAsset } from "@rune/document";
+import { isTokenRef, type VectorAsset, type VectorNode } from "@rune/document";
 import { colorDistance } from "./color.ts";
 import type { Paint } from "./shapes.ts";
 
@@ -30,9 +30,26 @@ export function listPaints(asset: VectorAsset): PaintUse[] {
     if (node.fill !== undefined) add(node.fill, "fills", node.id);
     if (node.stroke !== undefined) add(node.stroke, "strokes", node.id);
     for (const stop of node.fillGradient?.stops ?? []) add(stop.color, "stops", node.id);
+    for (const part of motifParts(node)) {
+      add(part.fill, "fills", node.id);
+      for (const stop of part.fillGradient?.stops ?? []) add(stop.color, "stops", node.id);
+    }
   }
   return [...found.values()];
 }
+
+type Gradient = NonNullable<VectorNode["fillGradient"]>;
+const mapStops = (gradient: Gradient, fn: (paint: Paint) => Paint): Gradient => ({
+  ...gradient,
+  stops: gradient.stops.map((stop) => {
+    const color = fn(stop.color);
+    return { ...stop, color: color === "none" ? "transparent" : color };
+  }),
+});
+
+/** What a brush brings along with colours of its own. */
+const motifParts = (node: VectorNode) =>
+  node.brush && node.brush.kind !== "pen" && !node.brush.tint ? node.brush.motif.parts : [];
 
 function mapPaints(asset: VectorAsset, fn: (paint: Paint) => Paint): VectorAsset {
   const nodes: VectorAsset["nodes"] = {};
@@ -40,14 +57,14 @@ function mapPaints(asset: VectorAsset, fn: (paint: Paint) => Paint): VectorAsset
     const next = { ...node };
     if (next.fill !== undefined) next.fill = fn(next.fill);
     if (next.stroke !== undefined) next.stroke = fn(next.stroke);
-    if (next.fillGradient) {
-      next.fillGradient = {
-        ...next.fillGradient,
-        stops: next.fillGradient.stops.map((stop) => {
-          const color = fn(stop.color);
-          return { ...stop, color: color === "none" ? "transparent" : color };
-        }),
-      };
+    if (next.fillGradient) next.fillGradient = mapStops(next.fillGradient, fn);
+    if (next.brush && motifParts(next).length > 0 && next.brush.kind !== "pen") {
+      const parts = next.brush.motif.parts.map((part) => ({
+        ...part,
+        fill: fn(part.fill),
+        ...(part.fillGradient && { fillGradient: mapStops(part.fillGradient, fn) }),
+      }));
+      next.brush = { ...next.brush, motif: { ...next.brush.motif, parts } };
     }
     nodes[id] = next;
   }

@@ -1,8 +1,10 @@
-import type { Page, RuneDocument } from "@rune/document";
+import { type Page, publishedPages, type RuneDocument } from "@rune/document";
 import { type ElementNode, element, serializeElement } from "@rune/graphics";
 import { compileStylesheet, nodeClass, pageNodeIds } from "./document-css.ts";
+import { composeDocument } from "./editorial/compose.ts";
 import { collectAssets, type ExportAsset, type ExportFiles } from "./export-assets.ts";
 import { googleFontsHref } from "./fonts.ts";
+import { interactionScript, isInteractive, overlaysOf } from "./interactive/live.ts";
 import { compileMotion, MOTION_SCRIPT } from "./motion.ts";
 import { renderPage, toHtml } from "./render.ts";
 
@@ -24,7 +26,7 @@ export function pageFileNames(doc: RuneDocument): Map<string, string> {
   const out = new Map<string, string>();
   const used = new Set<string>();
   // The home page claims index.html first.
-  const order = [...doc.pageOrder].sort(
+  const order = publishedPages(doc).sort(
     (a, b) => Number(doc.pages[a]?.slug !== "") - Number(doc.pages[b]?.slug !== ""),
   );
   for (const id of order) {
@@ -43,13 +45,20 @@ export function siteHref(
   target: (pageId: string, suffix: string) => string,
   warnings: string[],
 ): (href: string) => string {
-  const bySlug = new Map(Object.values(doc.pages).map((p) => [p.slug, p.id]));
+  const published = new Set(publishedPages(doc));
+  // A parent page has no address of its own.
+  const bySlug = new Map(
+    Object.values(doc.pages).flatMap((p) => (p.role ? [] : [[p.slug, p.id] as const])),
+  );
   return (href) => {
     if (!href.startsWith("/")) return href;
     const [, path = "", suffix = ""] = /^\/([^?#]*)(.*)$/.exec(href) ?? [];
     const id = bySlug.get(path.replace(/\/$/, "").replace(/\.html$/, ""));
-    if (id) return target(id, suffix);
-    const message = `Link "${href}" does not match any page`;
+    const overlay = id !== undefined && !published.has(id);
+    if (id && !overlay) return target(id, suffix);
+    const message = overlay
+      ? `Link "${href}" leads to an overlay; open it with an interaction instead`
+      : `Link "${href}" does not match any page`;
     if (!warnings.includes(message)) warnings.push(message);
     return href;
   };
@@ -81,7 +90,8 @@ export function fontLinks(doc: RuneDocument, enabled: boolean): ElementNode[] {
 
 export const minifyCss = (css: string): string => css.replace(/\n+/g, "").replace(/;\}/g, "}");
 
-export function exportSite(doc: RuneDocument, options: ExportSiteOptions = {}): ExportResult {
+export function exportSite(source: RuneDocument, options: ExportSiteOptions = {}): ExportResult {
+  const doc = composeDocument(source);
   const files: ExportFiles = new Map();
   const warnings: string[] = [];
   const nodeIds = pageNodeIds(doc, doc.pageOrder);
@@ -93,14 +103,17 @@ export function exportSite(doc: RuneDocument, options: ExportSiteOptions = {}): 
   const motion = compileMotion(doc, nodeIds, { mode: "export" });
   const nl = options.minify ? "" : "\n";
 
+  const pages = publishedPages(doc);
   const css = compileStylesheet(doc, doc.pageOrder, {
     mode: "export",
     assetUrl,
     bodySelector: (rootId) => `body.${nodeClass(rootId)}`,
+    overlays: doc.pageOrder.filter((id) => !pages.includes(id)),
+    live: "site",
   });
   files.set("styles.css", options.minify ? minifyCss(css) : css);
 
-  for (const pageId of doc.pageOrder) {
+  for (const pageId of pages) {
     const page = doc.pages[pageId] as Page;
     const fileName = names.get(pageId) as string;
     const rendered = renderPage(doc, pageId, {
@@ -108,6 +121,7 @@ export function exportSite(doc: RuneDocument, options: ExportSiteOptions = {}): 
       assetUrl,
       href,
       classes: motion.classes,
+      live: true,
     });
     const title = pageTitle(doc, page);
     const description = page.seo?.description ?? doc.meta.seo?.description;
@@ -116,8 +130,11 @@ export function exportSite(doc: RuneDocument, options: ExportSiteOptions = {}): 
     const meta = (key: "name" | "property", name: string, content: string) =>
       element("meta", { [key]: name, content });
     if (image && !base) warnings.push("Social images need a site address to work when shared");
-    const needsScript = pageNodeIds(doc, [pageId]).some((id) => motion.classes.has(id));
+    const shown = [pageId, ...overlaysOf(doc, pageId)];
+    const needsScript = pageNodeIds(doc, shown).some((id) => motion.classes.has(id));
     if (needsScript) files.set("motion.js", MOTION_SCRIPT);
+    const interactive = isInteractive(doc, shown);
+    if (interactive) files.set("interactions.js", interactionScript(doc));
 
     const head = [
       element("meta", { charset: "utf-8" }),
@@ -135,6 +152,7 @@ export function exportSite(doc: RuneDocument, options: ExportSiteOptions = {}): 
     ].map(serializeElement);
     // Runs before the first paint, so entrance targets never flash.
     if (needsScript) head.push('<script src="motion.js"></script>');
+    if (interactive) head.push('<script src="interactions.js" defer></script>');
 
     files.set(
       fileName,
@@ -144,7 +162,7 @@ export function exportSite(doc: RuneDocument, options: ExportSiteOptions = {}): 
         "<head>",
         ...head,
         "</head>",
-        `<body class="${rendered.className}">${toHtml(rendered.children)}</body>`,
+        `<body class="${rendered.className}">${toHtml([...rendered.children, ...rendered.overlays])}</body>`,
         "</html>",
         "",
       ].join(nl),
@@ -152,7 +170,7 @@ export function exportSite(doc: RuneDocument, options: ExportSiteOptions = {}): 
   }
 
   if (base) {
-    const urls = doc.pageOrder.map((id) => {
+    const urls = pages.map((id) => {
       const name = names.get(id) as string;
       return `<url><loc>${base}${name === "index.html" ? "" : name}</loc></url>`;
     });

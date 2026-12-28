@@ -1162,6 +1162,11 @@ textarea.input.ci-text {
 .comp-line input[type="checkbox"] {
   justify-self: start;
 }
+.comp-rays {
+  width: 100%;
+  max-height: 40vh;
+  object-fit: contain;
+}
 .comp-progress {
   display: flex;
   align-items: center;

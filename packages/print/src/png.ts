@@ -10,6 +10,8 @@ export interface PngOptions {
   /** Drawn in seven passes, so that a slow download shows the whole picture early. */
   interlace?: boolean;
   dpi?: number | undefined;
+  /** An RGB colour profile for numbers that are not sRGB. */
+  icc?: Uint8Array | undefined;
   /** Text stored in the file, such as Title and Software. */
   text?: Record<string, string> | undefined;
 }
@@ -106,7 +108,12 @@ function header(width: number, height: number, type: number, interlace: boolean)
 }
 
 function extras(options: PngOptions): Uint8Array[] {
-  const out = [chunk("sRGB", new Uint8Array([0]))];
+  // A grey picture may not carry an RGB profile.
+  const out = [
+    options.icc && options.colour !== "grey"
+      ? chunk("iCCP", concat([ascii("ICC"), new Uint8Array(2), zlibSync(options.icc)]))
+      : chunk("sRGB", new Uint8Array([0])),
+  ];
   if (options.dpi) {
     const perMetre = Math.round(options.dpi / 0.0254);
     out.push(chunk("pHYs", new Bytes().u32(perMetre).u32(perMetre).u8(1).done()));

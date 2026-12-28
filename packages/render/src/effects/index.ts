@@ -9,6 +9,7 @@ import { colorField, godRays, lensFlare } from "./generate.ts";
 import { glass } from "./glass.ts";
 import { chromaKey, colorWheels } from "./grade.ts";
 import { glow, lightLeak, lightSweep } from "./light.ts";
+import { look } from "./look.ts";
 import { bevel, dropShadow, outline } from "./style.ts";
 import { innerGlow, innerShadow, longShadow } from "./style-inner.ts";
 import { halftone, posterize, scanlines, sharpen } from "./stylise.ts";
@@ -29,6 +30,7 @@ export const EFFECT_PASSES: Record<EffectType, EffectPass> = {
   adjust,
   levels,
   curves,
+  look,
   gradientMap,
   turbulence,
   ripple,

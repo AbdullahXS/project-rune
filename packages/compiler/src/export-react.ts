@@ -1,15 +1,19 @@
 import {
   applyOverride,
+  instanceComponents,
   owningComponent,
   type Page,
+  publishedPages,
   type RuneComponent,
   type RuneDocument,
   type RuneNode,
 } from "@rune/document";
 import { type ElementNode, element, serializeElement } from "@rune/graphics";
 import { compileStylesheet, nodeClass, pageNodeIds } from "./document-css.ts";
+import { composeDocument } from "./editorial/compose.ts";
 import { collectAssets, type ExportAsset, type ExportFiles, slugify } from "./export-assets.ts";
 import { type ExportResult, fontLinks, pageFileNames, pageTitle, siteHref } from "./export-site.ts";
+import { interactionScript, isInteractive, LIVE_ATTRIBUTES } from "./interactive/live.ts";
 import { compileMotion } from "./motion.ts";
 import { type RenderHooks, renderNode, renderPage } from "./render.ts";
 import { cssColor, tokenOf } from "./style-css.ts";
@@ -36,9 +40,18 @@ type Jsx = {
 
 const literal = (s: string) => JSON.stringify(s);
 
+/** Attributes that React wants under another name or as something other than text. */
+const REACT_VALUES: Record<string, (value: string) => Code> = {
+  hidden: () => ({ code: "true" }),
+  tabindex: (value) => ({ code: value }),
+};
+
 function attrName(name: string): string {
   if (name === "class") return "className";
+  if (name === "tabindex") return "tabIndex";
   if (name === "crossorigin") return "crossOrigin";
+  if (name === "colspan") return "colSpan";
+  if (name === "rowspan") return "rowSpan";
   if (name.startsWith("aria-") || name.startsWith("data-")) return name;
   return name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
 }
@@ -61,6 +74,7 @@ function print(node: Jsx | string | Code, indent: string): string {
   if ("code" in node) return `${indent}{${node.code}}`;
   const attrs = Object.entries(node.attrs)
     .map(([name, value]) => {
+      if (name === "..." && typeof value !== "string") return ` {...${value.code}}`;
       if (typeof value !== "string") return ` ${attrName(name)}={${value.code}}`;
       if (name === "style") return ` style={${styleObject(value)}}`;
       return ` ${attrName(name)}={${literal(value)}}`;
@@ -78,7 +92,9 @@ function print(node: Jsx | string | Code, indent: string): string {
 
 const toJsx = (el: ElementNode, convert: (child: ElementNode) => Jsx): Jsx => ({
   tag: el.tag,
-  attrs: { ...el.attrs },
+  attrs: Object.fromEntries(
+    Object.entries(el.attrs).map(([name, value]) => [name, REACT_VALUES[name]?.(value) ?? value]),
+  ),
   children: el.children.map((c) => (typeof c === "string" ? c : convert(c))),
 });
 
@@ -120,6 +136,8 @@ interface ComponentInfo {
   name: string;
   props: Prop[];
   byNode: Map<string, NodeProps>;
+  /** Some instance is itself clicked or shown on a condition, so the root takes more attributes. */
+  live: boolean;
 }
 
 function componentNodes(doc: RuneDocument, rootId: string): RuneNode[] {
@@ -130,6 +148,18 @@ function componentNodes(doc: RuneDocument, rootId: string): RuneNode[] {
 
 function describeComponents(doc: RuneDocument): Map<string, ComponentInfo> {
   const out = new Map<string, ComponentInfo>();
+  const live = new Set<string>();
+  const swapped = new Set<string>();
+  for (const node of Object.values(doc.nodes)) {
+    if (node.type !== "instance") continue;
+    if (node.interactions || node.bind) for (const id of instanceComponents(node)) live.add(id);
+    for (const [part, o] of Object.entries(node.props.overrides ?? {})) {
+      if (!o.componentId) continue;
+      swapped.add(part);
+      const inside = doc.nodes[part];
+      if (inside?.interactions || inside?.bind) live.add(o.componentId);
+    }
+  }
   // Names that would shadow React or a page import.
   const names = new Set(["app", "react", "fragment"]);
   for (const component of Object.values(doc.components ?? {})) {
@@ -138,6 +168,7 @@ function describeComponents(doc: RuneDocument): Map<string, ComponentInfo> {
       name: unique(pascal(component.name, "Component"), names),
       props: [],
       byNode: new Map(),
+      live: live.has(component.id),
     };
     const used = new Set<string>();
     for (const node of componentNodes(doc, component.rootId)) {
@@ -160,7 +191,9 @@ function describeComponents(doc: RuneDocument): Map<string, ComponentInfo> {
         add("src", "Src", "string");
         add("alt", "Alt", "string");
       }
-      if (node.type === "vector" || node.type === "icon") add("content", "Content", "ReactNode");
+      if (node.type === "vector" || node.type === "icon" || swapped.has(node.id)) {
+        add("content", "Content", "ReactNode");
+      }
       if (node.id !== component.rootId) add("hidden", "Hidden", "boolean");
       info.byNode.set(node.id, entry);
     }
@@ -223,6 +256,9 @@ function componentCall(
   const host = [nodeClass(node.id), ...(emit.classes.get(node.id) ?? [])].join(" ");
   const attrs: Record<string, string | Code> = { class: host };
   if (node.anchor && !componentOwned) attrs.id = node.anchor;
+  if (info.live && (node.interactions || node.bind)) {
+    attrs.root = { code: liveRoot(emit, node) };
+  }
   for (const [target, o] of Object.entries(node.props.overrides ?? {})) {
     const props = info.byNode.get(target);
     if (!props) continue;
@@ -233,6 +269,12 @@ function componentCall(
     }
     if (o.href !== undefined && props.href) attrs[props.href] = emit.href(o.href);
     if (o.hidden !== undefined && props.hidden) attrs[props.hidden] = { code: String(o.hidden) };
+    const part = o.componentId === undefined ? undefined : emit.doc.nodes[target];
+    if (part?.type === "instance" && props.content) {
+      const other = applyOverride(part, o) as typeof part;
+      const call = componentCall(emit, other, imports, true);
+      attrs[props.content] = { code: call ? `(\n${print(call, "  ")}\n)` : "<></>" };
+    }
     if (o.assetId !== undefined) {
       if (props.src) {
         const url = emit.assetUrl(o.assetId);
@@ -245,6 +287,17 @@ function componentCall(
     }
   }
   return { tag: info.name, attrs, children: [] };
+}
+
+/** What an instance adds to the root of its component so that it can be clicked or hidden. */
+function liveRoot(emit: Emitter, node: RuneNode): string {
+  const el = renderNode(emit.doc, node.id, { mode: "export", live: true, href: emit.href });
+  const entries = LIVE_ATTRIBUTES.flatMap((name) => {
+    const value = el?.attrs[name];
+    if (value === undefined) return [];
+    return [`${literal(attrName(name))}: ${REACT_VALUES[name]?.(value).code ?? literal(value)}`];
+  });
+  return `{ ${entries.join(", ")} }`;
 }
 
 function inlineVector(emit: Emitter, nodeId: string, assetId: string): string {
@@ -291,7 +344,16 @@ function emitTree(
     const props = node && info?.byNode.get(node.id);
     if (!node || !props) return jsx;
     if (props.hidden) jsx.when = `!(${props.hidden} ?? ${node.hidden === true})`;
-    if (calls.has(el)) return jsx;
+    if (calls.has(el)) {
+      if (!props.content) return jsx;
+      const own = print({ ...jsx, when: undefined } as unknown as Jsx, "  ");
+      return {
+        tag: "Fragment",
+        attrs: {},
+        children: [{ code: `${props.content} ?? (\n${own}\n)` }],
+        ...(jsx.when && { when: jsx.when }),
+      };
+    }
     const fallback = (name: string, value: string) => ({ code: `${name} ?? ${literal(value)}` });
     // A button's icon may come before its label.
     const at = el.children.findIndex((child) => typeof child === "string");
@@ -394,6 +456,7 @@ function componentModule(emit: Emitter, info: ComponentInfo): string {
           href: emit.href,
           classes: emit.classes,
           anchors: false,
+          live: true,
         },
         hooks,
       );
@@ -407,12 +470,24 @@ function componentModule(emit: Emitter, info: ComponentInfo): string {
     const own = typeof root.attrs.class === "string" ? root.attrs.class : "";
     root.attrs.class = { code: `className ? \`${own} \${className}\` : ${literal(own)}` };
     root.attrs.id = { code: "id" };
+    if (info.live) root.attrs["..."] = { code: "root" };
   }
-  const names = ["id", "className", ...info.props.map((p) => p.name)];
+  const names = [
+    "id",
+    "className",
+    ...(info.live ? ["root"] : []),
+    ...info.props.map((p) => p.name),
+  ];
   const type = [
     `export interface ${info.name}Props {`,
     "  id?: string | undefined;",
     "  className?: string | undefined;",
+    ...(info.live
+      ? [
+          "  /** What makes this one copy react to clicks and variables. */",
+          "  root?: Record<string, string | number | boolean> | undefined;",
+        ]
+      : []),
     ...info.props.map((p) => `  ${p.name}?: ${p.type} | undefined;`),
     "}",
   ].join("\n");
@@ -448,7 +523,8 @@ export function useReveal(key: string): void {
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-export function exportReact(doc: RuneDocument, options: ExportReactOptions = {}): ExportResult {
+export function exportReact(source: RuneDocument, options: ExportReactOptions = {}): ExportResult {
+  const doc = composeDocument(source);
   const files: ExportFiles = new Map();
   const warnings: string[] = [];
   // Components nothing uses are still exported, so they need their styles and assets too.
@@ -470,6 +546,9 @@ export function exportReact(doc: RuneDocument, options: ExportReactOptions = {})
     href: siteHref(doc, (id, suffix) => `${route(id)}${suffix}`, warnings),
   };
 
+  const pages = publishedPages(doc);
+  const interactive = isInteractive(doc, doc.pageOrder);
+  if (interactive) files.set("public/interactions.js", interactionScript(doc));
   files.set(
     "public/styles.css",
     compileStylesheet(doc, doc.pageOrder, {
@@ -479,6 +558,8 @@ export function exportReact(doc: RuneDocument, options: ExportReactOptions = {})
       // A component's hidden parts can be switched on through props.
       shown: new Set([...emit.components.values()].flatMap((c) => [...c.byNode.keys()])),
       bodySelector: (rootId) => `body.${nodeClass(rootId)}`,
+      overlays: doc.pageOrder.filter((id) => !pages.includes(id)),
+      live: "site",
     }),
   );
   for (const info of emit.components.values()) {
@@ -493,19 +574,27 @@ export function exportReact(doc: RuneDocument, options: ExportReactOptions = {})
     title: string;
     anchors: string[];
   }[] = [];
-  for (const pageId of doc.pageOrder) {
+  for (const pageId of pages) {
     const page = doc.pages[pageId] as Page;
     const name = unique(`${pascal(page.name, "Page")}Page`, pageNames);
     const imports = new Set<string>();
     const roots = emitTree(
       emit,
-      (hooks) =>
-        renderPage(
+      (hooks) => {
+        const { children, overlays } = renderPage(
           doc,
           pageId,
-          { mode: "export", assetUrl: emit.assetUrl, href: emit.href, classes: emit.classes },
+          {
+            mode: "export",
+            assetUrl: emit.assetUrl,
+            href: emit.href,
+            classes: emit.classes,
+            live: true,
+          },
           hooks,
-        ).children,
+        );
+        return [...children, ...overlays];
+      },
       imports,
       null,
     );
@@ -589,7 +678,7 @@ export function App() {
       window.history.replaceState(null, "", \`\${location.page.path}#\${location.anchor}\`);
     }
   }, [location]);
-${reveal ? "  useReveal(current.path);\n" : ""}  const { Page } = current;
+${interactive ? '  useEffect(() => {\n    window.dispatchEvent(new Event("rune:page"));\n  }, [current]);\n' : ""}${reveal ? "  useReveal(current.path);\n" : ""}  const { Page } = current;
   return <Page />;
 }
 `,
@@ -623,7 +712,7 @@ if (root) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     ${title}
-${head}    <link rel="stylesheet" href="/styles.css">
+${head}    <link rel="stylesheet" href="/styles.css">${interactive ? '\n    <script src="/interactions.js" defer></script>' : ""}
   </head>
   <body>
     <div id="root" style="display:contents"></div>

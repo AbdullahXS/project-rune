@@ -1,5 +1,11 @@
+import { PRESENT } from "../gpu/passes.ts";
 import { CompositionRenderer } from "../renderer.ts";
-import { ExportError, type ExportRequest } from "../types.ts";
+import {
+  ExportError,
+  type ExportRequest,
+  type RenderOptions,
+  type TraceOptions,
+} from "../types.ts";
 
 export interface Session {
   renderer: CompositionRenderer;
@@ -102,6 +108,50 @@ export const yieldToPage = () =>
 const TRIES = 4;
 const PATIENCE = 20_000;
 
+/** Ray tracing of an exported frame: how far it is, and what it looks like so far. */
+export interface Tracing extends TraceOptions {
+  onProgress?(share: number): void;
+  onPreview?(picture: ImageBitmap): void;
+}
+/** Milliseconds of work between looks at a cancel button, and from one preview to the next. */
+const TURN = 120;
+const LOOK = 1500;
+
+/** Follows light paths until the frame is finished. False when the graphics chip was reset. */
+async function trace(
+  { renderer, width, height, check }: Session,
+  compositionId: string,
+  time: number,
+  options: RenderOptions,
+  { onProgress, onPreview }: Tracing,
+): Promise<boolean> {
+  // Begins the work: until there is something to see, quick pictures will do.
+  const quick = { ...options, sceneSamples: 4 };
+  renderer.withFrame(compositionId, time, quick, width, height, () => {});
+  let next = performance.now() + LOOK / 3;
+  for (;;) {
+    const share = await renderer.refine(TURN);
+    check();
+    if (renderer.lost) return false;
+    onProgress?.(share);
+    if (share >= 1) return true;
+    if (!onPreview || performance.now() < next) continue;
+    const began = performance.now();
+    renderer.withFrame(compositionId, time, quick, width, height, (target, gpu) => {
+      gpu.pass(PRESENT, { uTex: target.texture, uOpaque: 0, uDither: 1 }, null);
+    });
+    const shrink = Math.min(1, 720 / Math.max(width, height));
+    const picture = await createImageBitmap(renderer.canvas, {
+      resizeWidth: Math.max(1, Math.round(width * shrink)),
+      resizeHeight: Math.max(1, Math.round(height * shrink)),
+    });
+    if (renderer.lost) return false;
+    onPreview(picture);
+    // Looking must not take longer than working, however large the picture.
+    next = performance.now() + Math.max(LOOK, (performance.now() - began) * 10);
+  }
+}
+
 /**
  * Draws one frame for export at full quality and reads it back as floats, rows from the top. When
  * the graphics chip is reset on the way, it waits for it and draws the frame again: nobody should
@@ -114,9 +164,15 @@ export async function readFrame(
   time: number,
   transparent: boolean,
   sceneSamples: number,
+  tracing?: Tracing,
 ): Promise<Float32Array> {
   const { renderer, width, height } = session;
-  const options = { scale, transparent, sceneSamples };
+  const options: RenderOptions = {
+    scale,
+    transparent,
+    sceneSamples,
+    ...(tracing && { traced: { samples: tracing.samples, clean: tracing.clean } }),
+  };
   for (let attempt = 0; attempt < TRIES; attempt++) {
     if (!(await renderer.alive(PATIENCE))) break;
     session.check();
@@ -130,6 +186,7 @@ export async function readFrame(
     }
     let pixels: Float32Array | null = null;
     try {
+      if (tracing && !(await trace(session, compositionId, time, options, tracing))) continue;
       renderer.withFrame(compositionId, time, options, width, height, (target, gpu) => {
         pixels = gpu.read(target);
       });

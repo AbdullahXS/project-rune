@@ -1,7 +1,9 @@
-// Rune Studio service worker. The build replaces the two constants below.
+// Rune Studio service worker. The build replaces the three constants below.
 // It holds the application itself and nothing else: API responses are never cached.
 const VERSION = "__VERSION__";
 const FILES = self.__FILES__;
+/** Too large to fetch for everybody: kept from their first use on. */
+const LATER = self.__LATER__;
 const CACHE = `rune-app-${VERSION}`;
 /** Google Fonts used by designs. Shared with the exporters; kept across app updates. */
 const FONT_CACHE = "rune-fonts-v1";
@@ -14,6 +16,15 @@ async function font(url) {
   // A CORS request, so the status is readable and failures are never cached.
   const response = await fetch(url, { mode: "cors", credentials: "omit" });
   if (response.ok) await cache.put(url, response.clone());
+  return response;
+}
+
+async function later(request, path) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(path);
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (response.ok && response.status === 200) await cache.put(path, response.clone());
   return response;
 }
 
@@ -61,5 +72,7 @@ self.addEventListener("fetch", (event) => {
     );
   } else if (FILES.includes(url.pathname)) {
     event.respondWith(caches.match(url.pathname).then((hit) => hit ?? fetch(request)));
+  } else if (LATER.includes(url.pathname)) {
+    event.respondWith(later(request, url.pathname));
   }
 });

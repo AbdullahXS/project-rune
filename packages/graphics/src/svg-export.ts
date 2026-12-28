@@ -1,10 +1,13 @@
 import { isTokenRef, parseTokenPath, type VectorAsset, type VectorNode } from "@rune/document";
+import { isMixed, mixedColor, settledPaint, shownChildren } from "./blend.ts";
+import { type BrushPart, brushParts } from "./brush.ts";
 import { combinedPath, copyMatrices, copyOpacity } from "./geometry.ts";
 import { gradientElement, localBox } from "./gradient.ts";
 import type { Matrix } from "./matrix.ts";
 import { formatNumber as f } from "./path.ts";
-import { lineEndsPath, taperPath } from "./path-tools.ts";
+import { lineEndsPath } from "./path-tools.ts";
 import { type ElementNode, element, serializeElement } from "./tree.ts";
+import { strokePath } from "./varying-stroke.ts";
 
 export interface VectorSvgOptions {
   /** Literal colour for a token path such as `color.accent`. */
@@ -26,6 +29,14 @@ type Paint = NonNullable<VectorNode["fill"]>;
 
 /** Returns the colour text and whether it must go into `style` (CSS variables). */
 function paint(value: Paint, options: VectorSvgOptions): { value: string; css: boolean } {
+  if (isMixed(value)) {
+    const known = mixedColor(value, options.resolveColor);
+    if (known) return paint(known, options);
+    if (options.standalone) return paint(settledPaint(value), options);
+    const { from, to, by } = value.mix;
+    const [a, b] = [paint(from, options).value, paint(to, options).value];
+    return { value: `color-mix(in srgb,${a} ${f(100 - by * 100)}%,${b})`, css: true };
+  }
   if (isTokenRef(value)) {
     const parsed = parseTokenPath(value.token);
     if (!parsed || parsed.group !== "color") return { value: "currentColor", css: false };
@@ -55,6 +66,7 @@ function attributesOf(node: VectorNode, options: VectorSvgOptions): Record<strin
   if (node.fillRule !== undefined) attrs["fill-rule"] = node.fillRule;
   if (node.strokeDash !== undefined) attrs["stroke-dasharray"] = node.strokeDash.map(f).join(" ");
   if (node.opacity !== undefined) attrs.opacity = f(node.opacity);
+  if (node.spot !== undefined) attrs["data-spot"] = node.spot;
   const t = node.transform;
   if (t) {
     const parts: string[] = [];
@@ -69,44 +81,68 @@ function attributesOf(node: VectorNode, options: VectorSvgOptions): Record<strin
 
 const matrixText = (m: Matrix) => `matrix(${m.map(f).join(" ")})`;
 
-/** Paint that belongs to the outline, as a fill: for line ends and tapered lines. */
-function strokeAsFill(node: VectorNode, options: VectorSvgOptions): Record<string, string> {
-  if (node.stroke === undefined) return { fill: "none" };
-  const p = paint(node.stroke, options);
+/** Paint that belongs to the outline, as a fill: for line ends and lines of varying width. */
+function fillOf(value: Paint | undefined, options: VectorSvgOptions): Record<string, string> {
+  if (value === undefined) return { fill: "none" };
+  const p = paint(value, options);
   return p.css ? { style: `fill:${p.value}` } : { fill: p.value };
 }
 
+type Gradient = NonNullable<VectorNode["fillGradient"]>;
+interface Drawn {
+  el: ElementNode;
+  /** The elements that take a gradient, and the outline it spans. */
+  gradients: { el: ElementNode; gradient: Gradient; of: VectorNode }[];
+}
+
 /**
- * The element of one node. Tapered lines and line ends are drawn as filled outlines, because no
- * SVG attribute can say them everywhere; `fill` is the part that takes a gradient.
+ * The element of one node. Lines of varying width, brushes and line ends are drawn as filled
+ * outlines, because no SVG attribute can say them everywhere.
  */
-function toElement(
-  node: VectorNode,
-  options: VectorSvgOptions,
-  drawn: boolean,
-): { el: ElementNode; fill: ElementNode } {
+function toElement(node: VectorNode, options: VectorSvgOptions, drawn: boolean): Drawn {
   const el = plainElement(node, options);
-  if (node.type === "group") return { el, fill: el };
+  const gradients: Drawn["gradients"] = node.fillGradient
+    ? [{ el, gradient: node.fillGradient, of: node }]
+    : [];
+  if (node.type === "group") return { el, gradients };
   // Drawn shapes are stretched to their box; their outline should not stretch with them.
   if (drawn) el.attrs["vector-effect"] = "non-scaling-stroke";
   const ends = lineEndsPath(node);
-  const taper = taperPath(node);
-  if (!ends && !taper) return { el, fill: el };
+  const brushed = node.stroke === undefined || node.stroke === "none" ? null : brushParts(node);
+  const line = brushed ? null : strokePath(node);
+  if (!ends && !line && !brushed) return { el, gradients };
   const outer: Record<string, string> = {};
   for (const key of ["opacity", "transform"]) {
     if (el.attrs[key] !== undefined) outer[key] = el.attrs[key] as string;
     delete el.attrs[key];
   }
-  const extra = (d: string) =>
-    element("path", { d, "fill-rule": "nonzero", ...strokeAsFill(node, options), stroke: "none" });
-  if (taper) {
+  const extra = (d: string, part?: BrushPart) => {
+    const made = element("path", {
+      d,
+      "fill-rule": part?.fillRule ?? "nonzero",
+      ...fillOf(part?.fill ?? node.stroke, options),
+      ...(part?.opacity !== undefined && { opacity: f(part.opacity) }),
+      stroke: "none",
+    });
+    if (part?.fillGradient) {
+      const of: VectorNode = { id: node.id, type: "path", d };
+      gradients.push({ el: made, gradient: part.fillGradient, of });
+    }
+    return made;
+  };
+  if (line || brushed) {
     el.attrs.stroke = "none";
     const style = (el.attrs.style ?? "").split(";").filter((p) => p && !p.startsWith("stroke:"));
     if (style.length > 0) el.attrs.style = style.join(";");
     else delete el.attrs.style;
   }
-  const parts = [el, ...(taper ? [extra(taper)] : []), ...(ends ? [extra(ends)] : [])];
-  return { el: element("g", outer, parts), fill: el };
+  const parts = [
+    el,
+    ...(line ? [extra(line)] : []),
+    ...(brushed ?? []).map((p) => extra(p.d, p)),
+    ...(ends ? [extra(ends)] : []),
+  ];
+  return { el: element("g", outer, parts), gradients };
 }
 
 function plainElement(node: VectorNode, options: VectorSvgOptions): ElementNode {
@@ -182,17 +218,16 @@ export function vectorToElement(asset: VectorAsset, options: VectorSvgOptions = 
   const prefix = (options.idPrefix ?? `${asset.id}-`).replace(/[^A-Za-z0-9_-]/g, "");
   const gradients: ElementNode[] = [];
   const seen = new Set<string>();
-  const visit = (id: string, into: ElementNode) => {
-    const stored = asset.nodes[id];
-    if (!stored || stored.hidden || seen.has(id)) return;
-    seen.add(id);
+  const visit = (stored: VectorNode | undefined, into: ElementNode) => {
+    if (!stored || stored.hidden || seen.has(stored.id)) return;
+    seen.add(stored.id);
     const node = stored.type === "group" && stored.combine ? combinedPath(stored) : stored;
-    const { el, fill } = toElement(node, options, drawn);
-    if (node.fillGradient) {
+    const { el, gradients: painted } = toElement(node, options, drawn);
+    for (const { el: fill, gradient, of } of painted) {
       // `rg-` marks gradient ids; the React export makes them unique per component instance.
       const gradientId = `rg-${prefix}${gradients.length}`;
       gradients.push(
-        gradientElement(node.fillGradient, localBox(node, asset), gradientId, (color) => {
+        gradientElement(gradient, localBox(of, asset), gradientId, (color) => {
           const p = paint(color, options);
           const attrs: Record<string, string> = {};
           if (p.css) attrs.style = `stop-color:${p.value}`;
@@ -208,7 +243,7 @@ export function vectorToElement(asset: VectorAsset, options: VectorSvgOptions = 
       }
     }
     if (node.type === "group") {
-      for (const child of node.children) visit(child, el);
+      for (const child of shownChildren(node, asset)) visit(child, el);
       if (node.repeat) {
         const once = el.children;
         const copies = copyMatrices(node, asset);
@@ -225,9 +260,12 @@ export function vectorToElement(asset: VectorAsset, options: VectorSvgOptions = 
         });
       }
     }
-    into.children.push(options.annotate ? options.annotate(stored, el) : el);
+    // Steps of a blend belong to their group.
+    into.children.push(
+      options.annotate && asset.nodes[stored.id] ? options.annotate(stored, el) : el,
+    );
   };
-  for (const id of asset.rootIds) visit(id, root);
+  for (const id of asset.rootIds) visit(asset.nodes[id], root);
   if (gradients.length > 0) {
     root.children.splice(options.title ? 1 : 0, 0, element("defs", {}, gradients));
   }

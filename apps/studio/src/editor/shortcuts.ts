@@ -40,6 +40,12 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** A tick box or a switch keeps the focus after a click, but nothing can be typed in it. */
+function isToggle(target: EventTarget | null): boolean {
+  const el = target as HTMLInputElement | null;
+  return el?.tagName === "INPUT" && (el.type === "checkbox" || el.type === "radio");
+}
+
 /** Elements that use Enter themselves (outside the canvas frame). */
 function usesEnter(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -199,7 +205,7 @@ function frameKey(store: EditorStore, action: string): boolean {
 /** Shared by the app window and the canvas iframe document. Returns true when handled. */
 export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
   if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-    if (!isTypingTarget(e.target)) {
+    if (!isTypingTarget(e.target) || (isToggle(e.target) && !ownsKeys(e.target, LETTERS))) {
       e.preventDefault();
       startDrawing(store);
       return true;
@@ -213,11 +219,17 @@ export function handleEditorKey(store: EditorStore, e: KeyboardEvent): boolean {
   // A page's own buttons and links would take the Tab key otherwise.
   const onCanvas =
     (e.target as Element | null)?.ownerDocument?.documentElement?.dataset?.runeShell === "1" ||
-    e.target === document.body;
+    e.target === document.body ||
+    (e.target as Element | null)?.classList?.contains("canvas-scroll") === true;
   if (e.key === "Tab" && (!onCanvas || !store.getState().selection)) return false;
-  if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target)) return false;
+  if (e.defaultPrevented || e.isComposing) return false;
   const action = resolveShortcut(e);
   if (!action) return false;
+  if (isTypingTarget(e.target)) {
+    // Space, arrows and Delete stay with the tick box; tools and undo do not mean it.
+    const free = action.startsWith("tool-") || action === "undo" || action === "redo";
+    if (!free || !isToggle(e.target) || ownsKeys(e.target, LETTERS)) return false;
+  }
   if (action === "selectFirstChild" && usesEnter(e.target)) return false;
   const s = store.getState();
   const id = s.selection;

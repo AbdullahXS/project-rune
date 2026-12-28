@@ -9,6 +9,7 @@ import {
   bendSegment,
   fitAsset,
   fitCurve,
+  IDENTITY,
   type Matrix,
   matrixOf,
   multiply,
@@ -16,7 +17,9 @@ import {
   newLive,
   type Point,
   pointMode,
+  profileOf,
   type Rect,
+  reverseProfile,
   rotation,
   roundPoints,
   type SnapLine,
@@ -61,8 +64,11 @@ import { assetOps } from "../canvas/shape-ops.ts";
 import { run } from "../commands.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { Artwork, colorOf } from "./Artwork.tsx";
+import { BuildSection, BuildTool } from "./BuildTool.tsx";
+import { expandLine } from "./expand.ts";
 import { framed } from "./frame.ts";
 import { fitInto } from "./library.ts";
+import { widthByKey, withProfile } from "./line-widths.ts";
 import {
   addNode,
   anchorsOf,
@@ -109,6 +115,9 @@ import {
 } from "./point-tools.ts";
 import { type AdjustKind, SidePanel } from "./SidePanel.tsx";
 import { isShapeTool, type ShapeTool, TOOLS, ToolRail, type VectorTool } from "./ToolRail.tsx";
+import { useBuild } from "./use-build.ts";
+import { WidthPointSection } from "./WidthFields.tsx";
+import { WidthTool } from "./WidthTool.tsx";
 import "./vector.css";
 
 type Combine = "union" | "subtract" | "intersect" | "exclude" | "divide";
@@ -192,6 +201,8 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl+G / Ctrl+Shift+G", "Group / ungroup"],
   ["[ and ]", "Send backward / bring forward"],
   ["Space + drag", "Pan; wheel zooms"],
+  ["M, then drag", "Unite areas (Alt: remove, Shift: collect)"],
+  ["E, then drag a line", "Its width there (Alt: one side)"],
   ["Drag an edge", "Bend it"],
   ["Double-click an edge", "Add a point"],
   ["Alt + handle", "Break the handles"],
@@ -238,6 +249,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
   /** Group whose members are being edited, or null for the whole artwork. */
   const [scope, setScope] = useState<string | null>(null);
   const [points, setPoints] = useState<PointRef[]>([]);
+  const [widthPoint, setWidthPoint] = useState<number | null>(null);
   const [adjusting, setAdjusting] = useState<Adjusting | null>(null);
   const [combined, setCombined] = useState<VectorAsset | null>(null);
   const [sketch, setSketch] = useState<Point[]>([]);
@@ -294,11 +306,23 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
     selected.length === 1 ? (asset?.nodes[selected[0]!] as VectorNode | undefined) : undefined;
   const pathNode =
     tool === "points" && editable && editable.type !== "group" ? (editable as Leaf) : null;
+  const widthNode =
+    tool === "width" && editable && editable.type !== "group" ? (editable as Leaf) : null;
   // Arcs have no handles, so the points of a path are always those of its curves.
   const subpaths = useMemo(() => (pathNode ? withoutArcs(anchorsOf(pathNode)) : []), [pathNode]);
   const chosen = points.filter((p) => subpaths[p.subpath]?.anchors[p.anchor]);
   const point = chosen.at(-1) ?? null;
   const setPoint = (ref: PointRef | null) => setPoints(ref ? [ref] : []);
+
+  const builder = useBuild({
+    on: tool === "build",
+    asset: stored,
+    scopeId,
+    selected,
+    commit,
+    onPick: setPicked,
+    onNotice: setNotice,
+  });
 
   const fit = (target = asset, box = size) => {
     if (!target) return;
@@ -475,11 +499,14 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
       preview(null);
       setMarquee(null);
       setSnapLines([]);
+      builder.sweep(null);
     } else if (pen.length > 0) {
       setExtending(null);
       setPen([]);
       setCursor(null);
-    } else if (chosen.length > 0) setPoints([]);
+    } else if (builder.chosen.length > 0) builder.setChosen([]);
+    else if (widthPoint !== null) setWidthPoint(null);
+    else if (chosen.length > 0) setPoints([]);
     else if (selected.length > 0) setPicked([]);
     else if (scopeId) {
       setPicked([scopeId]);
@@ -872,15 +899,16 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
 
     const hit = memberAt(target);
     if (hit) {
-      if (tool === "points" && hit !== pathNode?.id) {
+      if ((tool === "points" || tool === "width") && hit !== (pathNode ?? widthNode)?.id) {
         const inner = target.closest("[data-vid]")?.getAttribute("data-vid") ?? hit;
         const leaf = stored.nodes[inner]?.type === "group" ? hit : inner;
         setPicked([leaf]);
         setScope(parentOf(stored, leaf));
         setPoints([]);
+        setWidthPoint(null);
         return;
       }
-      if (tool !== "points") {
+      if (tool !== "points" && tool !== "width") {
         const next = e.shiftKey
           ? selected.includes(hit)
             ? selected.filter((id) => id !== hit)
@@ -1061,6 +1089,10 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
     const { outlineStroke } = await loadBoolean();
     let next = stored;
     for (const leaf of selected.flatMap((id) => leavesOf(stored, id))) {
+      if (leaf.brush) {
+        next = expandLine(next, leaf.id);
+        continue;
+      }
       const d = leaf.stroke && leaf.stroke !== "none" ? outlineStroke(leaf) : null;
       if (!d) continue;
       const {
@@ -1073,6 +1105,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
         strokeEnd: _e,
         strokeEndSize: _z,
         strokeTaper: _t,
+        strokeProfile: _p,
         ...rest
       } = asPath(leaf);
       const area = { ...rest, d, fill: stroke!, fillRule: "evenodd" as const };
@@ -1101,7 +1134,11 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
           ...path,
           anchors: reverseAnchors(path.anchors),
         }));
-        return withAnchors(acc, leaf.id, paths);
+        const next = withAnchors(acc, leaf.id, paths);
+        // Turned round, the line looks as before.
+        return leaf.strokeProfile || leaf.strokeTaper
+          ? withProfile(next, leaf.id, reverseProfile(profileOf(leaf)))
+          : next;
       }, stored);
     commit(next, "Reverse path");
   };
@@ -1205,6 +1242,14 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
       handled();
       return setPen(pen.slice(0, -1));
     }
+    if (widthNode && widthPoint !== null) {
+      const done = widthByKey(profileOf(widthNode), widthPoint, "middle", e);
+      if (done) {
+        handled();
+        setWidthPoint(done.index);
+        return commit(withProfile(stored, widthNode.id, done.profile), done.label, done.key);
+      }
+    }
     const next = TOOLS.find((t) => t.key === key);
     if (next) {
       handled();
@@ -1301,12 +1346,13 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
   const pickTool = (next: VectorTool) => {
     setTool(next);
     setPoints([]);
+    setWidthPoint(null);
     setPen([]);
     setExtending(null);
     setCursor(null);
     setSnapLines([]);
     // The points of what is selected; of the first shape when there is a choice.
-    if (next === "points") {
+    if (next === "points" || next === "width") {
       const leaf = selected.flatMap((id) => leavesOf(stored, id))[0];
       const only = childrenOf(stored, scopeId);
       const target = leaf ?? (only.length === 1 ? leavesOf(stored, only[0]!)[0] : undefined);
@@ -1699,6 +1745,35 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
                   }),
                 )
               : null}
+            {tool === "build" ? (
+              <BuildTool
+                builder={builder}
+                asset={stored}
+                matrix={
+                  scopeId
+                    ? multiply(
+                        parentMatrix(stored, scopeId),
+                        matrixOf(stored.nodes[scopeId]?.transform),
+                      )
+                    : IDENTITY
+                }
+                onBegin={begin}
+              />
+            ) : null}
+            {widthNode ? (
+              <WidthTool
+                asset={asset}
+                stored={stored}
+                id={widthNode.id}
+                unit={unit}
+                chosen={widthPoint}
+                onChoose={setWidthPoint}
+                toArt={toArt}
+                onBegin={begin}
+                preview={preview}
+                commit={commit}
+              />
+            ) : null}
             {pen.length > 0 ? (
               <>
                 <path
@@ -1761,6 +1836,19 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
           ) : null}
         </div>
         <SidePanel
+          lead={
+            widthNode ? (
+              <WidthPointSection
+                asset={asset}
+                id={widthNode.id}
+                chosen={widthPoint}
+                onChoose={setWidthPoint}
+                commit={commit}
+              />
+            ) : tool === "build" ? (
+              <BuildSection builder={builder} />
+            ) : null
+          }
           asset={asset}
           selected={selected}
           scopeId={scopeId}

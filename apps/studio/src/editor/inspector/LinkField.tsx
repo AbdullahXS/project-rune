@@ -1,4 +1,4 @@
-import type { RuneDocument } from "@rune/document";
+import { outputPages, type RuneDocument } from "@rune/document";
 import { useMemo } from "react";
 import { useEditor } from "../store-context.tsx";
 import { WordField } from "./words.tsx";
@@ -6,7 +6,7 @@ import { WordField } from "./words.tsx";
 /** In-project destinations: pages (`/slug`) and the anchors on them. */
 export function linkTargets(doc: RuneDocument, pageId: string): { value: string; label: string }[] {
   const out: { value: string; label: string }[] = [];
-  for (const id of doc.pageOrder) {
+  for (const id of outputPages(doc)) {
     const page = doc.pages[id];
     if (!page) continue;
     const path = `/${page.slug}`;

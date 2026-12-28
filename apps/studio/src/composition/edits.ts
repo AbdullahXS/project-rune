@@ -72,7 +72,9 @@ export const toggleKey = (comp: Composition, ref: PropRef, t: number, current: u
 /** The stopwatch: starts animating at `t`, or drops every key and keeps what is shown. */
 export const toggleAnimation = (comp: Composition, ref: PropRef, t: number, current: unknown) =>
   withProp(comp, ref, (anim) =>
-    isAnimated(anim) ? { v: current } : setKey(anim, snapToFrame(t, comp.fps), current),
+    isAnimated(anim)
+      ? { v: current, ...(anim.expr && { expr: anim.expr }) }
+      : setKey(anim, snapToFrame(t, comp.fps), current),
   );
 
 interface KeyGroup {
@@ -177,13 +179,21 @@ export function pasteKeys(
 // ── layers ────────────────────────────────────────────────────────────────────
 
 /** Start and end together, in the order that never leaves the layer ending before it starts. */
-function setSpan(comp: Composition, layer: Layer, start: number, end: number): Operation[] {
+export function setSpan(comp: Composition, layer: Layer, start: number, end: number): Operation[] {
   const ops = [
     ...(start === layer.start ? [] : [setOp(comp, layer.id, "start", start)]),
     ...(end === layer.end ? [] : [setOp(comp, layer.id, "end", end)]),
   ];
   return start >= layer.end ? ops.reverse() : ops;
 }
+
+/** Every key of a layer by the same time. A scene keeps its own time and starts with its layer. */
+export const shiftLayerKeys = (comp: Composition, layer: Layer, by: number): Operation[] =>
+  layerProps(layer).flatMap((p) => {
+    if (splitScenePath(p.path)) return [];
+    const times = p.anim?.keys?.map((k) => k.t);
+    return p.anim && times ? [setOp(comp, layer.id, p.path, shiftKeys(p.anim, times, by))] : [];
+  });
 
 /** Moves layers in time, their keys with them. */
 export function moveLayers(comp: Composition, ids: readonly string[], delta: number): Operation[] {
@@ -192,37 +202,36 @@ export function moveLayers(comp: Composition, ids: readonly string[], delta: num
   return ids.flatMap((id) => {
     const layer = layerOf(comp, id);
     if (!layer || layer.locked) return [];
-    const shifted = layerProps(layer).flatMap((p) => {
-      // A scene keeps its own time and starts with its layer.
-      if (splitScenePath(p.path)) return [];
-      const times = p.anim?.keys?.map((k) => k.t);
-      return p.anim && times ? [setOp(comp, id, p.path, shiftKeys(p.anim, times, step))] : [];
-    });
     const snap = (t: number) => snapToFrame(t, comp.fps);
-    return [...setSpan(comp, layer, snap(layer.start + step), snap(layer.end + step)), ...shifted];
+    return [
+      ...setSpan(comp, layer, snap(layer.start + step), snap(layer.end + step)),
+      ...shiftLayerKeys(comp, layer, step),
+    ];
   });
 }
 
-/** Layers that play something of their own: footage, sound, nested compositions and scenes. */
-const playing = (layer: Layer) =>
-  layer.type === "video" ||
-  layer.type === "audio" ||
-  layer.type === "comp" ||
-  layer.type === "scene"
-    ? layer.props
-    : null;
+/** Layers with a time of their own: footage, sound, nested compositions, scenes and subtitles. */
+export const playing = (layer: Layer): { offset: number; speed: number } | null =>
+  layer.type === "captions"
+    ? { offset: layer.props.offset, speed: 1 }
+    : layer.type === "video" ||
+        layer.type === "audio" ||
+        layer.type === "comp" ||
+        layer.type === "scene"
+      ? layer.props
+      : null;
 
-const simulated = (layer: Layer): layer is LayerOf<"particles"> | LayerOf<"fluid"> =>
+export const simulated = (layer: Layer): layer is LayerOf<"particles"> | LayerOf<"fluid"> =>
   layer.type === "particles" || layer.type === "fluid";
 
 /** How long particles or smoke have been running at `t`, so that a cut there changes nothing. */
-const runningAt = (layer: Layer, t: number) =>
+export const runningAt = (layer: Layer, t: number) =>
   simulated(layer)
     ? Math.max(0, Math.round(((layer.props.prewarm ?? 0) + t - layer.start) * 1e6) / 1e6)
     : 0;
 
 /** The place in the file or composition that plays at `t`, so a cut there changes nothing. */
-function offsetAt(layer: Layer, t: number): number | null {
+export function offsetAt(layer: Layer, t: number): number | null {
   const props = playing(layer);
   return props && Math.round((props.offset + (t - layer.start) * props.speed) * 1e6) / 1e6;
 }
@@ -259,9 +268,10 @@ export function trimLayers(
   });
 }
 
-function earliest(layer: Layer, fps: number): number {
-  if (layer.type !== "video" && layer.type !== "audio") return Number.NEGATIVE_INFINITY;
-  const first = layer.start - layer.props.offset / layer.props.speed;
+export function earliest(layer: Layer, fps: number): number {
+  const props = playing(layer);
+  if (!props || layer.type === "comp" || layer.type === "scene") return Number.NEGATIVE_INFINITY;
+  const first = layer.start - props.offset / props.speed;
   return Math.min(layer.start, Math.ceil(first * fps - 1e-4) / fps);
 }
 
@@ -274,6 +284,7 @@ export function splitLayers(
 ): { ops: Operation[]; ids: string[] } {
   const at = snapToFrame(t, comp.fps);
   const made: string[] = [];
+  const later: Operation[] = [];
   // From the top down, so that adding one does not move the places of those still to come.
   const ops = [...comp.layerOrder].reverse().flatMap((id): Operation[] => {
     const layer = layerOf(comp, id);
@@ -286,8 +297,15 @@ export function splitLayers(
     if (simulated(second)) second.props.prewarm = runningAt(layer, at);
     const media = second.type === "video" || second.type === "audio";
     if (media) second.props.fadeIn = 0;
+    // How the clip comes stays with the first half, how it goes with the second.
+    delete second.transitionIn;
+    for (const l of Object.values(comp.layers)) {
+      if (l.transitionIn?.from === id)
+        later.push(setOp(comp, l.id, "transitionIn.from", second.id));
+    }
     made.push(second.id);
     return [
+      ...(layer.transitionOut ? [setOp(comp, id, "transitionOut", undefined)] : []),
       setOp(comp, id, "end", at),
       ...(media ? [setOp(comp, id, "props.fadeOut", 0)] : []),
       {
@@ -300,7 +318,8 @@ export function splitLayers(
       },
     ];
   });
-  return { ops, ids: made };
+  // The cut-off halves exist only once all are added; a clip that was cut too keeps its beginning.
+  return { ops: [...ops, ...later], ids: made };
 }
 
 export function duplicateLayers(

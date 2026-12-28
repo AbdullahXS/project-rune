@@ -238,7 +238,8 @@ async def test_unpaid_first_invoice_gives_no_plan(people, app):
     assert (
         await _send(hook, _event(1, now, "customer.subscription.created", sub))
     ).status_code == 204
-    assert (await plan())[0] == "free"
+    # The status proves that the event was processed, not skipped as a repeat.
+    assert await plan() == ("free", "incomplete")
     assert (
         await _send(hook, _event(2, now + 1, "invoice.payment_failed", {"customer": "cus_1"}))
     ).status_code == 204
@@ -247,7 +248,7 @@ async def test_unpaid_first_invoice_gives_no_plan(people, app):
     await _send(hook, _event(3, now + 2, "customer.subscription.deleted", ended))
     await _send(hook, _event(4, now + 3, "invoice.payment_failed", {"customer": "cus_1"}))
     d = await plan()
-    assert b[0] == "free" and d[0] == "free"
+    assert b == ("free", "incomplete") and d == ("free", "canceled")
 
 
 async def test_database_errors_do_not_log_values(app, people):

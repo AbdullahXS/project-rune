@@ -14,6 +14,8 @@ import { Button, Dialog } from "../ui/primitives.tsx";
 import { renderAssets } from "./assets.ts";
 import { useSession } from "./context.tsx";
 import { loadEngine } from "./engine.ts";
+import { SubtitlesApart } from "./film/SubtitlesApart.tsx";
+import { RayTracingFields, useRayTracing } from "./scene/RayTracing.tsx";
 
 const FORMATS: Record<VideoFormat, { label: string; extension: string }> = {
   "mp4-h264": { label: "MP4 · H.264", extension: "mp4" },
@@ -140,7 +142,10 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const [depth, setDepth] = useState<WavDepth>(16);
   const [lottie, setLottie] = useState<LottieExport | null>(null);
   const [run, setRun] = useState<Run>({ state: "idle" });
+  const rays = useRayTracing(session.editor.getState().doc, comp.id);
   const control = useRef<AbortController | null>(null);
+  /** The export before this one, which may still be winding down after it was cancelled. */
+  const before = useRef<Promise<void>>(Promise.resolve());
   const width = Math.round(comp.width * scale);
   const height = Math.round(comp.height * scale);
   const working = run.state === "working";
@@ -203,12 +208,18 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     };
   }, [kind, comp.id, session]);
 
-  const begin = async () => {
+  const begin = () => {
     const controller = new AbortController();
     control.current = controller;
+    before.current = make(controller, before.current);
+  };
+  const make = async (controller: AbortController, ended: Promise<void>) => {
     setRun({ state: "working", done: 0, total: 1 });
     session.view.getState().play(false);
     try {
+      // Two at once would hold up the whole page while the graphics chip is busy.
+      await ended;
+      controller.signal.throwIfAborted();
       const engine = await loadEngine();
       const { doc } = session.editor.getState();
       const request = {
@@ -247,6 +258,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       } else if (kind === "picture") {
         blob = await engine.exportPicture({
           ...request,
+          ...rays.request(),
           // The playhead is in the composition's own frames.
           fps: comp.fps,
           time: session.view.getState().time,
@@ -263,14 +275,21 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         blob = new Blob([lottie.json], { type: "application/json" });
         extension = "json";
       } else {
-        blob = await engine.exportSequence({ ...request, transparent, image: still, imageQuality });
+        blob = await engine.exportSequence({
+          ...request,
+          ...rays.request(),
+          transparent,
+          image: still,
+          imageQuality,
+        });
         extension = "zip";
       }
       controller.signal.throwIfAborted();
       await getPlatform().files.save(blob, fileName(comp.name, extension));
-      setRun({ state: "done" });
+      if (!controller.signal.aborted) setRun({ state: "done" });
     } catch (error) {
-      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+      if (controller.signal.aborted) return;
+      if (error instanceof Error && error.name === "AbortError") {
         return setRun({ state: "idle" });
       }
       // The renderer's own refusals are already written for people.
@@ -533,6 +552,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             />
           </>
         ) : null}
+        {kind === "picture" || kind === "sequence" ? (
+          <RayTracingFields rays={rays} working={working} />
+        ) : null}
         {kind === "video" ? (
           <p className="comp-loses">
             <span>No transparency.</span>
@@ -552,6 +574,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         ) : kind === "picture" ? (
           <p className="comp-loses">Only the frame at the playhead.</p>
         ) : null}
+        {kind === "sound" ? null : <SubtitlesApart comp={comp} disabled={working} />}
         {sound && (kind === "sequence" || kind === "animation" || kind === "lottie") ? (
           <p className="comp-loses">No sound.</p>
         ) : null}
@@ -583,9 +606,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           <div className="comp-progress">
             <progress aria-label="Export progress" value={run.done} max={run.total} />
             <span>
-              {kind === "sound"
+              {kind === "sound" || (kind === "picture" && rays.on)
                 ? `${Math.round((run.done / run.total) * 100)} %`
-                : `${run.done} / ${run.total}`}
+                : `${Math.floor(run.done)} / ${run.total}`}
             </span>
           </div>
         ) : null}
@@ -598,8 +621,10 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         <div className="dialog-actions">
           <Button
             onPress={() => {
-              if (working) control.current?.abort();
-              else onClose();
+              if (!working) return onClose();
+              // The graphics chip may need a while to end what it was given; nobody waits for that.
+              control.current?.abort();
+              setRun({ state: "idle" });
             }}
           >
             {working ? "Cancel" : "Close"}
@@ -612,7 +637,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               (kind === "lottie" && !lottie) ||
               (kind !== "picture" && kind !== "lottie" && length <= 0)
             }
-            onPress={() => void begin()}
+            onPress={begin}
           >
             Export
           </Button>

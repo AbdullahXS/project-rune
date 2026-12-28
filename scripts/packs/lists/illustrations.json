@@ -1,0 +1,559 @@
+{
+  "name": "Illustrations",
+  "version": "1.0.0",
+  "items": [
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Dog",
+      "file": "Doggie",
+      "tags": ["doodle", "drawing", "animal"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Ballet",
+      "file": "ballet",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Chilling",
+      "file": "chilling",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Clumsy",
+      "file": "clumsy",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Coffee",
+      "file": "coffee",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Dancing",
+      "file": "dancing",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Dog Jump",
+      "file": "dog-jump",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Floating",
+      "file": "float",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Groovy",
+      "file": "groovy",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Ice Cream",
+      "file": "ice-cream",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Jumping",
+      "file": "jumping",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Lying Down",
+      "file": "laying",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Levitating",
+      "file": "levitate",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Loving",
+      "file": "loving",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Meditating",
+      "file": "meditating",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Moshing",
+      "file": "moshing",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Petting a Dog",
+      "file": "petting",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Plant",
+      "file": "plant",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Reading",
+      "file": "reading-side",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Reading, Seated",
+      "file": "reading",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Roller Skating",
+      "file": "roller-skating",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Rolling",
+      "file": "rolling",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Running",
+      "file": "running",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "doodles",
+      "kind": "illustration",
+      "name": "Selfie",
+      "file": "selfie",
+      "tags": ["doodle", "drawing", "people"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Stephoidea.jpg",
+      "name": "Radiolarians, star shells",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Discoidea.jpg",
+      "name": "Star-shaped radiolarians",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Spyroidea.jpg",
+      "name": "Radiolarians in ink",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Cyrtoidea.jpg",
+      "name": "Radiolarians, helmets",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Polycyttaria.jpg",
+      "name": "Radiolarian colonies",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Bryozoa.jpg",
+      "name": "Moss animals",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Muscinae.jpg",
+      "name": "Mosses",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "forest"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Tetracoralla.jpg",
+      "name": "Fossil corals",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Mycetozoa.jpg",
+      "name": "Slime moulds",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "fungus", "mushroom"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Basimycetes.jpg",
+      "name": "Veiled stinkhorn and fungi",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "mushroom"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Ciliata.jpg",
+      "name": "Bell animals",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Hexacoralla.jpg",
+      "name": "Corals",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Desmidiea.jpg",
+      "name": "Green algae, stars",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Thalamophora 12.jpg",
+      "name": "Foraminifera, spirals",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "shell"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Peridinea.jpg",
+      "name": "Dinoflagellates",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Pennatulida.jpg",
+      "name": "Sea pens",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Crinoidea.jpg",
+      "name": "Sea lilies",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Sertulariae.jpg",
+      "name": "Hydroids",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Trachomedusae.jpg",
+      "name": "Jellyfish, wheel",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Ctenophorae.jpg",
+      "name": "Comb jellies",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "jellyfish", "blue"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Bryozoa 33.jpg",
+      "name": "Moss animals on black",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Melethallia.jpg",
+      "name": "Green algae, wheels",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Hexactinellae.jpg",
+      "name": "Glass sponges",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Leptomedusae.jpg",
+      "name": "Blue jellyfish",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Peromedusae.jpg",
+      "name": "Crown jellyfish",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Stauromedusae.jpg",
+      "name": "Stalked jellyfish",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Thuroidea.jpg",
+      "name": "Sea cucumbers on green",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Filicinae.jpg",
+      "name": "Fern fronds",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "leaf", "plant"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Acephala.jpg",
+      "name": "Clams and cockles",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "shell"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Hexacoralla 69.jpg",
+      "name": "Coral reef",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Blastoidea.jpg",
+      "name": "Blastoid fossils",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Thalamophora 81.jpg",
+      "name": "Foraminifera, shells",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "shell"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Lichenes.jpg",
+      "name": "Lichens",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "plant"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Teleostei.jpg",
+      "name": "Fishes",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "fish"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Filicinae 92.jpg",
+      "name": "Tree ferns",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "forest", "tropical", "palm"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Amphoridea.jpg",
+      "name": "Urn stars",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Haeckel Spirobranchia.jpg",
+      "name": "Lamp shells",
+      "tags": ["vintage", "engraving", "plate", "nature", "biology", "shell"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 104) (7851491138).jpg",
+      "name": "Magnolia",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 103) (7851489988).jpg",
+      "name": "Strawberries",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving", "fruit", "food"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 101) (7851488402).jpg",
+      "name": "Blue iris",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 100) (7851487576).jpg",
+      "name": "Pink hyacinth",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 10) (7851405394).jpg",
+      "name": "Tulip",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 1) (7851396238).jpg",
+      "name": "Carnations",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 143) (7851523086).jpg",
+      "name": "Roses and anemones",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving", "bouquet"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 141) (7851521424).jpg",
+      "name": "Bouquet of roses",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving", "butterfly"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 139) (7851519902).jpg",
+      "name": "Auriculas",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 138) (7851519144).jpg",
+      "name": "Apple",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving", "fruit", "food"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 137) (7851518482).jpg",
+      "name": "Rose and butterfly",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 134) (7851516250).jpg",
+      "name": "Fern-leaved peony",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 127) (7851510466).jpg",
+      "name": "Camellia bouquet",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 122) (7851507286).jpg",
+      "name": "Pale rose",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 118) (7851503288).jpg",
+      "name": "Morning glory",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving", "climbing"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 117) (7851502442).jpg",
+      "name": "Hydrangea",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 113) (7851499240).jpg",
+      "name": "Narcissi and daffodil",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving"]
+    },
+    {
+      "from": "commons",
+      "kind": "illustration",
+      "title": "File:Choix des plus belles fleurs (Plate 110) (7851496756).jpg",
+      "name": "Raspberries",
+      "tags": ["vintage", "botanical", "flower", "plate", "engraving", "fruit", "food"]
+    }
+  ]
+}

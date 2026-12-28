@@ -7,6 +7,7 @@ import type { RenderElement } from "@rune/compiler";
 import {
   formatRange,
   joinSegments,
+  MAX_TEXT,
   normalizeRuns,
   type RuneNode,
   spliceText,
@@ -59,7 +60,7 @@ export interface RichEditOptions {
 
 export type ToggleKind = "bold" | "italic" | "underline" | "strike";
 
-const MAX: Record<TextNode["type"], number> = { text: 10000, heading: 500 };
+const MAX: Record<TextNode["type"], number> = { text: MAX_TEXT, heading: 500 };
 const TYPING_PAUSE = 1200;
 const TAGS = /<\/?[a-z][^<>]*>/gi;
 
@@ -137,6 +138,8 @@ export interface RichEdit {
   /** Remembers a change made to the element itself, so that Ctrl+Z takes it back in order. */
   outside(change: NonNullable<State["outside"]>): void;
   select(from: number, to: number): void;
+  /** Writes words where the caret is. */
+  insert(words: string): void;
   focus(): void;
   end(commit: boolean): void;
 }
@@ -548,6 +551,10 @@ export function beginRichEdit(options: RichEditOptions): RichEdit {
       }
       const next = formatRange(text, runs, range[0], range[1], patch);
       push({ text, runs: next }, range, label, group && `format:${group}`);
+    },
+    insert(words) {
+      onSelection();
+      type(words, range[0], range[1]);
     },
     strip(keys) {
       const { text, runs } = value();

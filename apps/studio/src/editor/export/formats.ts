@@ -1,6 +1,7 @@
 /** What can be exported, how files are named, and how several files become one download. */
 import {
   type ExportAsset,
+  exportModes,
   exportPageSvg,
   exportReact,
   exportSite,
@@ -8,13 +9,14 @@ import {
   slugify,
   validateExport,
 } from "@rune/compiler";
-import { isMediaAsset, type RuneDocument } from "@rune/document";
+import { isMediaAsset, outputPages, type RuneDocument } from "@rune/document";
 import { escapeText } from "@rune/graphics";
 import type { Raster } from "@rune/print";
 import { zipSync } from "fflate";
 import { runeFileOf } from "../../features/project-files.ts";
 import { runeFileName } from "../../features/rune-file.ts";
 import { getPlatform } from "../../platform/index.ts";
+import { canvasSpace } from "../../raw/wide.ts";
 import { encode } from "./encode.ts";
 import { loadWebFonts, selfHostFonts } from "./font-cache.ts";
 import {
@@ -154,6 +156,7 @@ async function encodeRaster(
   doc: RuneDocument,
   settings: ExportSettings,
   context: ExportContext,
+  icc?: Uint8Array,
 ): Promise<Uint8Array> {
   const dpi = settings.dpi;
   const described = settings.metadata !== false;
@@ -164,6 +167,7 @@ async function encodeRaster(
         raster,
         options: {
           dpi,
+          icc,
           colour: settings.colour ?? "full",
           interlace: settings.interlace ?? false,
           text: described ? { Title: doc.meta.name, Software: "Rune" } : undefined,
@@ -179,6 +183,7 @@ async function encodeRaster(
         raster,
         options: {
           dpi,
+          icc,
           quality: settings.quality ?? 92,
           chroma: settings.chroma ?? "4:2:0",
           progressive: settings.progressive ?? false,
@@ -195,6 +200,7 @@ async function encodeRaster(
       raster,
       options: {
         dpi,
+        icc,
         colour: settings.tiffColour ?? "rgb",
         ...(described && { text: { title: doc.meta.name, software: "Rune" } }),
       },
@@ -214,9 +220,18 @@ async function picture(
   context: ExportContext,
   resources: Resources,
 ) {
+  // Of the formats with colour profiles; the others are drawn in sRGB, so nothing shifts.
+  const keepsWide =
+    format === "png"
+      ? settings.colour !== "grey"
+      : format === "tiff"
+        ? (settings.tiffColour ?? "rgb") === "rgb"
+        : format !== "bmp";
+  const colorSpace = keepsWide ? canvasSpace(doc) : "srgb";
   const options = {
     scale,
     resources,
+    colorSpace,
     viewportWidth: settings.viewportWidth,
     background: settings.background ?? "page",
     ...(settings.width && { width: settings.width }),
@@ -237,9 +252,10 @@ async function picture(
     ...options,
     format: format === "jpeg" ? "jpeg" : "png",
   });
-  const raster = rasterOf(canvas, canvas.width, canvas.height);
+  const raster = rasterOf(canvas, canvas.width, canvas.height, colorSpace);
+  const icc = colorSpace === "srgb" ? undefined : (await import("@rune/raw")).profile(colorSpace);
   return {
-    bytes: await encodeRaster(raster, format, doc, settings, context),
+    bytes: await encodeRaster(raster, format, doc, settings, context, icc),
     width: canvas.width,
     height: canvas.height,
   };
@@ -270,7 +286,7 @@ async function makePictures(
       const values = {
         project,
         page: slugify(page.name, "page"),
-        n: String(doc.pageOrder.indexOf(pageId) + 1),
+        n: String(outputPages(doc).indexOf(pageId) + 1),
         scale: String(scale),
         format,
         date,
@@ -369,6 +385,8 @@ async function makeOne(
 
   if (format === "tokens") {
     for (const [name, content] of tokenFiles(doc.dna)) files.set(name, content);
+    const modes = exportModes(doc);
+    if (modes) files.set("modes.css", modes.css).set("modes.json", modes.json);
     return made;
   }
 
@@ -477,9 +495,9 @@ export async function buildExport(
   const project = slugify(doc.meta.name, "project");
   let pageIds = settings.pageIds;
   if (settings.range?.trim() && usesPages(settings.format)) {
-    const found = parseRange(settings.range, doc.pageOrder.length);
+    const found = parseRange(settings.range, outputPages(doc).length);
     if (!found) throw new Error(`Pages "${settings.range}" cannot be read. Write them as 1-3, 5.`);
-    pageIds = found.map((i) => doc.pageOrder[i]!);
+    pageIds = found.map((i) => outputPages(doc)[i]!);
   }
   const formats = [...new Set([settings.format, ...(settings.also ?? [])])];
   const several = formats.length > 1;

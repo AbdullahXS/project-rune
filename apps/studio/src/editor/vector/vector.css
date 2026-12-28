@@ -511,7 +511,7 @@
   color: var(--text);
   background: var(--bg-active, var(--bg-hover));
 }
-.sf-dash[data-focus-visible] {
+.sf-dash:focus-visible {
   outline: 2px solid var(--focus);
 }
 .sf-looks {

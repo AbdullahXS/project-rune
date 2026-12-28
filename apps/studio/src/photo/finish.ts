@@ -1,6 +1,6 @@
 /** Bringing the edited picture back into the design, and finding what it was made from. */
 import type { ImageAsset, Operation, PictureAdjust, RuneDocument } from "@rune/document";
-import { develop, keep, sourceOf } from "../editor/picture/develop.ts";
+import { develop, keep, maskOf, sourceOf } from "../editor/picture/develop.ts";
 import { getPlatform } from "../platform/index.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import type { Finished } from "./protocol.ts";
@@ -67,8 +67,11 @@ export async function bringBack(
       a.kind === "image" && a.edit?.source === before.id,
   );
   const redone: ImageAsset[] = [];
+  const { assets } = editor.getState().doc;
   for (const copy of copies) {
-    redone.push({ ...copy, storage: await keep(await develop(next.storage, copy.edit.adjust)) });
+    const { adjust } = copy.edit;
+    const made = await develop(next.storage, adjust, { mask: maskOf(assets, adjust) });
+    redone.push({ ...copy, storage: await keep(made) });
   }
 
   const { doc, dispatch } = editor.getState();

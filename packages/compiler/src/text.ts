@@ -15,6 +15,8 @@ import {
   textSegments,
 } from "@rune/document";
 import { type ElementNode, element } from "@rune/graphics";
+import { madeOf } from "./editorial/made.ts";
+import type { SetLine } from "./editorial/paragraph.ts";
 
 interface Values {
   color(value: unknown): string | null;
@@ -80,6 +82,8 @@ export interface TextContent {
   text: string;
   runs?: readonly TextRun[] | undefined;
   list?: "bullet" | "number" | undefined;
+  /** Lines the text is already set in. */
+  lines?: readonly SetLine[] | undefined;
 }
 
 type Piece = ElementNode | string;
@@ -101,6 +105,7 @@ export function textChildren(content: TextContent, options: TextMarkup): Piece[]
     if (options.marks) attrs["data-rune-run"] = String(index);
     return element(runTag(s.format), attrs, [s.text]);
   };
+  if (content.lines) return setLines(content, content.lines, piece);
   if (!list && !text.includes("\n")) {
     return runs?.length ? textSegments(text, runs).map(piece) : [text];
   }
@@ -113,12 +118,61 @@ export function textChildren(content: TextContent, options: TextMarkup): Piece[]
   );
 }
 
+/** Every line as its own block, inside the paragraph or item it belongs to. */
+function setLines(
+  { text, runs, list }: TextContent,
+  lines: readonly SetLine[],
+  piece: (s: TextSegment) => Piece,
+): Piece[] {
+  // Cut from whole ranges, so that a range over several lines stays one range.
+  const segments = textSegments(text, runs);
+  let index = 0;
+  let from = 0;
+  const cut = (start: number, end: number): TextSegment[] => {
+    const out: TextSegment[] = [];
+    while (index < segments.length) {
+      const s = segments[index]!;
+      const stop = from + s.text.length;
+      const a = Math.max(from, start);
+      const b = Math.min(stop, end);
+      if (a < b) out.push({ ...s, text: s.text.slice(a - from, b - from) });
+      if (stop > end) break;
+      from = stop;
+      index++;
+    }
+    return out;
+  };
+  const paragraphs: ElementNode[] = [];
+  let current: ElementNode | null = null;
+  let last = 0;
+  for (const line of lines) {
+    if (!current || text.slice(last, line.start).includes("\n")) {
+      current = element(list ? "li" : "span", { class: list ? "rli" : "rl" }, []);
+      paragraphs.push(current);
+    }
+    last = line.end;
+    const pieces = cut(line.start, line.end).map(piece);
+    current.children.push(
+      element(
+        "span",
+        {
+          class: line.hyphen ? "rln rln-h" : "rln",
+          ...(line.spacing !== null && { style: `word-spacing:${line.spacing}px` }),
+        },
+        pieces.length > 0 ? pieces : [element("br")],
+      ),
+    );
+  }
+  return paragraphs;
+}
+
 export const contentOfText = (
   node: Extract<RuneNode, { type: "text" | "heading" }>,
 ): TextContent => ({
   text: node.props.text,
   runs: node.props.runs,
   ...(node.type === "text" && { list: node.props.list }),
+  lines: madeOf(node)?.lines,
 });
 
 export const textTag = (node: Extract<RuneNode, { type: "text" | "heading" }>): string =>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-forget"
+description = "Enables the ai_forget command without any pre-configured scope."
+commands.allow = ["ai_forget"]
+
+[[permission]]
+identifier = "deny-ai-forget"
+description = "Denies the ai_forget command without any pre-configured scope."
+commands.deny = ["ai_forget"]

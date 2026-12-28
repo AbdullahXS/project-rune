@@ -1,0 +1,934 @@
+{
+  "name": "Typefaces",
+  "version": "1.0.0",
+  "items": [
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Fraunces",
+      "dir": "fraunces",
+      "file": "Fraunces[SOFT,WONK,opsz,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Fraunces Italic",
+      "dir": "fraunces",
+      "file": "Fraunces-Italic[SOFT,WONK,opsz,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Recursive",
+      "dir": "recursive",
+      "file": "Recursive[CASL,CRSV,MONO,slnt,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Bricolage Grotesque",
+      "dir": "bricolagegrotesque",
+      "file": "BricolageGrotesque[opsz,wdth,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Literata",
+      "dir": "literata",
+      "file": "Literata[opsz,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Literata Italic",
+      "dir": "literata",
+      "file": "Literata-Italic[opsz,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Newsreader",
+      "dir": "newsreader",
+      "file": "Newsreader[opsz,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Newsreader Italic",
+      "dir": "newsreader",
+      "file": "Newsreader-Italic[opsz,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Instrument Sans",
+      "dir": "instrumentsans",
+      "file": "InstrumentSans[wdth,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Instrument Sans Italic",
+      "dir": "instrumentsans",
+      "file": "InstrumentSans-Italic[wdth,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Instrument Serif",
+      "dir": "instrumentserif",
+      "file": "InstrumentSerif-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Instrument Serif Italic",
+      "dir": "instrumentserif",
+      "file": "InstrumentSerif-Italic.ttf",
+      "tags": ["italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Space Grotesk",
+      "dir": "spacegrotesk",
+      "file": "SpaceGrotesk[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Unbounded",
+      "dir": "unbounded",
+      "file": "Unbounded[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Syne",
+      "dir": "syne",
+      "file": "Syne[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Familjen Grotesk",
+      "dir": "familjengrotesk",
+      "file": "FamiljenGrotesk[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Familjen Grotesk Italic",
+      "dir": "familjengrotesk",
+      "file": "FamiljenGrotesk-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Young Serif",
+      "dir": "youngserif",
+      "file": "YoungSerif-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Gloock",
+      "dir": "gloock",
+      "file": "Gloock-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "DM Serif Display",
+      "dir": "dmserifdisplay",
+      "file": "DMSerifDisplay-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "DM Serif Display Italic",
+      "dir": "dmserifdisplay",
+      "file": "DMSerifDisplay-Italic.ttf",
+      "tags": ["italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Playfair",
+      "dir": "playfair",
+      "file": "Playfair[opsz,wdth,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Playfair Italic",
+      "dir": "playfair",
+      "file": "Playfair-Italic[opsz,wdth,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Bodoni Moda",
+      "dir": "bodonimoda",
+      "file": "BodoniModa[opsz,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Bodoni Moda Italic",
+      "dir": "bodonimoda",
+      "file": "BodoniModa-Italic[opsz,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Cormorant",
+      "dir": "cormorant",
+      "file": "Cormorant[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Cormorant Italic",
+      "dir": "cormorant",
+      "file": "Cormorant-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "EB Garamond",
+      "dir": "ebgaramond",
+      "file": "EBGaramond[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "EB Garamond Italic",
+      "dir": "ebgaramond",
+      "file": "EBGaramond-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Crimson Pro",
+      "dir": "crimsonpro",
+      "file": "CrimsonPro[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Crimson Pro Italic",
+      "dir": "crimsonpro",
+      "file": "CrimsonPro-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Source Serif 4",
+      "dir": "sourceserif4",
+      "file": "SourceSerif4[opsz,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Source Serif 4 Italic",
+      "dir": "sourceserif4",
+      "file": "SourceSerif4-Italic[opsz,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Roboto Serif",
+      "dir": "robotoserif",
+      "file": "RobotoSerif[GRAD,opsz,wdth,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Roboto Serif Italic",
+      "dir": "robotoserif",
+      "file": "RobotoSerif-Italic[GRAD,opsz,wdth,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Roboto Flex",
+      "dir": "robotoflex",
+      "file": "RobotoFlex[GRAD,opsz,slnt,wdth,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Inter",
+      "dir": "inter",
+      "file": "Inter[opsz,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Inter Italic",
+      "dir": "inter",
+      "file": "Inter-Italic[opsz,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Inter Tight",
+      "dir": "intertight",
+      "file": "InterTight[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Inter Tight Italic",
+      "dir": "intertight",
+      "file": "InterTight-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Geologica",
+      "dir": "geologica",
+      "file": "Geologica[CRSV,SHRP,slnt,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Onest",
+      "dir": "onest",
+      "file": "Onest[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Manrope",
+      "dir": "manrope",
+      "file": "Manrope[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Figtree",
+      "dir": "figtree",
+      "file": "Figtree[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Figtree Italic",
+      "dir": "figtree",
+      "file": "Figtree-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Hanken Grotesk",
+      "dir": "hankengrotesk",
+      "file": "HankenGrotesk[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Hanken Grotesk Italic",
+      "dir": "hankengrotesk",
+      "file": "HankenGrotesk-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Schibsted Grotesk",
+      "dir": "schibstedgrotesk",
+      "file": "SchibstedGrotesk[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Schibsted Grotesk Italic",
+      "dir": "schibstedgrotesk",
+      "file": "SchibstedGrotesk-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Red Hat Display",
+      "dir": "redhatdisplay",
+      "file": "RedHatDisplay[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Red Hat Display Italic",
+      "dir": "redhatdisplay",
+      "file": "RedHatDisplay-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Anybody",
+      "dir": "anybody",
+      "file": "Anybody[wdth,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Anybody Italic",
+      "dir": "anybody",
+      "file": "Anybody-Italic[wdth,wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Climate Crisis",
+      "dir": "climatecrisis",
+      "file": "ClimateCrisis[YEAR].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Rubik",
+      "dir": "rubik",
+      "file": "Rubik[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Rubik Italic",
+      "dir": "rubik",
+      "file": "Rubik-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Big Shoulders Display",
+      "dir": "bigshouldersdisplay",
+      "file": "BigShouldersDisplay[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "League Gothic",
+      "dir": "leaguegothic",
+      "file": "LeagueGothic[wdth].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "League Spartan",
+      "dir": "leaguespartan",
+      "file": "LeagueSpartan[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Anton",
+      "dir": "anton",
+      "file": "Anton-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Bebas Neue",
+      "dir": "bebasneue",
+      "file": "BebasNeue-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Abril Fatface",
+      "dir": "abrilfatface",
+      "file": "AbrilFatface-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Limelight",
+      "dir": "limelight",
+      "file": "Limelight-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Monoton",
+      "dir": "monoton",
+      "file": "Monoton-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Rammetto One",
+      "dir": "rammettoone",
+      "file": "RammettoOne-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Bungee",
+      "dir": "bungee",
+      "file": "Bungee-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Shrikhand",
+      "dir": "shrikhand",
+      "file": "Shrikhand-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Chango",
+      "dir": "chango",
+      "file": "Chango-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Rye",
+      "dir": "rye",
+      "file": "Rye-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Press Start 2P",
+      "dir": "pressstart2p",
+      "file": "PressStart2P-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Silkscreen",
+      "dir": "silkscreen",
+      "file": "Silkscreen-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Silkscreen Bold",
+      "dir": "silkscreen",
+      "file": "Silkscreen-Bold.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "VT323",
+      "dir": "vt323",
+      "file": "VT323-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Caveat",
+      "dir": "caveat",
+      "file": "Caveat[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Kalam",
+      "dir": "kalam",
+      "file": "Kalam-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Kalam Bold",
+      "dir": "kalam",
+      "file": "Kalam-Bold.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Nanum Pen Script",
+      "dir": "nanumpenscript",
+      "file": "NanumPenScript-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Reenie Beanie",
+      "dir": "reeniebeanie",
+      "file": "ReenieBeanie.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Parisienne",
+      "dir": "parisienne",
+      "file": "Parisienne-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Mr Dafoe",
+      "dir": "mrdafoe",
+      "file": "MrDafoe-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Monsieur La Doulaise",
+      "dir": "monsieurladoulaise",
+      "file": "MonsieurLaDoulaise-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Imperial Script",
+      "dir": "imperialscript",
+      "file": "ImperialScript-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Grenze Gotisch",
+      "dir": "grenzegotisch",
+      "file": "GrenzeGotisch[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "UnifrakturCook Bold",
+      "dir": "unifrakturcook",
+      "file": "UnifrakturCook-Bold.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Jacquard 24",
+      "dir": "jacquard24",
+      "file": "Jacquard24-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Commissioner",
+      "dir": "commissioner",
+      "file": "Commissioner[FLAR,VOLM,slnt,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Martian Mono",
+      "dir": "martianmono",
+      "file": "MartianMono[wdth,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "JetBrains Mono",
+      "dir": "jetbrainsmono",
+      "file": "JetBrainsMono[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "JetBrains Mono Italic",
+      "dir": "jetbrainsmono",
+      "file": "JetBrainsMono-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Fira Code",
+      "dir": "firacode",
+      "file": "FiraCode[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Spline Sans Mono",
+      "dir": "splinesansmono",
+      "file": "SplineSansMono[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Spline Sans Mono Italic",
+      "dir": "splinesansmono",
+      "file": "SplineSansMono-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Sometype Mono",
+      "dir": "sometypemono",
+      "file": "SometypeMono[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Sometype Mono Italic",
+      "dir": "sometypemono",
+      "file": "SometypeMono-Italic[wght].ttf",
+      "tags": ["variable", "italic"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Gluten",
+      "dir": "gluten",
+      "file": "Gluten[slnt,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Foldit",
+      "dir": "foldit",
+      "file": "Foldit[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Nabla",
+      "dir": "nabla",
+      "file": "Nabla[EDPT,EHLT].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Honk",
+      "dir": "honk",
+      "file": "Honk[MORF,SHLN].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Kablammo",
+      "dir": "kablammo",
+      "file": "Kablammo[MORF].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Rubik Glitch",
+      "dir": "rubikglitch",
+      "file": "RubikGlitch-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Rubik Wet Paint",
+      "dir": "rubikwetpaint",
+      "file": "RubikWetPaint-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Cinzel",
+      "dir": "cinzel",
+      "file": "Cinzel[wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Marcellus",
+      "dir": "marcellus",
+      "file": "Marcellus-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Forum",
+      "dir": "forum",
+      "file": "Forum-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Gilda Display",
+      "dir": "gildadisplay",
+      "file": "GildaDisplay-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Italiana",
+      "dir": "italiana",
+      "file": "Italiana-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Poiret One",
+      "dir": "poiretone",
+      "file": "PoiretOne-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Bagel Fat One",
+      "dir": "bagelfatone",
+      "file": "BagelFatOne-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "DynaPuff",
+      "dir": "dynapuff",
+      "file": "DynaPuff[wdth,wght].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Bangers",
+      "dir": "bangers",
+      "file": "Bangers-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Fuggles",
+      "dir": "fuggles",
+      "file": "Fuggles-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Ballet",
+      "dir": "ballet",
+      "file": "Ballet[opsz].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Babylonica",
+      "dir": "babylonica",
+      "file": "Babylonica-Regular.ttf",
+      "tags": []
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Sixtyfour",
+      "dir": "sixtyfour",
+      "file": "Sixtyfour[BLED,SCAN].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Workbench",
+      "dir": "workbench",
+      "file": "Workbench[BLED,SCAN].ttf",
+      "tags": ["variable"]
+    },
+    {
+      "from": "googlefonts",
+      "kind": "font",
+      "name": "Handjet",
+      "dir": "handjet",
+      "file": "Handjet[ELGR,ELSH,wght].ttf",
+      "tags": ["variable"]
+    }
+  ]
+}

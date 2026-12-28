@@ -2,7 +2,7 @@
 # Runs a memory-hungry command (browser tests, full builds) while no other worktree runs one,
 # first come, first served:
 #   bash scripts/heavy.sh pnpm exec playwright test e2e/text.spec.ts
-lock="${RUNE_LOCK:-/e/Claude/.rune-heavy.lock}"
+lock="${RUNE_LOCK:-$(dirname "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")")/.rune-heavy.lock}"
 # While this file exists, worktrees of waves 2 and 3 leave the lock to the work waiting for release.
 hold="$lock.wave1-first"
 queue="$lock.queue"

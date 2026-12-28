@@ -2,6 +2,7 @@
 import type { RuneNode } from "@rune/document";
 import { Wand2 } from "lucide-react";
 import { useEditor, useEditorStore } from "../editor/store-context.tsx";
+import { isDieline } from "../studios/open.ts";
 import { Button } from "../ui/primitives.tsx";
 import { openCreate } from "./state.ts";
 
@@ -10,7 +11,10 @@ export function RecipeSection({ node }: { node: RuneNode }) {
   const id = (node.props as { assetId?: string | null }).assetId;
   const made = useEditor((s) => {
     const asset = id ? s.doc.assets[id] : undefined;
-    return Boolean((asset?.kind === "vector" || asset?.kind === "image") && asset.recipe);
+    // Flat boxes have a panel of their own.
+    return Boolean(
+      (asset?.kind === "vector" || asset?.kind === "image") && asset.recipe && !isDieline(asset),
+    );
   });
   if (!id || !made) return null;
   return (

@@ -173,7 +173,18 @@ export class ZipError extends Error {
   }
 }
 
-async function view(file: Blob, from: number, length: number): Promise<DataView> {
+/** What reading needs of a file. A Blob has it, and so has a file behind the Windows app. */
+export interface Sliced<Part> {
+  readonly size: number;
+  slice(from: number, to: number): Part;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+async function view(
+  file: Sliced<Pick<Blob, "arrayBuffer">>,
+  from: number,
+  length: number,
+): Promise<DataView> {
   if (from < 0 || length < 0 || from + length > file.size) throw new ZipError();
   return new DataView(await file.slice(from, from + length).arrayBuffer());
 }
@@ -184,16 +195,19 @@ const big = (data: DataView, at: number) => {
   return Number(value);
 };
 
-export interface ZipReader {
+export interface ZipReader<Part = Blob> {
   entries: ZipEntry[];
   /** The entry's content still packed, as a part of the file. */
-  raw(entry: ZipEntry): Promise<Blob>;
+  raw(entry: ZipEntry): Promise<Part>;
   /** Unpacked into memory, never beyond the declared size: check `size` first. */
   bytes(entry: ZipEntry): Promise<Uint8Array>;
 }
 
 /** Reads the directory only. Throws `ZipError` for anything malformed. */
-export async function openZip(file: Blob, maxEntries: number): Promise<ZipReader> {
+export async function openZip<Part extends Sliced<Part> = Blob>(
+  file: Part,
+  maxEntries: number,
+): Promise<ZipReader<Part>> {
   const tailLength = Math.min(file.size, 22 + U16 + 20);
   const tail = await view(file, file.size - tailLength, tailLength);
   let end = -1;

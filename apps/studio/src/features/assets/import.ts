@@ -6,11 +6,13 @@ import {
   type MediaAsset,
 } from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
+import { isWideFile } from "../../raw/wide.ts";
 import type { EncodeJob } from "./encode.worker.ts";
 import { importMedia } from "./media-import.ts";
 import { importSceneFile } from "./scene-import.ts";
 import {
   type ImageMime,
+  looksLikeCamera,
   looksLikeMedia,
   looksLikeSceneFile,
   sniffFont,
@@ -23,7 +25,16 @@ export const MAX_DIMENSION = 4096;
 const REENCODE_ABOVE = 8 * 1024 * 1024;
 /** What the photo editor can hold (MAX_SIDE and MAX_PIXELS of @rune/raster). */
 const WHOLE = { side: 16_384, pixels: 100_000_000 };
-export const IMAGE_ACCEPT = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
+/** RAW files of cameras: opened by `raw/raw-asset.ts`, loaded when the first one comes. */
+const RAW_ACCEPT = [".dng", ".cr2", ".nef", ".arw", ".raf", ".orf", ".rw2", ".pef", ".cr3"];
+export const IMAGE_ACCEPT = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  ...RAW_ACCEPT,
+];
 export const FONT_ACCEPT = [".woff2", ".woff", ".ttf", ".otf"];
 
 export type ImportResult<T = Asset> = { ok: true; asset: T } | { ok: false; message: string };
@@ -50,11 +61,11 @@ function encodeAside(job: EncodeJob): Promise<Blob | null> {
   }).finally(() => worker.terminate());
 }
 
-function encodeHere({ bitmap, width, height, type }: EncodeJob): Promise<Blob | null> {
+function encodeHere({ bitmap, width, height, type, colorSpace }: EncodeJob): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { colorSpace });
   if (!ctx) throw new Error("No 2d context");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, 0, 0, width, height);
@@ -62,11 +73,23 @@ function encodeHere({ bitmap, width, height, type }: EncodeJob): Promise<Blob | 
   return new Promise((done) => canvas.toBlob(done, type, 0.9));
 }
 
-async function encode(bitmap: ImageBitmap, width: number, height: number, mime: string) {
+async function encode(
+  bitmap: ImageBitmap,
+  width: number,
+  height: number,
+  mime: string,
+  colorSpace: PredefinedColorSpace,
+) {
   // JPEG stays JPEG; everything else becomes WebP, which keeps transparency.
   const type = mime === "image/jpeg" ? "image/jpeg" : "image/webp";
   const aside = typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined";
-  const blob = await (aside ? encodeAside : encodeHere)({ bitmap, width, height, type });
+  const blob = await (aside ? encodeAside : encodeHere)({
+    bitmap,
+    width,
+    height,
+    type,
+    colorSpace,
+  });
   if (!blob) throw new Error("Encoding failed");
   return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type as ImageMime };
 }
@@ -80,6 +103,9 @@ export async function importImage(
   { whole = false }: { whole?: boolean } = {},
 ): Promise<ImportResult<ImageAsset>> {
   const fail = (message: string) => ({ ok: false, message: `${file.name}: ${message}` }) as const;
+  if (looksLikeCamera(new Uint8Array(await file.slice(0, 16).arrayBuffer()))) {
+    return (await import("../../raw/raw-asset.ts")).importRaw(file);
+  }
   if (file.size > MAX_INPUT_BYTES) return fail("is larger than 50 MB.");
   let bytes = new Uint8Array(await file.arrayBuffer());
   let mime = sniffImage(bytes);
@@ -103,7 +129,13 @@ export async function importImage(
     const target = fitWithin(width, height);
     let out: Awaited<ReturnType<typeof encode>>;
     try {
-      out = await encode(bitmap, target.width, target.height, mime);
+      out = await encode(
+        bitmap,
+        target.width,
+        target.height,
+        mime,
+        (await isWideFile(file)) ? "display-p3" : "srgb",
+      );
     } catch {
       return fail("could not be made smaller. Try a smaller picture.");
     }
@@ -162,6 +194,6 @@ export async function importFile(
     return importFont(file);
   }
   const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  if (looksLikeSceneFile(head)) return importSceneFile(file);
+  if (looksLikeSceneFile(head) || /\.obj$/i.test(file.name)) return importSceneFile(file);
   return looksLikeMedia(head) ? importMedia(file) : importImage(file);
 }

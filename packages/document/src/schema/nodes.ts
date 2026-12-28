@@ -1,7 +1,11 @@
 import { z } from "zod";
+import { ContentsSchema } from "./editorial.ts";
+import { BindingsSchema, InteractionsSchema } from "./interactions.ts";
+import { ModeChoiceSchema } from "./modes.ts";
 import { AssetIdSchema, ComponentIdSchema, NodeIdSchema, SafeHrefSchema } from "./primitives.ts";
 import { MotionSpecSchema, StyleSetSchema } from "./style.ts";
-import { TextRunsSchema } from "./text.ts";
+import { TableSchema } from "./table.ts";
+import { MAX_TEXT, TextRunsSchema } from "./text.ts";
 
 export const NODE_TYPES = [
   "root",
@@ -21,12 +25,19 @@ export type NodeType = (typeof NODE_TYPES)[number];
 
 const PlainText = z.string().max(10000);
 
-/** Per-instance changes to one node of the component: its text, link, asset or visibility. */
-export const InstanceOverrideSchema = z.strictObject({
+const PartOverrideSchema = z.strictObject({
   text: PlainText.optional(),
   href: SafeHrefSchema.optional(),
   assetId: AssetIdSchema.optional(),
   hidden: z.boolean().optional(),
+});
+
+/** Per-instance changes to one node of the component: its text, link, asset or visibility. */
+export const InstanceOverrideSchema = PartOverrideSchema.extend({
+  /** For a part that is itself an instance: the component shown there instead. */
+  componentId: ComponentIdSchema.optional(),
+  /** Changes inside that component. */
+  parts: z.record(NodeIdSchema, PartOverrideSchema).optional(),
 });
 export type InstanceOverride = z.infer<typeof InstanceOverrideSchema>;
 
@@ -51,19 +62,27 @@ export const NODE_PROPS_SCHEMAS = {
   }),
   frame: z.strictObject({
     tag: z.enum(["div", "ul", "ol", "li", "article", "figure", "nav", "aside"]).optional(),
+    /** Draws a table, or a table of contents, instead of children. */
+    table: TableSchema.optional(),
+    contents: ContentsSchema.optional(),
   }),
   text: z.strictObject({
-    text: PlainText,
+    text: z.string().max(MAX_TEXT),
     tag: z.enum(["p", "span", "small", "blockquote", "figcaption", "li"]).optional(),
     /** Formatted ranges of `text`. */
     runs: TextRunsSchema.optional(),
     /** Every line becomes an item of a list. */
     list: z.enum(["bullet", "number"]).optional(),
+    /** Its lines stand on the baseline grid of the page. */
+    onGrid: z.literal(true).optional(),
+    /** Divide words, or never. Unset, linked text decides by its column. */
+    hyphenate: z.boolean().optional(),
   }),
   heading: z.strictObject({
     text: z.string().max(500),
     level: z.number().int().min(1).max(6),
     runs: TextRunsSchema.optional(),
+    onGrid: z.literal(true).optional(),
   }),
   /** Non-destructive edits of the placed picture: cropped first, then flipped, then turned. */
   image: z.strictObject({
@@ -75,6 +94,8 @@ export const NODE_PROPS_SCHEMAS = {
     turn: z.union([z.literal(90), z.literal(180), z.literal(270)]).optional(),
     /** Degrees to level the horizon; the picture grows just enough to fill its crop. */
     straighten: z.number().min(-45).max(45).optional(),
+    /** Column of the project's data that names the picture of each record. */
+    field: z.string().min(1).max(100).optional(),
   }),
   button: z.strictObject({
     label: z.string().max(200),
@@ -143,6 +164,10 @@ const baseShape = {
   a11y: A11ySchema.optional(),
   /** HTML id for in-page links (`#pricing`). Unique within a page. */
   anchor: AnchorSchema.optional(),
+  /** Token modes for this element and everything in it. On a page's root, for the page. */
+  modes: ModeChoiceSchema.optional(),
+  interactions: InteractionsSchema.optional(),
+  bind: BindingsSchema.optional(),
 };
 
 const nodeOf = <T extends NodeType>(type: T) =>

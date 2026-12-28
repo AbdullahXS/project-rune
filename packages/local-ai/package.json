@@ -1,0 +1,27 @@
+{
+  "name": "@rune/local-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "./src/worker.ts"
+  ],
+  "description": "AI models that run on the user's own computer: runtime, model list, cut-out, selection, enlarging, subtitles. Nothing is sent anywhere.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./matte": "./src/matte.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.31.1"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

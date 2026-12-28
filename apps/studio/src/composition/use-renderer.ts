@@ -5,6 +5,9 @@ import { reportError } from "../engine/errors.ts";
 import { renderAssets } from "./assets.ts";
 import { useSession } from "./context.tsx";
 import { type Engine, loadEngine } from "./engine.ts";
+import { proxyOf, useProxies } from "./film/proxies.ts";
+import { frameDrawn } from "./film/scope-feed.ts";
+import { stageLoaded } from "./mesh/stage-link.ts";
 import { adapt, LEVELS, playTime, previewScale, startPace } from "./playback.ts";
 import { viewedDoc } from "./scene/orbit.ts";
 import { sharpen, showsScene } from "./sharpen.ts";
@@ -30,13 +33,17 @@ function fontsUsed(session: ReturnType<typeof useSession>) {
     seen.add(id);
     for (const layer of Object.values(doc.compositions?.[id]?.layers ?? {})) {
       if (layer.type === "comp") visit(layer.props.compId);
-      if (layer.type !== "text") continue;
+      if (layer.type !== "text" && layer.type !== "captions") continue;
       const key = layer.props.font.token.slice("font.".length);
       const old = out.get(key);
       out.set(key, {
         weight: layer.props.weight,
         italic: layer.props.italic ?? false,
-        text: (old?.text ?? "") + layer.props.text,
+        text:
+          (old?.text ?? "") +
+          (layer.type === "text"
+            ? layer.props.text
+            : layer.props.cues.map((c) => c.text).join("\n")),
       });
     }
   };
@@ -141,6 +148,7 @@ export function useRenderer(
               samples: Math.min(level.samples, comp.motionBlur.samples),
             }),
         });
+        if (canvas.current) frameDrawn(canvas.current, schedule);
       } catch (error) {
         setProblem(reportError(error, "preview").message);
         view.getState().play(false);
@@ -173,6 +181,7 @@ export function useRenderer(
           if (missing.join("\n") !== view.getState().missing.join("\n"))
             view.getState().set({ missing });
           setLoads((n) => n + 1);
+          stageLoaded(session);
           schedule();
         }
       } catch (error) {
@@ -263,6 +272,14 @@ export function useRenderer(
         schedule();
       }
     });
+    const usable = (s: ReturnType<typeof useProxies.getState>) =>
+      s.shown ? [...s.of].flatMap(([sha, p]) => (p.is === "ready" ? [sha] : [])).join() : "";
+    const offProxies = useProxies.subscribe((s, old) => {
+      if (!renderer || usable(s) === usable(old)) return;
+      renderer.reopenFootage();
+      preparedFor = null;
+      void prepare();
+    });
     const offEditor = editor.subscribe((s, old) => {
       if (s.doc === old.doc) return;
       if (view.getState().playing) player?.setDocument(s.doc);
@@ -274,7 +291,10 @@ export function useRenderer(
       .then((engine) => {
         if (gone || !canvas.current) return;
         loaded = engine;
-        renderer = engine.createRenderer({ canvas: canvas.current, assets });
+        renderer = engine.createRenderer({
+          canvas: canvas.current,
+          assets: { ...assets, proxy: (id) => proxyOf(latest(), id) },
+        });
         renderer.onFootage = () => {
           if (!view.getState().playing) schedule();
         };
@@ -298,6 +318,7 @@ export function useRenderer(
       rest();
       offView();
       offEditor();
+      offProxies();
       cancelAnimationFrame(frame);
       view.getState().play(false);
       player?.dispose();

@@ -138,7 +138,7 @@ export class Objects {
     materials: Record<string, FrameMaterial>,
     maps: ReadonlyMap<string, LoadedMaps>,
   ): Look[] {
-    const bothSides = solid.shape.type === "plane" && solid.shape.bothSides;
+    const bothSides = piece.bothSides || (solid.shape.type === "plane" && solid.shape.bothSides);
     return piece.surfaces.map((surface: PieceSurface) => {
       if (surface.type === "own") return this.materials.own(surface.material, piece.opacity);
       return this.materials.scene(

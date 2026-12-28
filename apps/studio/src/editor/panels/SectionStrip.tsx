@@ -70,8 +70,8 @@ export function SectionStrip() {
       if (out) rail.scrollTop = item.offsetTop - rail.clientHeight / 2;
     };
     place();
-    // Names on icons and large targets change the measure.
     if (typeof ResizeObserver === "undefined") return;
+    // Names on icons and large targets change the measure.
     const watch = new ResizeObserver(place);
     for (const item of rail.querySelectorAll(".strip-item")) watch.observe(item);
     return () => watch.disconnect();

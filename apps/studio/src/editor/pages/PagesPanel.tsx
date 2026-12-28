@@ -1,4 +1,4 @@
-import type { Operation, Page } from "@rune/document";
+import { type Operation, outputPages, type Page, parentPages } from "@rune/document";
 import { getDevice, getSize } from "@rune/patterns/sizes";
 import {
   ArrowDown,
@@ -6,6 +6,7 @@ import {
   CopyPlus,
   FileText,
   Frame,
+  LayoutTemplate,
   MoreHorizontal,
   Plus,
   Settings,
@@ -26,6 +27,8 @@ import { workspaceOf } from "../../workspaces/registry.ts";
 import { setupOf } from "../../workspaces/setup.ts";
 import "../../features/projects/projects.css";
 import { Button, Dialog, Menu, MenuItem, TextField } from "../../ui/primitives.tsx";
+import { run } from "../commands.ts";
+import { newParentPage } from "../editorial/commands.ts";
 import { DisplayMenu } from "../panels/DisplayMenu.tsx";
 import { usePanelView, useSettled } from "../panels/view.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
@@ -200,13 +203,25 @@ export function PagesPanel() {
               {p.label}
             </MenuItem>
           ))}
+          <MenuItem
+            id="parent"
+            icon={LayoutTemplate}
+            onAction={() => {
+              const id = newParentPage(store, []);
+              if (id) store.getState().setActivePage(id);
+            }}
+          >
+            Parent page
+          </MenuItem>
           {web ? null : responsive}
         </Menu>
       </h2>
       <ul className="page-list" data-pictures={pictures ? "" : undefined}>
-        {pageOrder.map((id, index) => {
+        {[...outputPages({ pages, pageOrder }), ...parentPages({ pages, pageOrder })].map((id) => {
           const page = pages[id];
           if (!page) return null;
+          const index = pageOrder.indexOf(id);
+          const parent = page.role === "parent";
           return (
             <li
               key={id}
@@ -239,6 +254,8 @@ export function PagesPanel() {
               >
                 {pictures ? (
                   <PagePicture pageId={id} />
+                ) : parent ? (
+                  <LayoutTemplate size={14} strokeWidth={1.75} className="tree-icon" aria-hidden />
                 ) : page.artboard ? (
                   <Frame size={14} strokeWidth={1.75} className="tree-icon" aria-hidden />
                 ) : (
@@ -246,7 +263,9 @@ export function PagesPanel() {
                 )}
                 <span className="page-text">
                   <span className="tree-label">{page.name}</span>
-                  {page.artboard ? (
+                  {parent ? (
+                    <span className="page-slug">Parent page</span>
+                  ) : page.artboard ? (
                     <span className="page-slug">
                       {page.artboard.width} × {page.artboard.height}
                     </span>
@@ -265,12 +284,25 @@ export function PagesPanel() {
                     disabledKeys={[
                       ...(index === 0 ? ["up"] : []),
                       ...(index === pageOrder.length - 1 ? ["down"] : []),
-                      ...(pageOrder.length === 1 ? ["delete"] : []),
+                      ...(!parent && outputPages({ pages, pageOrder }).length === 1
+                        ? ["delete", "role"]
+                        : []),
                     ]}
                     onAction={(key) => {
                       if (key === "settings") setSettings(id);
                       else if (key === "duplicate") duplicatePage(store, id);
-                      else if (key === "up") movePage(store, id, index - 1);
+                      else if (key === "role") {
+                        run(
+                          store,
+                          [
+                            {
+                              type: "page.layout",
+                              params: { pageId: id, role: parent ? null : "parent" },
+                            },
+                          ],
+                          "Parent page",
+                        );
+                      } else if (key === "up") movePage(store, id, index - 1);
                       else if (key === "down") movePage(store, id, index + 1);
                       else if (key === "delete") deletePage(store, id);
                     }}
@@ -280,6 +312,9 @@ export function PagesPanel() {
                     </MenuItem>
                     <MenuItem id="duplicate" icon={CopyPlus}>
                       {`Duplicate ${noun}`}
+                    </MenuItem>
+                    <MenuItem id="role" icon={LayoutTemplate}>
+                      {parent ? "Use as a normal page" : "Use as parent page"}
                     </MenuItem>
                     <MenuItem id="up" icon={ArrowUp} hint="Alt+↑">
                       Move up

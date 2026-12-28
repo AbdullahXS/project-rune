@@ -20,6 +20,10 @@ export interface Look {
   material: Material;
   depth: ShaderMaterial;
   surface: Surface;
+  /** What a path tracer needs to know of see-through materials, which three is not told. */
+  glass?: { transmission: number; ior: number; coverage: number };
+  /** The picture on it lets the material's own colour through where it is see-through. */
+  label?: boolean;
 }
 
 export type LoadedMaps = Partial<
@@ -117,6 +121,10 @@ export class Materials {
         material,
         depth: depthMaterial(this.shared, coverage, maps.opacity?.texture ?? null),
         surface: glass ? "glass" : blend ? "blend" : "opaque",
+        ...(glass && {
+          glass: { transmission: source.transmission, ior: source.ior, coverage: opacity },
+        }),
+        label: Boolean(maps.color),
       };
     });
   }
@@ -127,10 +135,11 @@ export class Materials {
       const material = source.clone();
       material.opacity *= opacity;
       if (opacity < 0.999) material.transparent = true;
-      let glass = false;
+      let glass: Look["glass"];
       let uniforms = {};
       if (material instanceof MeshPhysicalMaterial && material.transmission > 0) {
-        glass = true;
+        const { transmission, ior, opacity: coverage } = material;
+        glass = { transmission, ior, coverage };
         uniforms = {
           uTransmission: { value: material.transmission },
           uIor: { value: material.ior },
@@ -142,11 +151,12 @@ export class Materials {
         material.transparent = false;
       }
       if (material instanceof MeshStandardMaterial) {
-        this.light(material, { glass, label: false }, uniforms);
+        this.light(material, { glass: glass !== undefined, label: false }, uniforms);
       }
       const surface = glass ? "glass" : material.transparent ? "blend" : "opaque";
       const coverage = glass ? 1 - GLASS_SHADOW : material.transparent ? material.opacity : 1;
-      return { material, depth: depthMaterial(this.shared, coverage, null), surface };
+      const depth = depthMaterial(this.shared, coverage, null);
+      return { material, depth, surface, ...(glass && { glass }) };
     });
   }
 

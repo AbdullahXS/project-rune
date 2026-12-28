@@ -16,6 +16,8 @@ import { z } from "zod";
 import { reportError } from "../engine/errors.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { deleteNodes, run, targetsOf } from "./commands.ts";
+import { storyPart } from "./editorial/story.ts";
+import { keepKnown } from "./interface/keep-known.ts";
 import { isFree, viewArtboard, viewRootId } from "./selection.ts";
 
 /** Copied nodes, portable between pages and projects. Validated again when pasted. */
@@ -56,6 +58,10 @@ export function toSpec(
       });
       return {
         ...inner,
+        // What the copy does when clicked comes along; the component's own stays where it has none.
+        ...(node.modes && { modes: structuredClone(node.modes) }),
+        ...(node.interactions && { interactions: structuredClone(node.interactions) }),
+        ...(node.bind && { bind: structuredClone(node.bind) }),
         style: { ...inner.style, base: { ...inner.style?.base, ...node.style.base } },
       };
     }
@@ -64,10 +70,14 @@ export function toSpec(
     type: node.type as NodeSpec["type"],
     ...(node.name !== undefined && { name: node.name }),
     ...(node.hidden && { hidden: true }),
-    props: structuredClone(node.props),
+    // A copy of one linked box has the words it shows; the link stays behind.
+    props: structuredClone(storyPart(doc, id)?.node.props ?? node.props),
     style: structuredClone(node.style),
     ...(node.motion && { motion: structuredClone(node.motion) }),
     ...(node.a11y && { a11y: structuredClone(node.a11y) }),
+    ...(node.modes && { modes: structuredClone(node.modes) }),
+    ...(node.interactions && { interactions: structuredClone(node.interactions) }),
+    ...(node.bind && { bind: structuredClone(node.bind) }),
     ...(node.children.length > 0 && {
       children: node.children.map((c) => toSpec(doc, c, options)),
     }),
@@ -91,6 +101,14 @@ export function serialize(doc: RuneDocument, ids: readonly string[]): Clipboard 
   });
   const assetIds = new Set<string>();
   assetIdsIn(items, assetIds);
+  // An adjusted picture stays adjustable elsewhere: what it was made from comes along, first.
+  for (const id of [...assetIds]) {
+    const asset = doc.assets[id];
+    if (asset?.kind !== "image" || !asset.edit) continue;
+    const { source, adjust } = asset.edit;
+    assetIds.delete(id);
+    for (const needed of [source, adjust.mask?.asset, id]) if (needed) assetIds.add(needed);
+  }
   const assets = [...assetIds].flatMap((id) => (doc.assets[id] ? [doc.assets[id] as Asset] : []));
   return { kind: "rune-nodes", version: 1, docId: doc.id, items, assets };
 }
@@ -187,6 +205,20 @@ function pasteTarget(store: EditorStore, types: NodeType[]): { id: string; index
   return section ? { id: section } : null;
 }
 
+/** What an adjusted picture was made from may have got other ids. */
+function remapEdit(asset: Asset, renamed: ReadonlyMap<string, string>): Asset {
+  if (asset.kind !== "image" || !asset.edit) return asset;
+  const { source, adjust } = asset.edit;
+  const now = (id: string) => renamed.get(id) ?? id;
+  return {
+    ...asset,
+    edit: {
+      source: now(source),
+      adjust: { ...adjust, ...(adjust.mask && { mask: { asset: now(adjust.mask.asset) } }) },
+    },
+  };
+}
+
 export function paste(store: EditorStore, clip: Clipboard | null = readClipboard()): boolean {
   if (!clip || clip.items.length === 0) return false;
   const doc = store.getState().doc;
@@ -197,7 +229,7 @@ export function paste(store: EditorStore, clip: Clipboard | null = readClipboard
     if (existing && JSON.stringify(existing) === JSON.stringify(asset)) continue;
     const id = existing ? createId("a") : asset.id;
     if (existing) renamed.set(asset.id, id);
-    ops.push({ type: "asset.add", params: { asset: { ...asset, id } } });
+    ops.push({ type: "asset.add", params: { asset: { ...remapEdit(asset, renamed), id } } });
   }
 
   const specs = clip.items.map((item) => {
@@ -211,6 +243,7 @@ export function paste(store: EditorStore, clip: Clipboard | null = readClipboard
       parentId: item.parentId,
     };
   });
+  for (const item of specs) item.spec = keepKnown(doc, item.spec);
   const target = pasteTarget(
     store,
     specs.map((s) => s.spec.type),

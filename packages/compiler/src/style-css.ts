@@ -22,6 +22,8 @@ import { gradientTextDecls, textDecls } from "./text.ts";
 import { tokenVar } from "./tokens-css.ts";
 
 export interface StyleContext {
+  /** Declarations that put an element and what is in it into its token modes. */
+  modes?: ((node: RuneNode) => string[]) | undefined;
   /** A node by id, for rules that depend on the component an instance shows. */
   node?: ((nodeId: string) => RuneNode | undefined) | undefined;
   /** Pixel size of an image asset, for crop and turn. */

@@ -2,6 +2,7 @@ import type { Vec2 } from "@rune/document";
 import type { FrameEffect, Rgba } from "@rune/motion";
 import { COLOR } from "../gpu/glsl.ts";
 import type { Gpu, Target, TargetKind, Uniforms } from "../gpu/gpu.ts";
+import type { Lut } from "../look/cube.ts";
 
 export interface EffectEnv {
   gpu: Gpu;
@@ -18,6 +19,8 @@ export interface EffectEnv {
   box: readonly [number, number, number, number];
   /** A new buffer, to be released, with what lies under this one. */
   backdrop?: () => Target;
+  /** A loaded colour look. */
+  look?: (assetId: string) => { key: string; lut: Lut } | null;
 }
 
 /** Takes over `input`: releases it and returns the result, which may be the same buffer. */

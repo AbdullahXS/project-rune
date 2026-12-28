@@ -122,7 +122,7 @@ describe("compositions", () => {
     for (const type of EFFECT_TYPES) {
       expect(EffectSchema.safeParse(createEffect(type)).success, type).toBe(true);
     }
-    expect(LAYER_TYPES).toHaveLength(12);
+    expect(LAYER_TYPES).toHaveLength(13);
   });
 
   it("refuses parents, mattes and nested compositions that form a circle", () => {

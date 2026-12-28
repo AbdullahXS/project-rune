@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
-export const WIDTHS = [390, 768, 1280, 1440, 1920, 2560];
+export const WIDTHS = [390, 768, 1024, 1280, 1440, 1920, 2560];
 
 /** Returns what breaks the rules. `fills` names the element that must use the whole window. */
 export async function look(
@@ -20,7 +20,9 @@ export async function look(
       document.documentElement.dataset.theme = v;
     }, t);
     // Layout is the same in both themes, so light only needs the two sizes that check colours.
-    for (const width of t === "dark" ? widths : widths.filter((w) => w === 390 || w === 1440)) {
+    for (const width of t === "dark"
+      ? widths
+      : widths.filter((w) => w === 390 || w === 1024 || w === 1440)) {
       await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
       await page.waitForTimeout(150);
       const at = `${name} ${t} ${width}`;

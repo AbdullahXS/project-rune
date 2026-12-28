@@ -6,6 +6,8 @@ export interface TiffOptions {
   colour?: "rgb" | "grey" | "cmyk";
   compress?: boolean;
   dpi?: number | undefined;
+  /** An RGB colour profile for numbers that are not sRGB. */
+  icc?: Uint8Array | undefined;
   /** Turns one sRGB colour into four inks from 0 to 1; needed for `cmyk`. */
   cmyk?: (r: number, g: number, b: number, out: Float64Array) => void;
   /** The ICC profile the CMYK numbers belong to. */
@@ -61,6 +63,7 @@ export function writeTiff(raster: Raster, options: TiffOptions = {}): Uint8Array
   }
   const strip = compress ? zlibSync(pixels, { level: 6 }) : pixels;
 
+  const profile = colour === "rgb" ? options.icc : options.profile;
   type Entry = [tag: number, type: number, values: number[] | Uint8Array];
   const string = (v: string) => new TextEncoder().encode(`${v}\0`);
   const entries: Entry[] = [
@@ -82,7 +85,7 @@ export function writeTiff(raster: Raster, options: TiffOptions = {}): Uint8Array
     ...(colour === "cmyk" ? [[332, SHORT, [1]] as Entry] : []),
     // The extra sample is transparency that the colours have not been multiplied by.
     ...(alpha ? [[338, SHORT, [2]] as Entry] : []),
-    ...(options.profile ? [[34675, UNDEFINED, options.profile] as Entry] : []),
+    ...(profile ? [[34675, UNDEFINED, profile] as Entry] : []),
   ];
 
   const size = (type: number) =>

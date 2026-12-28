@@ -27,6 +27,7 @@ import {
   trimLayers,
   writeValue,
 } from "./edits.ts";
+import { putCues, removeCue } from "./film/captions.ts";
 import { removePoint } from "./geometry.ts";
 import { animOf, layersTopDown, propAt, TRANSFORM_PATHS, valueAt } from "./properties.ts";
 import { sceneOf } from "./scene/bind.ts";
@@ -146,6 +147,7 @@ export function deselect(s: Session) {
   const view = s.view.getState();
   if (view.pathEdit) view.set({ pathEdit: null, point: null });
   else if (view.keys.length) view.set({ keys: [] });
+  else if (view.cue !== null) view.set({ cue: null });
   else if (view.objects.length) view.set({ objects: [], material: null });
   else view.selectLayers([]);
 }
@@ -170,6 +172,12 @@ export function remove(s: Session) {
   if (keys.length) {
     s.run(deleteKeys(comp, keys), "Delete keys");
     view.set({ keys: [] });
+    return;
+  }
+  const words = comp.layers[layers.at(-1) ?? ""];
+  if (words?.type === "captions" && view.cue !== null && words.props.cues[view.cue]) {
+    if (!words.locked) s.run(putCues(comp, words, removeCue(words, view.cue)), "Delete subtitle");
+    view.set({ cue: null });
     return;
   }
   const picked = pickedObjects(s);
@@ -228,6 +236,7 @@ export function paste(s: Session) {
     const here = (id: string) => comp.layers[id] || layers.some((l) => l.id === id);
     if (layer.parentId && !here(layer.parentId)) delete layer.parentId;
     if (layer.matte && !here(layer.matte.layerId)) delete layer.matte;
+    if (layer.transitionIn?.from && !here(layer.transitionIn.from)) delete layer.transitionIn;
     releaseSources(
       layer,
       new Set(sourceLayers(layer).flatMap((s) => (here(s.layerId) ? [] : [s.layerId]))),

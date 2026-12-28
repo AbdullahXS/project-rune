@@ -1,8 +1,14 @@
 import { z } from "zod";
 import { COMPONENT_OPS } from "./component-ops.ts";
+import { COMPONENT_SET_OPS } from "./component-set-ops.ts";
 import { COMPOSITION_OPS } from "./composition-ops.ts";
 import type { Actor, OperationDef } from "./core.ts";
 import { DOC_OPS } from "./doc-ops.ts";
+
+import { DRAFTING_OPS } from "./drafting-ops.ts";
+import { EDITORIAL_OPS } from "./editorial-ops.ts";
+import { INTERACTION_OPS } from "./interaction-ops.ts";
+import { MODE_OPS } from "./mode-ops.ts";
 import { NODE_OPS } from "./node-ops.ts";
 import { SCENE_OPS } from "./scene-ops.ts";
 import { VERSION_OPS } from "./version-ops.ts";
@@ -12,9 +18,14 @@ export const OPERATIONS: readonly OperationDef[] = [
   ...NODE_OPS,
   ...DOC_OPS,
   ...COMPONENT_OPS,
+  ...COMPONENT_SET_OPS,
+  ...MODE_OPS,
+  ...INTERACTION_OPS,
   ...COMPOSITION_OPS,
   ...SCENE_OPS,
   ...VERSION_OPS,
+  ...DRAFTING_OPS,
+  ...EDITORIAL_OPS,
 ];
 
 const BY_TYPE = new Map<string, OperationDef>(OPERATIONS.map((op) => [op.type, op]));

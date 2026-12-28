@@ -5,6 +5,7 @@
 import {
   commit,
   createId,
+  instanceComponents,
   type Operation,
   type RuneDocument,
   type RuneNode,
@@ -372,8 +373,10 @@ function editable(doc: RuneDocument, pageIds: readonly string[]): RuneNode[] {
     if (node.locked || PROTECTED.test(node.name ?? "")) return;
     found.push(node);
     if (node.type === "instance") {
-      const component = doc.components?.[node.props.componentId];
-      if (component) walk(component.rootId);
+      for (const componentId of instanceComponents(node)) {
+        const component = doc.components?.[componentId];
+        if (component) walk(component.rootId);
+      }
     }
     node.children.forEach(walk);
   };

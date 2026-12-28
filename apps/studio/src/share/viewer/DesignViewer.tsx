@@ -3,7 +3,7 @@
  * touch or keyboard (arrows move the marker, Enter places it). The comment list beside the viewer
  * is the same information without positions.
  */
-import type { RuneDocument } from "@rune/document";
+import { outputPages, type RuneDocument } from "@rune/document";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { pageSize, reviewHtml } from "./page-html.ts";
 import "./viewer.css";
@@ -46,8 +46,8 @@ export function DesignViewer({
   draft?: Spot | null;
   label?: string;
 }) {
-  const [pageId, setPageId] = useState(doc.pageOrder[0] as string);
-  const current = doc.pages[pageId] ? pageId : (doc.pageOrder[0] as string);
+  const [pageId, setPageId] = useState(outputPages(doc)[0] as string);
+  const current = doc.pages[pageId] ? pageId : (outputPages(doc)[0] as string);
   const [placing, setPlacing] = useState(false);
   const [marker, setMarker] = useState({ x: 50, y: 50 });
   const [full, setFull] = useState(false);
@@ -128,9 +128,9 @@ export function DesignViewer({
   return (
     <section className="dv" aria-label={label}>
       <div className="dv-bar">
-        {doc.pageOrder.length > 1 ? (
+        {outputPages(doc).length > 1 ? (
           <nav className="dv-pages" aria-label={`${label}: pages`}>
-            {doc.pageOrder.map((id) => (
+            {outputPages(doc).map((id) => (
               <button
                 type="button"
                 key={id}

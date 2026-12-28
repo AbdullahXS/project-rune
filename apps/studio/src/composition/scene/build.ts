@@ -13,6 +13,7 @@ import {
   MATERIAL_LOOKS,
   type Material,
   type MaterialLook,
+  type MeshAsset,
   type ModelAsset,
   type Operation,
   objectMaterials,
@@ -41,6 +42,12 @@ export type Content =
   | { type: "plane" }
   | { type: "logo"; asset: VectorAsset }
   | { type: "model"; asset: ModelAsset }
+  | {
+      type: "mesh";
+      asset: MeshAsset;
+      materials: readonly string[];
+      size: readonly [number, number, number];
+    }
   | { type: "light"; light: LightKind }
   | { type: "camera" }
   | { type: "group" };
@@ -132,7 +139,7 @@ export function newCamera(view: View, elevation = 0, ids: IdFactory = createId) 
 export interface Made {
   object: SceneObject;
   materials: Material[];
-  asset?: VectorAsset | ModelAsset;
+  asset?: VectorAsset | ModelAsset | MeshAsset;
   /** How far below the middle of the object the floor is. */
   foot: number;
 }
@@ -249,6 +256,22 @@ export function makeObject(
       const object = createSceneObject("model", { assetId: asset.id, fit }, ids);
       return done(named(object, asset.name), ((y / longest) * fit) / 2, { asset });
     }
+    case "mesh": {
+      const { asset, size } = content;
+      // The file's own units stay; the object is scaled to be seen.
+      const longest = Math.max(...size) || 1;
+      const fit = Number(((w * 0.32) / longest).toPrecision(3));
+      const object = createSceneObject(
+        "mesh",
+        {
+          assetId: asset.id,
+          scale: { v: [fit, fit, fit] },
+          materials: content.materials.slice(0, 64).map((name) => material("plastic", name)),
+        },
+        ids,
+      );
+      return done(named(object, asset.name), (size[1] * fit) / 2, { asset });
+    }
     case "light":
       return done(named(newLight(content.light, view, ids)), 0);
     case "camera":
@@ -262,7 +285,12 @@ export function makeObject(
 export const assetOps = (doc: RuneDocument, asset: Asset | undefined): Operation[] =>
   asset && !doc.assets[asset.id] ? [{ type: "asset.add", params: { asset } }] : [];
 
-const ELEVATION: Partial<Record<Content["type"], number>> = { text: 6, shape: 12, model: 12 };
+const ELEVATION: Partial<Record<Content["type"], number>> = {
+  text: 6,
+  shape: 12,
+  model: 12,
+  mesh: 12,
+};
 
 /** A new scene layer with camera, studio light, key light, floor and the content: one step. */
 export function newSceneLayer(
@@ -412,6 +440,13 @@ export function duplicateObjects(
       names.push(copy.name);
     }
     if (copy.type === "text") for (const a of copy.animators ?? []) a.id = ids("x");
+    if ("modifiers" in copy) {
+      for (const m of copy.modifiers ?? []) {
+        m.id = ids("m");
+        // What is copied along is used; a cutter that stays behind goes on cutting both.
+        if (m.kind === "boolean" && m.objectId) m.objectId = fresh.get(m.objectId) ?? m.objectId;
+      }
+    }
     if (copy.type === "camera") {
       if (copy.targetId) copy.targetId = fresh.get(copy.targetId) ?? copy.targetId;
       const focus = copy.blur?.focus;
@@ -641,6 +676,9 @@ export function assignMaterial(
     if (materialId) parts[slot.part] = materialId;
     else delete parts[slot.part];
     return [objectSet(layer, object.id, "parts", parts)];
+  }
+  if (object.type === "mesh") {
+    return materialId ? [objectSet(layer, object.id, "materials", [materialId])] : [];
   }
   if (object.type === "shape" || object.type === "plane") {
     return materialId ? [objectSet(layer, object.id, "material", materialId)] : [];

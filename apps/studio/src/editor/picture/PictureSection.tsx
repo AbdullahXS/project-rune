@@ -2,6 +2,7 @@
 import { pictureGeometry } from "@rune/compiler";
 import type { ImageAsset, RuneNode, StyleProps } from "@rune/document";
 import {
+  Aperture,
   Crop as CropIcon,
   Ellipsis,
   FlipHorizontal2,
@@ -13,6 +14,7 @@ import { useMemo, useState } from "react";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { IMAGE_ACCEPT, importImage } from "../../features/assets/import.ts";
 import { getPlatform } from "../../platform/index.ts";
+import { developRoom } from "../../raw/room.tsx";
 import { Button, IconButton, Menu, MenuItem, Segmented } from "../../ui/primitives.tsx";
 import { getBridge } from "../bridge.ts";
 import { PanelSection } from "../controls/index.tsx";
@@ -21,6 +23,7 @@ import { Amount } from "../vector/Amount.tsx";
 import { CropPanel } from "./CropPanel.tsx";
 import { CutoutFields, cornerColour } from "./CutoutFields.tsx";
 import { DuotoneFields } from "./DuotoneFields.tsx";
+import { maskOf } from "./develop.ts";
 import { clipCss, clipOf, masks, sameClip } from "./masks.ts";
 import { showDocument, showOnPage } from "./on-page.ts";
 import {
@@ -80,7 +83,12 @@ function Picture({ node, asset }: { node: ImageNode; asset: ImageAsset }) {
   const picture = pictureGeometry(node.props, asset.storage);
   const natural = picture ?? asset.storage;
   const looks = useMemo(() => [...LOOKS, ...brandLooks(colours)], [colours]);
-  const lookUrls = useLookPictures(t.source, looks, adjust.cutout);
+  const lookUrls = useLookPictures(
+    t.source,
+    looks,
+    { ...(adjust.cutout && { cutout: adjust.cutout }), ...(adjust.mask && { mask: adjust.mask }) },
+    maskOf(vectors, adjust),
+  );
   const moving = t.source.storage.mime === "image/gif";
   const treated = Boolean(filter || Object.keys(adjust).length > 0);
   const edited = Boolean(crop || flip || turn || straighten || treated || style.objectPosition);
@@ -358,6 +366,13 @@ function Picture({ node, asset }: { node: ImageNode; asset: ImageAsset }) {
         <Button onPress={() => store.getState().editPhoto(asset.id)}>Edit photo</Button>
       )}
       <div className="picture-tools">
+        {t.source.raw ? (
+          <IconButton
+            icon={Aperture}
+            label="Develop"
+            onPress={() => developRoom.setState({ assetId: t.source.id })}
+          />
+        ) : null}
         <IconButton
           icon={CropIcon}
           label="Crop"

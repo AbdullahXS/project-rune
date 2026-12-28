@@ -1,11 +1,15 @@
 import type { RuneDocument, Vec2, VectorAsset } from "@rune/document";
 import {
   applyMatrix,
+  flatPieces,
   IDENTITY,
+  isMixed,
   type Matrix,
   matrixOf,
   multiply,
+  parsePath,
   shapeSegments,
+  strokePath,
 } from "@rune/graphics";
 import { type Rgba, resolveColor } from "@rune/motion";
 import { flatten, merge, type Ring, strokeArea, subtract } from "./outline.ts";
@@ -30,11 +34,26 @@ export function logoParts(doc: RuneDocument, asset: VectorAsset, colored: boolea
       const by = (s: { at: number }) => Math.abs(s.at - 0.5);
       return resolveColor(doc, [...gradient.stops].sort((a, b) => by(a) - by(b))[0]?.color);
     }
+    if (isMixed(value)) {
+      const [a, b] = [resolveColor(doc, value.mix.from), resolveColor(doc, value.mix.to)];
+      return a.map((v, i) => v + ((b[i] ?? v) - v) * value.mix.by) as unknown as Rgba;
+    }
     return value === undefined || value === "none" ? null : resolveColor(doc, value);
   };
   const add = (color: Rgba | null, area: Ring[]) => {
     if (color && color[3] > 0.01 && area.length) painted.push({ color, area });
   };
+  /** Copies, combined shapes, blends and brushes only exist as what they paint. */
+  const derived = Object.values(asset.nodes).some(
+    (n) => n.brush || (n.type === "group" && (n.repeat || n.combine || n.blend)),
+  );
+  if (derived) {
+    const place = (x: number, y: number): Vec2 => [x - vx - vw / 2, vy + vh / 2 - y];
+    for (const piece of flatPieces(asset)) {
+      const rings = flatten(parsePath(piece.d), place).map((f) => f.points);
+      add(paint(piece.fill, piece.fillGradient), merge(rings, piece.fillRule));
+    }
+  }
   const visit = (id: string, parent: Matrix) => {
     const node = asset.nodes[id];
     if (!node || node.hidden || node.opacity === 0) return;
@@ -56,9 +75,15 @@ export function logoParts(doc: RuneDocument, asset: VectorAsset, colored: boolea
     const zoom = Math.sqrt(Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]));
     const width = (node.strokeWidth ?? 1) * zoom;
     const { strokeLinecap = "butt", strokeLinejoin = "miter" } = node;
-    add(paint(node.stroke, undefined), strokeArea(flats, width, strokeLinecap, strokeLinejoin));
+    const line = strokePath(node);
+    add(
+      paint(node.stroke, undefined),
+      line
+        ? merge(flatten(parsePath(line), place).map((f) => f.points))
+        : strokeArea(flats, width, strokeLinecap, strokeLinejoin),
+    );
   };
-  for (const id of asset.rootIds) visit(id, IDENTITY);
+  if (!derived) for (const id of asset.rootIds) visit(id, IDENTITY);
   if (!colored) {
     const area = merge(painted.flatMap((p) => p.area));
     return area.length ? [{ color: [1, 1, 1, 1], area }] : [];

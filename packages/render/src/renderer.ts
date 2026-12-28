@@ -10,6 +10,7 @@ import { pickSolid, type SceneBox, type SceneRay, solidBox } from "./scene/pick.
 import { prepareScenes } from "./scene/prepare.ts";
 import { SceneRenderer } from "./scene/scene-renderer.ts";
 import { Solids } from "./scene/solids/index.ts";
+import type { Body } from "./scene/solids/meshes.ts";
 import { AssetStore } from "./sources/assets.ts";
 import { Sources } from "./sources/sources.ts";
 import { type RenderAssets, type Renderer, type RenderOptions, SCENE_SAMPLES } from "./types.ts";
@@ -128,6 +129,17 @@ export class CompositionRenderer implements Renderer {
     return solid ? solidBox(this.scenes.maker, solid) : null;
   }
 
+  meshOf(scene: SceneFrame, objectId: string, after: boolean): Body | null {
+    const shape = scene.solids.find((o) => o.id === objectId)?.shape;
+    if (!shape) return null;
+    return this.scenes.maker.body(shape.type === "modified" && !after ? shape.base : shape);
+  }
+
+  modifierProblems(scene: SceneFrame, objectId: string): ReadonlyMap<number, string> {
+    const solid = scene.solids.find((o) => o.id === objectId);
+    return solid ? this.scenes.maker.problems(solid.shape) : new Map();
+  }
+
   async ready(compositionId: string, time: number): Promise<void> {
     const { doc } = this;
     const comp = doc?.compositions?.[compositionId];
@@ -169,6 +181,7 @@ export class CompositionRenderer implements Renderer {
         samples: options.samples,
         sceneSamples: options.sceneSamples ?? SCENE_SAMPLES.preview,
         transparent: options.transparent ?? false,
+        traced: options.traced,
         ...(options.patience !== undefined && { patience: options.patience }),
       });
       use(target, gpu);
@@ -179,11 +192,23 @@ export class CompositionRenderer implements Renderer {
     }
   }
 
+  /**
+   * Follows more light paths of the scenes in the last picture drawn with `traced`, for about so
+   * many milliseconds. 1 when they are finished; draw again to see them.
+   */
+  refine(patience: number): Promise<number> {
+    return this.scenes.traces.refine(patience);
+  }
+
   /** Also gives the graphics context back; only for a canvas nobody will draw on again. */
   release(): void {
     const { gpu } = this;
     this.dispose();
     gpu.three.forceContextLoss();
+  }
+
+  reopenFootage(): void {
+    this.footage.reopen();
   }
 
   dispose(): void {

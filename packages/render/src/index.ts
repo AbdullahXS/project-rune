@@ -3,7 +3,7 @@ import type { RenderAssets, Renderer } from "./types.ts";
 
 export { PEAK_RATE, type Peaks, peakColumns, peaks } from "./audio/peaks.ts";
 export { type AudioPlayer, createAudioPlayer, type PlayOptions } from "./audio/player.ts";
-export type { WavDepth } from "./audio/wav.ts";
+export { type WavDepth, wavHeader, wavSamples } from "./audio/wav.ts";
 export { blendColor, composite } from "./blend.ts";
 export { contentBounds, measureText } from "./bounds.ts";
 export {
@@ -15,6 +15,7 @@ export { exportLottie, type LottieExport } from "./export/lottie.ts";
 export { exportPicture, exportSequence, type StillType } from "./export/picture.ts";
 export { exportSound } from "./export/sound.ts";
 export { exportVideo, videoFormats } from "./export/video.ts";
+export { LookError, type Lut, lookAt, readCube } from "./look/cube.ts";
 export { MediaError, type MediaProbe, probeMedia } from "./media/probe.ts";
 export * from "./types.ts";
 

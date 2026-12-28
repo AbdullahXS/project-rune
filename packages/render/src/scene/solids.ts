@@ -2,6 +2,7 @@ import type { RuneDocument, Scene } from "@rune/document";
 import type { FrameShape3D, Matrix4, Rgba } from "@rune/motion";
 import type { BufferGeometry, Material, Texture } from "three";
 import type { RenderAssets } from "../types.ts";
+import type { Body } from "./solids/meshes.ts";
 
 /**
  * The seam between what an object is made of (geometry) and how a scene is lit (scene renderer).
@@ -20,6 +21,8 @@ export interface SolidPiece {
   matrix: Matrix4;
   /** 0–1, on top of the material's own. */
   opacity: number;
+  /** An open surface, seen from behind too. */
+  bothSides?: boolean;
 }
 
 export type PieceSurface =
@@ -38,6 +41,10 @@ export interface SolidMaker {
    * thousands of copies are made of fewer triangles.
    */
   pieces(shape: FrameShape3D, copies?: number): SolidPiece[];
+  /** A shape as a mesh to work on. Null when something it needs is not loaded. */
+  body(shape: FrameShape3D): Body | null;
+  /** Why modifiers of a shape did nothing or less, by their place in its list. */
+  problems(shape: FrameShape3D): ReadonlyMap<number, string>;
   /** Forgets GPU copies after a lost context. */
   reset(): void;
   /** Frees what the last frames did not use. */

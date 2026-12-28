@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-download-fetch"
+description = "Enables the download_fetch command without any pre-configured scope."
+commands.allow = ["download_fetch"]
+
+[[permission]]
+identifier = "deny-download-fetch"
+description = "Denies the download_fetch command without any pre-configured scope."
+commands.deny = ["download_fetch"]

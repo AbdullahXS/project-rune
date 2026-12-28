@@ -37,6 +37,9 @@
   min-width: 0;
   min-height: 0;
 }
+.stock-main[hidden] {
+  display: none;
+}
 .stock-search {
   display: flex;
   gap: 8px;

@@ -2,6 +2,7 @@ import type { Composition, Layer, RuneDocument, Vec2 } from "@rune/document";
 import {
   type Frame,
   type FrameLayer,
+  familyOf,
   frameAt,
   isVisibleAt,
   layerMatrix,
@@ -31,11 +32,7 @@ export interface StageModel {
 
 function collect(frame: Frame): Map<string, FrameLayer> {
   const out = new Map<string, FrameLayer>();
-  const add = (layer: FrameLayer) => {
-    out.set(layer.id, layer);
-    if (layer.matte) add(layer.matte.layer);
-  };
-  frame.layers.forEach(add);
+  for (const layer of frame.layers) for (const l of familyOf(layer)) out.set(l.id, l);
   return out;
 }
 

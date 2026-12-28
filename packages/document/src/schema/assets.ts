@@ -1,11 +1,17 @@
 import { z } from "zod";
+import { ChartSchema } from "./chart.ts";
+import { DraftingSchema } from "./drafting.ts";
 import {
-  AssetIdSchema,
-  ColorValueSchema,
-  GradientSchema,
-  HexColorSchema,
-  VectorNodeIdSchema,
-} from "./primitives.ts";
+  BlendSchema,
+  BrushSchema,
+  PathDataSchema,
+  StrokeProfileSchema,
+  VectorPaintSchema,
+} from "./line.ts";
+import { type LookAsset, LookAssetSchema } from "./look.ts";
+import { MESH_MIME, meshAssetShape } from "./mesh.ts";
+import { AssetIdSchema, GradientSchema, HexColorSchema, VectorNodeIdSchema } from "./primitives.ts";
+import { RawSourceSchema } from "./raw.ts";
 
 const NameSchema = z.string().min(1).max(120);
 
@@ -80,6 +86,8 @@ export const PictureAdjustSchema = z.strictObject({
       edges: z.boolean().optional(),
     })
     .optional(),
+  /** A picture as large as this one or smaller, in greys: white stays, black goes. */
+  mask: z.strictObject({ asset: AssetIdSchema }).optional(),
 });
 export type PictureAdjust = z.infer<typeof PictureAdjustSchema>;
 
@@ -96,6 +104,30 @@ export const PictureLayersSchema = z.strictObject({
   /** The file as it was before it was edited; parts of it are used by the layers. */
   original: StorageRefSchema,
 });
+const Cell = z.number().int().min(0).max(32768);
+/** Where the frames of a sprite sheet lie on its picture. */
+export const SpriteSheetSchema = z.strictObject({
+  frames: z
+    .array(
+      z.strictObject({
+        name: z.string().min(1).max(120),
+        /** Milliseconds. */
+        duration: z.number().int().min(1).max(60000),
+        /** As the frame stands, also when it lies turned on the sheet. */
+        rect: z.strictObject({ x: Cell, y: Cell, w: Cell.min(1), h: Cell.min(1) }),
+        turned: z.boolean(),
+        /** Place of the kept part in the whole frame. */
+        inside: z.strictObject({ x: Cell, y: Cell }),
+        size: z.strictObject({ w: Cell.min(1), h: Cell.min(1) }),
+      }),
+    )
+    .min(1)
+    .max(2048),
+  animations: z
+    .array(z.strictObject({ name: z.string().min(1).max(120), from: Cell, to: Cell }))
+    .max(500),
+});
+export type SpriteSheet = z.infer<typeof SpriteSheetSchema>;
 
 export const ImageAssetSchema = z.strictObject({
   id: AssetIdSchema,
@@ -106,9 +138,12 @@ export const ImageAssetSchema = z.strictObject({
   edit: z.strictObject({ source: AssetIdSchema, adjust: PictureAdjustSchema }).optional(),
   /** Edited with layers: `storage` is what they add up to. */
   layers: PictureLayersSchema.optional(),
+  /** Developed from a camera's RAW file. */
+  raw: RawSourceSchema.optional(),
   origin: z.enum(["upload", "generated", "library"]),
   credit: AssetCreditSchema.optional(),
   recipe: RecipeSchema.optional(),
+  sheet: SpriteSheetSchema.optional(),
 });
 
 /** Uploaded brand font, referenced by a `font` token with `source: "asset"`. */
@@ -207,6 +242,14 @@ export const ModelAssetSchema = z.strictObject({
 });
 export type ModelAsset = z.infer<typeof ModelAssetSchema>;
 
+/** An editable mesh: its points and faces are in the file (see schema/mesh.ts). */
+export const MeshAssetSchema = z.strictObject({
+  ...meshAssetShape,
+  storage: z.strictObject({ ...fileShape, mime: z.literal(MESH_MIME) }),
+  credit: AssetCreditSchema.optional(),
+});
+export type MeshAsset = z.infer<typeof MeshAssetSchema>;
+
 /** Picture of light from all directions, for lighting and reflections. */
 export const EnvironmentAssetSchema = z.strictObject({
   id: AssetIdSchema,
@@ -229,21 +272,25 @@ export const LINE_ENDS = [
   "bar",
 ] as const;
 export type LineEnd = (typeof LINE_ENDS)[number];
-const Paint = z.union([ColorValueSchema, z.literal("none")]);
 
 const vectorBase = {
   id: VectorNodeIdSchema,
   name: z.string().max(120).optional(),
   hidden: z.boolean().optional(),
-  fill: Paint.optional(),
+  fill: VectorPaintSchema.optional(),
   /** Wins over `fill`, which stays as the solid fallback. */
   fillGradient: GradientSchema.optional(),
-  stroke: Paint.optional(),
+  stroke: VectorPaintSchema.optional(),
   strokeWidth: z.number().min(0).max(1000).optional(),
   strokeLinecap: z.enum(["butt", "round", "square"]).optional(),
   strokeLinejoin: z.enum(["miter", "round", "bevel"]).optional(),
   fillRule: z.enum(["nonzero", "evenodd"]).optional(),
   opacity: z.number().min(0).max(1).optional(),
+  /** Name of the ink this is printed with by itself, such as CutContour. Applies to a whole group. */
+  spot: z
+    .string()
+    .regex(/^[A-Za-z][A-Za-z0-9 _-]{0,31}$/)
+    .optional(),
   /** Dash and gap lengths along the outline, in artwork units. */
   strokeDash: z.array(z.number().min(0).max(1000)).min(1).max(6).optional(),
   /** Marks at the two ends of an open outline. */
@@ -255,6 +302,10 @@ const vectorBase = {
   strokeTaper: z
     .strictObject({ start: z.number().min(0).max(1), end: z.number().min(0).max(1) })
     .optional(),
+  /** Wins over `strokeTaper`. */
+  strokeProfile: StrokeProfileSchema.optional(),
+  /** Draws the line with a pen or a motif instead of an even stroke. */
+  brush: BrushSchema.optional(),
   transform: z
     .strictObject({
       x: z.number(),
@@ -267,9 +318,6 @@ const vectorBase = {
 };
 const num = z.number().min(-1e6).max(1e6);
 const pos = z.number().min(0).max(1e6);
-
-/** Path data restricted to SVG path command characters and numbers. */
-export const PathDataSchema = z.string().regex(/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]{1,200000}$/);
 
 const liveBox = { x: num, y: num, width: pos, height: pos };
 const Ratio = z.number().min(0).max(1);
@@ -366,6 +414,7 @@ export const VectorNodeSchema = z.discriminatedUnion("type", [
         d: PathDataSchema,
       })
       .optional(),
+    blend: BlendSchema.optional(),
   }),
   z.strictObject({
     ...vectorBase,
@@ -397,6 +446,9 @@ export const VectorAssetSchema = z.strictObject({
   origin: z.enum(["drawn", "generated", "imported"]),
   credit: AssetCreditSchema.optional(),
   recipe: RecipeSchema.optional(),
+  /** A technical drawing: the exact geometry that `nodes` shows at its drawing scale. */
+  drafting: DraftingSchema.optional(),
+  chart: ChartSchema.optional(),
 });
 
 export const AssetSchema = z.discriminatedUnion("kind", [
@@ -406,7 +458,9 @@ export const AssetSchema = z.discriminatedUnion("kind", [
   VideoAssetSchema,
   AudioAssetSchema,
   ModelAssetSchema,
+  MeshAssetSchema,
   EnvironmentAssetSchema,
+  LookAssetSchema,
 ]);
 export type Asset = z.infer<typeof AssetSchema>;
 export type ImageAsset = z.infer<typeof ImageAssetSchema>;
@@ -414,23 +468,26 @@ export type FontAsset = z.infer<typeof FontAssetSchema>;
 export type VectorAsset = z.infer<typeof VectorAssetSchema>;
 export type VideoAsset = z.infer<typeof VideoAssetSchema>;
 export type AudioAsset = z.infer<typeof AudioAssetSchema>;
-export type MediaAsset = VideoAsset | AudioAsset | ModelAsset | EnvironmentAsset;
+export type MediaAsset =
+  VideoAsset | AudioAsset | ModelAsset | MeshAsset | EnvironmentAsset | LookAsset;
 
 /**
- * Footage, sound, 3D models and pictures of light: used by compositions only, never by pages, and
+ * Footage, sound, 3D models, pictures of light and colour looks: used by compositions only, never by pages, and
  * often too large to hold whole.
  */
 export const isMediaAsset = (asset: Asset | undefined): asset is MediaAsset =>
   asset?.kind === "video" ||
   asset?.kind === "audio" ||
   asset?.kind === "model" ||
-  asset?.kind === "environment";
+  asset?.kind === "mesh" ||
+  asset?.kind === "environment" ||
+  asset?.kind === "look";
 
 export interface AssetFile {
   sha256: string;
   mime: string;
   bytes: number;
-  /** Too large to hold whole, so read and sent in pieces: footage, sound and picture layers. */
+  /** Too large to hold whole, so read and sent in pieces: footage, sound, picture layers, RAW. */
   large: boolean;
 }
 
@@ -439,10 +496,15 @@ export function assetFiles(asset: Asset): AssetFile[] {
   if (asset.kind === "vector") return [];
   const { sha256, mime, bytes } = asset.storage;
   const own = { sha256, mime, bytes, large: isMediaAsset(asset) };
-  if (asset.kind !== "image" || !asset.layers) return [own];
+  if (asset.kind !== "image") return [own];
+  const { raw } = asset;
+  const files = raw
+    ? [own, { sha256: raw.sha256, mime: raw.mime, bytes: raw.bytes, large: true }]
+    : [own];
+  if (!asset.layers) return files;
   const { original, ...layers } = asset.layers;
   return [
-    own,
+    ...files,
     { sha256: layers.sha256, mime: layers.mime, bytes: layers.bytes, large: true },
     { sha256: original.sha256, mime: original.mime, bytes: original.bytes, large: false },
   ];

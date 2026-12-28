@@ -4,6 +4,7 @@
  * While any of them runs, a number can be typed: `mods.typed` then decides instead of the pointer.
  */
 import {
+  baselineOf,
   canContain,
   createId,
   type NodeType,
@@ -77,8 +78,14 @@ export interface GestureEnv {
 const round = (n: number) => Math.round(n);
 
 function guidesOf(env: GestureEnv) {
-  const { doc, activePageId, componentId } = env.store.getState();
-  return componentId ? undefined : doc.pages[activePageId]?.guides;
+  const { doc, activePageId, componentId, layoutGrid } = env.store.getState();
+  if (componentId) return undefined;
+  const guides = doc.pages[activePageId]?.guides;
+  const grid = layoutGrid && baselineOf(doc, activePageId);
+  if (!grid) return guides;
+  const count = Math.max(0, Math.floor((env.pageRect().h - grid.start) / grid.step) + 1);
+  const lines = Array.from({ length: Math.min(count, 5000) }, (_, i) => grid.start + i * grid.step);
+  return { x: guides?.x ?? [], y: [...(guides?.y ?? []), ...lines] };
 }
 
 /** Boxes a dragged element may line up with: its siblings, and its container when nested. */

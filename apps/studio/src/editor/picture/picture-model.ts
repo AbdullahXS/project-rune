@@ -55,7 +55,7 @@ export const SLIDERS: FilterSlider[] = [
 ];
 export const sliderOf = (key: FilterKey) => SLIDERS.find((s) => s.key === key) as FilterSlider;
 
-export type AdjustKey = Exclude<keyof PictureAdjust, "duotone" | "cutout">;
+export type AdjustKey = Exclude<keyof PictureAdjust, "duotone" | "cutout" | "mask">;
 /** Corrections made on the pixels. */
 export const PIXEL_SLIDERS: { key: AdjustKey; label: string; min: number; track?: string }[] = [
   { key: "exposure", label: "Exposure", min: -100 },
@@ -88,11 +88,12 @@ export const pixelSlider = (key: AdjustKey) =>
 
 /** Only what changes something is kept. */
 export function tidyAdjust(adjust: PictureAdjust): PictureAdjust {
-  const { duotone, cutout, ...numbers } = adjust;
+  const { duotone, cutout, mask, ...numbers } = adjust;
   return {
     ...Object.fromEntries(Object.entries(numbers).filter(([, v]) => v)),
     ...(duotone && duotone.amount > 0 && { duotone }),
     ...(cutout && { cutout }),
+    ...(mask && { mask }),
   };
 }
 
@@ -179,7 +180,7 @@ export function applyLook(now: Treatment, look: Look, strength: number): Treatme
     const { neutral } = sliderOf(key);
     filter[key] = Math.round((neutral + (goal - neutral) * strength) * 1000) / 1000;
   }
-  const { duotone, cutout: _, ...numbers } = look.adjust ?? {};
+  const { duotone, cutout: _, mask: __, ...numbers } = look.adjust ?? {};
   const adjust: PictureAdjust = {
     ...Object.fromEntries(
       Object.entries(numbers).map(([k, v]) => [k, Math.round(v * strength * 10) / 10]),
@@ -188,6 +189,7 @@ export function applyLook(now: Treatment, look: Look, strength: number): Treatme
       duotone: { ...duotone, amount: Math.round(duotone.amount * strength * 10) / 10 },
     }),
     ...(now.adjust.cutout && { cutout: now.adjust.cutout }),
+    ...(now.adjust.mask && { mask: now.adjust.mask }),
   };
   return {
     filter: Object.keys(filter).length > 0 ? filter : undefined,
@@ -198,7 +200,7 @@ export function applyLook(now: Treatment, look: Look, strength: number): Treatme
 /** How strongly a look is applied, read back from the values; null when it is another look. */
 export function lookStrength(now: Treatment, look: Look): number | null {
   const lead = LOOK_FILTERS.find((key) => look.filter[key] !== undefined);
-  const { duotone, cutout: _, ...numbers } = look.adjust ?? {};
+  const { duotone, cutout: _, mask: __, ...numbers } = look.adjust ?? {};
   const [first] = Object.keys(numbers) as AdjustKey[];
   let strength = 1;
   if (duotone) strength = (now.adjust.duotone?.amount ?? 0) / duotone.amount;

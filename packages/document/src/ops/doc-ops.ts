@@ -36,6 +36,9 @@ import {
   plainCopy,
   subtreeIds,
 } from "./core.ts";
+import { copyLinks, releasePage } from "./editorial-ops.ts";
+import { dropOverlay } from "./interaction-ops.ts";
+import { carryModeValues } from "./mode-ops.ts";
 
 // ── tokens ────────────────────────────────────────────────────────────────────
 
@@ -118,6 +121,7 @@ export const tokenDelete = defineOp({
       const newKey = (parseTokenPath(p.reassignTo) as { key: string }).key;
       for (const text of fontUsers) text.font = newKey;
     }
+    carryModeValues(draft, target, p.reassignTo ? parseTokenPath(p.reassignTo) : null);
     delete (draft.dna[target.group] as Record<string, unknown>)[target.key];
   },
 });
@@ -292,9 +296,11 @@ export const pageDuplicate = defineOp({
     const copy = plainCopy(page);
     // Two frames in the same place would hide one another; without a position the canvas picks one.
     delete copy.position;
+    delete copy.numbering;
     if (p.position) copy.position = { ...p.position };
     draft.pages[newId] = { ...copy, id: newId, name: p.name, slug: p.slug, rootId };
     draft.pageOrder.splice(draft.pageOrder.indexOf(page.id) + 1, 0, newId);
+    copyLinks(draft, page.rootId, rootId, ctx);
   },
 });
 
@@ -308,9 +314,11 @@ export const pageDelete = defineOp({
     if (draft.pageOrder.length <= 1)
       throw new OpError("INVALID_TARGET", "Cannot delete the last page");
     assertEditable(draft, page.rootId, ctx, "subtree");
+    releasePage(draft, page.id);
     for (const id of subtreeIds(draft, page.rootId)) delete draft.nodes[id];
     draft.pageOrder.splice(draft.pageOrder.indexOf(page.id), 1);
     delete draft.pages[page.id];
+    dropOverlay(draft, page.id);
   },
 });
 

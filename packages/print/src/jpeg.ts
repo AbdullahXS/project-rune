@@ -13,6 +13,8 @@ export interface JpegOptions {
   /** Coarse first, then fine: the whole picture shows early on a slow connection. */
   progressive?: boolean;
   dpi?: number | undefined;
+  /** An RGB colour profile for numbers that are not sRGB. */
+  icc?: Uint8Array | undefined;
   comment?: string | undefined;
 }
 
@@ -193,6 +195,23 @@ export function writeJpeg(raster: Raster, options: JpegOptions = {}): Uint8Array
       .u16(0)
       .done(),
   );
+  if (options.icc) {
+    // In pieces, because a marker holds at most 65533 bytes.
+    const most = 65519;
+    const count = Math.ceil(options.icc.length / most);
+    for (let i = 0; i < count; i++) {
+      const piece = options.icc.subarray(i * most, (i + 1) * most);
+      marker(
+        0xffe2,
+        new Bytes()
+          .text("ICC_PROFILE\0")
+          .u8(i + 1)
+          .u8(count)
+          .put(piece)
+          .done(),
+      );
+    }
+  }
   if (options.comment) marker(0xfffe, new TextEncoder().encode(options.comment).subarray(0, 60000));
   tables.forEach((t, i) => {
     marker(

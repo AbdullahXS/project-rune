@@ -26,6 +26,14 @@ Projects are kept on this computer and saved while you work. **Export** makes we
 
 **History** shows earlier versions beside the design of today. Rune keeps one when a project opens and about every ten minutes while you work; give one a name to keep it for good. Bring back everything, one page, or a single deleted element. Restoring can be undone.
 
+## Online AI (optional)
+
+Off unless you switch it on under **Settings**, **Online AI**. Choose Anthropic, OpenAI, Ollama on this computer, or another compatible address, enter a key from your own account there, and choose a model. **Test** uses a few tokens. The service bills you; Rune adds no charge.
+
+It drafts pages, rewrites, shortens and translates text, describes pictures, suggests colours and type, and changes what you selected. You see every suggestion beside the original before it is applied, and one undo takes it back.
+
+Each request sends your words and the elements, texts or pictures it is about, never the whole project. The key is kept in the Windows Credential Manager; **Remove** deletes it.
+
 ## Clients, jobs, reviews and deliveries
 
 **Sign in**, then **Use on this computer**. Rune starts a private workspace of its own: no account, no password, no server. It runs only while Rune is open and is reachable only from this computer. Its database has a random password of its own, so other programs and Windows accounts cannot read it.
@@ -37,6 +45,7 @@ Links for clients need a Rune server they can reach. To work with others, choose
 | | |
 |---|---|
 | Projects | `%LOCALAPPDATA%\dev.rune.desktop` |
+| The key for online AI | Windows Credential Manager, `online-ai.dev.rune.desktop` |
 | The workspace on this computer | `%LOCALAPPDATA%\dev.rune.desktop\service` |
 
 To back up, close Rune and copy the whole folder. Removing Rune leaves it in place unless you tick **Delete my projects too**.

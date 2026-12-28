@@ -27,6 +27,12 @@ export class NodeStyles {
     };
   }
 
+  /** Moves a node's rules behind all others. */
+  raise(id: string): void {
+    const el = this.entries.get(id)?.el;
+    if (el && el !== this.doc.head.lastElementChild) this.doc.head.append(el);
+  }
+
   set(id: string, css: string): void {
     const el = this.entries.get(id)?.el;
     if (el && el.textContent !== css) el.textContent = css;

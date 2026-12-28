@@ -215,7 +215,7 @@ export function pointOnPath(
   return cubicPoint(curves[Math.floor(at)] as Cubic, at % 1);
 }
 
-const curveLength = (c: Cubic) => {
+export const curveLength = (c: Cubic) => {
   let total = 0;
   let last: Point = c[0];
   for (let i = 1; i <= 16; i++) {
@@ -227,7 +227,7 @@ const curveLength = (c: Cubic) => {
 };
 
 /** The parameter at which the curve has travelled `distance`. */
-const parameterAt = (c: Cubic, distance: number) => {
+export const parameterAt = (c: Cubic, distance: number) => {
   let total = 0;
   let last: Point = c[0];
   for (let i = 1; i <= 32; i++) {
@@ -580,16 +580,16 @@ const normal = (a: Point, b: Point): Point => {
   const d = unit(sub(b, a));
   return { x: d.y, y: -d.x };
 };
-const startNormal = (c: Cubic) => {
+export const startNormal = (c: Cubic) => {
   for (const p of [c[1], c[2], c[3]]) if (len(sub(p, c[0])) > 1e-9) return normal(c[0], p);
   return { x: 0, y: 0 };
 };
-const endNormal = (c: Cubic) => {
+export const endNormal = (c: Cubic) => {
   for (const p of [c[2], c[1], c[0]]) if (len(sub(c[3], p)) > 1e-9) return normal(p, c[3]);
   return { x: 0, y: 0 };
 };
 
-const isStraight = (c: Cubic) => {
+export const isStraight = (c: Cubic) => {
   const l = len(sub(c[3], c[0])) || 1;
   const off = (p: Point) =>
     Math.abs((p.x - c[0].x) * (c[3].y - c[0].y) - (p.y - c[0].y) * (c[3].x - c[0].x)) / l;
@@ -852,7 +852,8 @@ function endMark(kind: LineEnd, at: Point, d: Point, width: number, size: number
 
 /** The marks at the ends of every open part, as one path to be filled with the line's colour. */
 export function lineEndsPath(node: VectorNode): string | null {
-  if (node.type === "group") return null;
+  // A brush has no use for arrowheads.
+  if (node.type === "group" || node.brush) return null;
   const start = node.strokeStart ?? "none";
   const end = node.strokeEnd ?? "none";
   const width = node.strokeWidth ?? 1;

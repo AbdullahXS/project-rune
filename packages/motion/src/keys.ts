@@ -13,8 +13,12 @@ export const isAnimated = (value: Animated<unknown>) => (value.keys?.length ?? 0
 export const snapToFrame = (t: number, fps: number) =>
   Math.round((Math.round(t * fps) / fps) * 1e6) / 1e6;
 
-const build = <T>(v: T, keys: Keyframe<T>[]): Animated<T> =>
-  keys.length > 0 ? { v, keys } : { v };
+/** The formula stays whatever happens to the keys below it. */
+const build = <T>({ expr }: Animated<T>, v: T, keys: Keyframe<T>[]): Animated<T> => ({
+  v,
+  ...(keys.length > 0 && { keys }),
+  ...(expr !== undefined && { expr }),
+});
 
 export const keyAt = <T>(value: Animated<T>, t: number): Keyframe<T> | undefined =>
   value.keys?.find((k) => Math.abs(k.t - t) < SAME_TIME);
@@ -32,19 +36,19 @@ export function setKey<T>(
     const old = keys[at] as Keyframe<T>;
     keys[at] = { ...old, ...extra, t: old.t, v };
   } else keys.splice(keyIndexAt(keys, t) + 1, 0, { ...extra, t, v });
-  return build(value.v, keys);
+  return build(value, value.v, keys);
 }
 
 /** What dragging a value does: a key at `t` when it is animated, a plain value otherwise. */
 export const setValue = <T>(value: Animated<T>, t: number, v: T): Animated<T> =>
-  isAnimated(value) ? setKey(value, t, v) : { v };
+  isAnimated(value) ? setKey(value, t, v) : build(value, v, []);
 
 /** Without its last key a value keeps what that key held. */
 export function removeKeys<T>(value: Animated<T>, times: readonly number[]): Animated<T> {
   const gone = (k: Keyframe<T>) => times.some((t) => Math.abs(k.t - t) < SAME_TIME);
   const old = value.keys ?? [];
   const keys = old.filter((k) => !gone(k));
-  return keys.length > 0 ? build(value.v, keys) : { v: old[0]?.v ?? value.v };
+  return build(value, keys.length > 0 ? value.v : (old[0]?.v ?? value.v), keys);
 }
 
 /** Moves keys by `delta` seconds. A key that lands on one that stays replaces it. */
@@ -73,6 +77,7 @@ export function retimeKeys<T>(
     (k) => !chosen(k) && !moved.some((m) => Math.abs(m.t - k.t) < SAME_TIME),
   );
   return build(
+    value,
     value.v,
     [...stay, ...moved].sort((a, b) => a.t - b.t),
   );
@@ -86,6 +91,7 @@ export function easeKeys<T>(
 ): Animated<T> {
   const chosen = (k: Keyframe<T>) => times.some((t) => Math.abs(k.t - t) < SAME_TIME);
   return build(
+    value,
     value.v,
     (value.keys ?? []).map((k) => {
       if (!chosen(k)) return k;
@@ -105,6 +111,7 @@ export function holdKeys<T>(
   hold: boolean,
 ): Animated<T> {
   return build(
+    value,
     value.v,
     (value.keys ?? []).map((k) => {
       if (!times.some((t) => Math.abs(k.t - t) < SAME_TIME)) return k;

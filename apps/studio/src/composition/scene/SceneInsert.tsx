@@ -93,6 +93,10 @@ export function SceneFileDialog({
       } else {
         const result = await importSceneFile(chosen);
         if (!result.ok) return setProblem(result.message);
+        if ("materials" in result) {
+          const { asset, materials, size, warnings } = result;
+          return add({ type: "mesh", asset, materials, size }, warnings);
+        }
         if (result.asset.kind !== "model") return setProblem(`${chosen.name}: is not a model.`);
         add({ type: "model", asset: result.asset }, result.warnings);
       }

@@ -222,6 +222,7 @@ function tree(
       const props = { ...(node.props as Record<string, unknown>) };
       if (over.text !== undefined) props[node.type === "button" ? "label" : "text"] = over.text;
       if (over.assetId !== undefined) props.assetId = over.assetId;
+      if (over.componentId !== undefined) props.componentId = over.componentId;
       node = { ...node, props } as RuneNode;
     }
     if (node.hidden) return undefined;

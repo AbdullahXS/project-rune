@@ -54,7 +54,10 @@ describe("adjusted pictures and live shapes", () => {
     expect(adjusted({ cutout: { color: "#ffffff", tolerance: 5, soft: 0, edges: true } })).toBe(
       true,
     );
+    expect(adjusted({ mask: { asset: "a_picture00003" } })).toBe(true);
     for (const bad of [
+      { mask: "a_picture00003" },
+      { mask: { asset: "../x" } },
       { exposure: 101 },
       { grain: -1 },
       { filter: "url(#x)" },

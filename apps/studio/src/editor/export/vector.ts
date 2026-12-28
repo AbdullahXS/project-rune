@@ -168,9 +168,14 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-export function rasterOf(source: CanvasImageSource, width: number, height: number): Raster {
+export function rasterOf(
+  source: CanvasImageSource,
+  width: number,
+  height: number,
+  colorSpace: PredefinedColorSpace = "srgb",
+): Raster {
   const canvas = new OffscreenCanvas(Math.max(1, width), Math.max(1, height));
-  const context = canvas.getContext("2d", { willReadFrequently: true });
+  const context = canvas.getContext("2d", { willReadFrequently: true, colorSpace });
   if (!context) throw new Error("The browser could not create a drawing surface.");
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
   const data = context.getImageData(0, 0, canvas.width, canvas.height).data;

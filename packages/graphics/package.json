@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./boolean": "./src/boolean.ts",
+    "./regions": "./src/regions.ts",
     "./icon-data": "./src/icons.data.ts",
     "./icons-more-data": "./src/icons.more.data.ts"
   },

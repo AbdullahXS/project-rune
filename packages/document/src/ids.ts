@@ -1,7 +1,25 @@
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
 export type IdPrefix =
-  "n" | "p" | "a" | "d" | "v" | "c" | "k" | "l" | "m" | "e" | "x" | "s" | "o" | "r" | "u";
+  | "n"
+  | "p"
+  | "a"
+  | "d"
+  | "v"
+  | "c"
+  | "k"
+  | "l"
+  | "m"
+  | "e"
+  | "x"
+  | "s"
+  | "o"
+  | "r"
+  | "u"
+  | "w"
+  | InterfaceId;
+/** Mode groups, modes, component sets, their properties, variables. */
+type InterfaceId = "g" | "i" | "t" | "q" | "y";
 export type IdFactory = (prefix: IdPrefix) => string;
 
 type CryptoLike = { getRandomValues<T extends Uint8Array>(array: T): T };

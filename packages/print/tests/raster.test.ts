@@ -1,4 +1,5 @@
 /** Every picture writer is read back by a decoder that is not ours. */
+import { inflateSync } from "node:zlib";
 import jpeg from "jpeg-js";
 import { GifReader } from "omggif";
 import { PNG } from "pngjs";
@@ -54,6 +55,33 @@ describe("PNG", () => {
     const image = readPng(writePng(source, { interlace, dpi: 300, text: { Title: "Ünïcode" } }));
     expect([image.width, image.height]).toEqual([61, 43]);
     expect(Buffer.from(image.data).equals(Buffer.from(source.data))).toBe(true);
+  });
+
+  it("carries a colour profile, but not in a grey picture", () => {
+    const icc = Uint8Array.from({ length: 300 }, (_, i) => i % 251);
+    const source = picture();
+    const bytes = Buffer.from(writePng(source, { icc }));
+    expect(bytes.includes("sRGB")).toBe(false);
+    const at = bytes.indexOf("iCCP");
+    const body = bytes.subarray(at + 4, at + 4 + bytes.readUInt32BE(at - 4));
+    expect(body.subarray(0, 5)).toEqual(Buffer.from("ICC\0\0"));
+    expect(inflateSync(body.subarray(5)).equals(Buffer.from(icc))).toBe(true);
+    expect(Buffer.from(readPng(bytes).data).equals(Buffer.from(source.data))).toBe(true);
+    expect(Buffer.from(writePng(source, { icc, colour: "grey" })).includes("iCCP")).toBe(false);
+  });
+
+  it("splits a long colour profile over several JPEG markers", () => {
+    const icc = Uint8Array.from({ length: 70_000 }, (_, i) => i % 251);
+    const bytes = writeJpeg(picture(), { icc, quality: 95 });
+    const parts: Uint8Array[] = [];
+    for (let at = 2; bytes[at + 1] !== 0xda; ) {
+      const length = bytes[at + 2]! * 256 + bytes[at + 3]!;
+      if (bytes[at + 1] === 0xe2) parts.push(bytes.subarray(at + 18, at + 2 + length));
+      at += 2 + length;
+    }
+    expect(parts.length).toBe(2);
+    expect(Buffer.concat(parts).equals(Buffer.from(icc))).toBe(true);
+    expect(jpeg.decode(bytes).width).toBe(61);
   });
 
   it("writes the size in dots per inch and the title", () => {

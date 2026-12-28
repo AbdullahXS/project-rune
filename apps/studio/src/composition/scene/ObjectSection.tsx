@@ -15,6 +15,7 @@ import { IconButton, Menu, MenuItem, Segmented } from "../../ui/primitives.tsx";
 import { useSession } from "../context.tsx";
 import { setOp, writeValue } from "../edits.ts";
 import { Line, PropLine, Section, Select, Toggle } from "../inspector/parts.tsx";
+import { MeshSection } from "../mesh/MeshSection.tsx";
 import type { Prop } from "../properties.ts";
 import { NumberField } from "../ValueFields.tsx";
 import { toSceneTime } from "./bind.ts";
@@ -38,6 +39,8 @@ import {
   Swatch,
   valuesUnder,
 } from "./fields.tsx";
+import { Modifiers } from "./Modifiers.tsx";
+import { PhysicsSection } from "./physics/PhysicsSection.tsx";
 
 /** Everything about the picked object. */
 
@@ -850,6 +853,7 @@ const TITLES: Record<SceneObject["type"], string> = {
   shape: "Shape",
   plane: "Plane",
   model: "Model",
+  mesh: "Mesh",
   light: "Light",
   camera: "Camera",
 };
@@ -896,6 +900,9 @@ export function ObjectSection(props: Props) {
           <Slot props={props} label="Material" slot="front" value={object.material} />
         </Section>
       ) : null}
+      {solid ? <Modifiers {...props} object={object} /> : null}
+      {solid ? <PhysicsSection {...props} object={object} /> : null}
+      {solid ? <MeshSection {...props} object={object} /> : null}
       {object.type === "text" ? <LetterAnimation {...props} object={object} /> : null}
       {object.type !== "light" && object.type !== "camera" ? (
         <Copies {...props} object={object} />

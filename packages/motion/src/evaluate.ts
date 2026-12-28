@@ -15,26 +15,21 @@ import {
   type RuneDocument,
   resolveToken,
   type TextAnimator,
+  type TransitionKind,
   type Vec2,
 } from "@rune/document";
 import { mediaTime } from "./audio.ts";
+import { cuesAt } from "./captions.ts";
+import { bindExpressions, numberAt, positionAt, vecAt } from "./expression/values.ts";
 import { type FluidField, fluidMoment } from "./fluid.ts";
-import {
-  mixColor,
-  numberAt,
-  parseHex,
-  pathAt,
-  positionAt,
-  type Rgba,
-  sample,
-  vecAt,
-} from "./interpolate.ts";
+import { mixColor, parseHex, pathAt, type Rgba, sample } from "./interpolate.ts";
 import { isAnimated } from "./keys.ts";
 import { IDENTITY, invert, type Matrix, multiply, transformMatrix } from "./matrix.ts";
 import type { ParticleField } from "./particles.ts";
 import { repeatCopies } from "./repeat.ts";
 import { type SceneFrame, sceneAt } from "./scene.ts";
 import { type FrameSelector, selectorAt } from "./selector.ts";
+import { type TransitionSpan, transitionProgress, transitionSpans } from "./transition.ts";
 
 /** Everything the renderer needs to draw one moment. Plain data: no keys, tokens or DOM. */
 export interface Frame {
@@ -103,6 +98,10 @@ export type FrameContent =
       animators: FrameTextAnimator[];
       path?: BezierPath;
       pathOffset: number;
+      /** 0,0 is on the baseline of the last line instead of the first: subtitles. */
+      fromBottom?: boolean;
+      /** Drawn behind every line. */
+      plate?: { color: Rgba; padding: number; radius: number };
     }
   | { type: "image" | "vector"; assetId: string }
   /** `time` is inside the file, in seconds. */
@@ -112,7 +111,22 @@ export type FrameContent =
   /** `from` is the layer the particles come from, as it looks when they begin. */
   | { type: "particles"; field: ParticleField; from?: EmitterLayer }
   | { type: "fluid"; field: FluidField }
+  | FrameTransition
   | { type: "adjustment" };
+
+/** Two clips on their way from one to the other, each drawn on its own and then mixed. */
+export interface FrameTransition {
+  type: "transition";
+  kind: TransitionKind;
+  from: FrameLayer | null;
+  to: FrameLayer | null;
+  /** Along the curve; a slide may overshoot. */
+  progress: number;
+  color: Rgba;
+  /** Radians. */
+  angle: number;
+  softness: number;
+}
 
 export interface EmitterLayer {
   layer: FrameLayer;
@@ -247,6 +261,7 @@ function contentAt(
   layer: Layer,
   t: number,
   depth: number,
+  held = false,
 ): FrameContent | null {
   switch (layer.type) {
     case "shape": {
@@ -307,26 +322,33 @@ function contentAt(
         leading: numberAt(p.leading, t),
         align: p.align,
         ...(p.width !== undefined && { width: p.width }),
-        elastic: isAnimated(p.tracking) || isAnimated(p.size),
+        elastic: [p.tracking, p.size].some((a) => isAnimated(a) || a.expr !== undefined),
         paint: paintAt(doc, p, t),
         animators: (p.animators ?? []).flatMap((a) => (a.off ? [] : [animatorAt(doc, a, t)])),
         ...(p.path && { path: pathAt(p.path, t) }),
         pathOffset: p.pathOffset ? numberAt(p.pathOffset, t) : 0,
       };
     }
+    case "captions":
+      return captionsAt(doc, layer.props, t - layer.start + layer.props.offset);
     case "image":
     case "vector":
       return { type: layer.type, assetId: layer.props.assetId };
     case "video": {
       const asset = doc.assets[layer.props.assetId];
       if (asset?.kind !== "video") return null;
-      const time = mediaTime(layer, asset.storage.duration, t);
+      // A transition may need more than the file has: its first or last picture stands still.
+      const time =
+        mediaTime(layer, asset.storage.duration, t) ??
+        (held ? (t < layer.start ? 0 : lastPicture(asset.storage)) : null);
       return time === null ? null : { type: "video", assetId: asset.id, time };
     }
     case "comp": {
       const nested = doc.compositions?.[layer.props.compId];
-      const time = (t - layer.start) * layer.props.speed + layer.props.offset;
-      if (!nested || depth >= 32 || time < 0 || time >= nested.duration) return null;
+      if (!nested || depth >= 32) return null;
+      let time = (t - layer.start) * layer.props.speed + layer.props.offset;
+      if (held) time = Math.max(0, Math.min(time, nested.duration - 1 / nested.fps));
+      if (time < 0 || time >= nested.duration) return null;
       return { type: "comp", frame: frameAt(doc, nested, time, depth + 1) };
     }
     case "scene": {
@@ -352,7 +374,7 @@ function contentAt(
         field: {
           layerId: layer.id,
           begin,
-          time: t,
+          time: Math.max(begin, t),
           props,
           colors: props.colorOverLife.map((s) => ({ t: s.t, v: resolveColor(doc, s.v) })),
         },
@@ -394,6 +416,42 @@ function contentAt(
       return null;
   }
 }
+
+function captionsAt(doc: RuneDocument, p: LayerProps<"captions">, t: number): FrameContent | null {
+  const text = p.burn
+    ? cuesAt(p.cues, t)
+        .map((c) => c.text)
+        .join("\n")
+    : "";
+  if (!text.trim()) return null;
+  return {
+    type: "text",
+    text,
+    font: p.font.token.slice("font.".length),
+    weight: p.weight,
+    italic: p.italic ?? false,
+    size: p.size,
+    tracking: 0,
+    leading: p.leading,
+    align: p.align,
+    width: p.width,
+    elastic: false,
+    paint: {
+      fill: resolveColor(doc, p.fill),
+      stroke: p.outline ? resolveColor(doc, p.outline.color) : null,
+      strokeWidth: p.outline?.width ?? 0,
+      strokeCap: "round",
+      strokeJoin: "round",
+    },
+    animators: [],
+    pathOffset: 0,
+    fromBottom: true,
+    ...(p.plate && { plate: { ...p.plate, color: resolveColor(doc, p.plate.color) } }),
+  };
+}
+
+const lastPicture = ({ duration, fps }: { duration: number; fps: number }) =>
+  Math.max(0, duration - 1 / Math.max(1, fps));
 
 function animatorAt(doc: RuneDocument, a: TextAnimator, t: number): FrameTextAnimator {
   return {
@@ -445,6 +503,9 @@ export function effectAt(doc: RuneDocument, effect: Effect, t: number): FrameEff
       case "choice":
         params[key] = (value as string | undefined) ?? spec.default;
         break;
+      case "asset":
+        params[key] = (value as string | undefined) ?? "";
+        break;
       case "curve":
         params[key] = (value as CurvePoints | undefined) ?? [
           [0, 0],
@@ -461,9 +522,11 @@ function layerAt(
   layer: Layer,
   t: number,
   depth: number,
+  /** Drawn outside its own time, because a transition reaches there. */
+  held = false,
 ): FrameLayer | null {
-  if (!isVisibleAt(layer, t)) return null;
-  const content = contentAt(doc, comp, layer, t, depth);
+  if (!held && !isVisibleAt(layer, t)) return null;
+  const content = contentAt(doc, comp, layer, t, depth, held);
   if (!content) return null;
   const matteLayer = layer.matte && comp.layers[layer.matte.layerId];
   // A matte outside its own time shows nothing, so an inverted one shows everything.
@@ -482,8 +545,50 @@ function layerAt(
   };
 }
 
+function transitionLayer(
+  doc: RuneDocument,
+  span: TransitionSpan,
+  from: FrameLayer | null,
+  to: FrameLayer | null,
+  t: number,
+): FrameLayer | null {
+  if (!from && !to) return null;
+  const { settings: s, owner } = span;
+  const plain = (l: FrameLayer | null) => l && { ...l, blend: "normal" as const };
+  return {
+    // Its own name: the clips inside keep theirs.
+    id: `${owner.id}:transition`,
+    matrix: IDENTITY,
+    opacity: 1,
+    blend: owner.blend,
+    content: {
+      type: "transition",
+      kind: s.kind,
+      from: plain(from),
+      to: plain(to),
+      progress: transitionProgress(span, t),
+      color: resolveColor(doc, s.color ?? "#000000"),
+      angle: ((s.angle ?? 0) * Math.PI) / 180,
+      softness: s.softness ?? 0,
+    },
+    masks: [],
+    effects: [],
+    motionBlur: false,
+  };
+}
+
+/** A layer with all that is drawn as part of it: mattes and the clips of a transition. */
+export function* familyOf(layer: FrameLayer): Generator<FrameLayer> {
+  yield layer;
+  if (layer.matte) yield* familyOf(layer.matte.layer);
+  if (layer.content.type !== "transition") return;
+  if (layer.content.from) yield* familyOf(layer.content.from);
+  if (layer.content.to) yield* familyOf(layer.content.to);
+}
+
 /** The composition at `t` seconds. */
 export function frameAt(doc: RuneDocument, comp: Composition, t: number, depth = 0): Frame {
+  bindExpressions(doc);
   const mattes = new Set<string>();
   let solo = false;
   for (const l of Object.values(comp.layers)) {
@@ -491,9 +596,27 @@ export function frameAt(doc: RuneDocument, comp: Composition, t: number, depth =
     solo ||= Boolean(l.solo);
   }
   const layers: FrameLayer[] = [];
+  const shown = (l: Layer) => !l.hidden && !mattes.has(l.id) && (!solo || Boolean(l.solo));
+  /** Both clips of a transition are drawn where the upper of them lies. */
+  const passing = new Map<string, TransitionSpan | null>();
+  for (const span of transitionSpans(comp)) {
+    if (t < span.start - 1e-6 || t >= span.end - 1e-6) continue;
+    const ids = [span.from, span.to].flatMap((l) => (l ? [l.id] : []));
+    ids.sort((a, b) => comp.layerOrder.indexOf(a) - comp.layerOrder.indexOf(b));
+    ids.forEach((id, i) => {
+      passing.set(id, i === ids.length - 1 ? span : null);
+    });
+  }
   for (const id of comp.layerOrder) {
     const layer = comp.layers[id];
-    if (!layer || layer.hidden || mattes.has(id) || (solo && !layer.solo)) continue;
+    const span = passing.get(id);
+    if (span) {
+      const side = (l: Layer | null) =>
+        l && shown(l) ? layerAt(doc, comp, l, t, depth, true) : null;
+      const mixed = transitionLayer(doc, span, side(span.from), side(span.to), t);
+      if (mixed) layers.push(mixed);
+    }
+    if (!layer || span !== undefined || !shown(layer)) continue;
     const drawn = layerAt(doc, comp, layer, t, depth);
     if (drawn && (drawn.opacity > 0 || drawn.content.type === "adjustment")) layers.push(drawn);
   }

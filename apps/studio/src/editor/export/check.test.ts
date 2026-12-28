@@ -50,6 +50,14 @@ describe("what a format loses", () => {
     expect(lost({ format: "rune" })).toEqual([]);
   });
 
+  it("says that a PDF narrows the colours of developed photos", () => {
+    const asset = doc.assets.a_shown as { raw?: unknown };
+    asset.raw = {};
+    expect(lost({ format: "pdf" }).at(-1)).toEqual(["colour", "shown"]);
+    expect(lost({ format: "png" }).map(([id]) => id)).not.toContain("colour");
+    delete asset.raw;
+  });
+
   it("looks only at what is exported", () => {
     expect(lost({ format: "png", selectionOnly: true }, ["moves"])).toEqual([["motion", "moves"]]);
     expect(lost({ format: "png", pageIds: [] })).toEqual([]);

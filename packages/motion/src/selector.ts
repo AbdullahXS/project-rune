@@ -1,5 +1,5 @@
 import type { TextAnimator } from "@rune/document";
-import { numberAt } from "./interpolate.ts";
+import { numberAt } from "./expression/values.ts";
 import { noise, shuffled } from "./noise.ts";
 
 /** A text selector at one moment. */

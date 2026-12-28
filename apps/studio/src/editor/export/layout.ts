@@ -4,6 +4,7 @@
  */
 import {
   compileStylesheet,
+  composeDocument,
   googleFontsHref,
   pageNodeIds,
   referencedAssets,
@@ -12,7 +13,10 @@ import {
 } from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
+import { installMeasurer, settleMeasures } from "../editorial/measurer.ts";
 import { loadWebFonts } from "./font-cache.ts";
+
+installMeasurer();
 
 export interface Box {
   x: number;
@@ -71,6 +75,7 @@ export async function loadResources(
   pageIds: readonly string[],
   signal?: AbortSignal,
 ): Promise<Resources> {
+  await settleMeasures(doc, pageIds);
   const warnings: string[] = [];
   const assetUrls = new Map<string, string>();
   for (const id of referencedAssets(doc, pageNodeIds(doc, pageIds))) {
@@ -83,7 +88,7 @@ export async function loadResources(
   }
   const href = googleFontsHref(doc.dna);
   const fonts = href
-    ? await inlineWebFonts(href, documentText(doc), signal)
+    ? await inlineWebFonts(href, documentText(composeDocument(doc)), signal)
     : { css: "", ok: true };
   if (!fonts.ok) {
     warnings.push(
@@ -201,7 +206,7 @@ function ownTexts(el: Element): Text[] {
       if (child.nodeType === 3) out.push(child as Text);
       else if (
         child.nodeType === 1 &&
-        (child as Element).matches("[data-rune-run], .rl, .rli") &&
+        (child as Element).matches("[data-rune-run], .rl, .rli, .rln") &&
         !(child as Element).matches("[data-rune-id], [data-rune-part]")
       ) {
         visit(child as Element);
@@ -246,6 +251,9 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
       const font = pen?.measureText("Hg");
       const ascent = font?.fontBoundingBoxAscent;
       const descent = font?.fontBoundingBoxDescent;
+      const set = of.closest<HTMLElement>(".rln");
+      // The spaces of a justified line are not those of the font, so every word gets its place.
+      const spread = set ? Boolean(set.style.wordSpacing) : own.textAlign === "justify";
       const verbatim = own.whiteSpace.startsWith("pre");
       for (const match of node.data.matchAll(/\S+\s*|\s+/g)) {
         range.setStart(node, match.index);
@@ -254,7 +262,7 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
         if (!rect) continue;
         const text = run === undefined || verbatim ? match[0] : match[0].replace(/\s+/g, " ");
         const last = lines.at(-1);
-        if (last?.of === of && Math.abs(rect.top - last.top) < rect.height / 2) {
+        if (!spread && last?.of === of && Math.abs(rect.top - last.top) < rect.height / 2) {
           last.text += text;
           last.right = Math.max(last.right, rect.right);
         } else {
@@ -275,6 +283,11 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
           });
         }
       }
+    }
+    // The hyphen of a divided word is drawn by the stylesheet, so it is not among the words.
+    for (const cut of el.querySelectorAll(".rln-h")) {
+      const end = lines.findLast((l) => cut.contains(l.of));
+      if (end) end.text = `${end.text.trimEnd()}-`;
     }
     // Lines cut off after a number of them end in an ellipsis that is not part of the text.
     if (/^\d+$/.test(style.getPropertyValue("-webkit-line-clamp"))) {

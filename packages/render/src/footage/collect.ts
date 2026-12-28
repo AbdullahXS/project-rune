@@ -28,6 +28,10 @@ export function videoUses(layers: readonly FrameLayer[]): VideoUse[] {
         f.layers.forEach(visit);
       });
     else if (content.type === "particles" && content.from) visit(content.from.layer);
+    else if (content.type === "transition") {
+      if (content.from) visit(content.from);
+      if (content.to) visit(content.to);
+    }
     if (layer.matte) visit(layer.matte.layer);
   };
   layers.forEach(visit);
@@ -36,6 +40,13 @@ export function videoUses(layers: readonly FrameLayer[]): VideoUse[] {
 
 function held(middle: FrameContent, at: FrameContent): FrameContent {
   if (middle.type === "video" && at.type === "video") return middle;
+  if (middle.type === "transition" && at.type === "transition") {
+    return {
+      ...at,
+      from: at.from && holdFootage(middle.from ?? undefined, at.from),
+      to: at.to && holdFootage(middle.to ?? undefined, at.to),
+    };
+  }
   if (middle.type !== "comp" || at.type !== "comp") return at;
   const layers = new Map(middle.frame.layers.map((l) => [l.id, l]));
   return {

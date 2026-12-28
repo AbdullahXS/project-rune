@@ -100,6 +100,8 @@ def document_shas(document: dict[str, Any], *, sources: bool = False) -> set[str
         layers = asset.get("layers")
         if sources and isinstance(layers, dict):
             files += [layers, layers.get("original")]
+        if sources:
+            files.append(asset.get("raw"))
         for file in files:
             if isinstance(file, dict) and isinstance(file.get("sha256"), str):
                 shas.add(file["sha256"])

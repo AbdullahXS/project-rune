@@ -100,7 +100,8 @@ export class Footage {
   }
 
   private async open(assetId: string): Promise<Opened | null> {
-    const blob = await this.host.media?.(assetId);
+    const proxy = await this.host.proxy?.(assetId);
+    const blob = proxy ?? (await this.host.media?.(assetId));
     if (!blob) return null;
     const input = openInput(blob);
     try {
@@ -110,7 +111,8 @@ export class Footage {
       const opened = {
         input,
         track,
-        origin: await startOf(input),
+        // A stand-in's times count from the second 0 of the original.
+        origin: proxy ? 0 : await startOf(input),
         first: await track.getFirstTimestamp(),
         slack: Math.min(0.001, 0.5 / resolution) + 1e-6,
         retag: await retagger(track),
@@ -206,6 +208,8 @@ export class Footage {
       1,
       seen,
       limit / box.width,
+      // A stand-in has no more detail than this.
+      sample.displayWidth / box.width,
       limit / box.height,
       Math.sqrt((at.width * at.height * 4) / (box.width * box.height)),
     );
@@ -251,6 +255,16 @@ export class Footage {
   private drop(decoder: Decoder) {
     this.release(decoder);
     this.decoders = this.decoders.filter((d) => d !== decoder);
+  }
+
+  /** Lets go of every file; the next `prepare` opens them, or their stand-ins, again. */
+  reopen(): void {
+    for (const d of this.decoders) this.release(d);
+    this.decoders = [];
+    this.shown.clear();
+    for (const file of this.opened.values()) file.input.dispose();
+    this.opened.clear();
+    this.files.clear();
   }
 
   /** After a lost graphics context: the textures are gone, the decoders are not. */

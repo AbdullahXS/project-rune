@@ -31,6 +31,8 @@ Leave these empty and the app says "not configured" where they would be used.
 
 `STORAGE_ORIGIN` must be the host in signed links; the page's security policy blocks other hosts.
 
+`AI_ORIGINS` lists the AI services people may use in a browser with a key of their own, by default Anthropic and OpenAI. Requests go from their browser straight to the service; this server sees neither key nor text. Set it to an empty value to allow none.
+
 ## Update
 
 ```bash

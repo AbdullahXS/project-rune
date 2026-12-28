@@ -1,5 +1,7 @@
 import type { RuneDocument } from "@rune/document";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import type { CutTool, Edge } from "./film/cut.ts";
+import type { TrackMark } from "./film/track.ts";
 
 /** What is looked at and picked. None of it is part of the project or of undo. */
 
@@ -37,6 +39,8 @@ export interface ViewState {
   keys: KeyRef[];
   /** Picked objects of the 3D scene shown by the primary layer; the last one is primary. */
   objects: string[];
+  /** The one of them whose points are being edited. */
+  meshEdit: string | null;
   /** Material of that scene shown in the inspector; null shows the picked object. */
   material: string | null;
   /** What dragging a picked object's handles does. */
@@ -50,6 +54,18 @@ export interface ViewState {
   /** Mask or shape path being edited on the stage. */
   pathEdit: PropRef | null;
   open: Record<string, Shown | undefined>;
+  /** Cutting tool in hand, the edge its keys move, and the frames of a drag under way. */
+  cut: CutTool;
+  cutEdge: Edge;
+  cutBy: number | null;
+  /** The curve editor shows speeds instead of values. */
+  speeds: boolean;
+  /** The point of footage being picked for tracking. */
+  track: TrackMark | null;
+  /** The scopes are open. */
+  scopes: boolean;
+  /** Number of the subtitle being worked on, in the primary layer. */
+  cue: number | null;
   /** Timeline zoom in pixels per second; 0 means fit the width. */
   pps: number;
   /** Time at the left edge of the timeline. */
@@ -97,6 +113,7 @@ export function createViewStore(compositionId: string): ViewStore {
     layers: [],
     keys: [],
     objects: [],
+    meshEdit: null,
     material: null,
     tool: "move",
     orbit: null,
@@ -104,6 +121,13 @@ export function createViewStore(compositionId: string): ViewStore {
     point: null,
     pathEdit: null,
     open: {},
+    cut: "select",
+    cutEdge: "end",
+    cutBy: null,
+    speeds: false,
+    track: null,
+    scopes: false,
+    cue: null,
     pps: 0,
     left: 0,
     work: null,
@@ -125,7 +149,9 @@ export function createViewStore(compositionId: string): ViewStore {
       const { pathEdit, keys, props, layers: before } = get();
       set({
         layers,
-        ...(layers.at(-1) === before.at(-1) ? {} : { objects: [], material: null, orbit: null }),
+        ...(layers.at(-1) === before.at(-1)
+          ? {}
+          : { objects: [], meshEdit: null, material: null, orbit: null, cue: null }),
         keys: keys.filter((k) => layers.includes(k.layerId)),
         props: props.filter((p) => layers.includes(p.layerId)),
         ...(pathEdit && !layers.includes(pathEdit.layerId) && { pathEdit: null, point: null }),

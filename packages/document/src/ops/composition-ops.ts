@@ -136,6 +136,7 @@ export const layerRemove = defineOp({
     for (const l of Object.values(comp.layers)) {
       if (l.parentId && gone.has(l.parentId)) delete l.parentId;
       if (l.matte && gone.has(l.matte.layerId)) delete l.matte;
+      if (l.transitionIn?.from && gone.has(l.transitionIn.from)) delete l.transitionIn;
       releaseSources(l, gone);
     }
   },
@@ -173,6 +174,8 @@ const ROOTS = [
   "blend",
   "matte",
   "motionBlur",
+  "transitionIn",
+  "transitionOut",
   "transform",
   "props",
   "masks",

@@ -1,4 +1,12 @@
 import { z } from "zod";
+import { releaseBoxes, spreadTextStyle } from "../editorial/flows.ts";
+import {
+  type Bindings,
+  BindingsSchema,
+  type Interactions,
+  InteractionsSchema,
+} from "../schema/interactions.ts";
+import { type ModeChoice, ModeChoiceSchema } from "../schema/modes.ts";
 import type { A11y, RuneNode } from "../schema/nodes.ts";
 import {
   A11ySchema,
@@ -33,6 +41,7 @@ import {
   plainCopy,
   subtreeIds,
 } from "./core.ts";
+import { copyLinks } from "./editorial-ops.ts";
 
 /** Upper bound on nodes created by a single insert/duplicate. */
 export const MAX_SUBTREE_NODES = 2000;
@@ -48,6 +57,9 @@ export interface NodeSpec {
   motion?: MotionSpec;
   a11y?: A11y;
   hidden?: boolean;
+  modes?: ModeChoice;
+  interactions?: Interactions;
+  bind?: Bindings;
   children?: NodeSpec[];
 }
 
@@ -67,6 +79,9 @@ export const NodeSpecSchema: z.ZodType<NodeSpec> = z.lazy(() =>
     motion: MotionSpecSchema.optional(),
     a11y: A11ySchema.optional(),
     hidden: z.boolean().optional(),
+    modes: ModeChoiceSchema.optional(),
+    interactions: InteractionsSchema.optional(),
+    bind: BindingsSchema.optional(),
     children: z.array(NodeSpecSchema).max(500).optional(),
   }),
 );
@@ -105,6 +120,9 @@ function buildSubtree(
     ...(spec.hidden && { hidden: true }),
     ...(spec.motion && { motion: structuredClone(spec.motion) }),
     ...(spec.a11y && { a11y: structuredClone(spec.a11y) }),
+    ...(spec.modes && { modes: { ...spec.modes } }),
+    ...(spec.interactions && { interactions: structuredClone(spec.interactions) }),
+    ...(spec.bind && { bind: structuredClone(spec.bind) }),
   } as RuneNode;
   assertValidNode(draft, node);
   draft.nodes[id] = node;
@@ -154,6 +172,7 @@ export const nodeDelete = defineOp({
     assertEditable(draft, node.id, ctx, "subtree");
     const parent = getNode(draft, node.parentId);
     const ids = subtreeIds(draft, node.id);
+    releaseBoxes(draft, ids);
     parent.children.splice(parent.children.indexOf(node.id), 1);
     for (const id of ids) delete draft.nodes[id];
   },
@@ -237,6 +256,7 @@ export const nodeDuplicate = defineOp({
     };
     const copyId = clone(original.id, parent.id, p.newId);
     parent.children.splice(parent.children.indexOf(original.id) + 1, 0, copyId);
+    copyLinks(draft, original.id, copyId, ctx);
   },
 });
 
@@ -301,6 +321,7 @@ export const nodeUpdateStyle = defineOp({
     if (p.set) Object.assign(props, structuredClone(p.set));
     for (const key of p.unset ?? []) delete props[key];
     if (p.target !== "base" && Object.keys(props).length === 0) delete style[p.target];
+    spreadTextStyle(draft, node.id, [...Object.keys(p.set ?? {}), ...(p.unset ?? [])]);
     assertValidNode(draft, node);
   },
 });

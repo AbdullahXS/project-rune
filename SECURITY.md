@@ -18,7 +18,7 @@ Rune is in alpha. Security fixes go into the `main` branch and the next alpha ve
 
 ## Scope and trust model
 
-- **AI output is untrusted.** Model responses are validated against the document schema before they are applied. Reports of schema bypasses or injected content reaching the document are in scope.
+- **AI output is untrusted.** Model responses are checked against a fixed form, and Rune writes the document operations itself. Reports of schema bypasses or injected content reaching the document are in scope.
 - **Uploads are untrusted.** Images, fonts, and other assets are validated and stored through the asset pipeline. Reports of malicious file handling are in scope.
 - **Imported projects are untrusted.** Documents imported from files or other sources are validated and migrated before use.
 - **Authentication and sessions** (self-hosted, argon2id password hashing, JWT with rotating refresh tokens) are in scope.

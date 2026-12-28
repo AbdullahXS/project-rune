@@ -1,7 +1,13 @@
 import { writeJpeg } from "@rune/print";
 import { Zip, ZipPassThrough } from "fflate";
-import { ExportError, type ExportQuality, type ExportRequest, SCENE_SAMPLES } from "../types.ts";
-import { openSession, readFrame, type Session, yieldToPage } from "./common.ts";
+import {
+  ExportError,
+  type ExportQuality,
+  type ExportRequest,
+  SCENE_SAMPLES,
+  type TraceOptions,
+} from "../types.ts";
+import { openSession, readFrame, type Session, type Tracing, yieldToPage } from "./common.ts";
 import { encodePng } from "./png.ts";
 import { noise } from "./yuv.ts";
 
@@ -30,6 +36,10 @@ type StillRequest = ExportRequest & {
   image?: StillType;
   /** 1 to 100, for JPEG and WebP. */
   imageQuality?: number;
+  /** Follows light paths in 3D scenes: slower, and truer to light. */
+  traced?: TraceOptions;
+  /** What a ray-traced picture looks like so far. The receiver closes it. */
+  onPreview?(picture: ImageBitmap): void;
 };
 
 const EXTENSION: Record<StillType, string> = { png: "png", jpeg: "jpg", webp: "webp" };
@@ -40,7 +50,14 @@ export async function frameRaster(
   request: StillRequest,
   time: number,
   transparent: boolean,
+  onProgress?: (share: number) => void,
 ) {
+  const { traced, onPreview } = request;
+  const tracing: Tracing | undefined = traced && {
+    ...traced,
+    ...(onProgress && { onProgress }),
+    ...(onPreview && { onPreview }),
+  };
   const pixels = await readFrame(
     session,
     request.compositionId,
@@ -48,6 +65,7 @@ export async function frameRaster(
     time,
     transparent,
     SCENE_SAMPLES[request.quality ?? "high"],
+    tracing,
   );
   const { width, height } = session;
   return { width, height, data: toBytes(pixels, width, transparent) };
@@ -74,10 +92,11 @@ async function frameBytes(
   request: StillRequest,
   time: number,
   transparent: boolean,
+  onShare?: (share: number) => void,
 ) {
   const type = request.image ?? "png";
   // JPEG has no see-through.
-  const raster = await frameRaster(session, request, time, transparent && type !== "jpeg");
+  const raster = await frameRaster(session, request, time, transparent && type !== "jpeg", onShare);
   if (type === "png") return encodePng(raster.data, raster.width, raster.height);
   const quality = request.imageQuality ?? 92;
   return type === "jpeg" ? writeJpeg(raster, { quality }) : encodeWebp(raster, quality);
@@ -88,7 +107,9 @@ export async function exportPicture(
 ): Promise<Blob> {
   const session = await openSession(request, false);
   try {
-    const bytes = await frameBytes(session, request, request.time, request.transparent);
+    const bytes = await frameBytes(session, request, request.time, request.transparent, (share) =>
+      request.onProgress?.(share, 1),
+    );
     request.onProgress?.(1, 1);
     return new Blob([bytes as BlobPart], { type: `image/${request.image ?? "png"}` });
   } finally {
@@ -116,7 +137,10 @@ export async function exportSequence(
       const extension = EXTENSION[request.image ?? "png"];
       const file = new ZipPassThrough(`frame_${String(n).padStart(digits, "0")}.${extension}`);
       zip.add(file);
-      file.push(await frameBytes(session, request, time, request.transparent), true);
+      const bytes = await frameBytes(session, request, time, request.transparent, (share) =>
+        request.onProgress?.(n + share, session.frames),
+      );
+      file.push(bytes, true);
       if (failure) break;
       request.onProgress?.(n + 1, session.frames);
       await yieldToPage();

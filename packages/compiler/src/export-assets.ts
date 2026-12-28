@@ -1,4 +1,5 @@
 import { type RuneDocument, styleAssetIds } from "@rune/document";
+import { composeDocument } from "./editorial/compose.ts";
 
 export interface ExportAsset {
   bytes: Uint8Array;
@@ -31,7 +32,8 @@ export function hashBytes(bytes: Uint8Array): string {
 }
 
 /** Asset ids the given nodes (and font tokens and social images) actually use. */
-export function referencedAssets(doc: RuneDocument, nodeIds: readonly string[]): Set<string> {
+export function referencedAssets(source: RuneDocument, nodeIds: readonly string[]): Set<string> {
+  const doc = composeDocument(source);
   const out = new Set<string>();
   const add = (id: string | null | undefined) => {
     if (id) out.add(id);
@@ -41,7 +43,10 @@ export function referencedAssets(doc: RuneDocument, nodeIds: readonly string[]):
     if (!node) continue;
     if (node.type === "image") add(node.props.assetId);
     if (node.type === "instance") {
-      for (const o of Object.values(node.props.overrides ?? {})) add(o.assetId);
+      for (const o of Object.values(node.props.overrides ?? {})) {
+        add(o.assetId);
+        for (const part of Object.values(o.parts ?? {})) add(part.assetId);
+      }
     }
     for (const style of Object.values(node.style)) for (const id of styleAssetIds(style)) add(id);
   }

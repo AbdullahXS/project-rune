@@ -128,3 +128,18 @@ describe("where a file is used", () => {
     expect(failCode(drawn, swap({ withId: "a_vec00000001" }))).toBe("INVALID_TARGET");
   });
 });
+
+it("counts the mask of an adjusted picture, which stays when files are exchanged", () => {
+  const CUT = "a_cut00000001";
+  const doc = mustCommit(project(), [
+    {
+      type: "asset.add",
+      params: {
+        asset: picture(CUT, { edit: { source: NEW, adjust: { mask: { asset: OLD } } } }),
+      },
+    },
+  ]);
+  expect(keys(assetUses(doc, OLD))).toContain(`source:${CUT}`);
+  const cut = mustCommit(doc, swap()).assets[CUT];
+  expect(cut?.kind === "image" && cut.edit?.adjust.mask).toEqual({ asset: OLD });
+});

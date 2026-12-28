@@ -42,6 +42,7 @@ const TYPE_NAMES: Record<LayerType, string> = {
   scene: "3D scene",
   particles: "Particles",
   fluid: "Smoke",
+  captions: "Subtitles",
   adjustment: "Adjustment",
   null: "Controller",
 };
@@ -119,6 +120,19 @@ const DEFAULT_LAYER_PROPS: { [T in LayerType]: Partial<LayerProps<T>> } = {
       glow: { v: 0 },
     },
   },
+  captions: {
+    cues: [],
+    offset: 0,
+    burn: true,
+    font: { token: "font.body" },
+    weight: 600,
+    size: 48,
+    leading: 1.25,
+    align: "center",
+    width: 1600,
+    fill: "#ffffff",
+    outline: { color: "#000000", width: 4 },
+  },
   adjustment: {},
   null: {},
 };
@@ -169,6 +183,7 @@ export function createEffect<T extends EffectType>(
 ): EffectOf<T> {
   const defaults: Record<string, unknown> = {};
   for (const [key, spec] of Object.entries(EFFECTS[type].params)) {
+    if (spec.kind === "asset") continue;
     if (spec.kind === "choice") defaults[key] = spec.default;
     else if (spec.kind === "curve") {
       defaults[key] = [
@@ -255,6 +270,8 @@ export function copyLayers(layers: readonly Layer[], ids: IdFactory = createId):
     layer.id = map.get(source.id) as string;
     if (layer.parentId) layer.parentId = map.get(layer.parentId) ?? layer.parentId;
     if (layer.matte) layer.matte.layerId = map.get(layer.matte.layerId) ?? layer.matte.layerId;
+    const { transitionIn } = layer;
+    if (transitionIn?.from) transitionIn.from = map.get(transitionIn.from) ?? transitionIn.from;
     for (const mask of layer.masks) mask.id = ids("m");
     for (const effect of layer.effects as Effect[]) effect.id = ids("e");
     if (layer.type === "text") for (const a of layer.props.animators ?? []) a.id = ids("x");
@@ -310,10 +327,17 @@ export function compositionContents(doc: RuneDocument, compositionId: string): C
       if (!layer) continue;
       visitTokenRefs([layer.props, layer.effects], (ref) => tokens.add(ref.token));
       if ("assetId" in layer.props) assets.add(layer.props.assetId);
+      for (const fx of layer.effects)
+        if (fx.type === "look" && fx.params.lut) assets.add(fx.params.lut);
       if (layer.type === "particles" && layer.props.look.kind === "asset") {
         for (const asset of layer.props.look.assetIds) assets.add(asset);
       }
       if (layer.type === "text") texts.push({ compositionId: id, layerId, text: layer.props.text });
+      if (layer.type === "captions" && layer.props.cues.length) {
+        // Their letters decide which parts of a font are needed.
+        const text = layer.props.cues.map((c) => c.text).join("\n");
+        texts.push({ compositionId: id, layerId, text });
+      }
       if (layer.type === "comp") visit(layer.props.compId);
       if (layer.type === "scene") visitScene(layer.props.sceneId);
     }
