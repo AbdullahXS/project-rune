@@ -44,6 +44,10 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - Words and icons stand on one line in every button, list and menu.
 - Dropdowns, search fields, switches, tick boxes and windows look the same everywhere.
 
+### Faster
+- **Saving a large design to the server** takes a moment instead of seconds, and no longer holds up everyone else who works there.
+- **Smoother 3D bodies** by subdivision appear in less than half the time.
+
 ## [0.3.0-alpha.1]
 ### Added
 - **RAW photos:** open DNG and the files of common cameras, develop them and change your mind at any time.

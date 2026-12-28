@@ -41,7 +41,8 @@ function once(mesh: Mesh, smoothly: boolean): Mesh {
     const t = twin[h]!;
     if (t >= 0 && t < h) continue;
     const o = edgeId[h]! * 3;
-    const [a, b] = [corners[h]! * 3, corners[nextOf(h)]! * 3];
+    const a = corners[h]! * 3;
+    const b = corners[nextOf(h)]! * 3;
     const soft = smoothly && !line(h);
     const f = (facePoint + faceOf[h]!) * 3;
     const g = soft ? (facePoint + faceOf[t]!) * 3 : 0;
@@ -52,19 +53,22 @@ function once(mesh: Mesh, smoothly: boolean): Mesh {
   }
   if (!smoothly) out.set(points, 0);
   else {
+    const fan: number[] = [];
+    const ends: number[] = [];
     for (let p = 0; p < pointCount; p++) {
-      const fan = mesh.around(p);
+      const n = fanOf(mesh, p, fan);
+      const lines = lineEnds(mesh, fan, n, ends);
       const o = p * 3;
-      const ends = lineEnds(mesh, fan, line);
-      const n = fan.length;
       for (let k = 0; k < 3; k++) {
         const v = points[o + k]!;
-        if (ends.length > 2) out[o + k] = v;
-        else if (ends.length === 2) {
+        if (lines > 2) out[o + k] = v;
+        else if (lines === 2) {
           out[o + k] = (6 * v + points[ends[0]! * 3 + k]! + points[ends[1]! * 3 + k]!) / 8;
         } else {
-          let [q, r] = [0, 0];
-          for (const h of fan) {
+          let q = 0;
+          let r = 0;
+          for (let i = 0; i < n; i++) {
+            const h = fan[i]!;
             q += out[(facePoint + faceOf[h]!) * 3 + k]!;
             r += (v + points[corners[nextOf(h)]! * 3 + k]!) / 2;
           }
@@ -76,12 +80,16 @@ function once(mesh: Mesh, smoothly: boolean): Mesh {
 
   // The quad of corner `h`: old point, middle of its edge, middle of the face, middle of the edge before.
   const count = cornerCount * 4;
+  const quads = new Uint32Array(cornerCount + 1);
+  for (let i = 0; i <= cornerCount; i++) quads[i] = i * 4;
+  const quadOf = new Uint32Array(count);
+  for (let i = 0; i < count; i++) quadOf[i] = i >> 2;
   const next = {
     points: out,
-    starts: Uint32Array.from({ length: cornerCount + 1 }, (_, i) => i * 4),
+    starts: quads,
     corners: new Uint32Array(count),
     twin: new Int32Array(count),
-    faceOf: Uint32Array.from({ length: count }, (_, i) => i >> 2),
+    faceOf: quadOf,
     fan: new Uint32Array(total),
     uv: mesh.uv ? new Float32Array(count * 2) : null,
     marks: new Uint8Array(count),
@@ -99,8 +107,10 @@ function once(mesh: Mesh, smoothly: boolean): Mesh {
   }
   for (let h = 0; h < cornerCount; h++) {
     const f = faceOf[h]!;
-    const [n, p] = [nextOf(h), prevOf(h)];
-    const [t, s] = [twin[h]!, twin[p]!];
+    const n = nextOf(h);
+    const p = prevOf(h);
+    const t = twin[h]!;
+    const s = twin[p]!;
     const q = h * 4;
     next.corners[q] = corners[h]!;
     next.corners[q + 1] = edgeId[h]!;
@@ -122,8 +132,10 @@ function once(mesh: Mesh, smoothly: boolean): Mesh {
     if (h === starts[f]) next.fan[facePoint + f] = q + 2;
     if (next.uv && mesh.uv && uvMiddle) {
       const uv = mesh.uv;
-      for (const c of [0, 1]) {
-        const [a, b, d] = [uv[h * 2 + c]!, uv[n * 2 + c]!, uv[p * 2 + c]!];
+      for (let c = 0; c < 2; c++) {
+        const a = uv[h * 2 + c]!;
+        const b = uv[n * 2 + c]!;
+        const d = uv[p * 2 + c]!;
         next.uv[q * 2 + c] = a;
         next.uv[q * 2 + 2 + c] = (a + b) / 2;
         next.uv[q * 2 + 4 + c] = uvMiddle[f * 2 + c]!;
@@ -134,16 +146,31 @@ function once(mesh: Mesh, smoothly: boolean): Mesh {
   return new Mesh(next);
 }
 
-/** Other ends of the lines that meet in a point. */
-function lineEnds(mesh: Mesh, fan: readonly number[], line: (h: number) => boolean): number[] {
-  const out: number[] = [];
-  for (const h of fan) {
-    if (line(h)) out.push(mesh.to(h));
+// A fine mesh has millions of points, so both of these fill a list that is used again for each point.
+
+/** Like `mesh.around`: writes the half-edges around a point to the front of `fan`, and says how many. */
+function fanOf(mesh: Mesh, point: number, fan: number[]): number {
+  const first = mesh.fan[point]!;
+  let n = 0;
+  let h = first;
+  do {
+    fan[n++] = h;
+    h = mesh.twin[mesh.prev(h)]!;
+  } while (h >= 0 && h !== first);
+  return n;
+}
+
+/** Writes the other ends of the lines that meet in a point to the front of `ends`, and says how many. */
+function lineEnds(mesh: Mesh, fan: readonly number[], n: number, ends: number[]): number {
+  let lines = 0;
+  for (let i = 0; i < n; i++) {
+    const h = fan[i]!;
+    if (mesh.twin[h]! < 0 || (mesh.marks[h]! & SHARP) !== 0) ends[lines++] = mesh.to(h);
     // The last edge of an open fan only shows as the one before.
     const back = mesh.prev(h);
-    if (mesh.twin[back]! < 0) out.push(mesh.from(back));
+    if (mesh.twin[back]! < 0) ends[lines++] = mesh.from(back);
   }
-  return out;
+  return lines;
 }
 
 /**
@@ -151,22 +178,23 @@ function lineEnds(mesh: Mesh, fan: readonly number[], line: (h: number) => boole
  * surface (Halstead, Kass, DeRose 1993).
  */
 function toLimit(mesh: Mesh): Mesh {
-  const line = (h: number) => mesh.twin[h]! < 0 || (mesh.marks[h]! & SHARP) !== 0;
-  const out = new Float64Array(mesh.points.length);
-  for (let p = 0; p < mesh.pointCount; p++) {
-    const fan = mesh.around(p);
-    const v = mesh.point(p);
-    const ends = lineEnds(mesh, fan, line);
-    const n = fan.length;
+  const { points, pointCount } = mesh;
+  const out = new Float64Array(points.length);
+  const fan: number[] = [];
+  const ends: number[] = [];
+  for (let p = 0; p < pointCount; p++) {
+    const n = fanOf(mesh, p, fan);
+    const lines = lineEnds(mesh, fan, n, ends);
     for (let k = 0; k < 3; k++) {
-      let to = v[k]!;
-      if (ends.length === 2) {
-        to = (4 * to + mesh.points[ends[0]! * 3 + k]! + mesh.points[ends[1]! * 3 + k]!) / 6;
-      } else if (ends.length < 2 && n >= 3) {
+      let to = points[p * 3 + k]!;
+      if (lines === 2) {
+        to = (4 * to + points[ends[0]! * 3 + k]! + points[ends[1]! * 3 + k]!) / 6;
+      } else if (lines < 2 && n >= 3) {
         let sum = n * n * to;
-        for (const h of fan) {
-          sum += 4 * mesh.points[mesh.to(h) * 3 + k]!;
-          sum += mesh.points[mesh.to(mesh.next(h)) * 3 + k]!;
+        for (let i = 0; i < n; i++) {
+          const h = fan[i]!;
+          sum += 4 * points[mesh.to(h) * 3 + k]!;
+          sum += points[mesh.to(mesh.next(h)) * 3 + k]!;
         }
         to = sum / (n * (n + 5));
       }

@@ -26,6 +26,8 @@ const PYTHON = {
 };
 /** Only for keeping Rune's own files in S3, which the service never does. */
 const LEFT_OUT = ["boto3", "s3transfer"];
+/** Packages whose authors forgot the licence text in the package: it is kept here, from their source. */
+const LICENCE_MISSING = { jsonschema_rs: "jsonschema_rs.txt" };
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const backend = join(root, "backend");
@@ -102,6 +104,10 @@ const lacking = readdirSync(out, { recursive: true, withFileTypes: true })
 if (lacking.length)
   throw new Error(`These need msvcp140.dll, which must then be added here: ${lacking.join(", ")}`);
 
+for (const [name, file] of Object.entries(LICENCE_MISSING))
+  for (const folder of readdirSync(site))
+    if (folder.startsWith(`${name}-`) && folder.endsWith(".dist-info"))
+      cpSync(join(root, "apps/desktop/licences", file), join(site, folder, "LICENSE"));
 requireLicences();
 run(join(python, "python.exe"), [join(root, "apps/desktop/scripts/pack-service.py"), out]);
 run(join(python, "python.exe"), ["-c", "import app.local, app.main, pgserver, uvicorn"]);

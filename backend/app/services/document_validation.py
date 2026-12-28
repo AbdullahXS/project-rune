@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from jsonschema import Draft202012Validator
+from jsonschema_rs import Draft202012Validator
 
 from app.core.errors import AppError
 
@@ -21,9 +21,9 @@ MAX_ISSUES = 25
 
 @lru_cache(maxsize=1)
 def _validator() -> Draft202012Validator:
-    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    Draft202012Validator.check_schema(schema)
-    return Draft202012Validator(schema)
+    # Compiled, because this runs at every save: in Python alone it took seconds for a large design,
+    # and the server answered nobody else meanwhile.
+    return Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
 
 
 def validate_document(doc: Any) -> list[dict[str, str]]:
@@ -33,13 +33,16 @@ def validate_document(doc: Any) -> list[dict[str, str]]:
     version = doc.get("schemaVersion")
     if version not in SUPPORTED_SCHEMA_VERSIONS or isinstance(version, bool):
         return [{"path": "/schemaVersion", "message": f"unsupported schemaVersion: {version!r}"}]
-    issues: list[dict[str, str]] = []
-    for err in sorted(_validator().iter_errors(doc), key=lambda e: list(map(str, e.path))):
-        path = "/" + "/".join(str(p) for p in err.absolute_path)
-        issues.append({"path": path, "message": err.message[:200]})
-        if len(issues) >= MAX_ISSUES:
-            break
-    return issues
+    try:
+        found = [
+            (list(map(str, e.instance_path)), e.message) for e in _validator().iter_errors(doc)
+        ]
+    except ValueError as error:  # Nested deeper than any design.
+        return [{"path": "", "message": str(error)[:200]}]
+    return [
+        {"path": "/" + "/".join(path), "message": message[:200]}
+        for path, message in sorted(found)[:MAX_ISSUES]
+    ]
 
 
 def ensure_valid_document(doc: Any, max_bytes: int) -> int:

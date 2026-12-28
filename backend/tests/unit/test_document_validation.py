@@ -1,5 +1,6 @@
 import copy
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -104,6 +105,42 @@ def test_ensure_valid_raises_422_and_413():
         ensure_valid_document(_doc(), 100)
     assert e2.value.status_code == 413
     assert ensure_valid_document(_doc(), 10_000_000) == 1
+
+
+def test_link_with_a_line_break_rejected():
+    # The editor's own rules end at the end of the text, not before a last line break.
+    d = _doc()
+    _add_link(d, "https://example.com\n")
+    assert validate_document(d)
+
+
+def test_far_too_deep_is_invalid_not_a_crash():
+    d = _doc()
+    deep: list = []
+    for _ in range(900):
+        deep = [deep]
+    d["nodes"][_root_id(d)]["name"] = deep
+    assert validate_document(d)
+
+
+def test_a_large_design_is_checked_at_once():
+    d = _doc()
+    root = _root_id(d)
+    for i in range(5000):
+        key = f"n_{i:012d}"
+        d["nodes"][key] = {
+            "id": key,
+            "type": "link",
+            "parentId": root,
+            "children": [],
+            "props": {"text": "x", "href": "https://example.com"},
+            "style": {"base": {}},
+        }
+    validate_document(d)  # Builds the check, which happens once.
+    start = time.perf_counter()
+    assert validate_document(d) == []
+    # Takes about 10 ms. A minute before the check was compiled.
+    assert time.perf_counter() - start < 1
 
 
 def test_schema_file_is_json():
