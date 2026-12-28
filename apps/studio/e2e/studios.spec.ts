@@ -10,8 +10,10 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+/** On a website these panels are behind "More panels". */
 const openPanel = async (page: Page, name: string) => {
-  await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("button", { name: "More panels" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
   const panel = page.getByRole("dialog", { name });
   await expect(panel).toBeVisible();
   return panel;

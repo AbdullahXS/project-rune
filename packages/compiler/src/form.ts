@@ -5,12 +5,12 @@ import { type ElementNode, element } from "@rune/graphics";
 export const FORM_CLASS = "rfm";
 
 export const FORM_PRELUDE = [
-  ".rfm{display:flex;flex-direction:column;align-items:stretch;gap:12px}",
-  ".rfm label{display:flex;flex-direction:column;gap:4px}",
+  ".rfm{display:flex;flex-direction:column;align-items:stretch;gap:16px}",
+  ".rfm label{display:flex;flex-direction:column;gap:6px}",
   ".rfm label.rfc{flex-direction:row;align-items:center;gap:8px}",
-  ".rfm input,.rfm textarea,.rfm button{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:8px 10px;box-sizing:border-box}",
+  ".rfm input,.rfm textarea,.rfm button{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 50%,transparent);border-radius:8px;padding:10px 12px;box-sizing:border-box}",
   ".rfm textarea{min-height:96px;resize:vertical}",
-  ".rfm button{align-self:flex-start;padding:10px 18px;cursor:pointer}",
+  ".rfm button{align-self:flex-start;padding:10px 20px;font-weight:600;background:color-mix(in srgb,currentColor 10%,transparent);cursor:pointer}",
 ];
 
 const INPUT = { text: "text", email: "email", check: "checkbox" } as const;

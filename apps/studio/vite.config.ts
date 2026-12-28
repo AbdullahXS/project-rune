@@ -24,6 +24,11 @@ export default defineConfig({
       },
     },
   },
+  // Development only: what workers need is prepared at the start. Found later, it makes the page load
+  // again in the middle of the work.
+  optimizeDeps: {
+    entries: ["index.html", "src/**/*.worker.ts", "../../packages/*/src/**/*.worker.ts"],
+  },
   // The licences of everything in the bundle, beside it.
   build: { license: { fileName: "licenses.md" } },
   test: {

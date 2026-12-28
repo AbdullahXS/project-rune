@@ -161,6 +161,9 @@ export function insertNode(
     label?: string;
     /** More properties of the new element, such as a form of a frame. */
     props?: Record<string, unknown>;
+    name?: string;
+    /** Style of its own; its height then follows from what is in it. */
+    base?: Record<string, unknown>;
   } = {},
 ): string | null {
   const state = store.getState();
@@ -203,8 +206,14 @@ export function insertNode(
   } else if (sized && (kind === "frame" || kind === "section")) {
     base.minHeight = Math.round(size.h);
   }
+  if (options.base) {
+    delete base.height;
+    delete base.minHeight;
+    Object.assign(base, options.base);
+  }
   const node: NodeSpec = {
     ...spec,
+    ...(options.name && { name: options.name }),
     ...(options.props && { props: { ...spec.props, ...options.props } as never }),
     id,
     style: { base: base as never },

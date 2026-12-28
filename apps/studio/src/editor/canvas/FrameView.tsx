@@ -3,6 +3,7 @@
 import {
   compilePageCss,
   EDITORIAL_PRELUDE,
+  FORM_PRELUDE,
   googleFontsHref,
   nodeClass,
   pageDirection,
@@ -141,7 +142,11 @@ export const FrameView = memo(function FrameView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: generation re-runs this after the shell is rewritten
   useLayoutEffect(() => {
     if (!frameDoc) return;
-    upsert(frameDoc, "style", "rune-css").textContent = [baseCss, ...EDITORIAL_PRELUDE].join("\n");
+    upsert(frameDoc, "style", "rune-css").textContent = [
+      baseCss,
+      ...EDITORIAL_PRELUDE,
+      ...FORM_PRELUDE,
+    ].join("\n");
     upsert(frameDoc, "style", "rune-canvas").textContent = CANVAS_OVERRIDES + sizeCss;
     frameDoc.body.className = bodyClass;
     frameDoc.body.dir = bodyDir ?? "";
