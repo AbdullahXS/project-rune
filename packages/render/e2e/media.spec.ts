@@ -613,7 +613,8 @@ test("every kind of file is recognised from its bytes and measured", async () =>
   }
   await page.evaluate(() => {
     window.media.put("p_text", "not a film at all, just words that go on for a while");
-    window.media.truncate("p_mp4", "p_cut", 0.3);
+    // Without sound, so that every browser can make the whole one.
+    window.media.truncate("p_mov", "p_cut", 0.3);
   });
   const text = await page.evaluate(() => window.media.probe("p_text"));
   expect.soft(text).toHaveProperty("error");
@@ -703,7 +704,8 @@ for (const change of [false, true]) {
     await make("v_crash", {
       container: "mp4",
       video: { codec: "avc", times: steady(30, 180) },
-      sound: { codec: "aac", seconds: 6, clicks: [1, 5] },
+      // Not every browser can make AAC.
+      sound: { codec: "opus", seconds: 6, clicks: [1, 5] },
     });
     const comp = stage([media("video", "v_crash")], { fps: 30, duration: 6 });
     const doc = scene(comp, { v_crash: { kind: "video", duration: 6, fps: 30, hasAudio: true } });

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { canvas, createProject, insertSection, PATTERNS } from "./helpers.ts";
+import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
 
 const PAYLOAD =
   '<script>window.__pwned=1;alert("xss")</script><img src=x onerror="window.__pwned=2">';
@@ -25,7 +25,7 @@ test("script text from the inspector renders as inert text", async ({ page }) =>
   ).toBeUndefined();
 
   // It survives a reload as text, too.
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await waitSaved(page);
   await page.reload();
   await expect(frame.locator("h1").first()).toHaveText(PAYLOAD);
   await expect(frame.locator("script")).toHaveCount(0);
@@ -37,7 +37,7 @@ test("script typed during inline edit never becomes an element or runs", async (
   const frame = canvas(page);
   const h1 = frame.locator("h1").first();
   await h1.dblclick();
-  await page.keyboard.press("Control+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("<script>window.__pwned=1</script>Hi", { delay: 5 });
   await page.keyboard.press("Enter");
   await expect(frame.locator("[data-rune-editing]")).toHaveCount(0);

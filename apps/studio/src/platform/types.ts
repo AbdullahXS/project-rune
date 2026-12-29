@@ -34,6 +34,8 @@ export interface ProjectSummary {
   cloud?: CloudLink;
   /** Another one each time a version from the cloud takes the place of the stored one. */
   copy?: string;
+  /** The open editor that wrote it last, when it was one. */
+  by?: string;
 }
 
 /**
@@ -209,6 +211,8 @@ export interface PlatformAdapter {
         cloud?: CloudLink | null;
         when?: (stored: ProjectSummary | undefined) => boolean;
         updatedAt?: string;
+        /** Which open editor writes. */
+        by?: string;
       },
     ): Promise<boolean>;
     getSummary(id: string): Promise<ProjectSummary | undefined>;

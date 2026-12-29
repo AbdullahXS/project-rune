@@ -19,6 +19,7 @@ const idle = { phase: "idle" };
 const session = { status: "signedIn" };
 vi.mock("../../sync/hooks.ts", () => ({
   useSession: () => session,
+  useLinks: () => 0,
   useSyncStatus: () => idle,
 }));
 vi.mock("../../sync/instance.ts", () => ({

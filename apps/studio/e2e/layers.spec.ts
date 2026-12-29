@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { BUILT, expect, NEEDS_SOURCES, test } from "./fixtures.ts";
 import { advancedMode, canvas, createProject, insertSection, PATTERNS } from "./helpers.ts";
 
 const topRow = (page: Page, name: string) =>
@@ -46,7 +46,8 @@ test("dragging a section in the layer tree reorders the page", async ({ page }) 
   await expect(features).toBeVisible();
 
   // Drop Features on the top edge of Header: it becomes the first section.
-  await features.dragTo(header, { targetPosition: { x: 40, y: 2 } });
+  // In steps, as a hand does it: a single jump gives WebKit no time to say where the drop goes.
+  await features.dragTo(header, { targetPosition: { x: 40, y: 2 }, steps: 10 });
   await expect.poll(() => order(page)).toEqual([before[2], before[0], before[1]]);
 });
 
@@ -121,6 +122,7 @@ test("hide and lock from the row menu", async ({ page }) => {
 });
 
 test("a list of 2,000 layers draws only those in sight", async ({ page }) => {
+  test.skip(BUILT, NEEDS_SOURCES);
   test.setTimeout(120_000);
   await page.goto("/");
   const { id, nodes } = await page.evaluate(async () => {

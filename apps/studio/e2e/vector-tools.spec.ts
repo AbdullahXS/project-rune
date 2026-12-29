@@ -144,7 +144,9 @@ test("pencil: a hand-drawn line becomes a smooth one with few points; simplify g
   await page.screenshot({ path: `${SHOTS}/tool-pencil.png` });
 
   await editor.locator(".ct-head").getByRole("button", { name: "Path", exact: true }).click();
-  await amount(page, "Simplify").fill("90");
+  // All the way: the pointer comes in whole pixels in Firefox and Safari, and the pencil's line then
+  // already has as few points as 90 % would leave.
+  await amount(page, "Simplify").fill("100");
   await expect.poll(async () => (await line.getAttribute("d"))!.length).toBeLessThan(d.length);
   const [x, , width] = await art.box();
   near([x!, width!], [0, 160], 3);
@@ -230,7 +232,7 @@ test("divide: overlapping shapes fall into pieces of their own", async ({ page }
     [210, 140],
   ]);
   await expect(layers).toHaveCount(2);
-  await surface.press("Control+a");
+  await surface.press("ControlOrMeta+a");
   await editor.getByRole("button", { name: "Divide" }).click();
   await expect(layers).toHaveCount(3);
   await surface.press("Escape");

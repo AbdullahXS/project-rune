@@ -29,13 +29,17 @@ const base64 = async (blob: Blob) => {
 let shared: { canvas: HTMLCanvasElement; renderer: CompositionRenderer } | undefined;
 
 const film = {
-  /** Makes one file, or takes the one made before. */
-  async file(name: keyof typeof UNDERTOW_FILES, kept?: boolean) {
+  /**
+   * Makes one file, or takes the one made before. `small` footage is for machines without a
+   * graphics chip, where a full-size sea takes seconds a frame.
+   */
+  async file(name: keyof typeof UNDERTOW_FILES, kept?: boolean, small?: boolean) {
+    const how: [number?, (readonly [number, number])?] = small ? [2_000_000, [320, 180]] : [];
     const spec = UNDERTOW_FILES[name];
     let blob: Blob;
     if (kept) blob = await (await fetch(`/kept/${name}`)).blob();
-    else if (name === "sea") blob = await makeSea(spec.duration, 24);
-    else if (name === "ink") blob = await makeInk(spec.duration, 30);
+    else if (name === "sea") blob = await makeSea(spec.duration, 24, ...how);
+    else if (name === "ink") blob = await makeInk(spec.duration, 30, ...how);
     else blob = await makeSound(name, spec.duration);
     files.set(spec.id, blob);
     return kept ? "" : base64(blob);

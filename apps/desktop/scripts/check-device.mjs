@@ -91,10 +91,11 @@ const systems = {
     return {
       start: () => adb("shell", `am start -W -n ${activity}`),
       alive: () => adb("shell", `pidof ${ID} || true`) !== "",
+      // Not as root: Android lets no app read a file that root hands over.
       hand: () =>
         adb(
           "shell",
-          `am start -W -a android.intent.action.VIEW -d content://media/external/file/${number} -t application/octet-stream --grant-read-uri-permission -n ${activity}`,
+          `su shell am start -W -a android.intent.action.VIEW -d content://media/external/file/${number} -t application/octet-stream --grant-read-uri-permission -n ${activity}`,
         ),
       projects: () =>
         adb("shell", `find /data/data/${ID} -path '*/library/documents/*' -type f || true`)

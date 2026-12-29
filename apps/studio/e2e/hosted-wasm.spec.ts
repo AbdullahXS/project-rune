@@ -30,14 +30,36 @@ test("the policy allows WebAssembly, and still no code from text", async ({ page
   const policy = (await response.allHeaders())["content-security-policy"] ?? "";
   expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval';");
   expect(policy).not.toContain("'unsafe-eval'");
-  const refused = await page.evaluate(() => {
-    try {
-      return new Function("return false")() as boolean;
-    } catch {
-      return true;
-    }
+  // From a timer, as the page's own code: what a test evaluates itself is let past the policy.
+  const tried = await page.evaluate(async () => {
+    const broken: string[] = [];
+    document.addEventListener("securitypolicyviolation", (e) => broken.push(e.blockedURI));
+    const ran: string[] = [];
+    const attempt = (name: string, make: () => unknown) => {
+      try {
+        make();
+        ran.push(name);
+      } catch {}
+    };
+    const wasm = await new Promise<boolean>((done) => {
+      setTimeout(() => {
+        attempt("Function", () => new Function("return 1")());
+        // biome-ignore lint/security/noGlobalEval: it has to be refused
+        attempt("eval", () => globalThis.eval("1"));
+        const script = document.createElement("script");
+        script.textContent = "window.inline = true";
+        document.head.append(script);
+        if ("inline" in window) ran.push("inline script");
+        // The smallest module: its name and its version.
+        done(new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])) !== null);
+      });
+    });
+    await new Promise((done) => setTimeout(done, 100));
+    return { ran, broken, wasm };
   });
-  expect(refused).toBe(true);
+  expect(tried.ran).toEqual([]);
+  expect(tried.broken.sort()).toEqual(["eval", "eval", "inline"]);
+  expect(tried.wasm).toBe(true);
 });
 
 test("two bodies are joined, and stay joined when that is applied", async ({ page }) => {

@@ -1,5 +1,6 @@
 /** Each kind of work opens with its own material and panels; the rest stays one step away. */
 import { expect, type Page, test } from "@playwright/test";
+import { waitSaved } from "./helpers.ts";
 
 async function start(page: Page, kind: string) {
   await page.goto("/");
@@ -30,7 +31,7 @@ test("a print design shows its own parts and panels, and reaches the others", as
   // A part of another kind of work is found by its name and can be inserted.
   await insert.getByRole("searchbox").fill("data table");
   await insert.getByRole("menuitem", { name: "Data table" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await waitSaved(page);
 
   await bar.getByRole("button", { name: "More panels" }).click();
   await page.getByRole("menuitem", { name: "Code", exact: true }).click();
@@ -42,7 +43,7 @@ test("a film takes material from Find as a layer", async ({ page }) => {
   await page.getByRole("button", { name: "Find", exact: true }).click();
   const find = page.getByRole("dialog", { name: "Find" });
   const kinds = find.getByRole("navigation", { name: "Kinds" });
-  await expect(kinds.getByRole("button", { name: "Sounds" })).toHaveAttribute(
+  await expect(kinds.getByRole("button", { name: "Music" })).toHaveAttribute(
     "aria-current",
     "page",
   );

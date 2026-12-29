@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { advancedMode, canvas, createProject, switchTheme, undo } from "./helpers.ts";
+import { advancedMode, canvas, createProject, switchTheme, undo, waitSaved } from "./helpers.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -179,7 +179,7 @@ test("advanced: exact values, one undo step, background removed and kept on relo
   await panel.getByRole("region", { name: "Remove a colour" }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/advanced-dark.png` });
 
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await waitSaved(page);
   await page.reload();
   await expect(img).toHaveAttribute("src", /^blob:/);
   await expect.poll(async () => (await pixel(page, 0.05, 0.05))[3]).toBe(0);

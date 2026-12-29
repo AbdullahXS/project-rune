@@ -62,9 +62,42 @@ export async function redo(page: Page) {
   await page.getByRole("button", { name: "Redo" }).click();
 }
 
+/**
+ * What was copied, read by pasting it on a page beside the app: asking for the clipboard itself
+ * needs a permission that only Chromium can give to a test.
+ */
+export async function clipboard(page: Page): Promise<{ text: string; kinds: string[] }> {
+  const beside = await page.context().newPage();
+  try {
+    await beside.setContent("<textarea></textarea>");
+    await beside.locator("textarea").focus();
+    await beside.evaluate(() => {
+      const kept = window as unknown as { pasted?: { text: string; kinds: string[] } };
+      document.addEventListener("paste", (e) => {
+        const items = [...(e.clipboardData?.items ?? [])];
+        kept.pasted = {
+          text: e.clipboardData?.getData("text/plain") ?? "",
+          kinds: items.map((item) => item.type),
+        };
+      });
+    });
+    await beside.keyboard.press("ControlOrMeta+v");
+    return await beside.evaluate(
+      () =>
+        (window as unknown as { pasted?: { text: string; kinds: string[] } }).pasted ?? {
+          text: "",
+          kinds: [],
+        },
+    );
+  } finally {
+    await beside.close();
+    await page.bringToFront();
+  }
+}
+
 /** Wait until the autosave indicator settles. */
 export async function waitSaved(page: Page) {
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(page.locator('.save-state[data-state="saved"]')).toBeVisible();
 }
 
 export const switchViewport = (page: Page, v: "Desktop 1440" | "Tablet 834" | "Mobile 390") =>

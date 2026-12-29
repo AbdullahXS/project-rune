@@ -16,6 +16,7 @@ export const PHRASES: Record<string, string> = {
   "member.left": "left the organisation",
   "workspace.created": "created a workspace",
   "project.created": "created a project",
+  "project.commented": "commented in",
   "project.moved_in": "moved in a project",
   "project.deleted": "deleted a project",
   "project.restored": "brought back a project",

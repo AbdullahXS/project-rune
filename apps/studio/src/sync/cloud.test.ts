@@ -45,7 +45,15 @@ function fakeServer() {
   const projects = new Map<string, Remote>();
   const files = new Map<string, Map<string, Uint8Array>>();
   const log: string[] = [];
-  const state = { offline: false, next: 1, failUploads: 0 };
+  const state = {
+    offline: false,
+    next: 1,
+    failUploads: 0,
+    /** Saves that are stored while the answer never arrives. */
+    loseAnswers: 0,
+    /** Runs when a save is stored, before the answer goes out. */
+    stored: async () => {},
+  };
   const out = (p: Remote) => ({
     ...p,
     folder: null,
@@ -113,6 +121,11 @@ function fakeServer() {
       p.revision += 1;
       p.document = body.document;
       p.name = body.document.meta.name;
+      await state.stored();
+      if (state.loseAnswers > 0) {
+        state.loseAnswers--;
+        throw new TypeError("Failed to fetch");
+      }
       return json(200, { revision: p.revision, updated_at: new Date().toISOString() });
     }
     if (method === "DELETE") {
@@ -290,6 +303,17 @@ describe("organisation projects", () => {
     const remote = [...server.projects.values()][0] as Remote;
     expect(remote).toMatchObject({ org_id: "org1", workspace_id: "ws1" });
     expect(server.files.get(remote.id)?.has(imageSha(remote.document))).toBe(true);
+  });
+
+  it("says that a project was linked, also when nothing is left to send", async () => {
+    const a = await device(fakeServer());
+    const doc = createDocument({ name: "Plain" });
+    await a.platform.projects.put(doc);
+    // What the editor knows at the moment it is told.
+    const told: number[] = [];
+    a.engine.subscribe(() => told.push(a.engine.links()));
+    expect((await a.engine.uploadToWorkspace(doc.id, "org1", "ws1")).ok).toBe(true);
+    expect(told).toContain(1);
   });
 
   it("moves a linked personal project once it is fully synced", async () => {
@@ -529,4 +553,191 @@ describe("two people in one project", () => {
     expect(bob.engine.getStatus(id).phase).toBe("conflict");
     expect(bob.engine.getStatus(id).message).toContain("not allowed");
   });
+
+  const words = (doc: unknown, id = "n_words0001") =>
+    ((doc as RuneDocument).nodes[id]?.props as { text?: string } | undefined)?.text;
+  const say = (text: string): Operation => ({
+    type: "node.updateProps",
+    params: { nodeId: "n_words0001", props: { text } },
+  });
+  const idle = (d: Awaited<ReturnType<typeof device>>, id: string) =>
+    until(async () => !(await d.platform.projects.getSummary(id))?.cloud?.dirtySinceSync);
+
+  /** As `both`, with a text in it. */
+  async function withWords() {
+    const all = await both();
+    const { ann, bob, remote, id, read } = all;
+    const doc = await read(ann);
+    const head = doc.pages[doc.pageOrder[0] as string]?.rootId;
+    const child = { id: "n_words0001", type: "text", props: { text: "one" } };
+    const node = { id: "n_box000001", type: "section", children: [child] };
+    await ann.platform.projects.put(
+      change(doc, { type: "node.insert", params: { parentId: head, node } }),
+    );
+    await ann.engine.pushNow(id);
+    await bob.engine.news(id, remote.revision);
+    return all;
+  }
+
+  it("a save that arrived without its answer is not taken for somebody else's work", async () => {
+    const { server, ann, bob, remote, id, read } = await withWords();
+    const both = change(await read(bob), addPage("p_draftpage", "Draft"), say("one two"));
+    await bob.platform.projects.put(both);
+    server.state.loseAnswers = 1;
+    await bob.engine.pushNow(id);
+    expect(pages(remote.document)).toContain("Draft");
+    // Bob goes on: the page goes again, and the text gets another word.
+    const on = change(
+      both,
+      { type: "page.delete", params: { pageId: "p_draftpage" } },
+      say("one two three"),
+    );
+    await bob.platform.projects.put(on);
+    // Ann works on top of it before Bob is back.
+    await ann.engine.news(id, remote.revision);
+    await ann.platform.projects.put(change(await read(ann), addPage("p_annpage1", "Ann")));
+    await ann.engine.pushNow(id);
+    await bob.engine.pushNow(id);
+    await idle(bob, id);
+    expect(words(remote.document)).toBe("one two three");
+    expect(pages(remote.document)).toContain("Ann");
+    expect(pages(remote.document)).not.toContain("Draft");
+    expect(bob.engine.takenIn(id)?.clashes).toEqual([]);
+  });
+
+  it("keeps the common version for as long as others' changes cannot come in", async () => {
+    const { ann, bob, remote, id, read } = await withWords();
+    await bob.platform.projects.put(change(await read(bob), addPage("p_bobpage1", "Bob")));
+    // Another window replaces the stored project each time, or the disk is busy.
+    const detach = bob.engine.attach(id, {
+      busy: () => false,
+      takeIn: async (make) => {
+        make(await read(bob));
+        return false;
+      },
+    });
+    for (const name of ["One", "Two", "Three"]) {
+      const page = addPage(`p_${name.toLowerCase()}page`, name);
+      await ann.platform.projects.put(change(await read(ann), page));
+      await ann.engine.pushNow(id);
+      await bob.engine.news(id, remote.revision);
+    }
+    detach();
+    await bob.engine.pushNow(id);
+    await idle(bob, id);
+    expect(bob.engine.getStatus(id).phase).toBe("idle");
+    expect(pages(remote.document)).toEqual(expect.arrayContaining(["One", "Two", "Three", "Bob"]));
+  });
+
+  it("two tabs of one person: what the other tab took in and added stays unsent, not forgotten", async () => {
+    const { server, ann, bob, remote, id, read } = await withWords();
+    // The other tab cannot send at the moment.
+    const cut = {
+      ok: false,
+      error: { kind: "network", status: 0, code: "network", message: "" },
+    } as const;
+    const projects = { ...bob.api.projects, putDocument: async () => cut };
+    const tab = createSyncEngine({
+      api: { ...bob.api, projects } as typeof bob.api,
+      platform: bob.platform,
+      debounceMs: 60_000,
+      backoffBaseMs: 60_000,
+      ledger: createAssetLedger(undefined),
+      whileNoEditor: async (write) => {
+        await write();
+        return true;
+      },
+    });
+    // Unsent since the last change came in.
+    await bob.platform.projects.put(change(await read(bob), addPage("p_bobpage1", "Bob")));
+    await ann.platform.projects.put(change(await read(ann), addPage("p_annpage1", "Ann")));
+    await ann.engine.pushNow(id);
+    server.state.stored = async () => {
+      server.state.stored = async () => {};
+      // The answer is still on its way: the other tab hears of the new version, and has a change.
+      await bob.platform.projects.put(change(await read(bob), addPage("p_tabpage01", "Tab")));
+      await tab.news(id, remote.revision);
+    };
+    await bob.engine.pushNow(id);
+    expect((await bob.platform.projects.getSummary(id))?.cloud?.dirtySinceSync).toBe(true);
+    tab.dispose();
+    await bob.engine.pushNow(id);
+    await idle(bob, id);
+    expect(pages(remote.document)).toEqual(expect.arrayContaining(["Ann", "Bob", "Tab"]));
+  });
+
+  it("a cloud that was set back to an older version is asked about, not asked for ever", async () => {
+    const { server, bob, remote, id, read } = await withWords();
+    remote.revision = 1;
+    await bob.platform.projects.put(change(await read(bob), addPage("p_bobpage1", "Bob")));
+    const puts = () => server.log.filter((l) => l.startsWith("PUT")).length;
+    const before = puts();
+    setTimeout(() => server.projects.clear(), 1500);
+    await bob.engine.pushNow(id);
+    expect(puts() - before).toBeLessThan(3);
+    expect(bob.engine.getStatus(id).phase).toBe("conflict");
+    expect(pages(await read(bob))).toContain("Bob");
+  });
+
+  it("waits for the update when the others have a newer Rune, and then goes on by itself", async () => {
+    const { ann, bob, remote, id, read } = await withWords();
+    await ann.platform.projects.put(change(await read(ann), addPage("p_annpage1", "Ann")));
+    await ann.engine.pushNow(id);
+    const known = remote.document;
+    remote.document = { ...known, fromTheFuture: {} } as unknown as RuneDocument;
+    await bob.platform.projects.put(change(await read(bob), addPage("p_bobpage1", "Bob")));
+    await bob.engine.pushNow(id);
+    expect(bob.engine.getStatus(id)).toMatchObject({
+      phase: "error",
+      message: expect.stringContaining("Update Rune"),
+    });
+    expect(pages(await read(bob))).toContain("Bob");
+    remote.document = known;
+    await bob.engine.pushNow(id);
+    await idle(bob, id);
+    expect(pages(remote.document)).toEqual(expect.arrayContaining(["Ann", "Bob"]));
+  });
+
+  it("five people typing: every word arrives, with few requests for each", async () => {
+    const { server, ann, bob, remote, id, read } = await withWords();
+    const people = [ann, bob];
+    for (let i = 0; i < 3; i++) {
+      const d = await device(server);
+      await d.engine.download(remote.id);
+      people.push(d);
+    }
+    // Everybody hears of every save, as over the stream.
+    server.state.stored = async () => {
+      const { revision } = remote;
+      setTimeout(() => {
+        for (const d of people) void d.engine.news(id, revision);
+      }, 1);
+    };
+    const start = server.log.length;
+    const rounds = 6;
+    for (let round = 0; round < rounds; round++) {
+      await Promise.all(
+        people.map(async (d, i) => {
+          const page = addPage(`p_five${i}x${round}`, `Five ${i} ${round}`);
+          page.params = { ...(page.params as object), slug: `five-${i}-${round}` };
+          const doc = await read(d);
+          const next = change(doc, page);
+          // As the editor does: what came in meanwhile is not written over.
+          const { copy } = (await d.platform.projects.getSummary(id)) ?? {};
+          const written = await d.platform.projects.put(
+            (await read(d)) === doc ? next : change(await read(d), page),
+            { when: (s) => s?.copy === copy },
+          );
+          if (!written) await d.platform.projects.put(change(await read(d), page));
+          await d.engine.pushNow(id);
+        }),
+      );
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    for (const d of people) await idle(d, id);
+    const requests = server.log.length - start;
+    expect(pages(remote.document).filter((n) => n.startsWith("Five"))).toHaveLength(30);
+    expect(requests / (people.length * rounds)).toBeLessThan(16);
+    // Thirty saves on five devices: passes in 13 s on a busy PC.
+  }, 60_000);
 });

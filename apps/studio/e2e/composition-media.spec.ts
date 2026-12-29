@@ -120,7 +120,7 @@ test("sound and footage from import to export", async ({ page }, info) => {
   const time = page.getByRole("textbox", { name: "Current time" });
   await time.fill("0.5s");
   await time.press("Enter");
-  await page.keyboard.press("Control+Shift+D");
+  await page.keyboard.press("ControlOrMeta+Shift+D");
   await expect(page.locator(".tl-wave")).toHaveCount(2);
   await expect(inspector.getByRole("textbox", { name: "Start in the file" })).toHaveValue("0.5");
   await page.screenshot({ path: info.outputPath("sound.png") });

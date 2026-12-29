@@ -7,6 +7,7 @@ import { useAuthDialog } from "../features/auth/auth-dialog-store.ts";
 import { useSession } from "../sync/hooks.ts";
 import { Button } from "../ui/primitives.tsx";
 import { sectionsFor } from "./nav.ts";
+import { Arrive } from "./projects/Arrive.tsx";
 import { endpoints, keys, queryClient, unwrap } from "./query.ts";
 import { useWaiting } from "./reviews/view/waiting.ts";
 import { go, parsePath } from "./route.ts";
@@ -117,6 +118,22 @@ function Area({ path }: { path: string }) {
       <Shell orgs={list} org={undefined} section="account">
         <Region name="Account">
           <Account tab={route.tab} />
+        </Region>
+      </Shell>
+    );
+
+  // Links from colleagues and notices: not places to stay, so they have no entry in the sidebar.
+  if (org && route.id && (route.section === "open" || route.section === "comment"))
+    return (
+      <Shell orgs={list} org={org} section="projects">
+        <Region name="Project">
+          <Arrive
+            key={path}
+            org={org}
+            kind={route.section}
+            id={route.id}
+            page={new URLSearchParams(path.split("?")[1]).get("page")}
+          />
         </Region>
       </Shell>
     );

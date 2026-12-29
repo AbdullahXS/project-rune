@@ -40,6 +40,7 @@ from app.models.production import (
     Task,
 )
 from app.models.project import Project
+from app.models.project_comment import ProjectComment
 from app.models.publication import (
     FormMessage,
     Publication,
@@ -112,6 +113,7 @@ __all__ = [
     "ProcedureRun",
     "Project",
     "ProjectAsset",
+    "ProjectComment",
     "ProjectSnapshot",
     "Publication",
     "PublicationReport",

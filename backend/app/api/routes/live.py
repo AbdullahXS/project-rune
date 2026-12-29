@@ -10,11 +10,11 @@ import anyio
 from fastapi import APIRouter, Depends, Path, Request, Response
 from fastapi.responses import StreamingResponse
 
-from app.api.deps import CurrentUser, SessionDep, default_rate_limit
+from app.api.deps import CurrentUser, SessionDep, projects_rate_limit
 from app.schemas.live import TAB, HereIn, PeopleOut
 from app.services import live, presence_service
 
-router = APIRouter(tags=["live"], dependencies=[Depends(default_rate_limit)])
+router = APIRouter(tags=["live"], dependencies=[Depends(projects_rate_limit)])
 
 BEAT_SECONDS = 8.0
 # A stream is reopened now and then, so it never outlives a change to how one signs in by long.

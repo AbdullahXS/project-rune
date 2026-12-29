@@ -59,7 +59,7 @@ test("edit in one window, undo in the other, and close it", async ({ page }) => 
   await expect(size(side)).not.toHaveValue("77");
   // Keys work from the second window too.
   await inspector(side).getByRole("heading").first().click();
-  await side.keyboard.press("Control+Shift+z");
+  await side.keyboard.press("ControlOrMeta+Shift+z");
   await expect.poll(() => headingSize(page)).toBe("77px");
 
   // Selection follows both ways.
@@ -105,7 +105,11 @@ test("layers, menus and the preview work there, and Bring back returns them", as
   await expect(layers(side).getByRole("row", { name: /Hero copy/ })).toBeVisible();
 
   const gone = side.waitForEvent("close");
-  await side.getByRole("button", { name: "Bring back" }).click();
+  // The window closes under the click, which Firefox reports as a click that failed.
+  await side
+    .getByRole("button", { name: "Bring back" })
+    .click()
+    .catch(() => {});
   await gone;
   await expect(layers(page)).toBeVisible();
 });

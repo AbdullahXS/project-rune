@@ -2,7 +2,20 @@ import { expect, type Page, test } from "@playwright/test";
 import { LAYER_BLEND_MODES } from "@rune/document";
 import type { Harness } from "../harness/main.ts";
 import { composite } from "../src/blend.ts";
-import { box, composition, document, effect, keys, layer, mask, shape, text, v } from "./scene.ts";
+import {
+  box,
+  composition,
+  document,
+  effect,
+  faults,
+  keys,
+  LOOK,
+  layer,
+  mask,
+  shape,
+  text,
+  v,
+} from "./scene.ts";
 
 declare global {
   interface Window {
@@ -27,7 +40,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(() => page.close());
 test.afterEach(() => {
   // Shader compile failures only show in the console.
-  expect(errors.filter((e) => /shader|WebGL|GL_|Error/i.test(e))).toEqual([]);
+  expect(faults(errors, /shader|WebGL|GL_|Error/i)).toEqual([]);
   errors.length = 0;
 });
 
@@ -438,6 +451,8 @@ test("every effect changes something and nothing turns invalid", async () => {
     adjust: { exposure: 1 },
     levels: { gamma: 2 },
     curves: {},
+    // Without its file a look changes nothing.
+    look: { lut: LOOK.id },
     lightSweep: { position: 0.5 },
     // The points are sparse, so only a wide halo reaches them.
     sharpen: { amount: 4, radius: 20 },
@@ -446,8 +461,8 @@ test("every effect changes something and nothing turns invalid", async () => {
     24 + (i % 12) * 25,
     24 + Math.floor(i / 12) * 19,
   ]);
-  const make = (effects: object[]) =>
-    document(
+  const make = (effects: object[]) => {
+    const doc = document(
       composition([
         shape(
           [220, 110],
@@ -457,6 +472,9 @@ test("every effect changes something and nothing turns invalid", async () => {
         ),
       ]),
     );
+    (doc.assets as Record<string, unknown>)[LOOK.id] = LOOK;
+    return doc;
+  };
   const alpha = { scale: 1, transparent: true };
   const before = await probe(make([]), points, 0, alpha);
   for (const type of EFFECT_TYPES) {

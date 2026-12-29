@@ -33,7 +33,7 @@ async function edit(page: Page, selector: string, words: string) {
   const el = canvas(page).locator(selector).first();
   await el.dblclick();
   await expect(canvas(page).locator("[data-rune-editing]")).toHaveCount(1);
-  await page.keyboard.press("Control+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type(words);
   return el;
 }
@@ -49,17 +49,17 @@ test("words of a heading are formatted by keyboard, each step undone on its own"
   const before = await canvas(page).locator("h1").first().textContent();
   const h1 = await edit(page, "h1", "Plain bright words");
   await selectBack(page, 5);
-  await page.keyboard.press("Control+I");
-  await page.keyboard.press("Control+U");
+  await page.keyboard.press("ControlOrMeta+I");
+  await page.keyboard.press("ControlOrMeta+U");
   await expect(h1.locator("em")).toHaveText("words");
   await shot(page, "bar");
 
   // Undo inside the edit takes back one action.
-  await page.keyboard.press("Control+Z");
+  await page.keyboard.press("ControlOrMeta+Z");
   await expect
     .poll(() => h1.locator("em").evaluate((el) => (el as HTMLElement).style.textDecoration))
     .toBe("");
-  await page.keyboard.press("Control+Y");
+  await page.keyboard.press("ControlOrMeta+Y");
 
   await page.keyboard.press("Enter");
   await expect(canvas(page).locator("[data-rune-editing]")).toHaveCount(0);
@@ -92,7 +92,7 @@ test("the bar gives a range its own size, colour, weight and link", async ({ pag
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await selectBack(page, 5);
-  await page.keyboard.press("Control+K");
+  await page.keyboard.press("ControlOrMeta+K");
   const address = page.getByRole("combobox", { name: "Link address" });
   await address.fill("javascript:alert(1)");
   await address.press("Enter");
@@ -367,8 +367,8 @@ test("formatted words stay formatted through plain edits and a reload", async ({
   await start(page, "Export text");
   const h1 = await edit(page, "h1", "Now even brighter");
   await selectBack(page, 8);
-  await page.keyboard.press("Control+I");
-  await page.keyboard.press("Control+K");
+  await page.keyboard.press("ControlOrMeta+I");
+  await page.keyboard.press("ControlOrMeta+K");
   await page.getByRole("combobox", { name: "Link address" }).fill("https://example.com/");
   await page.keyboard.press("Enter");
   await expect(h1.locator("a")).toHaveText("brighter");
@@ -460,15 +460,15 @@ test("formatted text, lists and set type look the same in website, PNG and SVG",
   await own.dblclick();
   await expect(frame.locator("[data-rune-editing]")).toHaveCount(1);
   const words = async (from: number, letters: number) => {
-    await page.keyboard.press("Control+Home");
+    await page.keyboard.press("ControlOrMeta+Home");
     for (let i = 0; i < from; i++) await page.keyboard.press("ArrowRight");
     for (let i = 0; i < letters; i++) await page.keyboard.press("Shift+ArrowRight");
   };
   await words(10, 5);
-  await page.keyboard.press("Control+B");
-  await page.keyboard.press("Control+I");
+  await page.keyboard.press("ControlOrMeta+B");
+  await page.keyboard.press("ControlOrMeta+I");
   await words(29, 6);
-  await page.keyboard.press("Control+U");
+  await page.keyboard.press("ControlOrMeta+U");
   await bar(page).getByRole("textbox", { name: "Size" }).fill("70");
   await page.keyboard.press("Escape");
   await words(49, 1);

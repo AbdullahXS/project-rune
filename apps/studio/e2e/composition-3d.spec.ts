@@ -49,7 +49,7 @@ test("a 3D title is moved, turned and scaled by its handles", async ({ page }) =
   await expect.poll(() => number(page, "Text Position X")).toBeGreaterThan((before[0] ?? 0) + 40);
   // One arrow changes one value.
   expect(await number(page, "Text Position Y")).toBe(before[1]);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => number(page, "Text Position X")).toBe(before[0]);
 
   await page.keyboard.press("e");
@@ -76,7 +76,7 @@ test("a 3D title is moved, turned and scaled by its handles", async ({ page }) =
   await page.mouse.up();
   await expect.poll(() => number(page, "Text Rotation Z")).toBeGreaterThan(10);
   expect(await number(page, "Text Rotation Y")).toBe(0);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
 
   await page.keyboard.press("y");
   await dragBy(page, page.getByTestId("scene-scale-x"), 38, 0);

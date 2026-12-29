@@ -7,6 +7,7 @@ const KINDS: Record<string, string> = {
   "job.assigned": "A job is assigned to you",
   "task.assigned": "A task is assigned to you",
   mention: "Someone mentions you",
+  "comment.answered": "Someone answers in a thread of yours",
   "review.requested": "You are asked to review",
   "review.decided": "A review is approved or sent back",
   "review.view_missing": "A client link has to be prepared",

@@ -64,7 +64,10 @@ async def list_org_projects(
     else:
         ids = list(await access.workspace_levels(session, ctx))
     rows = await project_repo.list_in_workspaces(session, org_id, ids, limit + 1, after)
-    return page(rows, limit, "updated_at")
+    rows, next_cursor = page(rows, limit, "updated_at")
+    # Guests do not see the people of the organisation.
+    hidden = {"changed_by_name": None} if ctx.is_guest else {}
+    return [row._asdict() | hidden for row in rows], next_cursor
 
 
 async def _create(
@@ -166,7 +169,7 @@ async def move_to_workspace(
     await repo.update(
         session,
         project,
-        {"org_id": ctx.org_id, "workspace_id": workspace_id, "folder": None},
+        {"org_id": ctx.org_id, "workspace_id": workspace_id, "folder": None, "changed_by": user_id},
     )
     await access.set_tenant(session, ctx.org_id)
     await asset_service.sync_document(session, user_id, project, project.document)
@@ -188,7 +191,7 @@ async def update_project(
     project, _ = await access.authorize_project(session, user_id, project_id, "edit")
     if not values:
         raise AppError(422, "empty_update", "Provide name and/or folder")
-    return await project_repo.update_meta(session, project, values)
+    return await project_repo.update_meta(session, project, {**values, "changed_by": user_id})
 
 
 class Saved(NamedTuple):
@@ -232,6 +235,7 @@ async def put_document(
         schema_version,
         name=str(document["meta"]["name"])[:200],
         kind=str(document["meta"]["kind"]),
+        changed_by=user_id,
     )
     if result is None:
         # Re-read: the CAS lost, report the revision that won.
@@ -280,6 +284,7 @@ async def create_snapshot(
         reason=reason,
         document=project.document,
         created_by=user_id,
+        changed_by=project.changed_by,
     )
 
 

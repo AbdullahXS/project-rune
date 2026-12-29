@@ -14,6 +14,7 @@ def settings() -> Settings:
         cookie_secure=False,
         rate_limit_auth_per_minute=1000,
         rate_limit_default_per_minute=100000,
+        rate_limit_projects_per_minute=100000,
         database_url="postgresql+asyncpg://nobody:nobody@127.0.0.1:1/none",
         _env_file=None,
     )

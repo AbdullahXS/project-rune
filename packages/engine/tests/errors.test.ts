@@ -11,6 +11,7 @@ describe("classify", () => {
     [named("InvalidStateError", "The database connection is closing"), "storage-unavailable"],
     [new RangeError("Array buffer allocation failed"), "out-of-memory"],
     [named("NotSupportedError"), "unsupported"],
+    [new Error("Error creating WebGL context."), "no-graphics"],
     ["a plain string", "unknown"],
     [null, "unknown"],
     [undefined, "unknown"],

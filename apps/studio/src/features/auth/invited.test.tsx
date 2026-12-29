@@ -10,6 +10,7 @@ vi.mock("../../api/client.ts", async (original) => {
 
 import { AuthDialog } from "./AuthDialog.tsx";
 import { useAuthDialog } from "./auth-dialog-store.ts";
+import { InviteScreen } from "./TokenScreens.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom has none, and the dialog asks for it.
@@ -70,4 +71,18 @@ it("forgets the invitation with the dialog", async () => {
   type(field("Password"), "long enough to pass");
   await send();
   expect(register.mock.lastCall?.[3]).toBeUndefined();
+});
+
+it("makes way for a link opened in the same tab", () => {
+  act(() => useAuthDialog.getState().show("register"));
+  act(() =>
+    root.render(
+      <>
+        <InviteScreen path="#/invite?token=" />
+        <AuthDialog />
+      </>,
+    ),
+  );
+  expect(useAuthDialog.getState().open).toBe(false);
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
 });

@@ -1,5 +1,6 @@
 /** The shared controls: words stand in the middle of their button, and every list is Rune's own. */
 import { expect, type Page, test } from "@playwright/test";
+import { waitSaved } from "./helpers.ts";
 
 const home = async (page: Page) => {
   await page.goto("/");
@@ -67,7 +68,7 @@ test("a dropdown opens a list that looks like a menu, by mouse and by key", asyn
   await (await home(page)).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await waitSaved(page);
   await page.goto("/#/");
   const sort = page.getByLabel("Sort projects");
   await sort.click();

@@ -96,6 +96,8 @@ def _rate_limit(kind: str):
                 except security.TokenError:
                     who = ""
             key, limit = f"gen:{ip}:{who}", settings.rate_limit_default_per_minute
+            if kind == "projects" and who:
+                key, limit = f"projects:{ip}:{who}", settings.rate_limit_projects_per_minute
         allowed, _, retry_after = await rate_service.check(
             settings, request.app.state.rate_engine, limiter, key, limit
         )
@@ -112,6 +114,7 @@ def _rate_limit(kind: str):
 
 
 default_rate_limit = _rate_limit("default")
+projects_rate_limit = _rate_limit("projects")
 auth_rate_limit = _rate_limit("auth")
 share_rate_limit = _rate_limit("share")
 

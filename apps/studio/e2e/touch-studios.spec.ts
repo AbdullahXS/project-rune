@@ -5,7 +5,7 @@ import { drag, on, pinch, tap } from "./fingers.ts";
 import { expect, test } from "./fixtures.ts";
 import { canvas, createProject } from "./helpers.ts";
 
-/** A phone shows its panels one at a time, from below. */
+/** A phone shows its panels one at a time, from below; a small tablet has them at the sides. */
 const phone = (page: Page) => (page.viewportSize()?.width ?? 0) <= 640;
 const undo = (page: Page) =>
   page.getByRole("toolbar", { name: "Touch" }).getByRole("button", { name: "Undo", exact: true });
@@ -23,7 +23,8 @@ const looks = async (page: Page, name: string) => {
   await page.screenshot({ path: `../../.tmp/touch/${name}-${size}.png` });
 };
 const assets = async (page: Page) => {
-  if (phone(page)) await page.getByRole("button", { name: "Sidebar", exact: true }).first().tap();
+  if (!(await page.locator(".panel-left").isVisible()))
+    await page.getByRole("button", { name: "Sidebar", exact: true }).first().tap();
   await page.getByRole("tab", { name: "Assets" }).tap();
 };
 const upload = async (page: Page, name: string, buffer: Buffer) => {
@@ -85,18 +86,25 @@ test("technical drawing: a line by two taps, taken back, and the sheet by two fi
   await looks(page, "drafting");
 
   await editor.getByRole("radio", { name: "Rectangle", exact: true }).tap();
+  const asks = editor.locator("#dr-status");
+  await expect(asks).toHaveText("First corner");
   await tap(page, await on(sheet, 0.3, 0.35));
+  await expect(asks).toHaveText("Opposite corner");
   await tap(page, await on(sheet, 0.7, 0.6));
-  const back = page.getByRole("button", { name: "Undo", exact: true }).first();
-  await expect(back).toBeEnabled();
+  await expect(asks).toHaveText("First corner");
   await looks(page, "drafting-drawn");
-  await back.tap();
-  await expect(back).toBeDisabled();
+  // The new drawing itself is a step before this one, so Undo stays; Redo shows what was taken back.
+  const redo = page.getByRole("button", { name: "Redo", exact: true }).first();
+  await expect(redo).toBeDisabled();
+  await page.getByRole("button", { name: "Undo", exact: true }).first().tap();
+  await expect(redo).toBeEnabled();
+  await expect(sheet).toBeVisible();
 
   const small = await zoom();
   await pinch(page, await on(sheet), 2);
   await expect.poll(zoom).toBeGreaterThan(small * 1.5);
-  await expect(back).toBeDisabled();
+  // Looking is not a change: that would leave nothing to redo.
+  await expect(redo).toBeEnabled();
   await steady(page);
 });
 
@@ -141,7 +149,9 @@ test("cut-out: a finger erases, two look closer, and the picture keeps the hole"
     .getByRole("button", { name: /^Insert black/ })
     .first()
     .tap();
-  if (phone(page)) await page.keyboard.press("Escape");
+  // An open panel leaves the picture little room on both.
+  await page.getByRole("button", { name: "Sidebar", exact: true }).first().tap();
+  await expect(page.locator(".panel-left")).toBeHidden();
   await tap(page, await on(canvas(page).locator("img")));
   const open = page.getByRole("button", { name: "Cut out…" });
   if (!(await open.isVisible())) {

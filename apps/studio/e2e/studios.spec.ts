@@ -215,7 +215,12 @@ test("sprites: frames are drawn pixel by pixel, by hand and by key", async ({ pa
         ],
         [x, y],
       );
-  await panel.getByRole("radio", { name: "#b0383f" }).check({ force: true });
+  // The radio button itself is hidden: the swatch is what a person presses.
+  const colour = async (hex: string) => {
+    await panel.getByTitle(hex, { exact: true }).click();
+    await expect(panel.getByRole("radio", { name: hex })).toBeChecked();
+  };
+  await colour("#b0383f");
   // Three sides of a box, and the fourth with the keys.
   for (const [from, to] of [
     [
@@ -245,7 +250,7 @@ test("sprites: frames are drawn pixel by pixel, by hand and by key", async ({ pa
   }
   expect(await pixel(3, 11)).toEqual([176, 56, 63, 255]);
   await page.keyboard.press("g");
-  await panel.getByRole("radio", { name: "#f4b844" }).check({ force: true });
+  await colour("#f4b844");
   await page.mouse.click(...(await at(8, 8)));
   expect(await pixel(8, 8)).toEqual([244, 184, 68, 255]);
   expect(await pixel(1, 1)).toEqual([0, 0, 0, 0]);

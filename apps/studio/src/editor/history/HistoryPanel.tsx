@@ -45,8 +45,8 @@ async function versionsIn(place: Place, projectId: string): Promise<Version[]> {
     at: v.created_at,
     label: v.label,
     reason: v.reason === "auto" ? "auto" : "manual",
-    // The server makes the others itself, while somebody saves.
-    author: v.reason === "auto" ? undefined : (v.author ?? undefined),
+    // Who kept it; of one the server made by itself, whose work it is.
+    author: v.author ?? undefined,
   }));
 }
 
@@ -173,12 +173,11 @@ export default function HistoryPanel() {
               <li key={v.id} data-named={v.label ? "" : undefined}>
                 <button type="button" className="hy-version" onClick={() => void look(v)}>
                   <span className="hy-name">{titleOf(v)}</span>
-                  {v.label || v.reason === "restore" ? (
-                    <span className="hy-time">
-                      {v.author ? `${v.author}, ` : ""}
-                      {TIME.format(new Date(v.at))}
-                    </span>
-                  ) : null}
+                  <span className="hy-time">
+                    {[v.author, (v.label || v.reason === "restore") && TIME.format(new Date(v.at))]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
                 </button>
                 {place === "device" ? (
                   <Menu

@@ -1,6 +1,14 @@
 /** The canvas tools as a person uses them: drawing, handles, keys, bars and menus. */
 import { expect, type Page, test } from "./fixtures.ts";
-import { advancedMode, canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
+import {
+  advancedMode,
+  canvas,
+  clipboard,
+  createProject,
+  insertSection,
+  PATTERNS,
+  undo,
+} from "./helpers.ts";
 
 type P = readonly [number, number];
 
@@ -37,6 +45,21 @@ const boxes = (page: Page, selector = ".rv") =>
         return [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight];
       }),
     );
+/**
+ * Whether a box lies where it was drawn. Firefox and Safari report the pointer in whole pixels of
+ * the screen, which are up to two of the page at this zoom. Typed sizes have to be exact.
+ */
+const lies = (box: number[] | undefined, [x, y, w, h]: readonly number[]) =>
+  !!box &&
+  Math.abs(box[0]! - x!) <= 2 &&
+  Math.abs(box[1]! - y!) <= 2 &&
+  box[2] === w &&
+  box[3] === h;
+/** How far each box lies to the right of the first one. */
+const across = async (page: Page) => {
+  const lefts = (await boxes(page)).map((b) => b[0]!).sort((a, b) => a - b);
+  return lefts.map((left) => left - lefts[0]!);
+};
 const middle = async (page: Page, id: string): Promise<P> => {
   const b = (await page.getByTestId(id).boundingBox())!;
   return [b.x + b.width / 2, b.y + b.height / 2];
@@ -70,7 +93,9 @@ test("drawing: options first, modifiers and typed sizes during, Select afterward
   // A typed size wins over the pointer.
   await page.keyboard.press("r");
   await drag(page, at(400, 100), at(500, 180), () => page.keyboard.type("240x120"));
-  await expect.poll(() => boxes(page)).toContainEqual([400, 100, 240, 120]);
+  await expect
+    .poll(async () => (await boxes(page)).some((b) => lies(b, [400, 100, 240, 120])))
+    .toBe(true);
 
   // Alt from the centre, Shift square.
   await page.keyboard.press("o");
@@ -166,19 +191,15 @@ test("copies: Alt-drag, Ctrl+D again, repeat by dragging, equal gaps", async ({ 
   await drag(page, at(150, 150), at(300, 150), () => page.keyboard.type("150"));
   await page.keyboard.up("Alt");
   await expect.poll(() => boxes(page)).toHaveLength(2);
-  await page.keyboard.press("Control+d");
-  await page.keyboard.press("Control+d");
-  await expect
-    .poll(async () => (await boxes(page)).map((b) => b[0]).sort((a, b) => a! - b!))
-    .toEqual([100, 250, 400, 550]);
+  await page.keyboard.press("ControlOrMeta+d");
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect.poll(() => across(page)).toEqual([0, 150, 300, 450]);
 
   // One gap for all, from one handle.
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   const space = await middle(page, "space-0");
   await drag(page, space, [space[0] + 10, space[1]], () => page.keyboard.type("20"));
-  await expect
-    .poll(async () => (await boxes(page)).map((b) => b[0]).sort((a, b) => a! - b!))
-    .toEqual([100, 220, 340, 460]);
+  await expect.poll(() => across(page)).toEqual([0, 120, 240, 360]);
 
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
@@ -202,19 +223,21 @@ test("groups: a click takes the group, a double-click enters it, Enter and Tab w
     await page.keyboard.press("r");
     await drag(page, at(x, 100), at(x + 100, 200));
   }
-  await page.keyboard.press("Control+a");
-  await page.keyboard.press("Control+g");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+g");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   const pill = page.getByTestId("size-pill");
+  const one = /^(9[89]|10[0-2]) × /;
+  const both = /^(29[89]|30[0-2]) × /;
   await page.mouse.click(...at(150, 150));
-  await expect(pill).toHaveText(/^30[01] × /);
+  await expect(pill).toHaveText(both);
   await page.mouse.dblclick(...at(150, 150));
-  await expect(pill).toHaveText(/^10[01] × /);
+  await expect(pill).toHaveText(one);
   await page.keyboard.press("Shift+Enter");
-  await expect(pill).toHaveText(/^30[01] × /);
+  await expect(pill).toHaveText(both);
   await page.keyboard.press("Enter");
-  await expect(pill).toHaveText(/^10[01] × /);
+  await expect(pill).toHaveText(one);
   const before = (await page.locator(".sel-frame").boundingBox())!.x;
   await page.keyboard.press("Tab");
   await expect
@@ -265,7 +288,7 @@ test("eyedropper, flip, lock and select the same", async ({ page }) => {
   await page.mouse.click(...at(550, 150));
   await expect.poll(fills).toEqual(["rgb(255, 0, 0)", expect.any(String), "rgb(255, 0, 0)"]);
 
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("searchbox", { name: "Search commands" }).fill("same fill");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("complementary", { name: "Inspector" })).toContainText(
@@ -281,48 +304,42 @@ test("eyedropper, flip, lock and select the same", async ({ page }) => {
         .evaluate((el) => getComputedStyle(el).transform),
     )
     .toBe("matrix(-1, 0, 0, 1, 0, 0)");
-  await page.keyboard.press("Control+Shift+L");
+  await page.keyboard.press("ControlOrMeta+Shift+L");
   const still = await boxes(page);
   await drag(page, at(350, 150), at(350, 400));
   expect(await boxes(page)).toEqual(still);
   await expect(page.getByTestId("handle-se")).toHaveCount(0);
 });
 
-test("paste in place and over, copy as SVG and PNG", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("paste in place and over, copy as SVG and PNG", async ({ page }) => {
   const { at } = await poster(page);
   await page.keyboard.press("r");
   await drag(page, at(100, 100), at(200, 200), () => page.keyboard.type("100x100"));
-  await page.keyboard.press("Control+c");
-  await page.keyboard.press("Control+Shift+V");
-  await expect
-    .poll(() => boxes(page))
-    .toEqual([
-      [100, 100, 100, 100],
-      [100, 100, 100, 100],
-    ]);
+  const [drawn] = await boxes(page);
+  expect(lies(drawn, [100, 100, 100, 100])).toBe(true);
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.keyboard.press("ControlOrMeta+Shift+V");
+  await expect.poll(() => boxes(page)).toEqual([drawn, drawn]);
   await undo(page);
   await page.keyboard.press("o");
   await drag(page, at(500, 500), at(600, 600), () => page.keyboard.type("300x300"));
   await page.mouse.click(...at(650, 650), { button: "right" });
   await page.getByRole("menuitem", { name: "Paste over" }).click();
-  await expect.poll(() => boxes(page)).toContainEqual([600, 600, 100, 100]);
+  await expect
+    .poll(async () => (await boxes(page)).some((b) => lies(b, [600, 600, 100, 100])))
+    .toBe(true);
 
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("searchbox", { name: "Search commands" }).fill("copy svg");
   await page.keyboard.press("Enter");
   await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()), { timeout: 15_000 })
+    .poll(async () => (await clipboard(page)).text, { timeout: 15_000 })
     .toMatch(/^<svg [^>]*width="100"[^>]*height="100"/);
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("searchbox", { name: "Search commands" }).fill("copy png");
   await page.keyboard.press("Enter");
   await expect
-    .poll(
-      () =>
-        page.evaluate(async () => (await navigator.clipboard.read()).flatMap((i) => [...i.types])),
-      { timeout: 15_000 },
-    )
+    .poll(async () => (await clipboard(page)).kinds, { timeout: 15_000 })
     .toContain("image/png");
 });
 

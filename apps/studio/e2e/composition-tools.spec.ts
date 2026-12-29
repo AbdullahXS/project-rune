@@ -156,6 +156,9 @@ test("layers are stacked, linked and matted in the timeline", async ({ page }) =
   await expect(key).toHaveCount(0);
 });
 
+/** What is said to be wrong. The place that reads a failed export aloud is there before one fails. */
+const problems = (page: Page) => page.getByRole("alert").filter({ hasText: /\S/ });
+
 test("the Halo film opens, plays, cancels an export and stays editable", async ({
   page,
 }, testInfo) => {
@@ -174,7 +177,7 @@ test("the Halo film opens, plays, cancels an export and stays editable", async (
   await page.getByRole("region", { name: "Compositions" }).getByRole("button").nth(1).click();
   const canvas = page.locator(".comp-paper canvas");
   await expect(canvas).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(problems(page)).toHaveCount(0);
 
   const time = page.getByRole("textbox", { name: "Current time" });
   await time.fill("6s");
@@ -213,5 +216,5 @@ test("the Halo film opens, plays, cancels an export and stays editable", async (
   await time.press("Enter");
   await page.waitForTimeout(800);
   await page.screenshot({ path: testInfo.outputPath("halo-after.png") });
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(problems(page)).toHaveCount(0);
 });

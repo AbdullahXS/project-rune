@@ -68,6 +68,7 @@ def db_settings(database_url, tmp_path) -> Settings:
         database_url=database_url,
         rate_limit_auth_per_minute=1000,
         rate_limit_default_per_minute=100000,
+        rate_limit_projects_per_minute=100000,
         max_document_bytes=200_000,
         _env_file=None,
     )

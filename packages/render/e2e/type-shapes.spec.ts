@@ -175,7 +175,7 @@ test("words, lines, joined scripts, emoji and accents", async () => {
 test("text runs along a path and round a closed one", async () => {
   const down = scene([
     text(
-      "IIII",
+      "HHHH",
       30,
       { position: [100, 20] },
       {

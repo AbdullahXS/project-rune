@@ -18,6 +18,12 @@ export function notificationTarget(n: Notification): string[] | null {
   if (!n.org_id) return null;
   if (n.object_type === "workspace" || n.object_type === "project") return [n.org_id, "projects"];
   if (n.object_type === "resource") return [n.org_id, "resources"];
+  if (n.object_type === "comment" && n.object_id) return [n.org_id, "comment", n.object_id];
+  if (n.object_type === "job" && n.object_id) return [n.org_id, "production", n.object_id];
+  if (n.object_type === "review" && n.object_id) return [n.org_id, "reviews", n.object_id];
+  if (n.object_type === "delivery" && n.object_id) return [n.org_id, "deliveries", n.object_id];
+  if (n.object_type === "request" && n.object_id)
+    return [n.org_id, "production", `request-${n.object_id}`];
   return [n.org_id, "home"];
 }
 

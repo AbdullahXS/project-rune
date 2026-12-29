@@ -480,6 +480,24 @@ The **History** button keeps earlier versions. Rune keeps one when a project ope
 
 If the project is in the cloud, choose **Cloud** at the top of the panel. There you see the versions of everyone who works on it. Restoring one makes it the newest version; what was there before is kept as **Before restoring**.
 
+## Work in a team
+
+Everyone needs an account on the same Rune server and has to be a member of the same organisation. Whoever starts makes the organisation and a workspace in it, and sends the others an invitation from **Team**. See [Business hub](#business-hub).
+
+**Share a project.** Open it and press **Share** at the top, or choose **Share with your team…** in the **File** menu. Pick the workspace and press **Share**. Everyone who can see that workspace now finds the project. It stops being yours alone, and can't be moved back.
+
+**Send a link.** Press **Share** again. **Copy link** leads a colleague straight into the project, on request to the page you are on. The link opens nothing for people who may not see the project. For clients, use a review instead.
+
+**Find what others share.** On the start page, choose your organisation in the list on the left; on a small window it is in the **…** menu. The list says when each project was changed and by whom.
+
+**Work at the same time.** What the others change appears by itself, and you see what they have selected.
+
+**Talk about the design.** Press **Comments**, or right-click an element and choose **Comment on this…** With one element selected the comment belongs to that element, otherwise to the page. Type `@` and pick a name to call a colleague; `Ctrl+Enter` sends. A mark on the canvas shows where something is open. Press **Answer** to reply and **Done** when it is settled. An answer opens it again. Clients and guests never see these comments.
+
+**Hear about it.** The bell on the start page and in the editor counts what is new. Press a notice to go to the comment. In your account you choose which notices arrive, in the app and by email.
+
+**Go back.** Under **History**, **Cloud**, each version says whose work it is. Look at it beside the design of today, and bring all or part of it back.
+
 ## Business hub
 
 The business hub is for client work. Open it with **Organisations** in the **…** menu on the start page. You need to sign in.
@@ -527,7 +545,7 @@ In the editor, when you are signed in, **Assets** also has **From library**.
 
 A review asks people to approve a design, and collects comments.
 
-1. Put the project in an organisation workspace.
+1. Put the project in an organisation workspace: **Share** in the editor.
 2. In the editor, press **Request review**. You must be signed in to see it.
 3. Choose who reviews. For clients, type one per line, such as `Name <email>`.
 4. Choose whether every reviewer must approve, or one is enough. You can set a date to answer by and how long links work.

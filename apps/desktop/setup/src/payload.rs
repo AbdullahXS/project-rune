@@ -68,7 +68,8 @@ fn signature(start: &[u8]) -> Option<(usize, u64)> {
         _ => return None,
     };
     let entry = header + 24 + table + 4 * 8;
-    Some((entry, number(entry, 4)? as u64)).filter(|_| start.len() >= entry + 8)
+    let at = number(entry, 4)? as u64;
+    (start.len() >= entry + 8).then_some((entry, at))
 }
 
 /// Only plain names below the folder.

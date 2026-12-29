@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Project
+from app.models import Project, User
 
 
 async def create(
@@ -30,6 +30,7 @@ async def create(
         document=document,
         schema_version=schema_version,
         revision=1,
+        changed_by=owner_id,
     )
     session.add(project)
     await session.flush()
@@ -56,6 +57,7 @@ _SUMMARY = (
     Project.revision,
     Project.created_at,
     Project.updated_at,
+    User.display_name.label("changed_by_name"),
 )
 
 
@@ -67,7 +69,11 @@ async def _list(
 ) -> list[Project]:
     """Keyset pagination on (updated_at desc, id desc). Columns are selected explicitly so the
     JSONB body is never loaded."""
-    stmt = select(*_SUMMARY).where(*where, Project.deleted_at.is_(None))
+    stmt = (
+        select(*_SUMMARY)
+        .outerjoin(User, User.id == Project.changed_by)
+        .where(*where, Project.deleted_at.is_(None))
+    )
     if after:
         ts, pid = after
         stmt = stmt.where(
@@ -117,6 +123,7 @@ async def replace_document(
     *,
     name: str,
     kind: str,
+    changed_by: uuid.UUID,
 ) -> tuple[int, datetime] | None:
     """Atomic compare-and-swap on revision. Returns (new_revision, updated_at) or None."""
     stmt = (
@@ -131,6 +138,7 @@ async def replace_document(
             schema_version=schema_version,
             name=name,
             kind=kind,
+            changed_by=changed_by,
             revision=Project.revision + 1,
         )
         .returning(Project.revision, Project.updated_at)

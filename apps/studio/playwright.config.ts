@@ -133,6 +133,17 @@ export default defineConfig({
           expect: { timeout: 15_000 },
           use: {
             browserName: engine as (typeof ENGINES)[number],
+            // Without a window Firefox on Linux does not ask for the graphics driver and then
+            // refuses WebGL 2, which films and 3D are drawn with. CI gives it a screen in memory.
+            headless: !(
+              engine === "firefox" &&
+              process.platform === "linux" &&
+              process.env.DISPLAY
+            ),
+            // And there the processor draws: allowed only when asked for.
+            ...(engine === "firefox" && {
+              launchOptions: { firefoxUserPrefs: { "webgl.force-enabled": true } },
+            }),
             // Only offline.spec.ts is about it; elsewhere it would hide requests from the tests.
             serviceWorkers: "block",
             screenshot: "only-on-failure",

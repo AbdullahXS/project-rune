@@ -97,3 +97,29 @@ test("what one does appears with the other, and nobody is asked anything", async
   expect((await stored()).revision).toBe(revision);
   await context.close();
 });
+
+test("two tabs of one person: what is made in one is not lost by the other", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const { mia, context } = await two(page, browser, `w${Date.now().toString(36)}`);
+  const other = await context.newPage();
+  await other.goto(mia.url());
+  await expect(sections(other).first()).toBeVisible({ timeout: 30_000 });
+  const before = await sections(mia).count();
+
+  await insertSection(mia, PATTERNS.hero);
+  const each = (await sections(mia).count()) - before;
+  await synced(mia);
+  await insertSection(other, PATTERNS.hero);
+  const all = before + 2 * each;
+  await expect(sections(other)).toHaveCount(all, { timeout: 20_000 });
+  await expect(sections(page)).toHaveCount(all, { timeout: 20_000 });
+  await insertSection(mia, PATTERNS.hero);
+  for (const p of [mia, page])
+    await expect(sections(p)).toHaveCount(all + each, { timeout: 30_000 });
+  await other.reload();
+  await expect(sections(other)).toHaveCount(all + each, { timeout: 30_000 });
+  await context.close();
+});

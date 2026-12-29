@@ -81,18 +81,18 @@ test("a box is converted, picked, extruded, given exact values and undone", asyn
   await shot(page, "mesh-extrude");
   // Inside the field, undo is about what was typed there.
   await field(page, "Extrude distance").blur();
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(count(page)).toHaveText("1 of 6 faces");
-  await page.keyboard.press("Control+y");
+  await page.keyboard.press("ControlOrMeta+y");
   await expect(count(page)).toHaveText("1 of 10 faces");
 
   await page.keyboard.press("2");
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("b");
   // The section of the same name holds the button.
   await inspector(page).getByRole("button", { name: "Bevel", exact: true }).last().click();
   await shot(page, "mesh-bevel");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
 
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
@@ -160,7 +160,7 @@ test("a mesh is laid flat, seen, and its pieces are moved", async ({ page }) => 
   const moved = await read();
   expect(moved).not.toBe(before);
   await shot(page, "layout-moved");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await inspector(page).getByRole("button", { name: "Pack", exact: true }).click();
   await expect(view).toBeVisible();
 });
@@ -182,13 +182,13 @@ test("a body falls, and its way is keyframes that undo takes back", async ({ pag
     .poll(async () => Number(await y.inputValue()), { timeout: 30_000 })
     .toBeLessThan(290);
   await shot(page, "physics-end");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => Number(await y.inputValue())).toBe(300);
 });
 
 test("a picture is exported with ray tracing, and can be stopped", async ({ page }) => {
   // Without a graphics card the light program alone takes over a minute to build, twice here.
-  test.setTimeout(480_000);
+  test.setTimeout(720_000);
   await page.addInitScript(() => {
     // Without the system's save dialog, files arrive as downloads.
     (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = undefined;
@@ -204,7 +204,11 @@ test("a picture is exported with ray tracing, and can be stopped", async ({ page
   await dialog.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("button", { name: /^Exports:/ }).click();
   const list = page.getByRole("dialog", { name: "Exports" });
-  await expect(list.getByRole("img", { name: "Picture so far" })).toBeVisible();
+  // Said at once; the picture itself comes with the first rays.
+  await expect(list.getByRole("progressbar", { name: /^Export of / })).toBeVisible();
+  await expect(list.getByRole("img", { name: "Picture so far" })).toBeVisible({
+    timeout: 240_000,
+  });
   await page.waitForTimeout(4000);
   await shot(page, "rays");
   await list.getByRole("button", { name: "Cancel export" }).click();

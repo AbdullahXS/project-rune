@@ -1,12 +1,14 @@
 /**
  * A published page is public, so what is cut off a picture must not be on the server. The site is
- * first published as Rune did it up to 0.3.0, with whole pictures, and then again.
+ * first published as Rune did it up to 0.3.0, with whole pictures and what the camera wrote into
+ * them, and then again. The server takes the camera's notes out of both; only the Studio can cut.
  */
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { CSRF, createAccount, json } from "./business-helpers.ts";
+import { SITES } from "./business-ports.ts";
 import { CROPPED, PLACE, SECRET } from "./pdf-designs.ts";
 import { halves } from "./pdf-tools.ts";
 
@@ -14,7 +16,10 @@ test.skip(!process.env.RUNE_BUSINESS_E2E, "needs the backend: use business.playw
 
 const run = `c${Date.now().toString(36)}`;
 const ROOT = `/@fs/${resolve(fileURLToPath(new URL("../../..", import.meta.url))).replaceAll("\\", "/")}`;
-const ADDRESS = `http://sites.localhost:8040/crop-${run}/`;
+// Asked by number: only browsers and Linux know that every name under "localhost" is this machine.
+const SITE = new URL(SITES);
+const ADDRESS = `http://127.0.0.1:${SITE.port}/crop-${run}/`;
+const HOST = { Host: SITE.host };
 
 test("publishing again takes the hidden part of a picture off the web", async ({ page }) => {
   await page.goto("/");
@@ -66,15 +71,17 @@ test("publishing again takes the hidden part of a picture off the web", async ({
       [ROOT, CROPPED, id, `crop-${run}`, whole] as const,
     );
     expect(sent.ok, sent.error).toBe(true);
-    return Object.keys(unzipSync(Uint8Array.from(sent.files)));
+    return new Map(
+      Object.entries(unzipSync(Uint8Array.from(sent.files))).map(([p, b]) => [p, Buffer.from(b)]),
+    );
   };
   /** Every file a visitor can fetch, by what was sent and by what the pages name. */
-  const fetched = async (sent: string[]) => {
+  const fetched = async (sent: Map<string, Buffer>) => {
     const visitor = await page.context().browser()!.newContext();
-    const paths = new Set(["", ...sent]);
+    const paths = new Set(["", ...sent.keys()]);
     const files = new Map<string, Buffer>();
     for (const path of paths) {
-      const answer = await visitor.request.get(ADDRESS + path);
+      const answer = await visitor.request.get(ADDRESS + path, { headers: HOST });
       if (!answer.ok()) continue;
       const body = await answer.body();
       files.set(path, body);
@@ -87,8 +94,10 @@ test("publishing again takes the hidden part of a picture off the web", async ({
   const picturesOf = (files: Map<string, Buffer>) =>
     [...files].filter(([path]) => /\.(jpe?g|png|webp|avif|gif)$/.test(path));
 
-  // As it was: the hidden half and the notes of the camera are there for anyone.
-  const before = picturesOf(await fetched(await publish(true)));
+  // As it was: the hidden half is there for anyone.
+  const old = await publish(true);
+  const served = await fetched(old);
+  const before = picturesOf(served);
   expect(before.length).toBeGreaterThan(0);
   expect(
     (
@@ -98,8 +107,11 @@ test("publishing again takes the hidden part of a picture off the web", async ({
       )
     ).some((h) => h.hidden > 1000),
   ).toBe(true);
-  expect(before.some(([, b]) => b.includes(SECRET.words))).toBe(true);
-  expect(before.some(([, b]) => b.includes(PLACE))).toBe(true);
+  // The notes of the camera were sent, and the server gave them to nobody.
+  for (const note of [SECRET.words, PLACE]) {
+    expect([...old.values()].some((b) => b.includes(note))).toBe(true);
+    expect([...served.values()].some((b) => b.includes(note))).toBe(false);
+  }
 
   const files = await fetched(await publish(false));
   const after = picturesOf(files);
@@ -118,7 +130,7 @@ test("publishing again takes the hidden part of a picture off the web", async ({
 
   // The old addresses are gone, also for a browser that asks whether its copy is still good.
   for (const [path] of before) {
-    for (const headers of [{}, { "If-None-Match": "*" }] as Record<string, string>[]) {
+    for (const headers of [HOST, { ...HOST, "If-None-Match": "*" }]) {
       expect((await page.request.get(ADDRESS + path, { headers })).status(), path).toBe(404);
     }
   }

@@ -11,9 +11,12 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - **Private parts of pictures stay with you.** What you crop away, and where and when a photo was taken, is no longer in any export or published page. Publish sites with cropped pictures or photos again; until then the old files stay on the web.
 - **Review links show only the pages you choose.** Until now such a link answered with the whole project, hidden layers included. Links you sent before wait until your team opens Rune once; it prepares them by itself.
 - **Deleted work is now really erased, after 30 days.** Projects, library files and organisations wait in "Recently deleted" and can be brought back until then. What was deleted before this update gets 30 days from the day of the update. If you run your own server, make a backup first; `DELETED_KEEP_DAYS` changes the days, and 0 switches the erasing off.
+- **Ray-traced pictures come out clean.** Grain stayed however long you let them compute; now every further ray takes some of it away. Export important ones again.
 
 ### The big things
-- **Work together in one project.** Open it at the same time as others of your organisation: what they change appears in your design by itself, and you see what they have selected, with their name. Nobody has to choose a version any more. Work without a connection and it comes together when you are back. If two of you change the same thing, Rune says so, keeps the later one and puts the other in the history. What one deletes while another works on it stays.
+- **Work together in one project.** Open it at the same time as others of your organisation: what they change appears in your design by itself, and you see what they have selected, with their name. Nobody has to choose a version any more. Work without a connection and it comes together when you are back. If two of you change the same thing, Rune says so, keeps the later one and puts the other in the history. What one deletes while another works on it stays. This also holds for two tabs of your own, and guests see that somebody is there, but no names.
+- **Share and talk without leaving the editor.** Press Share to give a project to your team and copy a link that leads colleagues to the very page. Comment on an element, call somebody with @, answer and mark it done. The bell on the start page and in the editor takes you to the comment. Clients never see any of it.
+- **Your team's projects on the start page.** Choose your organisation there and see who changed each project last. The versions in the cloud say whose work they are.
 - **Open what the client sent.** Drop an SVG, Photoshop, PDF or Illustrator file on Rune and go on working with live words, groups, masks and pictures.
 - **My assets.** Every file of all your projects in one place, with tags, collections, search, licences and where it is used. Save your own templates, and collect everything for a hand-over.
 - **Mock-ups.** Put a page on a phone, a book, a box, a shirt or a billboard, as a 3D scene that follows your page.
@@ -35,8 +38,9 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - **Fingers:** tap to pick, drag to move, hold for the menu. Two fingers move and zoom the view; a tap with two undoes, with three redoes.
 - **Pen:** draw with pressure. Once a pen is in use, one finger moves the view while you draw, and a resting hand is ignored.
 - **A layout for small screens:** on a phone the tools lie below the canvas and panels open as sheets. Every tool is still there.
+- **Technical drawings on a phone** use the whole width: tools above, settings below.
 - **Rune on the home screen:** add it from your browser, and it opens like an app and works without a connection.
-- **Safari and Firefox:** where a browser cannot write a kind of picture, sound or film, Rune uses the nearest one that works, or says so before you export. Saving goes on after the browser has put a tab to sleep.
+- **Safari and Firefox:** where a browser cannot write a kind of picture, sound or film, Rune uses the nearest one that works, or says so before you export. Saving goes on after the browser has put a tab to sleep. Where it cannot draw films and 3D at all, Rune now says so instead of "Something went wrong."
 
 ### Files that print and read well
 - **PDF with real text** and working links, and PDFs that can be read aloud.
@@ -51,6 +55,7 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - **Cut between several cameras.** Clips line up by their sound; watch them side by side and cut with a click or a number key.
 - **Steady shaky footage**, as strongly as you like, without empty edges.
 - **Find works in films:** sounds, colour looks, pictures and icons, straight into the film.
+- **Buttons beside a clip have room for their words:** Split, Freeze, Reverse and Reset no longer run into each other, nor Import and Save as under subtitles.
 
 ### Find the right thing faster
 - **Best fit first.** With a picture frame selected, results are ordered by how well they suit it and how readable your text stays.
@@ -65,6 +70,7 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - **Rules instead of locks:** let others change a text, but only within the type sizes, lines and colours you allow.
 - **Try longer text** to see whether a page survives a longer language or real data.
 - **Import report:** what was kept, changed or dropped from an SVG, PSD or DXF file.
+- **A project in a file of your choice**, in the Windows app: pick a folder or a USB stick under File, "Project file…", and Rune keeps the file up to date. If somebody else changed it, Rune asks before it replaces it.
 
 ### Working with clients
 - **Live:** reviews, comments and deliveries appear as they happen, and you see who else has a project open.
@@ -74,7 +80,8 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - **See who did what:** a log of important changes for the organisation, and your own recent sign-ins, refused ones included.
 - **Know what a file is made of.** Every delivery lists its pictures, fonts and sounds with source and licence. The list goes to the recipient too.
 - **"Which file is this?"** Drop any file on Rune and see whether, when and to whom you delivered it. **Make again** rebuilds an earlier delivery as a new draft.
-- **Earlier comments** in a new review round show whether their part of the design has changed since.
+- **Earlier comments** in a new review round show whether their part of the design has changed since. A client reads "Not changed" only when Rune knows what they saw before.
+- **Invitation links** open in front, also in a tab where somebody is signing in.
 - **QR codes** for links, on screen or saved for print.
 
 ### Easier on the eye

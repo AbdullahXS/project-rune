@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import type { Harness } from "../harness/main.ts";
-import { v } from "./scene.ts";
+import { faults, v } from "./scene.ts";
 import {
   camera,
   group,
@@ -35,7 +35,7 @@ test.beforeAll(async ({ browser }) => {
   await page.waitForFunction(() => Boolean(window.harness));
 });
 test.afterAll(() => page.close());
-test.afterEach(() => expect(errors.filter((e) => /shader|WebGL|GL_|Error:/i.test(e))).toEqual([]));
+test.afterEach(() => expect(faults(errors, /shader|WebGL|GL_|Error:/i)).toEqual([]));
 
 async function save(name: string, doc: unknown, sceneSamples = 128) {
   const data = await page.evaluate(

@@ -34,6 +34,8 @@ class ProjectSummary(BaseModel):
     # Null for personal projects.
     org_id: uuid.UUID | None = None
     workspace_id: uuid.UUID | None = None
+    # In lists only. Null for guests, and while nobody has saved it since 0.5.0.
+    changed_by_name: str | None = None
 
 
 class ProjectOut(ProjectSummary):
@@ -74,7 +76,8 @@ class SnapshotSummary(BaseModel):
     reason: str
     created_by: uuid.UUID
     created_at: datetime
-    # In lists only. Null for guests, who do not see the people of the organisation.
+    # In lists only: who kept it, or whose work an automatic one is. Null for guests, who do not
+    # see the people of the organisation.
     author: str | None = None
 
 

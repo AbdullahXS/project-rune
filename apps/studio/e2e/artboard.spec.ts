@@ -78,7 +78,7 @@ test("artboard: draw, move with snapping, nudge, cancel, duplicate and undo", as
   await page.mouse.up();
   await expect.poll(px("left")).toBe(before);
 
-  await page.keyboard.press("Control+d");
+  await page.keyboard.press("ControlOrMeta+d");
   await expect(shapes).toHaveCount(2);
   await page.keyboard.press("o");
   await page.keyboard.press("Enter");

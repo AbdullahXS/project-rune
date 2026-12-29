@@ -22,10 +22,10 @@ vi.mock("../platform/index.ts", () => ({ getPlatform: () => app.platform }));
 vi.mock("../sync/instance.ts", () => ({
   getSyncEngine: () => ({
     notifyLocalChange: async () => {},
+    learnRole: async () => {},
     attach: () => () => {},
     getStatus: () => ({ phase: "off" }),
     subscribe: () => () => {},
-    learnRole: async () => {},
   }),
 }));
 vi.mock("./Editor.tsx", async () => {

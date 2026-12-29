@@ -29,7 +29,11 @@ async function open(page: Page) {
   for (const name of Object.keys(UNDERTOW_FILES) as (keyof typeof UNDERTOW_FILES)[]) {
     const path = `${OUT}/file-${name}`;
     const kept = existsSync(path);
-    const made = await page.evaluate(([n, b]) => window.film.file(n, b), [name, kept] as const);
+    const made = await page.evaluate(([n, b, s]) => window.film.file(n, b, s), [
+      name,
+      kept,
+      Boolean(process.env.CI),
+    ] as const);
     if (!kept) writeFileSync(path, Buffer.from(made, "base64"));
   }
 }

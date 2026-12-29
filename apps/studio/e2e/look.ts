@@ -1,8 +1,12 @@
 /** Checks one screen against docs/design/interface.md: every size, both themes. */
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 
-const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const axeSource = readFileSync(
+  createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+  "utf8",
+);
 export const WIDTHS = [390, 768, 1024, 1280, 1440, 1920, 2560];
 
 /** Returns what breaks the rules. `fills` names the element that must use the whole window. */
@@ -92,7 +96,8 @@ export async function look(
       problems.push(...found.map((f) => `${at}: ${f}`));
       // Colours don't change between the large sizes.
       if (width !== 390 && width !== 1440) continue;
-      if (!(await page.evaluate(() => "axe" in window))) await page.addScriptTag({ path: axePath });
+      // Not as a script of the page: the production policy rightly refuses that.
+      if (!(await page.evaluate(() => "axe" in window))) await page.evaluate(axeSource);
       const axe = await page.evaluate(async () => {
         const { axe } = window as unknown as { axe: typeof import("axe-core") };
         const r = await axe.run(

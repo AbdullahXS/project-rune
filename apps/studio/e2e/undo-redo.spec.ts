@@ -24,7 +24,7 @@ test("undo and redo walk back and forward through insert, text, style and delete
   await h1.click();
   const textField = page.getByRole("textbox", { name: "Text", exact: true });
   await textField.click();
-  await page.keyboard.press("Control+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Alpha", { delay: 25 });
   await expect(h1).toHaveText("Alpha");
 
@@ -83,8 +83,8 @@ test("Ctrl+Z / Ctrl+Shift+Z drive the same history", async ({ page }) => {
     .locator("body > *")
     .first()
     .click({ position: { x: 3, y: 3 } });
-  await page.keyboard.press("Control+Z");
+  await page.keyboard.press("ControlOrMeta+Z");
   await expect(frame.locator("body > *")).toHaveCount(0);
-  await page.keyboard.press("Control+Shift+Z");
+  await page.keyboard.press("ControlOrMeta+Shift+Z");
   await expect(frame.locator("body > *")).toHaveCount(1);
 });

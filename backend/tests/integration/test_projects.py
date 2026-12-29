@@ -251,3 +251,15 @@ async def test_put_document_syncs_name_and_kind(user_a):
     assert r.status_code == 200
     got = (await user_a.get(f"/projects/{p['id']}")).json()
     assert got["name"] == "Renamed in doc" and got["kind"] == "ui"
+
+
+async def test_working_together_has_a_limit_of_its_own(user_a, client, db_settings):
+    """Five people who edit one project make more requests than any other screen."""
+    project = await _create(user_a)
+    db_settings.rate_limit_default_per_minute = 1
+    db_settings.rate_limit_projects_per_minute = 4
+    codes = [(await user_a.get(f"/projects/{project['id']}")).status_code for _ in range(4)]
+    assert codes[:3] == [200] * 3 and codes[-1] == 429  # making it counted as well
+    # Whoever is not signed in gets no more than elsewhere.
+    codes = [(await client.get(f"/projects/{project['id']}")).status_code for _ in range(2)]
+    assert codes[-1] == 429 and 200 not in codes

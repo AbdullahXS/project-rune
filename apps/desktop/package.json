@@ -19,6 +19,7 @@
     "check:packs": "node scripts/check-packs.mjs",
     "check:models": "node scripts/check-models.mjs",
     "check:small-update": "node scripts/check-small-update.mjs",
+    "check:older-data": "node scripts/check-older-data.mjs",
     "check:update": "node scripts/check-update.mjs",
     "check:sign-in": "node scripts/check-sign-in.mjs",
     "check:extensions": "node scripts/check-extension-frame.mjs",

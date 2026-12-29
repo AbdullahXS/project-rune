@@ -88,11 +88,11 @@ test("without a model: says what is missing, and refuses a file that is not it",
   const dialog = page.getByRole("dialog", { name: "This needs a model" });
   await expect(dialog).toContainText("MB");
   // Before the files are in Rune's release, from their makers; then from there. Never a dead link.
-  await expect(dialog.getByRole("link", { name: /modnet\.onnx/ })).toHaveAttribute(
-    "href",
-    /^https:\/\/huggingface\.co\/Xenova\/modnet\/resolve\//,
-  );
-  // The right size is not enough, and neither is the right name.
+  // The picture may show anything, so that model is asked for and not the one for people.
+  const { name, origin } = modelById("anything").files[0]!;
+  await expect(dialog.getByRole("link", { name })).toHaveAttribute("href", origin);
+  expect(origin).toMatch(/^https:\/\/huggingface\.co\//);
+  // The right size is not enough, and neither is the right name. The smaller model is quicker to send.
   await dialog.getByLabel("Model files").setInputFiles({
     name: "modnet.onnx",
     mimeType: "application/octet-stream",

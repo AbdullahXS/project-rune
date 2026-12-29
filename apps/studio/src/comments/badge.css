@@ -1,0 +1,6 @@
+.cm-count {
+  margin-left: 4px;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

@@ -1704,9 +1704,15 @@ select:disabled {
   flex-direction: column;
   gap: 12px;
 }
+/* As wide as its words; with an icon alone a square. */
 .btn-small {
+  height: 24px;
+  padding: 0 8px;
+}
+.btn-icon.btn-small {
   width: 22px;
   height: 22px;
+  padding: 0;
 }
 .page-list,
 .asset-list {

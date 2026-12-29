@@ -21,6 +21,7 @@ NOTIFICATION_KINDS = {
     "job.assigned": True,
     "task.assigned": True,
     "mention": True,
+    "comment.answered": False,
     "review.requested": True,
     "review.decided": True,
     "review.view_missing": True,
@@ -87,9 +88,10 @@ async def notify(
     org_id: uuid.UUID | None = None,
     object_type: str | None = None,
     object_id: uuid.UUID | None = None,
+    path: str = "#/",
 ) -> None:
     """With org_id, recipients who are not active members are silently dropped. The caller
-    must only name people who may see the object."""
+    must only name people who may see the object. `path` is where an email leads."""
     recipients = set(user_ids)
     if org_id is not None and recipients:
         recipients &= await org_repo.active_member_ids(session, org_id)
@@ -122,7 +124,7 @@ async def notify(
     settings = session.info.get("settings")
     if settings is not None and by_email:
         for address in (await activity_repo.emails_of(session, by_email)).values():
-            text = f"{body or title}\n\n{settings.public_app_url.rstrip('/')}/#/\n"
+            text = f"{body or title}\n\n{settings.public_app_url.rstrip('/')}/{path}\n"
             await queue_email(session, settings, address, title[:200], text)
 
 

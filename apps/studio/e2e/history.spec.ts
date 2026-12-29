@@ -45,7 +45,7 @@ test("a deleted element comes back from an earlier version, and undo takes it aw
   await expect(panel.getByRole("button", { name: /^Before restoring/ })).toBeVisible();
 
   await panel.getByRole("button", { name: "Close History" }).click();
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(canvas(page).locator("h1")).toHaveCount(0);
 
   await page.getByRole("button", { name: "History", exact: true }).click();

@@ -233,13 +233,21 @@ function Forgot() {
   );
 }
 
+/** A link opened in a tab where somebody was signing in: its page is what they are to see. */
+const useOnTop = (path: string) =>
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for every link
+  useEffect(() => useAuthDialog.getState().close(), [path]);
+
 export function InviteScreen({ path }: { path: string }) {
+  useOnTop(path);
   return <Invite key={tokenFrom(path)} token={tokenFrom(path)} />;
 }
 export function ResetScreen({ path }: { path: string }) {
+  useOnTop(path);
   return <Reset token={tokenFrom(path)} />;
 }
 export function VerifyScreen({ path }: { path: string }) {
+  useOnTop(path);
   return <Verify token={tokenFrom(path)} />;
 }
 export function ForgotScreen() {

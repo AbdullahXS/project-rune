@@ -43,7 +43,9 @@ async def here(
     page_id: str,
     selected: list[str],
 ) -> list[dict[str, Any]]:
-    """Says "I am here" and returns everyone else, one entry per person."""
+    """Says "I am here" and returns everyone else, one entry per person.
+
+    Guests learn that somebody is there, not who, and not what they have picked."""
     project, ctx = await access.authorize_project(session, user_id, project_id)
     if ctx is None:
         return []  # a personal project is nobody else's
@@ -62,14 +64,24 @@ async def here(
     )
     if changed:
         await _announce(session, project)
+    hidden = ctx.is_guest
     people: dict[uuid.UUID, dict[str, Any]] = {}
     for row, name in await presence_repo.others(session, project.id, user_id):
         person = people.setdefault(
-            row.user_id, {"user_id": row.user_id, "name": name or "Member", "pages": []}
+            row.user_id,
+            {
+                "user_id": row.user_id,
+                "name": "Member" if hidden or not name else name,
+                "pages": [],
+            },
         )
         if row.page_id and not any(p["page_id"] == row.page_id for p in person["pages"]):
             person["pages"].append(
-                {"page_id": row.page_id, "can_edit": row.can_edit, "selected": row.selected}
+                {
+                    "page_id": row.page_id,
+                    "can_edit": row.can_edit,
+                    "selected": [] if hidden else row.selected,
+                }
             )
     return list(people.values())
 

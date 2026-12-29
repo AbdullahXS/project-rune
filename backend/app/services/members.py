@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Workspace
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
+from app.repositories import production as production_repo
 from app.repositories import workspaces as workspace_repo
 from app.services import access
 from app.services.access import OrgContext
@@ -35,6 +36,18 @@ async def who_can_see(
         if access.level_for(theirs, workspace, grant.level if grant else None):
             seen.add(user_id)
     return seen
+
+
+async def staff_of(
+    session: AsyncSession, ctx: OrgContext, workspace: Workspace
+) -> list[tuple[uuid.UUID, str]]:
+    """Everybody of the organisation, without guests, who can see this workspace, by name."""
+    grants = await workspace_repo.grants_in(session, ctx.org_id, workspace.id)
+    return [
+        (m.user_id, name)
+        for m, name in await production_repo.staff(session, ctx.org_id)
+        if access.level_for(OrgContext(ctx.org, m, m.user_id), workspace, grants.get(m.user_id))
+    ]
 
 
 async def require_people(

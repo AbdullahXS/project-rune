@@ -22,7 +22,7 @@ async function at(browser: Browser, port: number): Promise<Page> {
     async (route) => {
       const url = new URL(route.request().url());
       // What stays open would never be answered this way. These pages need no live news.
-      if (route.request().headers().accept?.includes("text/event-stream")) return route.abort();
+      if (url.pathname.endsWith("/live")) return route.abort();
       const to = `http://127.0.0.1:${port}${url.pathname.replace(/^\/api/, "")}${url.search}`;
       await route.fulfill({ response: await route.fetch({ url: to }) });
     },

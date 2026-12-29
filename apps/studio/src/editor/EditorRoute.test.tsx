@@ -28,6 +28,10 @@ vi.mock("../sync/hooks.ts", async () => {
   type Engine = ReturnType<typeof createSyncEngine>;
   return {
     useSession: () => session,
+    useLinks: () => {
+      const engine = app.engine as Engine;
+      return useSyncExternalStore(engine.subscribe, engine.links);
+    },
     useSyncStatus: (id: string) => {
       const engine = app.engine as Engine;
       return useSyncExternalStore(engine.subscribe, () => engine.getStatus(id));

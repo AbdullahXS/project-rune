@@ -7,7 +7,7 @@ import { api } from "../api/client.ts";
 
 export interface LiveEvent {
   /** `resync`: something may have been missed, ask again. `beat`: the stream is well. */
-  topic: "resync" | "beat" | "activity" | "notifications" | "project" | "presence";
+  topic: "resync" | "beat" | "activity" | "notifications" | "project" | "presence" | "comments";
   org_id?: string | null;
   object_type?: string | null;
   object_id?: string | null;

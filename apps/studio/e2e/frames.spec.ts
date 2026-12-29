@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { redo, undo } from "./helpers.ts";
+import { redo, undo, waitSaved } from "./helpers.ts";
 import { look } from "./look.ts";
 
 test("frames: many frames on one canvas, edited directly, moved, renamed and removed", async ({
@@ -79,7 +79,7 @@ test("frames: many frames on one canvas, edited directly, moved, renamed and rem
   await undo(page);
   await expect(width).toHaveValue(String(old));
 
-  await page.keyboard.press("Control+d");
+  await page.keyboard.press("ControlOrMeta+d");
   await expect(boxes).toHaveCount(3);
   await page.keyboard.press("Delete");
   await expect(boxes).toHaveCount(2);
@@ -107,7 +107,7 @@ test("frames: many frames on one canvas, edited directly, moved, renamed and rem
   });
   for (const at of landed) expect(Math.abs(at - 0.5)).toBeLessThan(0.1);
   await page.screenshot({ path: testInfo.outputPath("frames.png") });
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await waitSaved(page);
   await page.reload();
   await expect(boxes).toHaveCount(3);
   await expect(page.locator('.canvas-frame-box[data-frame="Home"]')).toBeVisible();

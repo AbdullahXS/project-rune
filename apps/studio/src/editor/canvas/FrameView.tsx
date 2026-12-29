@@ -85,26 +85,31 @@ export const FrameView = memo(function FrameView({
   // Changes whenever a fresh shell is written so that style and listener effects re-run.
   const [generation, setGeneration] = useState(0);
 
-  // The iframe has no src, so its about:blank document is same-origin and available at once. We
-  // write our shell into it (marked so it is never rewritten), and write it again if the browser
-  // ever replaces the document.
+  // The shell comes as `srcdoc`, because such a document belongs to the service worker of the app:
+  // it keeps the fonts for working offline. One written into the empty document at once does not.
+  // If the browser ever puts another document there, the shell is written into that.
   useLayoutEffect(() => {
     if (!iframe) return;
+    let ready: Document | null = null;
     const ensureShell = () => {
       const next = iframe.contentDocument;
       if (!next) return;
-      if (next.documentElement?.dataset.runeShell !== "1") {
+      const ours = () => next.documentElement?.dataset.runeShell === "1";
+      if (ready === next && ours()) return;
+      if (!ours()) {
         next.open();
         next.write(FRAME_SHELL);
         next.close();
-        // Base styles first; each node appends its own after them.
-        upsert(next, "style", "rune-css");
-        upsert(next, "style", "rune-canvas");
-        setGeneration((g) => g + 1);
       }
+      ready = next;
+      // Base styles first; each node appends its own after them.
+      upsert(next, "style", "rune-css");
+      upsert(next, "style", "rune-canvas");
+      setGeneration((g) => g + 1);
       setFrameDoc(next);
     };
-    ensureShell();
+    // The first document is the empty one that makes way for the shell.
+    if (iframe.contentDocument?.documentElement?.dataset.runeShell === "1") ensureShell();
     iframe.addEventListener("load", ensureShell);
     return () => iframe.removeEventListener("load", ensureShell);
   }, [iframe]);
@@ -224,7 +229,13 @@ export const FrameView = memo(function FrameView({
   const attach = useCallback((el: HTMLIFrameElement | null) => setIframe(el), []);
   return (
     <>
-      <iframe ref={attach} title={title} className="canvas-frame" style={{ width, height }} />
+      <iframe
+        ref={attach}
+        title={title}
+        className="canvas-frame"
+        srcDoc={FRAME_SHELL}
+        style={{ width, height }}
+      />
       {frameDoc && env
         ? createPortal(
             <CanvasEnvContext.Provider value={env}>

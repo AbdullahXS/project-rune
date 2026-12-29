@@ -2,6 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { VesperHarness } from "../harness/vesper.ts";
+import { faults } from "./scene.ts";
 
 declare global {
   interface Window {
@@ -13,7 +14,8 @@ const OUT = "test-results/vesper";
 const TIMES = process.env.RUNE_AT?.split(",").map(Number) ?? [
   0.2, 1.2, 2.5, 2.9, 4, 5.3, 5.6, 6.3, 6.9, 7.6, 8.8,
 ];
-const SAMPLES = Number(process.env.RUNE_SAMPLES ?? 32);
+// Without a graphics chip 32 renders of one still take a minute.
+const SAMPLES = Number(process.env.RUNE_SAMPLES ?? (process.env.CI ? 8 : 32));
 
 test.beforeEach(async ({ page }) => {
   mkdirSync(OUT, { recursive: true });
@@ -34,7 +36,7 @@ test("the 3D film renders, and a frame does not depend on the ones before", asyn
     writeFileSync(`${OUT}/${time.toFixed(2)}.png`, Buffer.from(png, "base64"));
   }
   expect(await page.evaluate(() => window.vesper.still(6.3, 0.25, 8))).toBe(first);
-  expect(errors.filter((e) => /shader|WebGL|GL_/i.test(e))).toEqual([]);
+  expect(faults(errors, /shader|WebGL|GL_/i)).toEqual([]);
 });
 
 test("the 3D film exports", async ({ page }) => {

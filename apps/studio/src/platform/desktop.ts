@@ -272,6 +272,7 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
           if (!existing && options?.updatedAt) summary.updatedAt = options.updatedAt;
           const copy = options?.cloud ? createId("c") : existing?.copy;
           if (copy) summary.copy = copy;
+          if (options?.by) summary.by = options.by;
           const cloud =
             options?.cloud === undefined
               ? existing?.cloud && {
@@ -281,9 +282,14 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
                 }
               : options.cloud;
           if (cloud) summary.cloud = cloud;
-          // Summary first: a crash in between can only cause an extra sync, never a lost edit.
-          await putJson("summaries", doc.id, summary);
-          await putJson("documents", doc.id, doc);
+          // Summary first: a crash in between can only cause an extra sync, never a lost edit. The
+          // other way round where the summary says that the cloud's changes are in the document:
+          // were they not, the next save would take them out of the cloud.
+          const steps = [
+            () => putJson("summaries", doc.id, summary),
+            () => putJson("documents", doc.id, doc),
+          ];
+          for (const step of options?.cloud ? steps.reverse() : steps) await step();
           return true;
         }),
       getSummary: (id) => getJson<ProjectSummary>("summaries", id),

@@ -124,6 +124,29 @@ async def test_an_old_link_waits_says_so_and_works_again(people):
     assert r.status_code == 409 and r.json()["error"]["code"] == "client_view_exists"
 
 
+async def test_nothing_is_called_unchanged_before_both_rounds_are_prepared(people):
+    """Rounds from before 0.5.0 have no view. What was shown is then not known."""
+    s = await studio(people)
+    doc = await place(s, "Price 9.90", "Spring sale")
+    then = view_zip(await document(s))
+    first = await make_review(s, external=[CLEO])
+    public = people.client()
+    asked = {"body": "Dearer", "page_id": doc["pageOrder"][0], "node_id": "n_price0000001"}
+    link = f"/share/{first['links'][0]['token']}"
+    ok(await public.post(f"{link}/comments", json=asked), 201)
+    await place(s, "Price 11.90", "Spring sale")
+    second = ok(await s.owner.post(f"{s.base}/reviews/{first['id']}/rounds", json={}), 201)
+    link = f"/share/{second['links'][0]['token']}"
+    nothing = {"since": None, "entries": [], "others": [], "total": 0}
+    assert ok(await public.get(f"{link}/earlier")) == nothing
+    ok(await send_view(s, view_zip(await document(s)), review_id=second["id"]), 201)
+    assert ok(await public.get(f"{link}/earlier")) == nothing
+    ok(await send_view(s, then, review_id=first["id"]), 201)
+    [entry] = ok(await public.get(f"{link}/earlier"))["entries"]
+    assert entry["state"] == "changed"
+    assert [(c["before"], c["after"]) for c in entry["changes"]] == [("Price 9.90", "Price 11.90")]
+
+
 async def test_only_links_that_still_work_wait(people):
     s = await studio(people)
     first = await make_review(s, external=[CLEO])

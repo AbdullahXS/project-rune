@@ -47,7 +47,7 @@ const everything = () => [
 ];
 
 test("all nine kinds are shown, put in by dragging, and removed", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(360_000);
   await openRune(page, withFilm(projectOf("Nine kinds", [], [meshBox("Block")])));
   await page.getByRole("tab", { name: "Assets" }).click();
   await add(page, ...everything());
@@ -100,13 +100,15 @@ test("all nine kinds are shown, put in by dragging, and removed", async ({ page 
   for (const name of ["Mark", "Wide", "Tone", "Pyramid"]) {
     const line = await middle(".comp-timeline .tl-ruler");
     await drag(name, { x: line.x, y: line.y + 6 });
-    await expect.poll(() => rows.count(), { message: name }).toBeGreaterThan(n);
+    // Without a graphics card the page stands still while the first 3D programs are built.
+    const timeout = name === "Pyramid" ? 120_000 : 10_000;
+    await expect.poll(() => rows.count(), { message: name, timeout }).toBeGreaterThan(n);
     n = await rows.count();
   }
   // The pyramid made a 3D layer, and the block joins it there instead of making another.
   const line = await middle(".comp-timeline .tl-ruler");
   await drag("Block", { x: line.x, y: line.y + 6 });
-  await expect(page.getByRole("treeitem", { name: "Block" })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: "Block" })).toBeVisible({ timeout: 60_000 });
   expect(await rows.count()).toBe(n);
   await page.getByRole("searchbox", { name: "Search assets" }).fill("");
   await page.screenshot({ path: `${SHOTS}/film-filled.png` });

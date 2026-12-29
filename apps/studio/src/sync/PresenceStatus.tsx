@@ -2,20 +2,26 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useEditor } from "../editor/store-context.tsx";
 import { getPlatform } from "../platform/index.ts";
-import { useSession, useSyncStatus } from "./hooks.ts";
+import { useLinks, useSession, useSyncStatus } from "./hooks.ts";
 import { getSyncEngine } from "./instance.ts";
 import { live } from "./live.ts";
 import { alsoOn, listNames, usePresence } from "./presence.ts";
 import "./presence.css";
 
+const SAID = {
+  mine: "you both changed it. Yours stays, theirs is in the history.",
+  kept: "deleted by one and changed by the other. It stays.",
+  both: "you both wrote other words in the same place. Both are there now.",
+};
 /** How long it says what two people changed at once. */
 const SAID_MS = 20_000;
 
-function useRemoteId(projectId: string): string | null {
+export function useRemoteId(projectId: string): string | null {
   const status = useSyncStatus(projectId);
+  const links = useLinks();
   const [remoteId, setRemoteId] = useState<string | null>(null);
   // Each change of the sync state may have changed the link.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `status` is that change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `status` and `links` are that change
   useEffect(() => {
     let gone = false;
     void getPlatform()
@@ -24,7 +30,7 @@ function useRemoteId(projectId: string): string | null {
     return () => {
       gone = true;
     };
-  }, [projectId, status]);
+  }, [projectId, status, links]);
   return remoteId;
 }
 
@@ -79,13 +85,7 @@ export function PresenceStatus({ projectId }: { projectId: string }) {
           className="presence"
           data-state="warning"
           role="status"
-          title={clashes
-            .map((c) =>
-              c.kind === "mine"
-                ? `${c.name}: you both changed it. Yours stays, theirs is in the history.`
-                : `${c.name}: deleted by one and changed by the other. It stays.`,
-            )
-            .join("\n")}
+          title={clashes.map((c) => `${c.name}: ${SAID[c.kind]}`).join("\n")}
         >
           Changed by two: {listNames([...new Set(clashes.map((c) => c.name))])}
         </span>

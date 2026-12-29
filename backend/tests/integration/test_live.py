@@ -240,8 +240,11 @@ async def test_who_is_here(net, monkeypatch):
         assert here[0]["pages"][0]["selected"] == ["n_example000001"]
         many = await presence(s.maker, pid, "maker-tab-1", selected=["n"] * 51)
         assert many.status_code == 422
-        # A comment-only guest is named, but cannot be in anyone's way.
-        ok(await presence(s.guest, pid, "guest-tab-1"))
+        # A comment-only guest is named, but cannot be in anyone's way. The guest is told that
+        # somebody is there, not who, as in the history.
+        seen = ok(await presence(s.guest, pid, "guest-tab-1"))["people"]
+        assert {p["name"] for p in seen} == {"Member"}
+        assert all(page["selected"] == [] for p in seen for page in p["pages"])
         people = ok(await presence(s.owner, pid, "owner-tab-1"))["people"]
         assert next(p for p in people if p["name"] == "guest-acme")["pages"][0]["can_edit"] is False
         assert (await presence(outsider, pid, "outsider-tab")).status_code == 404

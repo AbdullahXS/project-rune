@@ -2,13 +2,14 @@ import { createId, type LoadResult, loadDocument, type RuneDocument } from "@run
 import { withRetry } from "@rune/engine/errors";
 import { useCallback, useEffect, useState } from "react";
 import { navigate } from "../app/router.ts";
+import { arrive } from "../comments/arrival.ts";
 import { reportError } from "../engine/errors.ts";
 import { createKeeper } from "../features/history/keeper.ts";
 import { getPlatform } from "../platform/index.ts";
-import { type ProjectSummary, sameCopy } from "../platform/types.ts";
 import { bindPageLifecycle, createEditorStore, type EditorStore } from "../store/editor-store.ts";
-import { currentGesture, pointerDown } from "../store/gesture.ts";
-import { dropLeftover, putAside, readLeftover } from "../store/leftover.ts";
+import { currentGesture, pointerDown, typing } from "../store/gesture.ts";
+import { dropLeftover, fitsOver, type Known, putAside, readLeftover } from "../store/leftover.ts";
+import { createSaver } from "../store/saver.ts";
 import { holdOpen } from "../sync/editor-lock.ts";
 import { getSyncEngine } from "../sync/instance.ts";
 import { Button } from "../ui/primitives.tsx";
@@ -39,9 +40,7 @@ async function withLeftover(doc: RuneDocument): Promise<RuneDocument> {
   const platform = getPlatform();
   try {
     const newer = await withRetry(() =>
-      platform.projects.put(left.doc, {
-        when: (stored) => sameCopy(stored, left.copy) && left.at >= (stored?.updatedAt ?? ""),
-      }),
+      platform.projects.put(left.doc, { when: (stored) => fitsOver(left, stored) }),
     );
     if (!newer && JSON.stringify(left.doc) !== JSON.stringify(doc)) {
       await platform.versions.add(left.doc, { reason: "auto", at: left.at });
@@ -111,6 +110,9 @@ function Recovery({
   );
 }
 
+/** How long to wait while somebody draws or types, before what another tab stored comes in. */
+const BUSY_MS = 1500;
+
 export function EditorRoute({ id }: { id: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [epoch, setEpoch] = useState(0);
@@ -123,9 +125,10 @@ export function EditorRoute({ id }: { id: string }) {
     let unbind: (() => void) | undefined;
     let release: (() => void) | undefined;
     let close: (() => void) | undefined;
-    let copy: string | undefined;
+    let known: (() => Known) | undefined;
     let stopRole: (() => void) | undefined;
     let detach: (() => void) | undefined;
+    let waiting: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       const platform = getPlatform();
       const sync = getSyncEngine();
@@ -137,7 +140,6 @@ export function EditorRoute({ id }: { id: string }) {
       if (cancelled) return close();
       // Before the project itself: read after it, a newer one could pass for the one opened.
       const summary = await withRetry(() => platform.projects.getSummary(id));
-      copy = summary?.copy;
       const raw = await withRetry(() => platform.projects.get(id));
       if (cancelled) return;
       if (raw === undefined) return setState({ status: "missing" });
@@ -151,40 +153,58 @@ export function EditorRoute({ id }: { id: string }) {
       }
       const doc = await withLeftover(loaded.doc);
       if (cancelled) return;
+      const opened =
+        doc === loaded.doc ? summary : await withRetry(() => platform.projects.getSummary(id));
+      if (cancelled) return;
       // It opened, so this is the version to fall back on. A full disk must not stop the editor.
       platform.backups.put(doc).catch((error) => reportError(error, "backup"));
       const keeper = createKeeper(platform.versions);
       keeper.opened(doc).catch((error) => reportError(error, "version"));
+      const saver = createSaver(platform.projects, doc, opened, () => store?.getState().role);
+      known = saver.known;
+      const busy = () => currentGesture() !== null || pointerDown() || typing();
+      /** Another tab of this person stored something: it comes in here as well. */
+      const catchUp = async () => {
+        if (busy()) return later();
+        await store
+          ?.getState()
+          .takeIn((mine) => (busy() || cancelled ? null : saver.together(mine)), saver.keep);
+        if (saver.behind()) later();
+      };
+      const later = () => {
+        clearTimeout(waiting);
+        if (!cancelled) waiting = setTimeout(() => void catchUp(), BUSY_MS);
+      };
       store = createEditorStore({
         doc,
         role: summary?.cloud?.role ?? undefined,
         // Local storage stays the source of truth; a linked project is pushed after it is saved.
         save: async (doc) => {
-          const when = (stored?: ProjectSummary) => sameCopy(stored, copy);
-          if (!(await withRetry(() => platform.projects.put(doc, { when })))) {
-            // The cloud's version took its place meanwhile. This goes to the history, not over it.
+          if (!(await withRetry(() => saver.save(doc)))) {
+            // Something else took its place meanwhile. This goes to the history, not over it.
             await platform.versions.add(doc, { reason: "auto" });
             if (!cancelled) reopen();
             return;
           }
+          if (saver.behind()) later();
           void sync.notifyLocalChange(doc.id);
           keeper.saved(doc).catch((error) => reportError(error, "version"));
         },
       });
       const { takeIn } = store.getState();
       detach = sync.attach(id, {
-        busy: () =>
-          currentGesture() !== null ||
-          pointerDown() ||
-          (document.activeElement as HTMLElement | null)?.isContentEditable === true,
-        takeIn: (make, put) =>
-          takeIn(make, async (doc) => {
-            const stored = await put(doc);
+        busy,
+        takeIn: async (make, put) => {
+          if (saver.behind()) await catchUp();
+          if (saver.behind()) return false;
+          return takeIn(make, async (doc) => {
+            const stored = await put(doc, saver);
             // This editor goes on with the copy it has just stored.
-            if (stored) copy = (await platform.projects.getSummary(id))?.copy;
+            if (stored) saver.took(doc, await platform.projects.getSummary(id));
             else if (!cancelled) reopen();
             return stored;
-          }),
+          });
+        },
       });
       void sync.notifyLocalChange(id);
       // The role may be learned, or change, while the project is open.
@@ -202,8 +222,9 @@ export function EditorRoute({ id }: { id: string }) {
         .learnRole(id)
         .then(readRole)
         .catch(() => {});
-      unbind = bindPageLifecycle(store, platform.beforeClose?.bind(platform), () => copy);
+      unbind = bindPageLifecycle(store, platform.beforeClose?.bind(platform), known);
       openInWorkspace(store);
+      arrive(store);
       setState({ status: "ready", store });
     })().catch((error) => {
       const { message } = reportError(error, "open project");
@@ -211,6 +232,7 @@ export function EditorRoute({ id }: { id: string }) {
     });
     return () => {
       cancelled = true;
+      clearTimeout(waiting);
       unbind?.();
       stopRole?.();
       detach?.();
@@ -220,7 +242,7 @@ export function EditorRoute({ id }: { id: string }) {
         const left = new Date();
         const settled = () => {
           // Nobody is there to try again: it waits for the next opening.
-          if (getState().saveState !== "saved") putAside(getState().doc, copy, left);
+          if (getState().saveState !== "saved") putAside(getState().doc, known?.(), left);
           close?.();
         };
         // Still open until the last change is stored.

@@ -1,6 +1,7 @@
 /**
- * Works in the built Windows app the way a person does: a film with sound, a 3D picture, a photo
- * with layers, a RAW photo and a PDF for a printer, each saved through Windows' own dialog.
+ * Works in the built Windows app the way a person does: a film with sound, a 3D picture, 3D bodies
+ * joined, cut and dropped, a photo with layers, a RAW photo and a PDF for a printer. What is exported
+ * goes through Windows' own dialog.
  *
  *   pnpm --filter @rune/desktop build:check
  *   pnpm --filter @rune/desktop check:studios --exe <copy>/rune.exe --id dev.rune.check
@@ -35,7 +36,7 @@ async function saved(name, press) {
   const to = join(work, name);
   await press();
   dialogs = true;
-  saveAs(exe, to);
+  await saveAs(exe, to);
   dialogs = false;
   let size = -1;
   await expect
@@ -148,6 +149,79 @@ try {
     return `${file.readUInt32BE(16)} × ${file.readUInt32BE(20)}, ${Math.round(file.length / 1000)} KB`;
   });
 
+  // Both need WebAssembly, which the app's own content policy has to allow (ADR-0026).
+  await part("3D bodies joined and cut", async () => {
+    const inspector = page.getByRole("complementary", { name: "Inspector" });
+    const shape = async (name) => {
+      await button("Add layer").click();
+      await page.getByRole("menuitem", { name: "3D shape", exact: true }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    const made = {};
+    for (const how of ["Join", "Cut"]) {
+      await project("Website", `${how} check`);
+      await button("New composition").click();
+      await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+      await shape("Box");
+      await expect(page.getByTestId("object-box")).toBeVisible({ timeout: 60_000 });
+      await shape("Sphere");
+      // A new body lands beside the others. This one has to reach into the box.
+      const x = inspector.getByRole("textbox", { name: "Sphere Position X", exact: true });
+      await x.fill("60");
+      await page.keyboard.press("Enter");
+      await inspector.getByRole("button", { name: "Add modifier" }).click();
+      await page.getByRole("menuitem", { name: "Boolean", exact: true }).click();
+      await inspector
+        .getByRole("radiogroup", { name: "Boolean kind" })
+        .getByRole("radio", { name: how, exact: true })
+        .click();
+      await expect(
+        inspector.getByRole("combobox", { name: "Boolean object" }).locator("option:checked"),
+      ).toHaveText("Box");
+      await page.waitForTimeout(3000);
+      await expect(inspector.locator("fieldset .field-error")).toHaveCount(0);
+      await page.screenshot({ path: join(work, `3d-${how.toLowerCase()}.png`) });
+      await inspector.getByRole("button", { name: "Apply modifiers" }).click();
+      await inspector.getByRole("button", { name: "Edit mesh" }).click();
+      await page.keyboard.press("3");
+      const count = page.getByTestId("mesh-count");
+      await expect(count).toHaveText(/\d+ faces$/, { timeout: 30_000 });
+      made[how] = Number(
+        /([\d.,\s]+) faces$/.exec(await count.textContent())[1].replace(/\D/g, ""),
+      );
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+    }
+    if (!made.Join || !made.Cut || made.Join === made.Cut)
+      throw new Error(`Joined ${made.Join} faces, cut ${made.Cut}`);
+    return `joined ${made.Join} faces, cut ${made.Cut} faces`;
+  });
+
+  await part("A 3D body that falls", async () => {
+    const inspector = page.getByRole("complementary", { name: "Inspector" });
+    await project("Website", "Fall check");
+    await button("New composition").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+    await button("Add layer").click();
+    await page.getByRole("menuitem", { name: "3D shape", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Box", exact: true }).click();
+    await expect(page.getByTestId("object-box")).toBeVisible({ timeout: 60_000 });
+    await inspector.getByRole("button", { name: "Physics", exact: true }).click();
+    await inspector.getByRole("combobox", { name: "Body", exact: true }).selectOption("Falls");
+    const y = inspector.getByRole("textbox", { name: "Box Position Y", exact: true });
+    await y.fill("300");
+    await page.keyboard.press("Enter");
+    await inspector.getByRole("button", { name: "Simulate from playhead" }).click();
+    await expect(
+      inspector.getByRole("button", { name: "Animate Box Position", pressed: true }),
+    ).toBeVisible({ timeout: 60_000 });
+    await page.keyboard.press("End");
+    await expect
+      .poll(async () => Number(await y.inputValue()), { timeout: 30_000 })
+      .toBeLessThan(290);
+    return `from 300 to ${await y.inputValue()}`;
+  });
+
   await part("A photo with layers", async () => {
     await project("Website", "Photo check");
     const png = await page.evaluate(() => {
@@ -185,8 +259,9 @@ try {
     const insert = button("Insert scene");
     await expect(insert).toBeVisible({ timeout: 60_000 });
     await insert.click();
-    await expect.poll(() => design.locator("img").evaluate((i) => i.naturalWidth)).toBe(width);
-    return `${width} × ${height}, developed and on the page`;
+    // Rune develops at half the size first; "Develop" has the whole.
+    await expect.poll(() => design.locator("img").evaluate((i) => i.naturalWidth)).toBe(width / 2);
+    return `${width} × ${height}, developed at half its size and on the page`;
   });
 
   await part("A PDF for a printer", async () => {

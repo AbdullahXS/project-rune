@@ -95,7 +95,10 @@ export function ProjectTable({ org, projects }: { org: Org; projects: RemoteProj
                   {w?.name}
                   {client ? <small>{client}</small> : null}
                 </td>
-                <td className="bz-wide">{timeAgo(p.updated_at)}</td>
+                <td className="bz-wide">
+                  {timeAgo(p.updated_at)}
+                  {p.changed_by_name ? <small>{p.changed_by_name}</small> : null}
+                </td>
                 <td className="bz-cell-actions">
                   {here && badge === "conflict" ? (
                     <Button onPress={() => setConflict({ id: here.id, name: here.name })}>

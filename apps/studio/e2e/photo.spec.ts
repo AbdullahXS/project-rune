@@ -80,17 +80,22 @@ async function seen(page: Page, x: number, y: number, w = W, h = H): Promise<Rgb
   await settled(page);
   const at = await spot(page, x, y, w, h);
   const box = (await stage(page).boundingBox())!;
-  return page.locator(".ph-canvas").evaluate(
-    (el: HTMLCanvasElement, [px, py]) => {
-      const c = document.createElement("canvas");
-      c.width = c.height = 1;
-      const g = c.getContext("2d")!;
-      const k = devicePixelRatio;
-      g.drawImage(el, Math.floor(px! * k), Math.floor(py! * k), 1, 1, 0, 0, 1, 1);
-      return [...g.getImageData(0, 0, 1, 1).data] as Rgba;
-    },
-    [at.x - box.x, at.y - box.y],
-  );
+  const read = () =>
+    page.locator(".ph-canvas").evaluate(
+      (el: HTMLCanvasElement, [px, py]) => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 1;
+        const g = c.getContext("2d")!;
+        const k = devicePixelRatio;
+        g.drawImage(el, Math.floor(px! * k), Math.floor(py! * k), 1, 1, 0, 0, 1, 1);
+        return [...g.getImageData(0, 0, 1, 1).data] as Rgba;
+      },
+      [at.x - box.x, at.y - box.y],
+    );
+  // Drawn by a worker: WebKit gives an empty picture until the new one has reached the screen. The
+  // stage itself is never see-through.
+  await expect.poll(async () => (await read())[3]).toBeGreaterThan(0);
+  return read();
 }
 /** Within a few steps, for screens that round differently. */
 async function near(page: Page, x: number, y: number, want: readonly number[], by = 3) {
@@ -231,11 +236,11 @@ test("brushes: eraser, clone, healing, spot, dodge, burn, smudge, red eye", asyn
       [140, 75],
     ]);
     // The squares behind a clear part are white or light grey.
+    await expect.poll(async () => (await seen(page, 100, 75))[0]).toBeGreaterThan(210);
     const [r, g, b] = await seen(page, 100, 75);
-    expect(r).toBeGreaterThan(210);
     expect(r).toBe(g);
     expect(g).toBe(b);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     await near(page, 100, 75, QUARTERS.nw);
   });
   await test.step("clone stamp", async () => {
@@ -308,7 +313,7 @@ test("brushes: eraser, clone, healing, spot, dodge, burn, smudge, red eye", asyn
     await tool(page, "Red eye");
     await amount(page, "Size", "60");
     await click(page, 200, 250);
-    expect((await seen(page, 200, 250))[0]).toBeLessThan(80);
+    await expect.poll(async () => (await seen(page, 200, 250))[0]).toBeLessThan(80);
   });
 });
 
@@ -385,9 +390,12 @@ test("a photograph in Display P3 keeps colours that sRGB has not", async ({ page
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Export" });
   for (const format of ["PNG", "JPEG", "WebP"]) {
-    await dialog.getByRole("radio", { name: format, exact: true }).check();
+    const choice = dialog.getByRole("radio", { name: format, exact: true });
+    // Offered only where the browser can write it.
+    if (format === "WebP" && !(await choice.count())) continue;
+    await choice.check();
     const saved = page.waitForEvent("download", { timeout: 60_000 });
-    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    await dialog.getByRole("button", { name: "Export file" }).click();
     const bytes = (await readFile((await (await saved).path())!)).toString("base64");
     const many = await page.evaluate(async (data) => {
       const blob = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]);
@@ -413,7 +421,7 @@ test("selections limit what is painted, and can be changed", async ({ page }) =>
     await settled(page);
   };
   const back = async () => {
-    for (let i = 0; i < 2; i++) await page.keyboard.press("Control+z");
+    for (let i = 0; i < 2; i++) await page.keyboard.press("ControlOrMeta+z");
     await settled(page);
   };
   await test.step("rectangle, and invert", async () => {
@@ -426,13 +434,13 @@ test("selections limit what is painted, and can be changed", async ({ page }) =>
     await near(page, 100, 75, [0, 0, 0]);
     await near(page, 40, 75, QUARTERS.nw);
     await near(page, 100, 108, QUARTERS.nw);
-    await page.keyboard.press("Control+z");
-    await page.keyboard.press("Control+Shift+i");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+Shift+i");
     await fill();
     await near(page, 100, 75, QUARTERS.nw);
     await near(page, 300, 225, [0, 0, 0]);
     await back();
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
   });
   await test.step("ellipse, adding and taking away", async () => {
     await tool(page, "Ellipse");
@@ -462,8 +470,8 @@ test("selections limit what is painted, and can be changed", async ({ page }) =>
     await near(page, 52, 52, QUARTERS.nw);
     await near(page, 300, 75, [0, 0, 0]);
     await near(page, 100, 75, QUARTERS.nw);
-    await page.keyboard.press("Control+z");
-    await page.keyboard.press("Control+d");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+d");
   });
   await test.step("lasso and polygon lasso", async () => {
     await tool(page, "Lasso");
@@ -696,7 +704,7 @@ test("move, transform, crop, straighten and sizes", async ({ page }) => {
     [0, 0],
     [100, 100],
   ]);
-  await page.keyboard.press("Control+j");
+  await page.keyboard.press("ControlOrMeta+j");
   await settled(page);
   await test.step("move", async () => {
     await tool(page, "Move");
@@ -723,7 +731,7 @@ test("move, transform, crop, straighten and sizes", async ({ page }) => {
     await near(page, 230, 50, QUARTERS.nw);
   });
   await test.step("perspective by its corners, taken back", async () => {
-    await page.keyboard.press("Control+t");
+    await page.keyboard.press("ControlOrMeta+t");
     await page.getByRole("radio", { name: "Perspective" }).click();
     const corner = (await page.locator('[data-handle="p1"]').boundingBox())!;
     const to = await spot(page, 390, 60);
@@ -744,7 +752,7 @@ test("move, transform, crop, straighten and sizes", async ({ page }) => {
     await expect
       .poll(async () => (await seen(page, 50, 225, 300, 300)).slice(0, 3))
       .toEqual(QUARTERS.sw);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     await near(page, 395, 5, QUARTERS.ne);
   });
   await test.step("straighten", async () => {
@@ -756,7 +764,7 @@ test("move, transform, crop, straighten and sizes", async ({ page }) => {
     expect(Number(w)).toBeLessThan(360);
     await page.getByRole("button", { name: "Apply" }).click();
     await settled(page);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     await near(page, 395, 5, QUARTERS.ne);
   });
   await test.step("picture size reaches the design", async () => {
@@ -787,7 +795,7 @@ test("gradient, bucket, picked colours, fill from surroundings, text keys", asyn
     await click(page, 100, 75);
     await near(page, 10, 10, QUARTERS.se);
     await near(page, 300, 75, QUARTERS.ne);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
   });
   await test.step("gradient", async () => {
     await page.keyboard.press("d");
@@ -799,7 +807,7 @@ test("gradient, bucket, picked colours, fill from surroundings, text keys", asyn
     const [middle] = await seen(page, 200, 20);
     expect(Math.abs(middle - 128)).toBeLessThan(12);
     expect((await seen(page, 20, 280))[0]).toBeLessThan(30);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
   });
   await test.step("what is selected fills from around it", async () => {
     await tool(page, "Brush");
@@ -955,6 +963,8 @@ test("words stay words, effects stay outside the pixels, and a layer holds a pic
         g.imageSmoothingEnabled = false;
         g.drawImage(el, x! * k, y! * k, w! * k, h! * k, 0, 0, 100, 50);
         const { data } = g.getImageData(0, 0, 100, 50);
+        // Not on the screen yet, see `seen`.
+        if (data[3] === 0) return 0;
         let many = 0;
         for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i]! - 200) > 60) many++;
         return many;
@@ -962,8 +972,8 @@ test("words stay words, effects stay outside the pixels, and a layer holds a pic
       [from.x - box.x, from.y - box.y, to.x - from.x, to.y - from.y],
     );
   };
+  await expect.poll(covered).toBeGreaterThan(100);
   const plain = await covered();
-  expect(plain).toBeGreaterThan(100);
   // An outline makes them broader and can be taken away again.
   await menu(page, "Layer", "Outline");
   await page.getByRole("button", { name: /^Outline colour/ }).click();

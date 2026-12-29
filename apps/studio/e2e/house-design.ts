@@ -4,7 +4,11 @@ import { createGraphicProject } from "@rune/patterns/graphic";
 
 export const PHONE = "020 555 0142";
 
-const CARD: Record<string, string> = {
+/** The names and numbers of the samples change; these tests have their own. */
+const FLYER = {
+  "Medlar Homes · 030 23125 142 · €465,000": `Juniper Homes · ${PHONE} · €465,000`,
+};
+const CARD = {
   "Studio Vesterlo": "Juniper Homes",
   "Identity and wayfinding": "Homes with a garden",
   "Ingrid Solberg": "Isabel Hart",
@@ -14,6 +18,18 @@ const CARD: Record<string, string> = {
   "Strandgaten 8, Bergen": "3 Harbour Road, Whitby",
 };
 
+function rewrite(doc: RuneDocument, words: Record<string, string>) {
+  const left = new Set(Object.keys(words));
+  for (const node of Object.values(doc.nodes)) {
+    const props = node.props as { text?: string };
+    const to = props.text && words[props.text];
+    if (!to) continue;
+    left.delete(props.text as string);
+    props.text = to;
+  }
+  if (left.size) throw new Error(`the sample no longer says: ${[...left].join(", ")}`);
+}
+
 /** Three pages: the flyer and the back of the card show the number, the front does not. */
 export function houseDesign(): RuneDocument {
   // Projects are frozen: work on copies.
@@ -22,10 +38,8 @@ export function houseDesign(): RuneDocument {
   const right = Math.max(
     ...Object.values(flyer.pages).map((p) => (p.position?.x ?? 0) + (p.artboard?.width ?? 0)),
   );
-  for (const node of Object.values(card.nodes)) {
-    const props = node.props as { text?: string };
-    if (props.text && CARD[props.text]) props.text = CARD[props.text];
-  }
+  rewrite(flyer, FLYER);
+  rewrite(card, CARD);
   const taken = new Set(Object.values(flyer.pages).map((p) => p.slug));
   for (const [index, id] of card.pageOrder.entries()) {
     const page = card.pages[id];

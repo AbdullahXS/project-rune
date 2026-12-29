@@ -20,11 +20,11 @@ async function looks(page: Page, info: TestInfo, name: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-async function exported(page: Page): Promise<Buffer> {
+async function exported(page: Page, size: "0.25" | "1"): Promise<Buffer> {
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Export", exact: true });
   await dialog.getByRole("combobox", { name: "Export as" }).selectOption({ label: "Video" });
-  await dialog.getByRole("combobox", { name: "Size" }).selectOption("0.25");
+  await dialog.getByRole("combobox", { name: "Size" }).selectOption(size);
   const button = dialog.getByRole("button", { name: "Export" });
   await expect(button).toBeEnabled({ timeout: 30_000 });
   const download = page.waitForEvent("download", { timeout: 120_000 });
@@ -90,7 +90,7 @@ test("a clip with two speeds, a standstill and backwards is the same in the film
   });
   // Footage of twelve seconds: red, blue and green.
   await openFilm(page, threeClips);
-  const take = await exported(page);
+  const take = await exported(page, "0.25");
 
   await openFilm(
     page,
@@ -110,7 +110,8 @@ test("a clip with two speeds, a standstill and backwards is the same in the film
         },
       } as never) as Layer,
     ],
-    { duration: 12 },
+    // As large as the footage, which keeps its own size: it fills the picture.
+    { duration: 12, width: 480, height: 270 },
   );
   await page.getByRole("button", { name: "Add layer" }).click();
   await page.getByRole("menuitem", { name: "Footage…" }).click();
@@ -143,10 +144,14 @@ test("a clip with two speeds, a standstill and backwards is the same in the film
   await inspector.getByRole("button", { name: "Freeze", exact: true }).click();
   await put("Freeze from 0:04.0, seconds", "2");
   await expect(speed.first()).toBeVisible();
+  const cut = inspector
+    .locator(".speed-buttons .btn")
+    .evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).length);
+  expect(await cut, "buttons too narrow for their words").toBe(0);
   await looks(page, info, "ramped");
 
   // 0 to 2 as it is, twice as fast to 4, still to 6, twice as fast to 9.
-  const film = await exported(page);
+  const film = await exported(page, "1");
   const at = [1, 2.8, 3.4, 4.2, 5.8, 6.6, 7.4, 8.8];
   const want = [RED, RED, BLUE, BLUE, BLUE, BLUE, GREEN, GREEN];
   const seen = await played(page, film, at);
@@ -167,7 +172,7 @@ test("a clip with two speeds, a standstill and backwards is the same in the film
   await inspector.getByRole("button", { name: "Reverse", exact: true }).click();
   await expect(inspector.getByRole("textbox", { name: "Speed from 0:00.0" })).toHaveValue("-200");
   await page.screenshot({ path: info.outputPath("reversed.png") });
-  const back = await played(page, await exported(page), [0.3, 3.5, 8.5]);
+  const back = await played(page, await exported(page, "1"), [0.3, 3.5, 8.5]);
   like(back[0], GREEN, "backwards, begins");
   like(back[1], BLUE, "backwards, still");
   like(back[2], RED, "backwards, ends");

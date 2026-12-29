@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import ValidationError
 
-from app.api.deps import CurrentUser, RawBody, SessionDep, SettingsDep, default_rate_limit
+from app.api.deps import CurrentUser, RawBody, SessionDep, SettingsDep, projects_rate_limit
 from app.core.errors import AppError
 from app.schemas.common import ErrorEnvelope, RevisionConflictEnvelope
 from app.schemas.project import (
@@ -19,7 +19,7 @@ from app.schemas.project import (
 from app.services import project_service
 
 router = APIRouter(
-    prefix="/projects", tags=["projects"], dependencies=[Depends(default_rate_limit)]
+    prefix="/projects", tags=["projects"], dependencies=[Depends(projects_rate_limit)]
 )
 
 

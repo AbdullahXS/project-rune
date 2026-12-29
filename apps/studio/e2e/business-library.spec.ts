@@ -92,7 +92,8 @@ test("upload, sort, find and put on the page, and save something back", async ({
     await expect(canvas(page).locator("img")).toHaveCount(1);
     picker = await pickFromLibrary(page);
     await picker.getByRole("row", { name: "Mark.svg" }).click();
-    await expect(canvas(page).locator("svg circle")).toHaveCount(1);
+    // A drawing is read into shapes that can be edited: a circle is an ellipse with two equal radii.
+    await expect(canvas(page).locator('svg ellipse[rx="34"][ry="34"]')).toHaveCount(1);
     // Its tags came along.
     await page.getByRole("button", { name: "Sort and filter" }).click();
     await expect(page.getByRole("menuitem", { name: "summer" })).toBeVisible();

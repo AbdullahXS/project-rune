@@ -39,6 +39,13 @@ const ANSWERS: Record<string, unknown> = {
   },
 };
 
+// A microphone that is there on every machine, so that a refusal is the policy's and not the lack of one.
+test.use({
+  launchOptions: {
+    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+  },
+});
+
 let server: Server;
 let origin: string;
 /** Every request except the app's own page and script. */

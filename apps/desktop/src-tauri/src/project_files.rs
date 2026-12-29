@@ -352,16 +352,16 @@ mod tests {
         assert!(alone());
         assert_eq!(fs::read(&path).unwrap(), b"the old one");
 
-        let mut rights = fs::metadata(&path).unwrap().permissions();
+        let usual = fs::metadata(&path).unwrap().permissions();
+        let mut rights = usual.clone();
         rights.set_readonly(true);
-        fs::set_permissions(&path, rights.clone()).unwrap();
+        fs::set_permissions(&path, rights).unwrap();
         let said = write().unwrap_err();
         assert!(said.contains("read-only"), "{said}");
         assert!(alone());
         assert_eq!(fs::read(&path).unwrap(), b"the old one");
 
-        rights.set_readonly(false);
-        fs::set_permissions(&path, rights).unwrap();
+        fs::set_permissions(&path, usual).unwrap();
         write().unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"the new one");
     }

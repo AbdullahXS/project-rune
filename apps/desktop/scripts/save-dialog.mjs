@@ -1,5 +1,5 @@
 /** Fills in Windows' own dialog of the running app, for the check scripts. */
-import { execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { id, root } from "./app-window.mjs";
@@ -19,6 +19,7 @@ const FILL = `
   Add-Type -Namespace Rune -Name Win -MemberDefinition '
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint what, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint what, IntPtr w, IntPtr l);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint what, IntPtr w, string text);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint what, IntPtr w, System.Text.StringBuilder text);'
   $A = [Windows.Automation.AutomationElement]
@@ -59,7 +60,10 @@ const FILL = `
   $field = [IntPtr]$name.Current.NativeWindowHandle
   $there = New-Object Text.StringBuilder 1000
   foreach ($try in 1..10) {
-    [void][Rune.Win]::SendMessage($field, 0x0C, [IntPtr]::Zero, [string]$env:RUNE_TO)
+    # Marked and typed over. A name that is merely set stands in the field, and the dialog saves under
+    # the one it proposed itself.
+    [void][Rune.Win]::SendMessage($field, 0xB1, [IntPtr]::Zero, [IntPtr](-1))
+    [void][Rune.Win]::SendMessage($field, 0xC2, [IntPtr]1, [string]$env:RUNE_TO)
     Start-Sleep -Milliseconds 300
     [void][Rune.Win]::SendMessage($field, 0x0D, [IntPtr]$there.Capacity, $there)
     if ($there.ToString() -ceq $env:RUNE_TO) { break }
@@ -69,7 +73,8 @@ const FILL = `
 
   # "Replace it?" is asked in a window of its own; 6 stands for Yes, 7 for No.
   $number = if ($env:RUNE_OVER) { 6 } else { 7 }
-  $isAnswer = Find-All (New-Object Windows.Automation.OrCondition((Test-Is $A::AutomationIdProperty "CommandButton_$number"), (Test-Is $A::AutomationIdProperty "$number"))) (Test-Is $A::ControlTypeProperty ([Windows.Automation.ControlType]::Button))
+  # Not by its kind: from outside, Windows calls these buttons panes.
+  $isAnswer = New-Object Windows.Automation.OrCondition((Test-Is $A::AutomationIdProperty "CommandButton_$number"), (Find-All (Test-Is $A::AutomationIdProperty "$number") (Test-Is $A::ClassNameProperty 'Button')))
   $up = [Windows.Automation.TreeWalker]::ControlViewWalker
   $asked = $false
   foreach ($try in 1..40) {
@@ -109,7 +114,7 @@ const FILL = `
  * Waits for the dialog and saves to that path in .tmp, or on a drive that the check made itself.
  * `over`: a file of this check is there, and Windows has to ask about it.
  */
-export function saveAs(exe, to, { over = false, drive } = {}) {
+export async function saveAs(exe, to, { over = false, drive } = {}) {
   const path = resolve(to);
   const mine = !/^(\.\.|[a-z]:)/i.test(relative(resolve(root, ".tmp"), path));
   if (!mine && (over || !drive || !path.startsWith(`${drive}:\\`)))
@@ -118,7 +123,9 @@ export function saveAs(exe, to, { over = false, drive } = {}) {
   // Only the copy of build:check starts its dialogs in the folder of the check.
   const everyday = id === "dev.rune.desktop";
   if (everyday && !process.env.CI) throw new Error("Use a copy of build:check, with --id");
-  execFileSync("powershell", ["-NoProfile", "-Command", FILL], {
+  // Not execFileSync: while this script stands still, Playwright does not let new workers of the page
+  // begin, and an export that needs one would never come to its dialog.
+  const filling = spawn("powershell", ["-NoProfile", "-Command", FILL], {
     env: {
       ...process.env,
       RUNE_EXE: resolve(exe),
@@ -129,4 +136,6 @@ export function saveAs(exe, to, { over = false, drive } = {}) {
     stdio: ["ignore", "inherit", "inherit"],
     timeout: 120_000,
   });
+  const code = await new Promise((ok, no) => filling.once("exit", ok).once("error", no));
+  if (code !== 0) throw new Error("Windows' dialog was not filled in. The reason is above.");
 }

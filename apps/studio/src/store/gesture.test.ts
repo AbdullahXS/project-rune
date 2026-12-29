@@ -1,6 +1,7 @@
 import { createDocument, type StyleProps } from "@rune/document";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createEditorStore } from "./editor-store.ts";
+import { pointerDown, typing, watchPointer } from "./gesture.ts";
 
 const fire = (type: string, target: EventTarget) =>
   target.dispatchEvent(new Event(type, { bubbles: true }));
@@ -56,5 +57,42 @@ describe("a drag in a panel", () => {
     fire("pointerup", knob);
     set({ opacity: 0.4 }, "o");
     expect(opacity()).toBe(0.4);
+  });
+});
+
+describe("somebody is drawing or typing", () => {
+  const frame = () => {
+    document.body.innerHTML = "<iframe></iframe><input>";
+    return document.querySelector("iframe")?.contentDocument as Document;
+  };
+
+  it("a press inside a frame of the canvas counts, until it is let go, here or there", () => {
+    const doc = frame();
+    const stop = watchPointer(doc);
+    expect(pointerDown()).toBe(false);
+    fire("pointerdown", doc.body);
+    expect(pointerDown()).toBe(true);
+    // A field that loses the keyboard ends no drag.
+    document.querySelector("input")?.dispatchEvent(new Event("blur"));
+    expect(pointerDown()).toBe(true);
+    fire("pointerup", doc.body);
+    expect(pointerDown()).toBe(false);
+    fire("pointerdown", doc.body);
+    fire("pointerup", document.body);
+    expect(pointerDown()).toBe(false);
+    fire("pointerdown", doc.body);
+    stop();
+    expect(pointerDown()).toBe(false);
+  });
+
+  it("words that the design does not have yet count, on the canvas and in a table", () => {
+    const doc = frame();
+    expect(typing()).toBe(false);
+    doc.body.innerHTML = "<p data-rune-editing>one</p>";
+    expect(typing()).toBe(true);
+    doc.body.innerHTML = "";
+    expect(typing()).toBe(false);
+    document.body.innerHTML = '<textarea class="table-field" data-editing></textarea>';
+    expect(typing()).toBe(true);
   });
 });

@@ -1,0 +1,37 @@
+.cm-pins {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+/* The same size on screen at any zoom, standing on the corner of what it is about. */
+.cm-pins button {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  min-width: 24px;
+  justify-content: center;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font: 600 12px / 1 var(--font-ui, inherit);
+  pointer-events: auto;
+  cursor: pointer;
+  /* Beside the name above the element and clear of the drawer on the right. */
+  transform: translate(-50%, 0) scale(var(--inv, 1));
+  transform-origin: 50% 0;
+}
+.cm-pins button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .cm-pins button {
+    height: 32px;
+    min-width: 32px;
+  }
+}

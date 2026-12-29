@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { RuneDocument } from "@rune/document";
 import { expect, test } from "./fixtures.ts";
-import { canvas, createProject, insertSection, waitSaved } from "./helpers.ts";
+import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
 
 /** A page on a real thing, and that the thing keeps showing the page as it is now. */
 
@@ -32,7 +32,7 @@ const faces = (doc: RuneDocument) =>
 test("a page lies on a phone and follows the design", async ({ page, traffic, baseURL }) => {
   test.setTimeout(240_000);
   await createProject(page, "On a phone");
-  await insertSection(page, "Hero");
+  await insertSection(page, PATTERNS.hero);
   await page.getByRole("button", { name: "Mock-ups", exact: true }).first().click();
   const sheet = page.getByRole("dialog", { name: "Mock-ups" });
   // Found by a word that is not in its name.
@@ -77,7 +77,9 @@ test("a title goes into the film at the playhead, a thing makes a scene", async 
   await time.fill("3s");
   await time.press("Enter");
   const open = async () => {
-    await page.getByRole("button", { name: "Parts", exact: true }).first().click();
+    // A website's own panels stand in the bar, those for films behind this button.
+    await page.getByRole("button", { name: "More panels" }).click();
+    await page.getByRole("menuitem", { name: "Parts", exact: true }).click();
     return page.getByRole("dialog", { name: "Parts" });
   };
   let sheet = await open();

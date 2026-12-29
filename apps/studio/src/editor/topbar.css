@@ -260,8 +260,22 @@ span:is(.tb-roomy, .tb-undo) {
   gap: 0;
   padding: 0 4px;
 }
-.topbar[data-least] :is(.tb-side, .tb-group) {
+.topbar[data-least] :is(.tb-side, .tb-middle, .tb-group) {
   gap: 0;
+}
+/* Nine buttons on 360 px, with a request for a review. */
+.window-bar .topbar[data-least] .btn-icon {
+  width: calc(var(--tb) - 3px);
+}
+.window-bar .topbar[data-least] .btn-primary {
+  margin: 0;
+  padding: 0 8px;
+}
+.window-bar .topbar[data-least] .ws-switch {
+  padding-inline: 4px;
+}
+.topbar[data-least] .sync-status {
+  margin-left: 2px;
 }
 @media (max-width: 899.98px) {
   .menubar {

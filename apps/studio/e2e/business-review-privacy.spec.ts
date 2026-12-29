@@ -104,7 +104,15 @@ function design(doc: RuneDocument, stored: Stored): RuneDocument {
               {
                 type: "frame",
                 style: { base: { width: 200, height: 100, overflow: "hidden" } },
-                children: [picture({}, { width: 400, height: 200, marginLeft: -200 })],
+                children: [
+                  picture({}, { width: 400, maxWidth: 400, height: 200, marginLeft: -200 }),
+                ],
+              },
+              // Pushed out of its frame altogether: the client gets an empty picture.
+              {
+                type: "frame",
+                style: { base: { width: 200, height: 100, overflow: "hidden" } },
+                children: [picture({}, { width: 200, height: 100, marginLeft: -200 })],
               },
               {
                 type: "frame",
@@ -212,28 +220,38 @@ test("a review link gives away nothing that is not shown", async ({ page, browse
   await expect(shown.getByText("Spring by the sea")).toBeVisible();
   await expect(shown.locator("img").first()).toBeVisible();
   // The page looks as it does for the team.
-  const looks = async (who: Page) => {
+  const looks = async (who: Page, pictures: boolean[]) => {
     const frame = who.locator(".dv iframe");
     await expect(frame).toBeVisible();
     await expect
       .poll(() =>
         frame.evaluate((f: HTMLIFrameElement) =>
-          [...(f.contentDocument?.images ?? [])].every((i) => i.complete && i.naturalWidth > 1),
+          [...(f.contentDocument?.images ?? [])].map((i) => i.complete && i.naturalWidth > 1),
         ),
       )
-      .toBe(true);
-    return frame.evaluate((f: HTMLIFrameElement) =>
-      [...f.contentDocument!.querySelectorAll("p, img, section")]
+      .toEqual(pictures);
+    // Where each is seen: what is around it cuts it, and a client's picture arrives cut already.
+    return frame.evaluate(async (f: HTMLIFrameElement) => {
+      const doc = f.contentDocument!;
+      await doc.fonts.ready;
+      return [...doc.querySelectorAll("p, img, section")]
         .filter((el) => getComputedStyle(el).opacity !== "0")
-        .map((el) => {
-          const { x, y, width, height } = el.getBoundingClientRect();
-          return [el.localName, ...[x, y, width, height].map(Math.round)].join(" ");
-        }),
-    );
+        .flatMap((el) => {
+          let { left, top, right, bottom } = el.getBoundingClientRect();
+          for (let up = el.parentElement; up && up !== doc.body; up = up.parentElement) {
+            if (getComputedStyle(up).overflowX === "visible") continue;
+            const by = up.getBoundingClientRect();
+            [left, top] = [Math.max(left, by.left), Math.max(top, by.top)];
+            [right, bottom] = [Math.min(right, by.right), Math.min(bottom, by.bottom)];
+          }
+          if (right - left < 1 || bottom - top < 1) return [];
+          return [[el.localName, ...[left, top, right, bottom].map(Math.round)].join(" ")];
+        });
+    });
   };
-  const theirs = await looks(client);
-  const ours = (await looks(page)).filter((line) => !line.startsWith("p 0 200"));
-  expect(ours).toEqual(expect.arrayContaining(theirs));
+  const theirs = await looks(client, [true, true, true, false]);
+  expect(theirs.length).toBe(5);
+  expect(theirs).toEqual(await looks(page, [true, true, true, true]));
   await photo(client, "review-client");
 
   // They comment on a place, and get the next round.

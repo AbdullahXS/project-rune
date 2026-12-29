@@ -60,11 +60,11 @@ uint mixed(uint a, uint b) {
 }
 /* The second coordinate of Sobol's points without its loop. */
 uint second(uint v) {
-  v ^= v << 16;
-  v ^= (v & 0x00ff00ffu) << 8;
-  v ^= (v & 0x0f0f0f0fu) << 4;
-  v ^= (v & 0x33333333u) << 2;
-  v ^= (v & 0x55555555u) << 1;
+  v ^= v >> 16;
+  v ^= (v & 0xff00ff00u) >> 8;
+  v ^= (v & 0xf0f0f0f0u) >> 4;
+  v ^= (v & 0xccccccccu) >> 2;
+  v ^= (v & 0xaaaaaaaau) >> 1;
   return flip(v);
 }
 vec2 next2() {

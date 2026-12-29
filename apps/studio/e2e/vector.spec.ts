@@ -135,7 +135,7 @@ test("gradient fill, combining shapes and carrying a path on", async ({ page }) 
   await editor.getByRole("radio", { name: "Rectangle (R)" }).click();
   await drag(at(-10, -10), at(170, 120));
   await expect(layers).toHaveCount(2);
-  await surface.press("Control+a");
+  await surface.press("ControlOrMeta+a");
   await editor.getByRole("button", { name: "Union" }).click();
   await expect(layers).toHaveCount(1);
   await expect(layers.first()).toContainText("Union");

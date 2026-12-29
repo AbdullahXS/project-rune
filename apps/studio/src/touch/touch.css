@@ -87,9 +87,13 @@ body .overlay {
   :root :is(.ct-field, .ct-open) {
     min-height: 44px;
   }
-  :root :is(.ct-icon, .btn-small, .pr-star, .pr-more, .home-more) {
+  :root :is(.ct-icon, .btn-icon.btn-small, .pr-star, .pr-more, .home-more) {
     width: 44px;
     height: 44px;
+  }
+  :root .btn-small:not(.btn-icon) {
+    height: 44px;
+    min-width: 44px;
   }
   :root :is(.canvas-zoom, .comp-zoom, .ve-zoomgroup) .btn {
     height: 44px;
@@ -625,6 +629,22 @@ body > #root:has(.sp) {
   }
   .window-bar .save-state {
     margin-inline: 3px;
+  }
+  /* With a request for a review there are eight: the dots move to the edge of the bar. */
+  :root .window-bar .topbar[data-least] .btn-primary {
+    padding: 0;
+  }
+  .topbar[data-least] .tb-project {
+    position: relative;
+  }
+  .topbar[data-least] :is(.save-state, .sync-status) {
+    position: absolute;
+    top: -18px;
+    left: -7px;
+    margin: 0;
+  }
+  .topbar[data-least] .sync-status {
+    left: 1px;
   }
   /* Two fingers zoom the picture. Its menus have a row of their own. */
   body .ph-room {

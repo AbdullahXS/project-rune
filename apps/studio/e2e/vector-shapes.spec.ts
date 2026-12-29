@@ -117,7 +117,7 @@ test("points: several at once, bend, round, cut and combine with a preview", asy
   await page.mouse.move(bx + 60, by + 60, { steps: 5 });
   await page.mouse.up();
   await expect(layers).toHaveCount(2);
-  await surface.press("Control+a");
+  await surface.press("ControlOrMeta+a");
   await editor.getByRole("button", { name: "Subtract" }).hover();
   await expect(surface.locator("[data-vid]")).toHaveCount(1);
   await page.screenshot({ path: `${SHOTS}/combine-preview.png` });

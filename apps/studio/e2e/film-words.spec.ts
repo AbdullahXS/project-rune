@@ -33,7 +33,7 @@ test("subtitles: from a file, written in place, split and saved again", async ({
   const first = page.getByRole("textbox", { name: "Subtitle 1", exact: true });
   await expect(first).toHaveValue("The first words");
   await first.fill("Rewritten in place");
-  await first.press("Control+Enter");
+  await first.press("ControlOrMeta+Enter");
   await expect(page.getByTestId("cue-1")).toHaveText("Rewritten in place");
   await expect(page.getByTestId("cue-2")).toHaveAttribute("data-active", "true");
   await page.screenshot({ path: info.outputPath("subtitles.png") });

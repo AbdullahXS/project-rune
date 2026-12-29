@@ -151,7 +151,10 @@ jobs:
         env:
           RUNE_E2E_NO_BACKEND: "1"
           RUNE_E2E_ENGINE: ${{ matrix.engine }}
-        run: pnpm --filter @rune/studio exec playwright test --shard=${{ matrix.shard }}/3
+        # Firefox needs a screen for WebGL, if only one in memory (see playwright.config.ts).
+        run: >-
+          ${{ matrix.engine == 'firefox' && 'xvfb-run -a --server-args="-screen 0 1920x1200x24"' || '' }}
+          pnpm --filter @rune/studio exec playwright test --shard=${{ matrix.shard }}/3
 
       - name: Upload Playwright report
         if: failure()
@@ -437,6 +440,8 @@ jobs:
           done
           node apps/desktop/scripts/check-setup.mjs
           node apps/desktop/scripts/check-small-update.mjs --from "$(cygpath -w "$RUNNER_TEMP/$newest.exe")"
+          # What was made on this computer with the released version is still there in the new one.
+          node apps/desktop/scripts/check-older-data.mjs --from "$(cygpath -w "$RUNNER_TEMP/$newest.exe")"
 
       # Unsigned: Windows SmartScreen warns until a code-signing certificate is configured.
       - uses: actions/upload-artifact@v4
@@ -530,6 +535,10 @@ jobs:
         if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
         run: node apps/desktop/scripts/check-project-file.mjs --exe $env:COPY --id dev.rune.check
 
+      - name: Films of a review
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        run: node apps/desktop/scripts/check-films.mjs --exe $env:COPY --id dev.rune.check
+
       - name: Content packs
         if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
         run: node apps/desktop/scripts/check-packs.mjs --exe $env:COPY --id dev.rune.check
@@ -563,6 +572,7 @@ jobs:
             .tmp/studios-check/*.png
             .tmp/studios-check/*.txt
             .tmp/project-file-check/*.png
+            .tmp/films-check/*.png
             .tmp/desktop-sign-in/*.png
             .tmp/update check/*.png
           include-hidden-files: true

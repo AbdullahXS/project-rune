@@ -36,4 +36,8 @@ class ProjectSnapshot(Base):
     )
     document: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # Whose work it is: the server keeps a version when the next person saves. Null when unknown.
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = created_at_col()

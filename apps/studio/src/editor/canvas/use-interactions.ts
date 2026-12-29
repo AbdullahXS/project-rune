@@ -7,6 +7,7 @@ import { openFiles } from "../../open/open-files.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { pinchAsWheel } from "../../platform/web-pinch.ts";
 import { shownDoc } from "../../store/editor-store.ts";
+import { watchPointer } from "../../store/gesture.ts";
 import { hold } from "../../touch/state.ts";
 import { type Surface, touchSurface } from "../../touch/surface.ts";
 import { copySelection, cutSelection, parseClipboard, paste, readClipboard } from "../clipboard.ts";
@@ -803,7 +804,9 @@ export function useInteractions(options: Options) {
       const unbindPinch = pinchAsWheel(frame);
       const unbindKeys = keyHandlers([frame]);
       const unbindTouch = touch.attach(frame);
+      const unwatch = watchPointer(frame);
       return () => {
+        unwatch();
         unbindTouch();
         if (editRef.current && frame.querySelector("[data-rune-editing]"))
           editRef.current.end(false);

@@ -14,6 +14,12 @@ export function useSyncStatus(projectId: string): SyncStatus {
   return useSyncExternalStore(engine.subscribe, () => engine.getStatus(projectId));
 }
 
+/** Changes when a project was linked to the server: whoever shows the link reads it again. */
+export function useLinks(): number {
+  const engine = getSyncEngine();
+  return useSyncExternalStore(engine.subscribe, engine.links);
+}
+
 /** Mount once: restore the session, and push waiting edits on sign-in / when the browser is back online. */
 export function useSyncLifecycle(): void {
   useEffect(() => {

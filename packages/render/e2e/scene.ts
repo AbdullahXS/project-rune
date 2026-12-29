@@ -1,6 +1,13 @@
 /** Small builders for test documents, in the shape the document package validates. */
 import type { Composition, Layer, RuneDocument } from "@rune/document";
 
+/**
+ * What the page complained about. Reading pixels back makes a driver without a graphics chip say
+ * that this takes time (its category carries a GL_ name of its own); that is no fault.
+ */
+export const faults = (messages: string[], kind: RegExp) =>
+  messages.filter((m) => kind.test(m) && !/GL Driver Message \(OpenGL, Performance/.test(m));
+
 export const v = <T>(value: T) => ({ v: value });
 export const keys = <T>(...list: [number, T][]) => ({
   v: list[0]?.[1] as T,
@@ -132,6 +139,15 @@ export function composition(
     ...extra,
   };
 }
+
+/** The colour look that the harness page knows as `a_look0000`. */
+export const LOOK = {
+  id: "a_look0000",
+  kind: "look",
+  name: "Swirl",
+  origin: "upload",
+  storage: { key: "l", sha256: "look", bytes: 1, mime: "application/x-cube" },
+};
 
 export function document(...comps: Composition[]): RuneDocument {
   return {

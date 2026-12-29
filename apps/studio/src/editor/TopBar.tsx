@@ -15,10 +15,12 @@ import { lazy, Suspense, useRef, useState } from "react";
 import { Tooltip, TooltipTrigger } from "react-aria-components";
 import { useStore } from "zustand";
 import { navigate } from "../app/router.ts";
+import { TalkWatch } from "../comments/TalkWatch.tsx";
 import { Region } from "../engine/Region.tsx";
 import { useEnabled } from "../engine/settings.ts";
 import { AccountMenu } from "../features/auth/AccountMenu.tsx";
 import { useAuthDialog } from "../features/auth/auth-dialog-store.ts";
+import { Notices } from "../features/notices/Notices.tsx";
 import { EditorSyncStatus } from "../features/sync/EditorSyncStatus.tsx";
 import { HelpHost } from "../help/HelpHost.tsx";
 import {
@@ -169,6 +171,7 @@ export function TopBar() {
               flush={() => get().flush()}
             />
             <PresenceStatus projectId={projectId} />
+            <TalkWatch projectId={projectId} />
           </div>
           <WorkspaceSwitcher />
         </div>
@@ -283,6 +286,7 @@ export function TopBar() {
             ))}
           </div>
           <div className="tb-group">
+            <Notices />
             <div className="topbar-wide topbar-account">
               <AccountMenu />
             </div>

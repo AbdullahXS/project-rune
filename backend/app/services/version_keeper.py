@@ -68,6 +68,7 @@ async def before_save(session: AsyncSession, project: Project, user_id: uuid.UUI
         reason="auto",
         document=project.document,
         created_by=user_id,
+        changed_by=project.changed_by,
         # That is when it became what it is, not now.
         created_at=project.updated_at,
     )

@@ -8,6 +8,7 @@ export type ErrorCode =
   | "outdated-app"
   | "offline"
   | "unsupported"
+  | "no-graphics"
   | "out-of-memory"
   | "unknown";
 
@@ -51,6 +52,11 @@ const PROBLEMS: Record<ErrorCode, Omit<Problem, "code">> = {
   },
   offline: { message: "No connection.", actions: ["retry"], transient: true },
   unsupported: { message: "This isn't supported here.", actions: [], transient: false },
+  "no-graphics": {
+    message: "This browser can't draw films and 3D. Turn on hardware acceleration or try another.",
+    actions: ["reload"],
+    transient: false,
+  },
   "out-of-memory": {
     message: "There isn't enough memory for this.",
     actions: ["reload"],
@@ -97,6 +103,7 @@ export function classify(error: unknown): Problem {
     return problem("storage-unavailable");
   }
   if (/^(NotSupportedError|SecurityError)$/.test(name)) return problem("unsupported");
+  if (/webgl context/i.test(message)) return problem("no-graphics");
   if (/out of memory|array buffer allocation failed|invalid array length/i.test(message)) {
     return problem("out-of-memory");
   }

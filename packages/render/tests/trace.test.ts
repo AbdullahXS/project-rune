@@ -15,6 +15,7 @@ import {
   traceMesh,
 } from "../src/trace/geometry.ts";
 import { canTrace } from "../src/trace/index.ts";
+import { TRACE } from "../src/trace/shader.ts";
 import { skyDirection, skyOf, studioSky } from "../src/trace/sky.ts";
 import { treeOver } from "../src/trace/tree.ts";
 
@@ -146,4 +147,30 @@ describe("light from all around as a table", () => {
 it("leaves scenes with haze to the usual renderer", () => {
   expect(canTrace({} as SceneFrame)).toBe(true);
   expect(canTrace({ haze: { density: 0.4 } } as SceneFrame)).toBe(false);
+});
+
+describe("the points paths are drawn from", () => {
+  /** The shader's own words, run here: whole numbers of 32 bits, shifted without a sign. */
+  const own = (name: string): ((v: number) => number) => {
+    const [, body] = new RegExp(`uint ${name}\\(uint v\\) \\{([^}]*)\\}`).exec(TRACE(8)) ?? [];
+    const js = body!.replace(/(0x[0-9a-f]+)u/g, "$1").replace(/>>/g, ">>>");
+    return new Function(
+      "flip",
+      `return (v) => { ${js.replace(/return (.*);/, "return ($1) >>> 0;")} }`,
+    )(name === "flip" ? null : own("flip")) as (v: number) => number;
+  };
+
+  it("fill the square evenly, so that more rays take grain away", () => {
+    const [flip, second] = [own("flip"), own("second")];
+    for (const bits of [4, 6, 8, 10]) {
+      const side = 2 ** (bits / 2);
+      const met = new Set<number>();
+      for (let i = 0; i < 2 ** bits; i++) {
+        const [x, y] = [flip(i) / 2 ** 32, second(i) / 2 ** 32];
+        met.add(Math.floor(x * side) * side + Math.floor(y * side));
+      }
+      // One point in every field of the board.
+      expect(met.size).toBe(2 ** bits);
+    }
+  });
 });

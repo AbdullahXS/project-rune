@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useReopenEditor } from "../../editor/reopen-context.tsx";
 import { type CloudLink, getPlatform } from "../../platform/index.ts";
 import type { LocalOnlyFile } from "../../sync/engine.ts";
-import { useSession, useSyncStatus } from "../../sync/hooks.ts";
+import { useLinks, useSession, useSyncStatus } from "../../sync/hooks.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { Button, IconButton } from "../../ui/primitives.tsx";
 import { ConflictDialog } from "./ConflictDialog.tsx";
@@ -66,7 +66,7 @@ export function EditorSyncStatus({
   const session = useSession();
   const status = useSyncStatus(projectId);
   const [tick, setTick] = useState(0);
-  const { link, fresh } = useCloudLink(projectId, status, tick, unsaved);
+  const { link, fresh } = useCloudLink(projectId, status, useLinks(), tick, unsaved);
   const onlyHere = useLocalOnly(projectId, link);
   const reopen = useReopenEditor();
   const [resolving, setResolving] = useState(false);

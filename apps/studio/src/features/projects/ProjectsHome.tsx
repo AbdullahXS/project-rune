@@ -19,6 +19,7 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Form, Menu, MenuTrigger, Popover, Button as RacButton } from "react-aria-components";
 import { api, type RemoteProjectSummary } from "../../api/client.ts";
+import type { Org } from "../../api/endpoints.ts";
 import { navigate } from "../../app/router.ts";
 import { reportError } from "../../engine/errors.ts";
 import { entriesOf } from "../../entries/index.ts";
@@ -36,6 +37,7 @@ import { WORKSPACES, type WorkspaceId } from "../../workspaces/registry.ts";
 import { WorkspaceCards } from "../../workspaces/WorkspaceCards.tsx";
 import { WorkspaceMark } from "../../workspaces/WorkspaceMark.tsx";
 import { AccountMenu } from "../auth/AccountMenu.tsx";
+import { Notices } from "../notices/Notices.tsx";
 import { ConflictDialog } from "../sync/ConflictDialog.tsx";
 import { SyncBadge } from "../sync/SyncBadge.tsx";
 import { updates, useUpdates } from "../updates.ts";
@@ -53,6 +55,7 @@ const About = lazy(() => import("../about/About.tsx"));
 const ErrorLog = lazy(() =>
   import("../../engine/ErrorLog.tsx").then((m) => ({ default: m.ErrorLog })),
 );
+const TeamProjects = lazy(() => import("./TeamProjects.tsx"));
 const NewProjectDialog = lazy(() =>
   import("./NewProjectDialog.tsx").then((m) => ({ default: m.NewProjectDialog })),
 );
@@ -190,6 +193,8 @@ export function ProjectsHome() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("edited");
   const [kind, setKind] = useState("all");
+  const [orgs, setOrgs] = useState<Org[]>([]);
+  const [teamId, setTeamId] = useState<string | null>(null);
   const [view, setViewState] = useState<View>(storedView);
   const [menu, setMenu] = useState<string | null>(null);
   // The toolbar has no room for its own controls, and the list beside the projects is away.
@@ -222,8 +227,13 @@ export function ProjectsHome() {
     if (!api.isSignedIn()) {
       setRemote(null);
       setCloudNote(null);
+      setOrgs([]);
       return;
     }
+    // Their projects are a click away. Those of one's own do not wait for this.
+    void api.http
+      .call(() => api.http.client.GET("/orgs"))
+      .then((found) => found.ok && setOrgs(found.data));
     const r = await api.projects.list();
     if (r.ok) {
       setRemote(r.data);
@@ -313,7 +323,12 @@ export function ProjectsHome() {
   };
 
   const loaded = projects !== null;
-  const empty = loaded && rows.length === 0;
+  const team = orgs.find((o) => o.id === teamId);
+  const empty = loaded && rows.length === 0 && !team;
+  const show = (next: string) => {
+    setTeamId(null);
+    setKind(next);
+  };
 
   const starts = entriesOf("start");
   const begin = async (entry: EntryStart) => {
@@ -385,8 +400,8 @@ export function ProjectsHome() {
                   key={k}
                   type="button"
                   className="home-source"
-                  aria-current={kind === k ? "true" : undefined}
-                  onClick={() => setKind(k)}
+                  aria-current={kind === k && !team ? "true" : undefined}
+                  onClick={() => show(k)}
                 >
                   {mark ? (
                     <WorkspaceMark id={mark.id} size={24} />
@@ -397,6 +412,19 @@ export function ProjectsHome() {
                 </button>
               );
             })}
+            {orgs.length > 0 ? <hr className="home-line" /> : null}
+            {orgs.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                className="home-source"
+                aria-current={team?.id === o.id ? "true" : undefined}
+                onClick={() => setTeamId(o.id)}
+              >
+                <Building2 size={16} strokeWidth={1.5} aria-hidden />
+                <span>{o.name}</span>
+              </button>
+            ))}
             {beside.length > 0 ? <hr className="home-line" /> : null}
             {beside.map((entry) => (
               <button
@@ -420,7 +448,7 @@ export function ProjectsHome() {
           <span className="spacer" />
         ) : (
           <>
-            <h1 className="home-title">{kind === "all" ? "Projects" : kind}</h1>
+            <h1 className="home-title">{team ? team.name : kind === "all" ? "Projects" : kind}</h1>
             <input
               type="search"
               className="input home-search"
@@ -429,43 +457,48 @@ export function ProjectsHome() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <select
-              className="input home-select home-type home-wide"
-              aria-label="Type"
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-            >
-              <option value="all">All types</option>
-              {types.map((label) => (
-                <option key={label} value={label}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <select
-              className="input home-select home-wide"
-              aria-label="Sort projects"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-            >
-              <option value="edited">Last edited</option>
-              <option value="name">Name</option>
-            </select>
-            <span className="home-wide">
-              <Segmented<View>
-                label="View"
-                value={view}
-                onChange={setView}
-                iconOnly
-                options={[
-                  { id: "grid", label: "Grid", icon: LayoutGrid, title: "Grid" },
-                  { id: "list", label: "List", icon: List, title: "List" },
-                ]}
-              />
-            </span>
+            {/* The table of a team has an order of its own. */}
+            {team ? null : (
+              <>
+                <select
+                  className="input home-select home-type home-wide"
+                  aria-label="Type"
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value)}
+                >
+                  <option value="all">All types</option>
+                  {types.map((label) => (
+                    <option key={label} value={label}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="input home-select home-wide"
+                  aria-label="Sort projects"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as Sort)}
+                >
+                  <option value="edited">Last edited</option>
+                  <option value="name">Name</option>
+                </select>
+                <span className="home-wide">
+                  <Segmented<View>
+                    label="View"
+                    value={view}
+                    onChange={setView}
+                    iconOnly
+                    options={[
+                      { id: "grid", label: "Grid", icon: LayoutGrid, title: "Grid" },
+                      { id: "list", label: "List", icon: List, title: "List" },
+                    ]}
+                  />
+                </span>
+              </>
+            )}
           </>
         )}
-        {empty ? null : (
+        {empty || team ? null : (
           <Button
             variant="primary"
             className="home-new"
@@ -488,6 +521,19 @@ export function ProjectsHome() {
                 {s.label}
               </MenuItem>
             ))}
+          {/* The list beside the projects is away, or there is none yet. */}
+          {single || empty
+            ? orgs.map((o) => (
+                <MenuItem key={o.id} icon={Building2} onAction={() => setTeamId(o.id)}>
+                  {o.name}
+                </MenuItem>
+              ))
+            : null}
+          {single && team ? (
+            <MenuItem icon={LayoutGrid} onAction={() => show("all")}>
+              All projects
+            </MenuItem>
+          ) : null}
           <MenuItem icon={Building2} onAction={() => (window.location.hash = "#/b/")}>
             Organisations
           </MenuItem>
@@ -503,7 +549,7 @@ export function ProjectsHome() {
           <MenuItem icon={Info} onAction={() => setAboutOpen(true)}>
             About Rune
           </MenuItem>
-          {narrow && !empty ? (
+          {narrow && !empty && !team ? (
             <>
               <MenuItem
                 icon={view === "grid" ? List : LayoutGrid}
@@ -525,6 +571,7 @@ export function ProjectsHome() {
           ) : null}
         </More>
         <ThemeToggle />
+        <Notices />
         <AccountMenu />
       </header>
 
@@ -540,7 +587,11 @@ export function ProjectsHome() {
           </div>
         ) : null}
         {projects === null ? null : <StorageNote revision={projects.length} />}
-        {!loaded ? null : empty ? (
+        {!loaded ? null : team ? (
+          <Suspense fallback={null}>
+            <TeamProjects key={team.id} org={team} query={query} />
+          </Suspense>
+        ) : empty ? (
           <div className="home-empty">
             <span className="home-art" aria-hidden>
               {(["logo", "website", "illustration"] as const).map((id) => (
@@ -551,6 +602,11 @@ export function ProjectsHome() {
             <Button variant="primary" className="home-start" onPress={() => setCreating(true)}>
               New project
             </Button>
+            {orgs.map((o) => (
+              <Button key={o.id} onPress={() => setTeamId(o.id)}>
+                Projects of {o.name}
+              </Button>
+            ))}
           </div>
         ) : (
           <>

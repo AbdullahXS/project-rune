@@ -34,7 +34,7 @@ test("ripple, roll and slide by hand and by keyboard", async ({ page }, info) =>
   const b = await box(page.getByTestId("bar-B"));
   const a2 = await box(page.getByTestId("bar-A"));
   expect(Math.abs(b.x - (a2.x + a2.width))).toBeLessThan(1.5);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await page.keyboard.press("v");
   await expectSpan(page, "B", "00:04:00", "00:08:00");
 
@@ -49,7 +49,7 @@ test("ripple, roll and slide by hand and by keyboard", async ({ page }, info) =>
   await expect(field(page, "Layer end")).toHaveValue("00:03:20");
   await page.keyboard.press("v");
   await expectSpan(page, "C", "00:07:20", "00:11:20");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(field(page, "Layer start")).toHaveValue("00:08:00");
 
   // A typed number rolls the cut between B and C.

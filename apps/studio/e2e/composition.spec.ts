@@ -75,11 +75,11 @@ test("create, animate, undo, play, export and reopen a composition", async ({ pa
   await page.keyboard.press("F9");
   await expect(keys.first()).toHaveAttribute("data-shape", "ease");
 
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(keys.first()).toHaveAttribute("data-shape", "linear");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(keys).toHaveCount(1);
-  await page.keyboard.press("Control+Shift+z");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(keys).toHaveCount(2);
 
   // A drag on the stage is one step, and Escape gives a drag up.
@@ -107,7 +107,7 @@ test("create, animate, undo, play, export and reopen a composition", async ({ pa
   await page.mouse.move(centre[0] - 140, centre[1] - 30, { steps: 5 });
   await page.mouse.up();
   await expect(x).not.toHaveValue("1500");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(x).toHaveValue("1500");
 
   // Playing moves the clock and stops again.
@@ -170,7 +170,7 @@ test("page as layers, bar drag and trim, still and sequence export", async ({ pa
   await page.mouse.move(box.x + box.width / 2 + box.width / 3, y, { steps: 6 });
   await page.mouse.up();
   await expect.poll(async () => (await bar.boundingBox())?.x ?? 0).toBeGreaterThan(box.x + 100);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await bar.boundingBox())?.x ?? 0).toBeLessThan(box.x + 2);
   await page.mouse.move(box.x + box.width - 3, y);
   await page.mouse.down();

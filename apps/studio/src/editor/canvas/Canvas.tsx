@@ -52,6 +52,9 @@ import { CommandMenu } from "./CommandMenu.tsx";
 import { Connectors } from "./Connectors.tsx";
 import { ContextMenu } from "./ContextMenu.tsx";
 import "./canvas.css";
+import { useStore } from "zustand";
+import { CommentPins, type PinBox } from "../../comments/CommentPins.tsx";
+import { NO_PINS, talk } from "../../comments/talk.ts";
 import { useTheirSelection } from "../../sync/presence.ts";
 import { SafeAreas } from "../../workspaces/SafeAreas.tsx";
 import { elementRect, layoutBox, nodeElement, nodeIndex, visualBox } from "./dom.ts";
@@ -527,6 +530,8 @@ export function Canvas() {
   };
   const theirs = useTheirSelection(pageId);
   const [others, setOthers] = useState<TheirBox[]>([]);
+  const pinned = useStore(talk, (s) => s.pins.get(pageId) ?? NO_PINS);
+  const [pins, setPins] = useState<PinBox[]>([]);
   measure.current = () => {
     const frameDoc = activeHandle()?.doc;
     if (!frameDoc) return;
@@ -552,12 +557,13 @@ export function Canvas() {
     setBoxes(selection);
     setExtras(extrasOf(frameDoc, state.selected, selection));
     setOthers(theirs.flatMap((t) => boxOf(t.id).map((b) => ({ ...b, tag: t.name, hue: t.hue }))));
+    setPins(pinned.flatMap((p) => boxOf(p.nodeId).map((box) => ({ ...p, box }))));
     setHover(hoverId && !state.selected.includes(hoverId) ? (boxOf(hoverId)[0] ?? null) : null);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever content or layout inputs change
   useLayoutEffect(
     () => measure.current(),
-    [doc, selected, theirs, hoverId, viewport, urls, componentId, pageId, scale, ready],
+    [doc, selected, theirs, pinned, hoverId, viewport, urls, componentId, pageId, scale, ready],
   );
 
   // ── interactions ────────────────────────────────────────────────────────────
@@ -1096,6 +1102,9 @@ export function Canvas() {
                             onGuideDrag={dragGuide}
                             onGuideKey={guideKey}
                           />
+                        ) : null}
+                        {current && !component && !ui.dragging && !editing ? (
+                          <CommentPins pins={pins} scale={scale} />
                         ) : null}
                         {live && !component ? (
                           <EditorialLayer

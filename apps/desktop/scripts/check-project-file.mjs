@@ -128,7 +128,7 @@ try {
     await openDialog();
     await picture("empty");
     await button("Choose file…").click();
-    saveAs(exe, shop);
+    await saveAs(exe, shop);
     await expect(dialog()).toContainText("Rune keeps it up to date.", { timeout: 30_000 });
     await expect(dialog()).toContainText("Shop.rune");
     await expect(dialog()).toContainText(folder);
@@ -204,7 +204,7 @@ try {
     await newProject("Other");
     await openDialog();
     await button("Choose file…").click();
-    saveAs(exe, shop, { over: true });
+    await saveAs(exe, shop, { over: true });
     await expect(dialog().getByRole("alert")).toHaveText("Another project is kept in this file.");
     await picture("taken");
     await expect(button("Choose file…")).toBeVisible();
@@ -221,7 +221,7 @@ try {
   const moveTo = async (path) => {
     await openDialog();
     await button("Another file…").click();
-    saveAs(exe, path, { drive: path[0] });
+    await saveAs(exe, path, { drive: path[0] });
     await expect(dialog()).toContainText("Rune keeps it up to date.", { timeout: 30_000 });
     await closeDialog();
   };

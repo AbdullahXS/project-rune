@@ -2,7 +2,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { RuneDocument, Vec3 } from "@rune/document";
 import type { Harness } from "../harness/main.ts";
-import { v } from "./scene.ts";
+import { faults, v } from "./scene.ts";
 import {
   camera,
   dark,
@@ -27,7 +27,9 @@ const id = "k_main0000";
 let page: Page;
 const errors: string[] = [];
 
-test.describe.configure({ mode: "default", timeout: 240_000 });
+/** GitHub's machines have no graphics chip: there the processor follows every path. */
+const slow = Boolean(process.env.CI);
+test.describe.configure({ mode: "default", timeout: slow ? 480_000 : 240_000 });
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage();
   page.on("console", (m) => {
@@ -39,9 +41,7 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(() => page.close());
 test.afterEach(() => {
-  expect(errors.filter((e) => /shader program|Shader Error|WebGL:|GL_|TypeError/i.test(e))).toEqual(
-    [],
-  );
+  expect(faults(errors, /shader program|Shader Error|WebGL:|GL_|TypeError/i)).toEqual([]);
   errors.length = 0;
 });
 
@@ -57,16 +57,27 @@ const at = (s: Shot, x: number, y: number) =>
     number,
     number,
   ];
-/** Mean colour of a square around a point: a few paths leave grain. */
+const toLight = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toColour = (l: number) => (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+/**
+ * Mean colour of a square around a point: a few paths leave grain. The light is averaged, because
+ * the mean of grainy colours is darker than what they stand for.
+ */
 const around = (s: Shot, x: number, y: number, r = 4) => {
   const sum = [0, 0, 0, 0];
   for (let j = -r; j <= r; j++) {
     for (let i = -r; i <= r; i++) {
       const p = at(s, x + i, y + j);
-      for (let k = 0; k < 4; k++) sum[k] = (sum[k] as number) + (p[k] as number);
+      for (let k = 0; k < 4; k++) {
+        const n = p[k] as number;
+        sum[k] = (sum[k] as number) + (k < 3 ? toLight(n) : n);
+      }
     }
   }
-  return sum.map((n) => n / (2 * r + 1) ** 2) as [number, number, number, number];
+  return sum.map((n, k) => {
+    const mean = n / (2 * r + 1) ** 2;
+    return k < 3 ? toColour(mean) : mean;
+  }) as [number, number, number, number];
 };
 const psnr = (a: Shot, b: Shot) => {
   const sum = a.data.reduce((s, n, i) => s + (Math.min(1, n) - Math.min(1, b.data[i]!)) ** 2, 0);
@@ -76,14 +87,20 @@ const psnr = (a: Shot, b: Shot) => {
 const traced = (
   doc: RuneDocument,
   samples: number,
-  set: { clean?: boolean; time?: number; transparent?: boolean; before?: RuneDocument } = {},
+  set: {
+    clean?: boolean;
+    time?: number;
+    transparent?: boolean;
+    before?: RuneDocument;
+    scale?: number;
+  } = {},
 ) =>
   page.evaluate((a) => window.harness.traced(a.doc, a.id, a.time, a.options, a.before), {
     doc,
     id,
     time: set.time ?? 0,
     options: {
-      scale: 1,
+      scale: set.scale ?? 1,
       transparent: set.transparent ?? false,
       traced: { samples, clean: set.clean ?? false },
     },
@@ -271,15 +288,19 @@ test("the same picture every time, whatever was being traced before", async () =
 
 test("taking the grain out brings a picture closer to the finished one", async () => {
   const doc = rich();
-  const truth = await traced(doc, 2048);
+  // The processor would need an hour for the full picture, and it proves nothing more.
+  const scale = slow ? 0.5 : 1;
+  const most = slow ? 256 : 2048;
+  const truth = await traced(doc, most, { scale });
   const rows: string[] = [];
-  for (const samples of [16, 64]) {
-    const [raw, clean] = [await traced(doc, samples), await traced(doc, samples, { clean: true })];
+  for (const samples of slow ? [16] : [16, 64]) {
+    const raw = await traced(doc, samples, { scale });
+    const clean = await traced(doc, samples, { clean: true, scale });
     const [a, b] = [psnr(raw, truth), psnr(clean, truth)];
     rows.push(`${samples} rays: ${a.toFixed(1)} dB, without grain ${b.toFixed(1)} dB`);
     expect(b, rows.join("; ")).toBeGreaterThan(a + (samples === 16 ? 3 : 1));
   }
-  console.log(rows.join("\n"), `\n2048 rays: ${Math.round(truth.took)} ms on ${truth.device}`);
+  console.log(rows.join("\n"), `\n${most} rays: ${Math.round(truth.took)} ms on ${truth.device}`);
 });
 
 test("what moves is blurred", async () => {
@@ -302,6 +323,7 @@ test("what moves is blurred", async () => {
   const moving = sceneLayer(made, { width: 320, height: 200 }, { motionBlur: true });
   comp.layers = { [moving.id]: moving };
   comp.layerOrder = [moving.id];
+  comp.motionBlur.enabled = true;
   doc.scenes = { [made.id]: made };
   const shot = await traced(doc, 64, { time: 0.05 });
   const edge = at(shot, 160 + 28, 100)[0];

@@ -374,7 +374,7 @@ export const setupOf = (id: string): WorkspaceSetup => SETUPS[id as WorkspaceId]
 export const filmWorkspace = (id: string) => setupOf(id).film !== undefined;
 export const workspaceIds = WORKSPACES.map((w) => w.id);
 
-const EVERYWHERE = ["history", "quality", "online-ai"];
+const EVERYWHERE = ["comments", "share", "history", "quality", "online-ai"];
 
 /** The panels in the top bar, in the order of the work, and those behind "More panels". */
 export function panelsFor<P extends { id: string }>(

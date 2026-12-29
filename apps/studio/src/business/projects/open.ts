@@ -1,19 +1,9 @@
 import { navigate } from "../../app/router.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
-
-const COPIES = "rune.viewCopies";
-type Copies = Record<string, { localId: string; revision: number }>;
-
-const readCopies = (): Copies => {
-  try {
-    return JSON.parse(localStorage.getItem(COPIES) ?? "{}") as Copies;
-  } catch {
-    return {};
-  }
-};
+import { keepCopy, readCopies } from "./view-copies.ts";
 
 export type Opened =
-  { ok: true; open: () => void; missing: number } | { ok: false; message: string };
+  { ok: true; localId: string; open: () => void; missing: number } | { ok: false; message: string };
 
 /**
  * Bring a cloud project into this browser. With `edit` it stays linked and syncs; without, it is a
@@ -26,6 +16,7 @@ export async function prepareProject(remoteId: string, edit: boolean): Promise<O
     if (!r.ok) return r;
     return {
       ok: true,
+      localId: r.data.localId,
       missing: r.data.missing,
       open: () => navigate({ name: "editor", id: r.data.localId }),
     };
@@ -33,9 +24,6 @@ export async function prepareProject(remoteId: string, edit: boolean): Promise<O
   const r = await engine.downloadCopy(remoteId, readCopies()[remoteId]);
   if (!r.ok) return r;
   const { localId, revision, missing } = r.data;
-  localStorage.setItem(
-    COPIES,
-    JSON.stringify({ ...readCopies(), [remoteId]: { localId, revision } }),
-  );
-  return { ok: true, missing, open: () => navigate({ name: "editor", id: localId }) };
+  keepCopy(remoteId, { localId, revision });
+  return { ok: true, localId, missing, open: () => navigate({ name: "editor", id: localId }) };
 }

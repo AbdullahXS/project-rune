@@ -229,7 +229,16 @@ test("a client sees what they asked for, what changed, and that nothing else did
   await expect(thread.getByRole("deletion")).toContainText("€465,000");
   await photo(page, "resolved");
 
+  // These rounds were made without Studio, which uploads what a client may see. The team's app
+  // makes up for it as soon as it is open; until then a client is told that it is being prepared.
+  const prepared = async () => {
+    await page.goto(`${org}/reviews`);
+    await expect
+      .poll(() => json<unknown[]>(page.request.get(`${api}/reviews/waiting`)), { timeout: 60_000 })
+      .toEqual([]);
+  };
   const link = async (round: Round) => {
+    await prepared();
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const client = await context.newPage();
     await client.goto(`/#/share?token=${round.links[0]?.token}`);

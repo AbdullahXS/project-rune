@@ -300,6 +300,29 @@
     width: 96px;
   }
 }
+/* A phone: tools in a row, then the drawing over the whole width, then its settings. */
+@media (max-width: 640px) {
+  .dr-body {
+    flex-direction: column;
+  }
+  .dr-rail {
+    width: auto;
+    flex-direction: row;
+    overflow: auto hidden;
+    scrollbar-width: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .dr-tool[data-first]:not(:first-child) {
+    margin: 0 0 0 9px;
+  }
+  .dr-side {
+    width: auto;
+    height: 34%;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
 .dr-found {
   display: grid;
   gap: 8px;

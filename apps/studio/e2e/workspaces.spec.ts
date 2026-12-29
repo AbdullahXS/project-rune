@@ -50,7 +50,7 @@ interface Space {
   label: string;
   template: string;
   pages: string;
-  opens: "canvas" | "vector" | "film" | "photo";
+  opens: "canvas" | "vector" | "film";
   /** Names in its tool column that other workspaces do not all have. */
   own: string[];
 }
@@ -108,7 +108,7 @@ const SPACES: Space[] = [
     label: "Photo editing",
     template: "gfx-photo-print",
     pages: "Artboards",
-    opens: "photo",
+    opens: "canvas",
     own: ["Choose photo"],
   },
   {
@@ -201,10 +201,6 @@ for (const space of SPACES) {
   }) => {
     test.setTimeout(150_000);
     await start(page, space.label, space.template);
-    if (space.opens === "photo") {
-      await expect(photo(page)).toBeVisible();
-      await photo(page).getByRole("button", { name: "Not now" }).click();
-    }
     if (space.opens === "vector") {
       await expect(page.locator(".ve")).toBeVisible();
       await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -212,6 +208,8 @@ for (const space of SPACES) {
     if (space.opens === "film")
       await expect(page.getByTestId("stage")).toBeVisible({ timeout: 30_000 });
     await setUpFor(page, space);
+    // The templates for photos bring one along, so nobody is asked for it.
+    await expect(photo(page)).toHaveCount(0);
 
     const doc = await stored(page);
     expect(doc.meta.workspace).toBe(space.id);
@@ -223,7 +221,6 @@ for (const space of SPACES) {
     await expect(page.getByRole("button", { name: `Workspace: ${space.label}` })).toBeVisible({
       timeout: 30_000,
     });
-    if (space.opens === "photo") await photo(page).getByRole("button", { name: "Not now" }).click();
     if (space.opens === "film")
       await expect(page.getByTestId("stage")).toBeVisible({ timeout: 30_000 });
     else await expect(page.locator(".ve")).toHaveCount(0);
@@ -235,6 +232,17 @@ for (const space of SPACES) {
     ).toBeVisible();
   });
 }
+
+test("blank photo project: asks for a photo each time until it has one", async ({ page }) => {
+  await start(page, "Photo editing");
+  await photo(page).getByRole("button", { name: "Not now" }).click();
+  await expect(photo(page)).toHaveCount(0);
+  await expect(
+    tools(page).getByRole("button", { name: "Choose photo", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(photo(page)).toBeVisible({ timeout: 30_000 });
+});
 
 test("blank 3D: a scene with light, camera and a solid", async ({ page }) => {
   await start(page, "3D");

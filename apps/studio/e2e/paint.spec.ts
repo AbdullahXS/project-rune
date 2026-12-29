@@ -415,6 +415,8 @@ test("harmony: colours that go with the chosen one, from one click", async ({ pa
   const name = (await other.getAttribute("aria-label"))!;
   expect(name).toMatch(/^#[\da-f]{6}$/);
   expect(name).not.toBe("#1d6fd1");
+  // Changes of one property within 0.8 seconds are one step for Undo.
+  await page.waitForTimeout(1000);
   await other.click();
   const channels = [1, 3, 5].map((i) => Number.parseInt(name.slice(i, i + 2), 16));
   await expect(heading).toHaveCSS("color", `rgb(${channels.join(", ")})`);

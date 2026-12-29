@@ -226,6 +226,10 @@ async def for_client(session: AsyncSession, token: str, passcode: str | None) ->
             if c.reviewer_id in as_me and c.parent_id is None and c.deleted_at is None
         ]
         asked_in.append((earlier, mine))
+    for review in (share.review, *(earlier for earlier, _ in asked_in)):
+        # What they were shown is not known yet, so "not changed" could be untrue.
+        if await review_repo.view_of(session, review.id) is None:
+            return {"since": None, "entries": [], "others": [], "total": 0}
     return await _earlier(session, share.review, asked_in, client=True)
 
 

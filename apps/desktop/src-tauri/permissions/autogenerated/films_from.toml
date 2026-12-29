@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-films-from"
+description = "Enables the films_from command without any pre-configured scope."
+commands.allow = ["films_from"]
+
+[[permission]]
+identifier = "deny-films-from"
+description = "Denies the films_from command without any pre-configured scope."
+commands.deny = ["films_from"]

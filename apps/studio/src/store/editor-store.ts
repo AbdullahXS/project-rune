@@ -22,7 +22,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { countLines } from "../editor/inspector/line-count.ts";
 import { reportError } from "../engine/errors.ts";
 import { currentGesture } from "./gesture.ts";
-import { dropLeftover, putAside } from "./leftover.ts";
+import { dropLeftover, type Known, putAside } from "./leftover.ts";
 
 export type Viewport = "desktop" | "tablet" | "mobile";
 export type EditorMode = "guided" | "advanced";
@@ -345,7 +345,11 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           ...pick([]),
         }),
       editVector: (id) =>
-        set({ vectorAssetId: id && get().doc.assets[id]?.kind === "vector" ? id : null }),
+        // On a small screen the panel it was opened from would lie over the drawing.
+        set({
+          vectorAssetId: id && get().doc.assets[id]?.kind === "vector" ? id : null,
+          ...(id && { drawer: null }),
+        }),
       editPhoto: (id) => {
         const asset = id ? get().doc.assets[id] : undefined;
         const still = asset?.kind === "image" && asset.storage.mime !== "image/gif";
@@ -445,13 +449,13 @@ const LONGEST_WAIT = 5000;
 export function bindPageLifecycle(
   store: EditorStore,
   beforeClose?: BeforeClose,
-  copy?: () => string | undefined,
+  known?: () => Known,
 ): () => void {
   let aside = false;
   const keep = (): boolean => {
     const { saveState, doc } = store.getState();
     if (saveState === "saved") return true;
-    const kept = putAside(doc, copy?.());
+    const kept = putAside(doc, known?.());
     aside ||= kept;
     return kept;
   };

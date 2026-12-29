@@ -63,10 +63,16 @@ export type SyncResult<T = undefined> = { ok: true; data: T } | { ok: false; mes
 const IDLE: SyncStatus = { phase: "idle" };
 
 /** The version the cloud and this device last had in common, by project: two people's changes are
- * told apart by it. The one before is kept too, for a crash between two writes. */
+ * told apart by it. The one the project here still stands on is kept as long as it does. */
 const BASES = "cloud-bases";
 /** Somebody is drawing or typing: their changes come in when they pause. */
 const BUSY_MS = 1500;
+
+/** In whose name something is stored, and only while `when` agrees. */
+interface Writer {
+  by: string;
+  when(stored: ProjectSummary | undefined): boolean;
+}
 
 /** An editor that has a project open in this window. */
 export interface OpenEditor {
@@ -78,7 +84,7 @@ export interface OpenEditor {
    */
   takeIn(
     make: (mine: RuneDocument) => RuneDocument | null,
-    store: (doc: RuneDocument) => Promise<boolean>,
+    store: (doc: RuneDocument, writer?: Writer) => Promise<boolean>,
   ): Promise<boolean>;
 }
 
@@ -154,6 +160,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
   const taken = new Map<string, TakenIn>();
   let disposed = false;
 
+  let links = 0;
   const setStatus = (id: string, status: SyncStatus) => {
     if (status.phase === "idle") statuses.delete(id);
     else statuses.set(id, status);
@@ -215,51 +222,96 @@ export function createSyncEngine(options: SyncEngineOptions) {
     return { ok: true, data: loaded.doc };
   }
 
-  type Base = { revision: number; doc: RuneDocument };
+  /** `sent`: what was on its way on top of `revision`, for when the answer never came. */
+  type Base = { revision: number; doc: RuneDocument; sent?: true };
   const bases = async (id: string): Promise<Base[]> => {
     const stored = await platform.records.get(BASES, id);
     return Array.isArray(stored) ? (stored as Base[]) : [];
   };
   /** Without it the project still syncs; a conflict then has to be settled by hand. */
-  async function remember(id: string, revision: number, doc: RuneDocument): Promise<void> {
+  async function remember(
+    id: string,
+    revision: number,
+    doc: RuneDocument,
+    sent?: true,
+  ): Promise<void> {
     try {
-      const before = (await bases(id)).filter((b) => b.revision !== revision).slice(0, 1);
-      await platform.records.put(BASES, id, [{ revision, doc: { ...doc, id } }, ...before]);
+      const now = (await platform.projects.getSummary(id))?.cloud?.baseRevision;
+      const kept = (await bases(id)).filter(
+        (b) => b.revision === now && (b.revision !== revision || b.sent !== sent),
+      );
+      const next: Base = { revision, doc: { ...doc, id }, ...(sent && { sent }) };
+      await platform.records.put(BASES, id, [next, ...kept]);
     } catch (error) {
       reportError(error, "sync base");
     }
   }
-  async function baseOf(id: string, revision: number): Promise<RuneDocument | undefined> {
-    const found = (await bases(id)).find((b) => b.revision === revision);
-    const loaded = found && loadDocument(found.doc);
-    return loaded?.ok ? loaded.doc : undefined;
+  const forgetSent = async (id: string) => {
+    const all = await bases(id);
+    if (all.some((b) => b.sent)) {
+      await platform.records.put(
+        BASES,
+        id,
+        all.filter((b) => !b.sent),
+      );
+    }
+  };
+  const isSentOn = (revision: number) => (b: Base) => b.sent === true && b.revision === revision;
+  /**
+   * What this device and the cloud had in common before `theirs`. When a save was sent whose answer
+   * never came and all of it is in `theirs`, then that save is it: my own work is not somebody's.
+   */
+  async function baseOf(
+    id: string,
+    revision: number,
+    theirs: RuneDocument,
+  ): Promise<RuneDocument | undefined> {
+    const all = await bases(id);
+    const read = (found: Base | undefined) => {
+      const loaded = found && loadDocument(found.doc);
+      return loaded?.ok ? loaded.doc : undefined;
+    };
+    const base = read(all.find((b) => b.revision === revision && !b.sent));
+    const sent = base && read(all.find(isSentOn(revision)));
+    if (!sent) return base;
+    const through = mergeDocuments(base, theirs, sent);
+    return through.ok && sameValue(through.doc, theirs) ? sent : base;
   }
 
   /**
    * Puts what others changed in the cloud into the project here (ADR-0036), whether an editor of
    * this window has it open or nobody. `later`: not now. `refused`: the person has to choose.
+   * `unreadable`: one of the two cannot be read, by this version at least; nothing is touched.
    */
   async function takeIn(
     id: string,
     cloud: CloudLink,
-  ): Promise<{ done: "in" | "later" | "refused"; why?: string } | { error: ApiError }> {
+  ): Promise<
+    | { done: "in" | "later" | "refused"; why?: string }
+    | { done: "unreadable"; why: string }
+    | { error: ApiError }
+  > {
     const editor = editors.get(id);
     if (editor?.busy()) return { done: "later" };
+    // Open in another window, which takes it in: nothing would be stored, so nothing is loaded.
+    if (!editor && !(await whileNoEditor(async () => {}, id))) return { done: "later" };
     return holding(async () => {
       const res = await api.projects.get(cloud.remoteId);
       if (!res.ok) return { error: res.error };
       const remote = res.data;
       if (remote.revision <= cloud.baseRevision) {
         newest.delete(id);
+        // So what was sent did not arrive.
+        await forgetSent(id);
         return { done: "in" as const };
       }
       const valid = validateRemote(remote.name, remote.document);
-      if (!valid.ok) return { done: "refused" as const, why: valid.message };
+      if (!valid.ok) return { done: "unreadable" as const, why: valid.message };
       const theirs: RuneDocument = { ...valid.data, id };
       ledger.setTenant(remote.id, remote.org_id);
-      const base = await baseOf(id, cloud.baseRevision);
+      const base = await baseOf(id, cloud.baseRevision, theirs);
       const local = await readLocal(id);
-      if (!local.ok) return { done: "refused" as const, why: local.message };
+      if (!local.ok) return { done: "unreadable" as const, why: local.message };
       // Files of both: afterwards the design names those of the server.
       for (const doc of [theirs, assets.rewrite(cloud.remoteId, local.data)]) {
         const files = await assets.pull(cloud.remoteId, doc);
@@ -273,7 +325,9 @@ export function createSyncEngine(options: SyncEngineOptions) {
           refused = dirty || !sameValue(mine, local.data);
           return refused ? null : theirs;
         }
-        const merged = mergeDocuments(base, theirs, assets.rewrite(cloud.remoteId, mine));
+        const merged = mergeDocuments(base, theirs, assets.rewrite(cloud.remoteId, mine), {
+          role: roleIn(remote) ?? cloud.role ?? undefined,
+        });
         if (!merged.ok) {
           why = merged.message;
           refused = true;
@@ -283,11 +337,14 @@ export function createSyncEngine(options: SyncEngineOptions) {
         return merged.doc;
       };
       await remember(id, remote.revision, theirs);
-      const store = (doc: RuneDocument) =>
+      const store = (doc: RuneDocument, writer?: Writer) =>
         platform.projects.put(doc, {
           cloud: link(remote, doc !== theirs),
+          ...(writer && { by: writer.by }),
           when: (stored) =>
-            stored?.cloud?.baseRevision === cloud.baseRevision && !stored.cloud.conflict,
+            stored?.cloud?.baseRevision === cloud.baseRevision &&
+            !stored.cloud.conflict &&
+            (!writer || writer.when(stored)),
         });
       const dirty = async () =>
         (await platform.projects.getSummary(id))?.cloud?.dirtySinceSync !== false;
@@ -295,7 +352,8 @@ export function createSyncEngine(options: SyncEngineOptions) {
       let tried = true;
       if (editor) {
         const unsent = await dirty();
-        stored = await editor.takeIn((mine) => make(mine, unsent), store);
+        // Loading took a while: somebody may have begun to draw or to type since.
+        stored = await editor.takeIn((mine) => (editor.busy() ? null : make(mine, unsent)), store);
       } else {
         tried = await whileNoEditor(async () => {
           const now = await readLocal(id);
@@ -332,7 +390,8 @@ export function createSyncEngine(options: SyncEngineOptions) {
       return false;
     }
     newest.delete(id);
-    if (cloud.dirtySinceSync || editors.has(id)) await conflict(id, r.why);
+    if (r.done === "unreadable") setStatus(id, { phase: "error", message: r.why });
+    else if (cloud.dirtySinceSync || editors.has(id)) await conflict(id, r.why);
     return false;
   }
 
@@ -364,6 +423,12 @@ export function createSyncEngine(options: SyncEngineOptions) {
       return setStatus(id, IDLE);
     }
     if (!api.isSignedIn()) return setStatus(id, { phase: "signed-out" });
+    if ((await bases(id)).some(isSentOn(cloud.baseRevision))) {
+      // An earlier save may have arrived although its answer did not: look first.
+      newest.set(id, cloud.baseRevision + 1);
+      if (!(await catchUp(id, cloud))) return;
+      return pushOnce(id);
+    }
 
     const local = await readLocal(id);
     if (!local.ok) return setStatus(id, { phase: "error", message: local.message });
@@ -373,6 +438,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
     // Files first: a document must never reach the cloud naming files that are not there.
     const prepared = await assets.push(cloud.remoteId, local.data);
     if (!prepared.ok) return pushError(id, prepared.error);
+    await remember(id, cloud.baseRevision, prepared.document, true);
     const res = await api.projects.putDocument(cloud.remoteId, {
       baseRevision: cloud.baseRevision,
       document: asBody(prepared.document),
@@ -390,15 +456,17 @@ export function createSyncEngine(options: SyncEngineOptions) {
       );
       if (typeof resend !== "boolean") {
         // The document is saved; stay dirty so the files are checked again.
-        await platform.projects.updateCloud(
-          id,
-          (s) => s.cloud && { ...s.cloud, baseRevision: res.data.revision },
+        await platform.projects.updateCloud(id, (s) =>
+          s.cloud?.baseRevision === cloud.baseRevision
+            ? { ...s.cloud, baseRevision: res.data.revision }
+            : undefined,
         );
         return pushError(id, resend);
       }
       attempts.delete(id);
       const after = await platform.projects.updateCloud(id, (s) =>
-        s.cloud
+        // Another tab may have taken this very save in already, with changes of its own on top.
+        s.cloud?.baseRevision === cloud.baseRevision
           ? {
               ...s.cloud,
               baseRevision: res.data.revision,
@@ -413,6 +481,13 @@ export function createSyncEngine(options: SyncEngineOptions) {
       else setStatus(id, IDLE);
       return;
     }
+    // A plain no: nothing was stored. After a conflict it may have been, by an earlier try.
+    const { kind, status } = res.error;
+    if (status >= 400 && status < 500 && kind !== "conflict") await forgetSent(id);
+    // The cloud was set back, say from a backup of the server: nothing newer will ever come in.
+    const current = kind === "conflict" ? conflictRevision(res.error) : undefined;
+    if (current !== undefined && current < cloud.baseRevision)
+      return conflict(id, "The cloud has an older version than this device.");
     await pushError(id, res.error);
   }
 
@@ -505,6 +580,8 @@ export function createSyncEngine(options: SyncEngineOptions) {
         : // Edited while uploading, or files still to send: stay dirty.
           link(remote, hasFiles || s.updatedAt !== sentUpdatedAt),
     );
+    links++;
+    for (const l of listeners) l();
     if (hasFiles) await push(id);
     else void notifyLocalChange(id);
   }
@@ -887,6 +964,8 @@ export function createSyncEngine(options: SyncEngineOptions) {
 
   return {
     getStatus: (id: string): SyncStatus => statuses.get(id) ?? IDLE,
+    /** Counts up when a project got its copy on the server, which its status alone does not show. */
+    links: () => links,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

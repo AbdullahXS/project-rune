@@ -567,8 +567,9 @@ test("a PDF holds the pages as drawn, with words and links that work", async ({ 
     .promise;
   const first = await file.getPage(1);
   const { items } = await first.getTextContent();
-  const text = items.map((i) => ("str" in i ? i.str : " ")).join("");
-  expect(text.replace(/\s+/g, " ")).toContain(heading.replace(/\s+/g, " "));
+  // Without spaces: where a line ends, only Chromium keeps the one that is not seen.
+  const plain = (words: string) => words.replace(/\s+/g, "");
+  expect(plain(items.map((i) => ("str" in i ? i.str : "")).join(""))).toContain(plain(heading));
   // The window of 1440 pixels, 96 to the inch.
   expect(first.view[2]).toBe(1080);
 });
@@ -587,8 +588,11 @@ const decode = (page: Page, bytes: Buffer, type: string) =>
       const buffer = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer;
       const Decoder = (window as unknown as { ImageDecoder?: new (o: object) => any }).ImageDecoder;
       if (!Decoder) {
-        const image = await createImageBitmap(new Blob([buffer], { type }));
-        return { size: [image.width, image.height], frames };
+        // As an element: WebKit makes no bitmap of every kind of picture it can show.
+        const image = new Image();
+        image.src = URL.createObjectURL(new Blob([buffer], { type }));
+        await image.decode();
+        return { size: [image.naturalWidth, image.naturalHeight], frames };
       }
       const decoder = new Decoder({ data: buffer, type });
       await decoder.completed;
@@ -613,11 +617,12 @@ test("every other format of the dialog opens as what it says it is", async ({ pa
   await width.fill("300");
   const bmp = await exportFile(page);
   expect((await decode(page, bmp.bytes, "image/bmp")).size[0]).toBe(300);
-  await pick("WebP");
-  expect((await decode(page, (await exportFile(page)).bytes, "image/webp")).size[0]).toBe(300);
-  if (await page.getByRole("radio", { name: "AVIF", exact: true }).count()) {
-    await pick("AVIF");
-    expect((await decode(page, (await exportFile(page)).bytes, "image/avif")).size[0]).toBe(300);
+  // These two are offered only where the browser can write them.
+  for (const name of ["WebP", "AVIF"]) {
+    if (!(await page.getByRole("radio", { name, exact: true }).count())) continue;
+    await pick(name);
+    const type = `image/${name.toLowerCase()}`;
+    expect((await decode(page, (await exportFile(page)).bytes, type)).size[0]).toBe(300);
   }
   await pick("JPEG");
   await page.getByRole("checkbox", { name: "Progressive" }).check();
@@ -631,14 +636,8 @@ test("every other format of the dialog opens as what it says it is", async ({ pa
   expect(Object.keys(icons)).toEqual(
     expect.arrayContaining(["favicon.ico", "site.webmanifest", "head.html"]),
   );
-  expect(
-    await page.evaluate(async (data) => {
-      const blob = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], {
-        type: "image/x-icon",
-      });
-      return (await createImageBitmap(blob)).width;
-    }, Buffer.from(icons["favicon.ico"]!).toString("base64")),
-  ).toBeGreaterThan(0);
+  const icon = await decode(page, Buffer.from(icons["favicon.ico"]!), "image/x-icon");
+  expect(icon.size[0]).toBeGreaterThan(0);
 
   await pick("Sprite sheet");
   const sprite = unzipSync((await exportFile(page)).bytes);
@@ -694,28 +693,39 @@ test("a composition as GIF, animated PNG, animated WebP and Lottie", async ({ pa
   await expect(page.getByTestId("stage")).toBeVisible();
   await page.getByRole("button", { name: "Add layer" }).click();
   await page.getByRole("menuitem", { name: "Rectangle", exact: true }).click();
-  await page.getByRole("button", { name: "Export", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Export" });
+  const dialog = page.getByRole("dialog", { name: "Export", exact: true });
+  // It closes with each export, which then goes on in the background.
+  const open = () => page.getByRole("button", { name: "Export", exact: true }).click();
   const choose = (name: string, label: string) =>
     dialog.getByRole("combobox", { name, exact: true }).selectOption({ label });
   const save = async () => {
     const event = page.waitForEvent("download", { timeout: 90_000 });
     await dialog.getByRole("button", { name: "Export" }).click();
     const file = await event;
+    await expect(dialog).toBeHidden();
     return readFile((await file.path())!);
   };
+  const animation = async (format: string) => {
+    await open();
+    await choose("Export as", "Animated picture");
+    const formats = dialog.getByRole("combobox", { name: "Format", exact: true });
+    // Not every browser can write WebP, and then it is not offered.
+    if (!(await formats.getByRole("option", { name: format }).count())) return null;
+    await choose("Format", format);
+    await dialog.getByRole("combobox", { name: "Size" }).selectOption("0.25");
+    await choose("Frames a second", "10");
+    return save();
+  };
 
-  await choose("Export as", "Animated picture");
-  await dialog.getByRole("combobox", { name: "Size" }).selectOption("0.25");
-  await choose("Frames a second", "10");
   // A still shape is one picture, which a GIF holds once for the whole second.
-  const gif = await decode(page, await save(), "image/gif");
+  const gif = await decode(page, (await animation("GIF"))!, "image/gif");
   expect(gif.size).toEqual([480, 270]);
-  await choose("Format", "Animated PNG");
-  expect((await decode(page, await save(), "image/png")).frames).toBe(10);
-  await choose("Format", "Animated WebP");
-  expect((await decode(page, await save(), "image/webp")).frames).toBe(10);
+  expect((await decode(page, (await animation("Animated PNG"))!, "image/png")).frames).toBe(10);
+  const webp = await animation("Animated WebP");
+  if (webp) expect((await decode(page, webp, "image/webp")).frames).toBe(10);
+  else await page.keyboard.press("Escape");
 
+  await open();
   await choose("Export as", "Lottie");
   await expect(dialog.getByText("Everything in this composition is in the file.")).toBeVisible();
   const json = (await save()).toString();

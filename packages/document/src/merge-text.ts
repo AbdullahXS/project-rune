@@ -97,6 +97,18 @@ function after(a: TextChange, b: TextChange): TextChange {
   while (left.length > 0 || right.length > 0) {
     const x = left[0];
     const y = right[0];
+    if (typeof x === "string" && typeof y === "string") {
+      // Both wrote the same there: once is enough.
+      const [p, q] = [pieces(x), pieces(y)];
+      const most = Math.min(p.length, q.length);
+      if (p.slice(0, most).join("") === q.slice(0, most).join("")) {
+        push(out, x.length);
+        push(out, q.slice(most).join(""));
+        left.shift();
+        right.shift();
+        continue;
+      }
+    }
     if (typeof x === "string") {
       push(out, x.length);
       left.shift();
@@ -130,3 +142,34 @@ function after(a: TextChange, b: TextChange): TextChange {
 /** The text with what both sides did to it. Words that one side took out stay out. */
 export const mergeText = (base: string, theirs: string, mine: string): string =>
   applyText(theirs, after(textChange(base, theirs), textChange(base, mine)));
+
+/** Where words were taken out and others written in their place. */
+function replaced(change: TextChange): { from: number; to: number; text: string }[] {
+  const out: { from: number; to: number; text: string }[] = [];
+  let at = 0;
+  let now = { from: 0, to: 0, text: "" };
+  const close = () => {
+    if (now.to > now.from && now.text.trim()) out.push(now);
+  };
+  for (const part of change) {
+    if (typeof part === "number") {
+      close();
+      at += part;
+      now = { from: at, to: at, text: "" };
+    } else if (typeof part === "string") now.text += part;
+    else {
+      at += part.del;
+      now.to = at;
+    }
+  }
+  close();
+  return out;
+}
+
+/** Whether both wrote something else in the place of the same words. */
+export function sameWords(base: string, theirs: string, mine: string): boolean {
+  const other = replaced(textChange(base, mine));
+  return replaced(textChange(base, theirs)).some((x) =>
+    other.some((y) => x.from < y.to && y.from < x.to && x.text !== y.text),
+  );
+}

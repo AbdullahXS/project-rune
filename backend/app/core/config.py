@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     # All /v1 calls from one address, checked before credentials are looked up.
     rate_limit_v1_per_address_per_minute: int = Field(default=1200, ge=1)
     rate_limit_default_per_minute: int = Field(default=120, ge=1)
+    # Per signed-in person, for projects alone: people who edit together save and fetch often.
+    rate_limit_projects_per_minute: int = Field(default=600, ge=1)
     rate_limit_auth_per_minute: int = Field(default=10, ge=1)
 
     # Sources of pictures and materials the relay passes on: "all", or some of

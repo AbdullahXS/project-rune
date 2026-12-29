@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { swirlCube } from "../harness/cube.ts";
 import type { Harness } from "../harness/main.ts";
 import { lookAt, readCube } from "../src/look/cube.ts";
-import { composition, document, effect, shape } from "./scene.ts";
+import { composition, document, effect, LOOK, shape } from "./scene.ts";
 
 declare global {
   interface Window {
@@ -27,15 +27,9 @@ test("a .cube look, whole, by half and with the layer half clear", async () => {
   const colours = ["#000000", "#ffffff", "#808080", "#c0392b", "#2980b9", "#27ae60", "#f1c40f"];
   const run = async (hex: string, amount: number) => {
     const s = shape([320, 200], hex, { position: [160, 100], end: 2 });
-    s.effects = [effect("look", { lut: "a_look0000", amount: { v: amount } })] as never;
+    s.effects = [effect("look", { lut: LOOK.id, amount })] as never;
     const doc = document(composition([s], { width: 320, height: 200, duration: 2 }));
-    (doc.assets as Record<string, unknown>).a_look0000 = {
-      id: "a_look0000",
-      kind: "look",
-      name: "Swirl",
-      origin: "upload",
-      storage: { key: "l", sha256: "look", bytes: 1, mime: "application/x-cube" },
-    };
+    (doc.assets as Record<string, unknown>)[LOOK.id] = LOOK;
     const [got] = await page.evaluate(
       (a) => window.harness.probe(a.doc as never, a.id, 0.5, { scale: 1 }, [[160, 100]] as never),
       { doc, id },

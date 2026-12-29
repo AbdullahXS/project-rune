@@ -59,7 +59,10 @@ test("rarely used type settings wait behind one button, which shows when they ar
   await page.keyboard.press("Escape");
   await expect(wrap).toHaveCount(0);
   await expect(more.locator("i")).toHaveCount(1);
-  await expect(canvas(page).locator("h1").first()).toHaveCSS("text-wrap-style", "pretty");
+  // Firefox has no such line breaks yet: the choice is kept, and other browsers show it.
+  if (await page.evaluate(() => CSS.supports("text-wrap-style", "pretty"))) {
+    await expect(canvas(page).locator("h1").first()).toHaveCSS("text-wrap-style", "pretty");
+  }
   await more.click();
   await expect(wrap).toHaveValue("pretty");
 });

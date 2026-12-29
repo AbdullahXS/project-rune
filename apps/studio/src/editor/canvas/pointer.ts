@@ -1,6 +1,9 @@
 import { hold } from "../../touch/state.ts";
 
-/** A drag in the editor window: screen deltas, Escape cancels. */
+/**
+ * A drag in the editor window; Escape cancels. Measured in the page's own pixels: those of the
+ * screen are others when the browser is zoomed.
+ */
 export function drag(
   e: React.PointerEvent,
   on: {
@@ -11,13 +14,13 @@ export function drag(
     click?: boolean;
   },
 ): void {
-  const start = { x: e.screenX, y: e.screenY };
+  const start = { x: e.clientX, y: e.clientY };
   const target = e.currentTarget;
   hold(target, e.pointerId);
   let moved = false;
   const move = (event: PointerEvent) => {
-    const dx = event.screenX - start.x;
-    const dy = event.screenY - start.y;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
     if (!moved && Math.hypot(dx, dy) < 3) return;
     moved = true;
     on.move(dx, dy);

@@ -1,10 +1,36 @@
 /** Versions on the server: kept, looked at beside the design of today, and brought back as a new one. */
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { createAccount } from "./business-helpers.ts";
 import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
 import { look } from "./look.ts";
 
 test.skip(!process.env.RUNE_BUSINESS_E2E, "needs the backend: use business.playwright.config.ts");
+
+/** The narrowest phone: eight buttons with a request for a review, each 44 px for a finger. */
+async function fingers(page: Page): Promise<string[]> {
+  const before = page.viewportSize()!;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (on: boolean) =>
+    cdp.send("Emulation.setTouchEmulationEnabled", { enabled: on, maxTouchPoints: on ? 5 : 1 });
+  await touch(true);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+  await page.screenshot({ path: "../../.tmp/look/versions-cloud-360-fingers.png" });
+  const wrong = await page.locator(".topbar").evaluate((bar) =>
+    [...bar.querySelectorAll("button")].flatMap((b) => {
+      const r = b.getBoundingClientRect();
+      const fits = r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.width >= 43.5;
+      return !b.checkVisibility() || fits
+        ? []
+        : [`${b.getAttribute("aria-label") ?? b.textContent} ${r.left} to ${r.right}`];
+    }),
+  );
+  await touch(false);
+  await page.setViewportSize(before);
+  await cdp.detach();
+  return wrong;
+}
 
 test("a version in the cloud is kept, compared and restored as a new one", async ({ page }) => {
   await page.goto("/");
@@ -36,6 +62,7 @@ test("a version in the cloud is kept, compared and restored as a new one", async
   const version = panel.getByRole("button", { name: /^Sent to client/ });
   await expect(version).toContainText("Vera Versions", { timeout: 15_000 });
   expect(await look(page, "versions-cloud", { widths: [360, 390, 1440] })).toEqual([]);
+  expect(await fingers(page)).toEqual([]);
 
   await heading.click();
   await page.keyboard.press("Delete");

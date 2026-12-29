@@ -29,6 +29,7 @@ import {
   LayoutList,
   Lock,
   type LucideIcon,
+  MessageCirclePlus,
   PaintBucket,
   Paintbrush,
   Pencil,
@@ -42,6 +43,7 @@ import {
   Unlink,
   Unlock,
 } from "lucide-react";
+import { talk, writeComment } from "../comments/talk.ts";
 import { engineSettings } from "../engine/settings.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { duplicateAgain } from "./canvas/duplicates.ts";
@@ -172,6 +174,10 @@ export function nodeActions(store: EditorStore): NodeAction[] {
     add("edit-text", "Edit text", TextCursor, () => getView(store)?.editText(node.id), "Enter");
   }
   add("duplicate", "Duplicate", CopyPlus, () => duplicateAgain(store, ids), "Ctrl+D");
+  // Only where there is somebody to talk to.
+  if (ids.length === 1 && talk.getState().talk?.can_comment) {
+    add("comment-on", "Comment on this…", MessageCirclePlus, () => writeComment(store));
+  }
   if (node.type !== "section") {
     add("repeat", "Repeat…", Grid2x2, () =>
       toolState.setState({ repeat: { columns: 3, rows: 1, gap: 24 } }),

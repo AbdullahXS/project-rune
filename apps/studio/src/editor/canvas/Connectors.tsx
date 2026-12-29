@@ -70,7 +70,7 @@ export function Connectors({
     if (e.button !== 0 || !source) return;
     e.stopPropagation();
     let point: Point | null = null;
-    const grabbed = { x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY };
+    const grabbed = { x: e.clientX, y: e.clientY };
     drag(e, {
       move(dx, dy) {
         point = toWorld({ x: grabbed.x + dx, y: grabbed.y + dy });

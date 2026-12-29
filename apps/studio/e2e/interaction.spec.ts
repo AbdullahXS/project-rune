@@ -1,7 +1,15 @@
 /** Direct manipulation on the canvas, and the clipboard between projects. */
 import { createRequire } from "node:module";
 import { expect, type Page, test } from "./fixtures.ts";
-import { advancedMode, canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
+import {
+  advancedMode,
+  canvas,
+  createProject,
+  insertSection,
+  PATTERNS,
+  undo,
+  waitSaved,
+} from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -69,9 +77,9 @@ test("marquee, group, ungroup, align, distribute, resize and rotate", async ({ p
   await undo(page);
   await expect.poll(async () => new Set((await rects()).map((r) => r.y)).size).toBe(3);
 
-  await page.keyboard.press("Control+g");
+  await page.keyboard.press("ControlOrMeta+g");
   await expect(inspector).not.toContainText("elements selected");
-  await page.keyboard.press("Control+Shift+G");
+  await page.keyboard.press("ControlOrMeta+Shift+G");
   await expect(inspector).toContainText("3 elements selected");
 
   // One shape: resize from the corner, then turn it.
@@ -116,7 +124,7 @@ test("zoom, pan and ruler guides", async ({ page }) => {
   await page.mouse.wheel(0, 300);
   await page.keyboard.up("Control");
   await expect(zoom).not.toHaveText("100%");
-  await page.keyboard.press("Control+0");
+  await page.keyboard.press("ControlOrMeta+0");
 
   await page.getByRole("button", { name: "Guides" }).click();
   await page.getByRole("menuitem", { name: /vertical/i }).click();
@@ -133,12 +141,12 @@ test("copy in one project, paste into another", async ({ page }) => {
   await createProject(page, "Source");
   await insertSection(page, PATTERNS.hero);
   await canvas(page).locator("h1").first().click();
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+c");
   await createProject(page, "Target");
   await insertSection(page, PATTERNS.hero);
   await expect(canvas(page).locator("h1")).toHaveCount(1);
   await canvas(page).locator("p").first().click();
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press("ControlOrMeta+v");
   await expect(canvas(page).locator("h1")).toHaveCount(2);
   await undo(page);
   await expect(canvas(page).locator("h1")).toHaveCount(1);
@@ -155,7 +163,7 @@ test("an uploaded font is kept with the project", async ({ page }) => {
   );
   const assets = page.getByRole("tabpanel", { name: "Assets" });
   await expect(assets).toContainText(/geist/i);
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await waitSaved(page);
   await page.reload();
   await page.getByRole("tab", { name: "Assets" }).click();
   await expect(page.getByRole("tabpanel", { name: "Assets" })).toContainText(/geist/i);

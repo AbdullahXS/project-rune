@@ -1,6 +1,7 @@
 /** The film of fire, dust and light: stills and, with RUNE_FILM=1, the whole video. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { faults } from "./scene.ts";
 import type {} from "./vesper.spec.ts";
 
 const OUT = "test-results/cinder";
@@ -24,7 +25,7 @@ test("the film renders, and going back in time gives the same frame", async ({ p
     writeFileSync(`${OUT}/${time.toFixed(2)}.png`, Buffer.from(png, "base64"));
   }
   expect(await page.evaluate(() => window.vesper.still(2, 0.25, 8))).toBe(first);
-  expect(errors.filter((e) => /shader|WebGL|GL_/i.test(e))).toEqual([]);
+  expect(faults(errors, /shader|WebGL|GL_/i)).toEqual([]);
 });
 
 test("the film exports", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { Harness } from "../harness/main.ts";
-import { composition, document, shape } from "./scene.ts";
+import { composition, document, faults, shape } from "./scene.ts";
 
 declare global {
   interface Window {
@@ -71,7 +71,7 @@ test("dissolve, dip, wipe, slide and push", async () => {
   const slide = await probe(film({ kind: "slide" }), 0.75, [L, M, R]);
   near(slide[0], BLUE);
   near(slide[1], RED);
-  expect(errors.filter((e) => /shader|WebGL|GL_/i.test(e))).toEqual([]);
+  expect(faults(errors, /shader|WebGL|GL_/i)).toEqual([]);
 });
 
 test("a slide leaves the old clip where it is, a push takes it along", async () => {
@@ -87,9 +87,9 @@ test("a slide leaves the old clip where it is, a push takes it along", async () 
         angle: 90,
         stops: [
           { color: "#ff0000", at: 0 },
-          { color: "#ff0000", at: 0.499 },
-          { color: "#00ff00", at: 0.501 },
-          { color: "#00ff00", at: 1 },
+          { color: "#ff0000", at: 49.9 },
+          { color: "#00ff00", at: 50.1 },
+          { color: "#00ff00", at: 100 },
         ],
       } as never;
     }

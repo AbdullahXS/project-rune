@@ -8,7 +8,8 @@
 import { current, isDraft, produce } from "immer";
 import type { HistoryState } from "./history.ts";
 import { createId, type IdFactory } from "./ids.ts";
-import { mergeText } from "./merge-text.ts";
+import { mergeText, sameWords } from "./merge-text.ts";
+import { type Role, rulesTaken } from "./rule-keepers.ts";
 import { brokenRule } from "./rules.ts";
 import type { RuneDocument } from "./schema/document.ts";
 import type { RuneNode } from "./schema/nodes.ts";
@@ -23,8 +24,11 @@ export interface Clash {
   /** Where both changed the same: an element, or the name of a part of the project. */
   nodeId?: string;
   name: string;
-  /** `mine`: both set a value, mine is in the document. `kept`: one side deleted it, it stays. */
-  kind: "mine" | "kept";
+  /**
+   * `mine`: both set a value, mine is in the document. `kept`: one side deleted it, it stays.
+   * `both`: both wrote something else in the place of the same words, and now both stand there.
+   */
+  kind: "mine" | "kept" | "both";
 }
 
 export type MergeResult =
@@ -34,11 +38,32 @@ const isRecord = (v: unknown): v is Values =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const isIds = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === "string") && new Set(v).size === v.length;
-/** A list of things that each have an id of their own, like layers and keyframes. */
-const isListed = (v: unknown): v is (Values & { id: string })[] =>
+/** What tells the things in a list apart: effects and modes, languages, variants. */
+const KEYS = ["id", "lang", "componentId"] as const;
+/** The key by which each of these lists is a list of things, if there is one. */
+const keyOf = (...lists: unknown[]) =>
+  KEYS.find((key) =>
+    lists.every((v) => Array.isArray(v) && isIds(v.map((x) => (isRecord(x) ? x[key] : null)))),
+  );
+
+/** Rows of a table or of the data, or the cells of a row. */
+const isGrid = (v: unknown): v is unknown[] =>
   Array.isArray(v) &&
-  v.every((x) => isRecord(x) && typeof x.id === "string") &&
-  isIds(v.map((x) => x.id));
+  v.every((x) => Array.isArray(x) || (isRecord(x) && ("cells" in x || "text" in x)));
+
+/** Lists that say where something stands. To stand somewhere is not to be used. */
+const PLACES = new Set(["children", "parentId", "size", "pageOrder", "layerOrder", "objectOrder"]);
+/** Every text in what `side` has otherwise than `base`: the ids of what it has begun to use. */
+function mentions(base: unknown, side: unknown, out = new Set<string>()): Set<string> {
+  if (base === side || sameValue(base, side)) return out;
+  if (typeof side === "string") out.add(side);
+  else if (typeof side === "object" && side !== null)
+    // In a film and in a scene the parent is somebody else's work that is needed.
+    for (const [key, value] of Object.entries(side))
+      if (!PLACES.has(key) || (key === "parentId" && !("children" in side)))
+        mentions(isRecord(base) && isRecord(side) ? base[key] : undefined, value, out);
+  return out;
+}
 
 /** The order of a list that both may have changed; places follow the neighbour, not the number. */
 function mergeOrder(base: Ids, theirs: Ids, mine: Ids): string[] {
@@ -72,6 +97,8 @@ class Merger {
   /** Elements each side worked on. */
   private readonly byThem: ReadonlySet<string>;
   private readonly byMe: ReadonlySet<string>;
+  /** With `keepAll`: what each side has begun to use. */
+  private readonly used: ReadonlySet<string>;
 
   constructor(base: RuneDocument, theirs: RuneDocument, mine: RuneDocument, keepAll: boolean) {
     this.base = base;
@@ -80,6 +107,7 @@ class Merger {
     this.keepAll = keepAll;
     this.byThem = this.changed(theirs);
     this.byMe = this.changed(mine);
+    this.used = keepAll ? mentions(base, mine, mentions(base, theirs)) : new Set();
   }
 
   private clash(key: string, clash: Clash): void {
@@ -88,31 +116,52 @@ class Merger {
 
   /** `about`: the thing a clash inside is reported for; null where nobody has to know. */
   private value(b: unknown, t: unknown, m: unknown, about: Clash | null): unknown {
-    if (sameValue(m, b)) return t;
-    if (sameValue(t, b) || sameValue(t, m)) return m;
+    // What is in use has to be looked for inside, also where only one side changed something.
+    const inside = this.used.size > 0 && isRecord(b) && isRecord(t) && isRecord(m);
+    if (!inside && !(this.used.size > 0 && keyOf(b, t, m))) {
+      if (sameValue(m, b)) return t;
+      if (sameValue(t, b) || sameValue(t, m)) return m;
+    }
     if (isRecord(t) && isRecord(m) && (isRecord(b) || b === undefined))
       return this.record(b ?? {}, t, m, about);
     const list = b ?? [];
     if (isIds(t) && isIds(m) && isIds(list)) return mergeOrder(list, t, m);
-    if (isListed(t) && isListed(m) && isListed(list)) {
-      const byId = (all: { id: string }[]) => Object.fromEntries(all.map((x) => [x.id, x]));
+    const by = keyOf(list, t, m);
+    if (by) {
+      const ids = (all: unknown) => (all as Values[]).map((x) => x[by] as string);
+      const byId = (all: unknown) =>
+        Object.fromEntries((all as Values[]).map((x) => [x[by] as string, x]));
       const items = this.record(byId(list), byId(t), byId(m), about);
-      const ids = (all: { id: string }[]) => all.map((x) => x.id);
       const order = mergeOrder(ids(list), ids(t), ids(m));
       const rest = Object.keys(items).filter((id) => !order.includes(id));
       return [...order, ...rest].flatMap((id) => (items[id] ? [items[id]] : []));
     }
+    if (isGrid(b) && isGrid(t) && isGrid(m) && b.length === t.length && b.length === m.length)
+      return this.byPlace(b, t, m, about);
     if (about) this.clash(about.nodeId ?? about.name, about);
     // One side took it away and the other changed it: the change stays.
     return m === undefined ? t : m;
+  }
+
+  /** While nobody adds rows or columns, or takes them out, every cell is a value of its own. */
+  private byPlace(b: unknown[], t: unknown[], m: unknown[], about: Clash | null): unknown[] {
+    return t.map((theirs, i) => {
+      const [was, mine] = [b[i], m[i]];
+      const rows = Array.isArray(was) && Array.isArray(theirs) && Array.isArray(mine);
+      return rows && was.length === theirs.length && was.length === mine.length
+        ? this.byPlace(was, theirs, mine, about)
+        : this.value(was, theirs, mine, about);
+    });
   }
 
   private record(b: Values, t: Values, m: Values, about: Clash | null, deletes = true): Values {
     const out: Values = {};
     for (const key of new Set([...Object.keys(t), ...Object.keys(m)])) {
       const gone = Object.hasOwn(b, key) && !(Object.hasOwn(t, key) && Object.hasOwn(m, key));
+      const back = gone && this.used.has(key) ? ((t[key] ?? m[key]) as Values) : undefined;
+      if (back && about) this.clash(key, { name: String(back.name ?? key), kind: "kept" });
       const value =
-        gone && !deletes ? (t[key] ?? m[key]) : this.value(b[key], t[key], m[key], about);
+        back || (gone && !deletes) ? (t[key] ?? m[key]) : this.value(b[key], t[key], m[key], about);
       if (value !== undefined) out[key] = value;
     }
     return out;
@@ -164,9 +213,10 @@ class Merger {
       for (const kind of ["pages", "components"] as const)
         for (const [id, item] of Object.entries(other[kind] ?? {})) {
           const was = base[kind]?.[id];
-          if (was && !deleter[kind]?.[id] && !sameValue(was, item) && gone(item.rootId))
-            worked.add(item.rootId);
+          if (!was || deleter[kind]?.[id] || !gone(item.rootId)) continue;
+          if (this.used.has(id) || !sameValue(was, item)) worked.add(item.rootId);
         }
+      for (const id of this.used) if (gone(id)) worked.add(id);
       const copies = this.copies(other);
       const copiesOf = new Map<string, string[]>();
       for (const [copy, { of }] of copies) copiesOf.set(of, [...(copiesOf.get(of) ?? []), copy]);
@@ -233,12 +283,69 @@ class Merger {
     const same = (x: Values) => x.text === b.text && sameValue(x.runs, br);
     if (same(m) || (m.text === t.text && sameValue(mr, tr))) pick(t);
     else if (same(t)) pick(m);
-    else if (!br && !tr && !mr) out.text = mergeText(...(words as [string, string, string]));
-    else {
+    else if (!br && !tr && !mr) {
+      const three = words as [string, string, string];
+      out.text = mergeText(...three);
+      if (about?.nodeId && sameWords(...three))
+        this.clash(about.nodeId, { ...about, kind: "both" });
+    } else {
       if (about) this.clash(about.nodeId as string, about);
       pick(m);
     }
     return out;
+  }
+
+  /** Films and scenes list each layer and object once, those that came back too. */
+  private listAll(all: unknown, things: string, order: string): void {
+    for (const [id, item] of Object.entries((all ?? {}) as Record<string, Values>)) {
+      const there = item[things] as Values;
+      const listed = item[order] as string[];
+      const missing = Object.keys(there).filter((x) => !listed.includes(x));
+      if (missing.length === 0 && listed.every((x) => Object.hasOwn(there, x))) continue;
+      const next = listed.filter((x) => Object.hasOwn(there, x));
+      const rows = [this.theirs, this.mine].map(
+        (d) =>
+          ((d as unknown as Values)[order === "layerOrder" ? "compositions" : "scenes"] ??
+            {}) as Record<string, Values>,
+      );
+      for (const x of missing) {
+        const row = rows.map((r) => (r[id]?.[order] ?? []) as string[]).find((r) => r.includes(x));
+        const before = row?.slice(0, row.indexOf(x)).findLast((y) => next.includes(y));
+        next.splice(before === undefined ? 0 : next.indexOf(before) + 1, 0, x);
+        this.clash(x, { name: String((there[x] as Values).name), kind: "kept" });
+      }
+      (all as Values)[id] = { ...item, [order]: next };
+    }
+  }
+
+  /** One took a language out while the other wrote in it: then it stays. Otherwise its words go. */
+  private languages(merged: RuneDocument["languages"]): RuneDocument["languages"] {
+    if (!merged) return merged;
+    const { list, texts = {}, pages = {} } = merged;
+    const out = { list: [...list], texts: { ...texts }, pages: { ...pages } };
+    for (const lang of new Set([...Object.keys(texts), ...Object.keys(pages)])) {
+      if (list.some((l) => l.lang === lang)) continue;
+      const wrote = (["texts", "pages"] as const).some((shelf) =>
+        Object.entries(merged[shelf]?.[lang] ?? {}).some(
+          ([id, words]) => !sameValue(words, this.base.languages?.[shelf]?.[lang]?.[id]),
+        ),
+      );
+      const entry = [this.theirs, this.mine]
+        .flatMap((d) => d.languages?.list ?? [])
+        .find((l) => l.lang === lang);
+      if (wrote && entry) {
+        out.list.push(entry);
+        this.clash(lang, { name: lang, kind: "kept" });
+      } else {
+        delete out.texts[lang];
+        delete out.pages[lang];
+      }
+    }
+    return {
+      list: out.list,
+      ...(Object.keys(out.texts).length > 0 && { texts: out.texts }),
+      ...(Object.keys(out.pages).length > 0 && { pages: out.pages }),
+    };
   }
 
   private tree(): Record<string, RuneNode> {
@@ -369,7 +476,9 @@ class Merger {
     if (new Set(names).size === 3) this.clash("meta", { name: "Project name", kind: "mine" });
     const out: Values = {};
     for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
-      const [b, t, m] = [base, theirs, mine].map((d) => (d as unknown as Values)[key]);
+      const parts = [base, theirs, mine].map((d) => (d as unknown as Values)[key]);
+      // The last colour mode or variable took the whole part along.
+      const [b, t, m] = keepAll && isRecord(parts[0]) ? parts.map((x) => x ?? {}) : parts;
       const about: Clash | null = key === "meta" ? null : { name: key, kind: "mine" };
       if (key === "nodes") out.nodes = nodes;
       else if (key === "pages") out.pages = pages;
@@ -381,6 +490,11 @@ class Merger {
         out[key] = this.record(b, t, m, about, !keepAll);
       else out[key] = this.value(b, t, m, about);
     }
+    this.listAll(out.compositions, "layers", "layerOrder");
+    this.listAll(out.scenes, "objects", "objectOrder");
+    const languages = this.languages(out.languages as RuneDocument["languages"]);
+    if (languages?.list.length) out.languages = languages;
+    else delete out.languages;
     return out as unknown as RuneDocument;
   }
 
@@ -397,13 +511,15 @@ class Merger {
 
 export interface MergeOptions {
   ids?: IdFactory;
+  /** Of the person in the organisation of the project, as for `commit`. */
+  role?: Role | undefined;
 }
 
 export function mergeDocuments(
   base: RuneDocument,
   theirs: RuneDocument,
   mine: RuneDocument,
-  { ids = createId }: MergeOptions = {},
+  { ids = createId, role }: MergeOptions = {},
 ): MergeResult {
   if (base === mine || sameValue(base, mine)) return { ok: true, doc: theirs, clashes: [] };
   if (base === theirs || sameValue(base, theirs)) return { ok: true, doc: mine, clashes: [] };
@@ -429,6 +545,9 @@ export function mergeDocuments(
       }
       const broken = brokenRule(theirs, merged, "user");
       if (broken) return { ok: false, message: broken.message };
+      // The server would refuse it, and nothing of this person would get there any more.
+      const taken = rulesTaken(theirs, merged, role);
+      if (taken) return { ok: false, message: taken.message };
       return { ok: true, doc: merged, clashes: [...merger.clashes.values()] };
     } catch (error) {
       message = error instanceof Error ? error.message : String(error);

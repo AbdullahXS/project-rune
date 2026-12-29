@@ -1,0 +1,124 @@
+.cm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cm > .btn {
+  align-self: flex-start;
+}
+/* Over a film there is no workspace around it, only the bars of the window above. */
+.editor > .cm {
+  position: fixed;
+  inset: 96px 8px 8px auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.cm .hint {
+  margin: 0;
+}
+.cm-on {
+  margin: 0 0 4px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm > .segmented {
+  align-self: flex-start;
+}
+.cm-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cm-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--border);
+}
+.cm-thread > .btn {
+  align-self: flex-start;
+}
+.cm-top,
+.cm-said header,
+.cm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cm-actions {
+  justify-content: flex-end;
+}
+.cm-place {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cm-place:hover {
+  color: var(--text);
+}
+.cm-place:focus-visible {
+  outline: 2px solid var(--focus);
+  border-radius: 4px;
+}
+.cm-thread[data-open] .cm-place {
+  color: var(--accent);
+  font-weight: 600;
+}
+.cm-said header {
+  min-height: var(--control);
+}
+.cm-said time {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cm-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cm-write {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cm-write textarea {
+  width: 100%;
+  min-height: 60px;
+  resize: vertical;
+}
+.cm-names:empty {
+  display: none;
+}
+.cm-names {
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+.cm-names > div {
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.cm-names > div[aria-selected="true"],
+.cm-names > div:hover {
+  background: var(--accent-bg);
+}

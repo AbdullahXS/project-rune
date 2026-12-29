@@ -90,13 +90,16 @@ void main(){
   color=vec4(vec3(clamp(v,0.,1.))+(hash(gl_FragCoord.xy+time)-.5)/255.,1.);
 }`;
 
+type Size = readonly [width: number, height: number];
+const FULL: Size = [1920, 1080];
+
 async function footage(
   shader: string,
   seconds: number,
   fps: number,
   bitrate: number,
+  [width, height]: Size,
 ): Promise<Blob> {
-  const [width, height] = [1920, 1080];
   const canvas = new OffscreenCanvas(width, height);
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true }) as WebGL2RenderingContext;
   const program = gl.createProgram() as WebGLProgram;
@@ -161,8 +164,8 @@ async function wav(name: UndertowSound, seconds: number): Promise<Blob> {
   return new Blob([target.buffer as ArrayBuffer], { type: "audio/wav" });
 }
 
-export const makeSea = (seconds: number, fps: number, bitrate = 40_000_000) =>
-  footage(SEA, seconds, fps, bitrate);
-export const makeInk = (seconds: number, fps: number, bitrate = 40_000_000) =>
-  footage(INK, seconds, fps, bitrate);
+export const makeSea = (seconds: number, fps: number, bitrate = 40_000_000, size = FULL) =>
+  footage(SEA, seconds, fps, bitrate, size);
+export const makeInk = (seconds: number, fps: number, bitrate = 40_000_000, size = FULL) =>
+  footage(INK, seconds, fps, bitrate, size);
 export const makeSound = wav;

@@ -4,7 +4,19 @@ import { createTextAnimator, type RuneDocument, type Vec3 } from "@rune/document
 import { blurSize, projectPoint, sceneAt } from "@rune/motion";
 import type { Harness } from "../harness/main.ts";
 import type { LayerGuides } from "../src/types.ts";
-import { box, composition, document, effect, keys, layer, mask, shape, text, v } from "./scene.ts";
+import {
+  box,
+  composition,
+  document,
+  effect,
+  faults,
+  keys,
+  layer,
+  mask,
+  shape,
+  text,
+  v,
+} from "./scene.ts";
 import {
   camera,
   dark,
@@ -47,9 +59,7 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(() => page.close());
 test.afterEach(() => {
-  expect(errors.filter((e) => /shader program|Shader Error|WebGL:|GL_|TypeError/i.test(e))).toEqual(
-    [],
-  );
+  expect(faults(errors, /shader program|Shader Error|WebGL:|GL_|TypeError/i)).toEqual([]);
   errors.length = 0;
 });
 

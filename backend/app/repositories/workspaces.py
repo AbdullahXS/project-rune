@@ -16,6 +16,15 @@ async def grants_for_user(
     return {row.workspace_id: row.level for row in rows}
 
 
+async def grants_in(
+    session: AsyncSession, org_id: uuid.UUID, workspace_id: uuid.UUID
+) -> dict[uuid.UUID, str]:
+    stmt = select(WorkspaceGrant.user_id, WorkspaceGrant.level).where(
+        WorkspaceGrant.org_id == org_id, WorkspaceGrant.workspace_id == workspace_id
+    )
+    return {row.user_id: row.level for row in (await session.execute(stmt)).all()}
+
+
 async def get_grant(
     session: AsyncSession, org_id: uuid.UUID, workspace_id: uuid.UUID, user_id: uuid.UUID
 ) -> WorkspaceGrant | None:

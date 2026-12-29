@@ -167,6 +167,7 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
           updatedAt: (!existing && options?.updatedAt) || new Date().toISOString(),
           pageCount: doc.pageOrder.length,
           ...(copy && { copy }),
+          ...(options?.by && { by: options.by }),
         };
         const cloud =
           options?.cloud === undefined

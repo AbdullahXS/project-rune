@@ -332,7 +332,8 @@ jobs:
             if (!phones.length) throw new Error("There is no iPhone to simulate");
             console.log(phones.at(-1).udid);')"
           xcrun simctl bootstatus "$phone" -b
-          pnpm --filter @rune/desktop check:device ios "$APP"
+          # Without pnpm: beside a simulator that just started, it once gave up on itself after 30 seconds.
+          node apps/desktop/scripts/check-device.mjs ios "$APP"
 
       - name: What the simulator said
         if: failure()

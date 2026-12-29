@@ -227,6 +227,28 @@ describe("desktop specifics", () => {
     expect(await p.projects.get(doc.id)).toBe('{"half');
   });
 
+  it("never says that the cloud's changes are in a document that was not written", async () => {
+    const rust = fakeRust();
+    const doc = createDocument({ name: "Before" });
+    await createDesktopPlatform(rust.call).projects.put(doc, { cloud: link });
+    // The app dies after the first of the two writes, whichever that is.
+    for (const cloud of [{ ...link, baseRevision: 4 }, undefined]) {
+      let writes = 0;
+      const { projects } = createDesktopPlatform(async (command, args, options) => {
+        if (command === "store_put" && ++writes > 1) throw "gone";
+        return rust.call(command, args, options);
+      });
+      const next = { ...doc, meta: { ...doc.meta, name: cloud ? "Theirs" : "Mine" } };
+      await expect(projects.put(next, cloud && { cloud })).rejects.toBeTruthy();
+      const again = createDesktopPlatform(rust.call).projects;
+      const stored = (await again.get(doc.id)) as typeof doc;
+      const summary = await again.getSummary(doc.id);
+      expect(stored.meta.name).toBe("Theirs");
+      expect(summary?.cloud?.baseRevision).toBe(3);
+      if (!cloud) expect(summary?.cloud?.dirtySinceSync).toBe(true);
+    }
+  });
+
   it("passes file names and content through the binary format", async () => {
     const rust = fakeRust();
     await createDesktopPlatform(rust.call).files.save(new Blob(["hi"]), "Café.rune");

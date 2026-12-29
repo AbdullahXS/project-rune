@@ -1,10 +1,12 @@
 /** One job: what it is, the brief, the work list, the conversation and what came of it. */
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import type { Member, Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { Job, JobComment, Priority } from "../../api/production.ts";
 import type { components } from "../../api/schema.d.ts";
+import { namedIn } from "../../comments/mentions.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { Button, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { activityText } from "../home/activity.tsx";
@@ -274,9 +276,10 @@ function Checklist({ org, job, editable }: { org: Org; job: Job; editable: boole
 
 /** The names mentioned in a body, from the `@Name` text the picker inserted. */
 export function mentionsIn(body: string, members: Member[]): string[] {
-  return members
-    .filter((m) => body.includes(`@${m.display_name || m.email}`))
-    .map((m) => m.user_id);
+  return namedIn(
+    body,
+    members.map((m) => ({ user_id: m.user_id, name: m.display_name || m.email })),
+  );
 }
 
 function Discussion({ org, job }: { org: Org; job: Job }) {

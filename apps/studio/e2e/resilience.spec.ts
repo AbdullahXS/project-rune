@@ -1,5 +1,5 @@
 import { BUILT, expect, NEEDS_SOURCES, test } from "./fixtures.ts";
-import { canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
+import { canvas, createProject, insertSection, PATTERNS, undo, waitSaved } from "./helpers.ts";
 
 test("a crashing inspector section leaves the canvas, undo and saving usable", async ({ page }) => {
   test.skip(BUILT, NEEDS_SOURCES);
@@ -27,7 +27,7 @@ test("a crashing inspector section leaves the canvas, undo and saving usable", a
   const field = page.getByRole("textbox", { name: "Text", exact: true });
   await field.fill("Still editing");
   await expect(heading).toHaveText("Still editing");
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await waitSaved(page);
   await undo(page);
   await expect(heading).toHaveText(before ?? "");
 });

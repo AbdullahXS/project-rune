@@ -16,8 +16,10 @@ export { chromium, expect };
 
 /** `--exe <path>` checks another copy, such as an installed one. */
 const at = process.argv.indexOf("--exe");
-export const exe =
-  at > 0 ? process.argv[at + 1] : join(root, "apps/desktop/src-tauri/target/release/rune.exe");
+// In Windows' own spelling: processes are found by it.
+export const exe = resolve(
+  at > 0 ? process.argv[at + 1] : join(root, "apps/desktop/src-tauri/target/release/rune.exe"),
+);
 /** `--id <name>` for a copy built under another name (build:check), which has data of its own. */
 const named = process.argv.indexOf("--id");
 export const id = named > 0 ? process.argv[named + 1] : "dev.rune.desktop";

@@ -131,6 +131,25 @@ function flat(
   });
 }
 
+/** Half see-through orange in a disc, nothing around it. As values: what a browser hands out of a
+ * canvas is multiplied by its cover on some systems and not on others. */
+function disc(width: number, height: number, timestamp: number, duration: number) {
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const inside = Math.hypot(x + 0.5 - width / 2, y + 0.5 - height / 2) < height / 3;
+      if (inside) data.set([255, 80, 0, 128], (y * width + x) * 4);
+    }
+  }
+  return new VideoSample(data, {
+    format: "RGBA",
+    codedWidth: width,
+    codedHeight: height,
+    timestamp,
+    duration,
+  });
+}
+
 /** Upright bars of grey in BT.2020, limited range, with the tags of HDR. */
 function bars(
   { transfer, signals, bits }: NonNullable<NonNullable<FileSpec["video"]>["hdr"]>,
@@ -217,19 +236,15 @@ export async function makeFile(spec: FileSpec): Promise<Blob> {
     for (let n = 0; n < times.length; n++) {
       const time = times[n] as number;
       await feed(time + 0.5);
-      if (video.clear) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = "rgb(255 80 0 / 0.5)";
-        ctx.beginPath();
-        ctx.arc(canvas.width / 2, canvas.height / 2, canvas.height / 3, 0, 7);
-        ctx.fill();
-      } else drawFrame(ctx, n, video.flashes?.includes(n) ?? false);
+      if (!video.clear) drawFrame(ctx, n, video.flashes?.includes(n) ?? false);
       const duration = (times[n + 1] ?? time + (time - (times[n - 1] ?? time - 1 / 30))) - time;
       const sample = video.levels
         ? flat(video.levels, canvas.width, canvas.height, time, duration)
         : video.hdr
           ? bars(video.hdr, canvas.width, canvas.height, time, duration)
-          : new VideoSample(canvas, { timestamp: time, duration });
+          : video.clear
+            ? disc(canvas.width, canvas.height, time, duration)
+            : new VideoSample(canvas, { timestamp: time, duration });
       await pictures.add(sample);
       sample.close();
     }

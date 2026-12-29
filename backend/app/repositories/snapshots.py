@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import case, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import DeliveryItem, ProjectSnapshot, Review, SnapshotReason, User
@@ -18,6 +18,7 @@ async def create(
     reason: str,
     document: dict[str, Any],
     created_by: uuid.UUID,
+    changed_by: uuid.UUID | None = None,
     created_at: datetime | None = None,
 ) -> ProjectSnapshot:
     snap = ProjectSnapshot(
@@ -27,6 +28,7 @@ async def create(
         reason=SnapshotReason(reason),
         document=document,
         created_by=created_by,
+        changed_by=changed_by,
     )
     if created_at is not None:
         snap.created_at = created_at
@@ -49,9 +51,14 @@ async def list_for_project(
         ProjectSnapshot.created_at,
         User.display_name.label("author"),
     ]
+    # Nobody asked for an automatic one: it is by whoever had worked on the design.
+    author = case(
+        (ProjectSnapshot.reason == SnapshotReason.auto, ProjectSnapshot.changed_by),
+        else_=ProjectSnapshot.created_by,
+    )
     stmt = (
         select(*cols)
-        .outerjoin(User, User.id == ProjectSnapshot.created_by)
+        .outerjoin(User, User.id == author)
         .where(ProjectSnapshot.project_id == project_id)
         .order_by(ProjectSnapshot.created_at.desc(), ProjectSnapshot.id.desc())
         .limit(limit)

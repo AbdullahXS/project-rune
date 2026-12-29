@@ -65,7 +65,14 @@ async function makePack() {
     version: "1.0.0",
     name: "Checked pack",
     bytes: texture.length + sound.length,
-    items: [item("texture", "Checked texture", files[0]), item("sound", "Boom", files[1])],
+    items: [
+      // The small picture on the shelf, as every published pack has one.
+      {
+        ...item("texture", "Checked texture", files[0]),
+        preview: { sha256: files[0].sha256, bytes: texture.length },
+      },
+      item("sound", "Checked sound", files[1]),
+    ],
   };
   const zip = await writeZip([
     { name: "manifest.json", data: Buffer.from(JSON.stringify(manifest)) },
@@ -122,6 +129,11 @@ const server = createServer((request, response) => {
 
 const app = createApp(exe, work);
 let current;
+/** Beside the assets: the bar at the top has no room for it in every window. */
+const openFind = async (page) => {
+  await page.getByRole("tab", { name: "Assets" }).click();
+  await page.getByRole("button", { name: "Find", exact: true }).last().click();
+};
 const openPacks = async () => {
   const { page } = current;
   await page.addInitScript(
@@ -144,7 +156,7 @@ const openPacks = async () => {
     await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("Uses a pack");
     await page.getByRole("button", { name: "Create", exact: true }).click();
   }
-  await page.getByRole("button", { name: "Find", exact: true }).first().click();
+  await openFind(page);
   const sheet = page.getByRole("dialog", { name: "Find" });
   await sheet.getByRole("button", { name: "Packs" }).click();
   return sheet;
@@ -188,10 +200,10 @@ try {
   await expect(placed).toHaveCount(1);
   console.log("found on the shelf and placed");
 
-  await current.page.getByRole("button", { name: "Find", exact: true }).first().click();
+  await openFind(current.page);
   // The app's content policy has to let sounds play which come from a file, as those of a pack do.
   await sheet.getByRole("button", { name: "Sounds", exact: true }).click();
-  await sheet.getByRole("button", { name: "Play Boom" }).click();
+  await sheet.getByRole("button", { name: "Play Checked sound" }).click();
   await current.page.waitForTimeout(500);
   await expect(sheet.getByText("This sound could not be played.")).toHaveCount(0);
   await sheet.getByRole("button", { name: "Packs" }).click();

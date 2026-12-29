@@ -2066,6 +2066,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/orgs/{org_id}/project-comments/{comment_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Project Comment */
+    get: operations["project comments_get_project_comment"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/orgs/{org_id}/projects": {
     parameters: {
       query?: never;
@@ -3254,6 +3271,76 @@ export interface paths {
     get: operations["deleted_count_review_links"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/comments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Project Comments */
+    get: operations["project comments_list_project_comments"];
+    put?: never;
+    /** Add Project Comment */
+    post: operations["project comments_add_project_comment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/comments/{comment_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Project Comment */
+    delete: operations["project comments_delete_project_comment"];
+    options?: never;
+    head?: never;
+    /** Edit Project Comment */
+    patch: operations["project comments_edit_project_comment"];
+    trace?: never;
+  };
+  "/projects/{project_id}/comments/{comment_id}/reopen": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reopen Project Comment */
+    post: operations["project comments_reopen_project_comment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{project_id}/comments/{comment_id}/resolve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resolve Project Comment */
+    post: operations["project comments_resolve_project_comment"];
     delete?: never;
     options?: never;
     head?: never;
@@ -4544,6 +4631,16 @@ export interface components {
     CodeIn: {
       /** Code */
       code: string;
+    };
+    /** Colleague */
+    Colleague: {
+      /** Name */
+      name: string;
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
     };
     /** CollectionCreate */
     CollectionCreate: {
@@ -6667,6 +6764,67 @@ export interface components {
       /** Display Name */
       display_name: string;
     };
+    /** ProjectCommentEdit */
+    ProjectCommentEdit: {
+      /** Body */
+      body: string;
+      /** Mentions */
+      mentions?: string[];
+    };
+    /** ProjectCommentIn */
+    ProjectCommentIn: {
+      /** Body */
+      body: string;
+      /** Mentions */
+      mentions?: string[];
+      /** Node Id */
+      node_id?: string | null;
+      /** Page Id */
+      page_id?: string | null;
+      /** Parent Id */
+      parent_id?: string | null;
+    };
+    /** ProjectCommentOut */
+    ProjectCommentOut: {
+      /**
+       * Author Id
+       * Format: uuid
+       */
+      author_id: string;
+      /** Author Name */
+      author_name?: string | null;
+      /** Body */
+      body: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Deleted At */
+      deleted_at: string | null;
+      /** Edited At */
+      edited_at: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Mentions */
+      mentions: string[];
+      /** Node Id */
+      node_id: string | null;
+      /** Page Id */
+      page_id: string | null;
+      /** Parent Id */
+      parent_id: string | null;
+      /**
+       * Project Id
+       * Format: uuid
+       */
+      project_id: string;
+      /** Resolved At */
+      resolved_at: string | null;
+    };
     /** ProjectMove */
     ProjectMove: {
       /**
@@ -6677,6 +6835,8 @@ export interface components {
     };
     /** ProjectOut */
     ProjectOut: {
+      /** Changed By Name */
+      changed_by_name?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -6722,6 +6882,8 @@ export interface components {
     };
     /** ProjectSummary */
     ProjectSummary: {
+      /** Changed By Name */
+      changed_by_name?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -6751,6 +6913,19 @@ export interface components {
       updated_at: string;
       /** Workspace Id */
       workspace_id?: string | null;
+    };
+    /** ProjectTalk */
+    ProjectTalk: {
+      /** Can Comment */
+      can_comment: boolean;
+      /** Can Manage */
+      can_manage: boolean;
+      /** Comments */
+      comments: components["schemas"]["ProjectCommentOut"][];
+      /** Org Id */
+      org_id: string | null;
+      /** People */
+      people: components["schemas"]["Colleague"][];
     };
     /** ProjectUpdate */
     ProjectUpdate: {
@@ -16722,6 +16897,56 @@ export interface operations {
       };
     };
   };
+  "project comments_get_project_comment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        comment_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectCommentOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   org_projects_list_org_projects: {
     parameters: {
       query?: {
@@ -21371,6 +21596,310 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ClientLinks"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  "project comments_list_project_comments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectTalk"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  "project comments_add_project_comment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectCommentIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectCommentOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  "project comments_delete_project_comment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+        comment_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  "project comments_edit_project_comment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+        comment_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectCommentEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectCommentOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  "project comments_reopen_project_comment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+        comment_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectCommentOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  "project comments_resolve_project_comment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+        comment_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectCommentOut"];
         };
       };
       /** @description Not authenticated */
