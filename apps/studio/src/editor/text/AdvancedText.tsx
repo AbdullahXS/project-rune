@@ -296,7 +296,7 @@ function FeatureChips({ ctx }: { ctx: TypeCtx }) {
                 write(on === (key === "ligatures") ? { ...rest, [key]: !on } : rest);
               }}
             >
-              <span style={font && { fontFamily: `"${font.family}"` }} aria-hidden>
+              <span style={font && { fontFamily: `"${font.family}"` }} aria-hidden data-look-skip>
                 {sample}
               </span>
               {label}

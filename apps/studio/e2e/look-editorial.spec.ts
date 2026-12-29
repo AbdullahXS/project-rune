@@ -33,7 +33,7 @@ test("tables, linked text, parent pages and data follow the interface language",
   await page.getByRole("button", { name: "Tables and data" }).click();
   const panel = page.getByRole("complementary", { name: "Tables and data" });
   const chooser = page.waitForEvent("filechooser");
-  await panel.getByRole("button", { name: "Table from CSV" }).click();
+  await panel.getByRole("button", { name: "Table from file" }).click();
   await (await chooser).setFiles({
     name: "sales.csv",
     mimeType: "text/csv",
@@ -43,7 +43,7 @@ test("tables, linked text, parent pages and data follow the interface language",
   });
   await expect(canvas(page).locator("tr")).toHaveCount(5);
   const data = page.waitForEvent("filechooser");
-  await panel.getByRole("button", { name: "Import CSV" }).click();
+  await panel.getByRole("button", { name: "Import data" }).click();
   await (await data).setFiles({
     name: "guests.csv",
     mimeType: "text/csv",

@@ -11,7 +11,7 @@ import type { Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { withPermission } from "../../../packages/print/tests/permission.ts";
 import { expect, test } from "./fixtures.ts";
-import { tiffAsPng } from "./pdf-tools.ts";
+import { fontsIn, tiffAsPng } from "./pdf-tools.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..").replaceAll("\\", "/");
@@ -385,7 +385,11 @@ test("a font whose maker forbids embedding stays out of files, and Rune says so"
   // On paper the words are a picture of the real letters, never of a system font.
   const print = await made(page, "print", forbidden);
   expect(print.warnings.join(" ")).toContain(why);
-  expect(Buffer.from(print.file, "base64").toString("latin1")).not.toContain("/FontFile");
+  // The only font is the one of the unseen words over that picture, which has no letters to see.
+  expect(fontsIn(Buffer.from(print.file, "base64"))).toEqual([{ name: "RuneText", drawn: 0 }]);
+  // The same search finds the font when its maker allows it.
+  const allowed = fontsIn(Buffer.from((await made(page, "print")).file, "base64"));
+  expect(allowed.some((f) => f.name !== "RuneText" && f.drawn > 0)).toBe(true);
   const png = await drawn(page, print.file);
   writeFileSync(resolve(SHOTS, "print-forbidden.png"), png);
   expect(faults(await look(page, png, "image/png", AREAS), canvas, 90)).toEqual([]);
@@ -510,10 +514,12 @@ for (const format of ["gif", "apng", "webp", "webm-vp9"] as const) {
           duration: 0.5,
           background: "#ffffff",
         });
-        const { layers, dropped } = pageLayers(doc, film, measured, measured.elements);
+        const { layers, dropped } = pageLayers(measured.doc, film, measured, measured.elements);
         const result = commit(
           doc,
           [
+            // The cropped picture comes along as a file that holds only what is seen of it.
+            ...measured.added.map((asset: object) => ({ type: "asset.add", params: { asset } })),
             { type: "composition.add", params: { composition: film } },
             { type: "layer.add", params: { compositionId: film.id, layers } },
           ],
@@ -561,10 +567,9 @@ for (const format of ["gif", "apng", "webp", "webm-vp9"] as const) {
     );
     const png = Buffer.from(file, "base64");
     writeFileSync(resolve(SHOTS, `film-${format}.png`), png);
-    const found = faults(await look(page, png, "image/png", AREAS), canvas, 45);
-    expect(found.filter((f) => f !== "cropped")).toEqual([]);
-    // What a film cannot take over from a page is said.
-    if (found.includes("cropped")) expect(dropped).toContain("picture crop, flip and turn");
+    expect(faults(await look(page, png, "image/png", AREAS), canvas, 45)).toEqual([]);
+    // Nothing of this page had to stay behind.
+    expect(dropped).toEqual([]);
   });
 }
 

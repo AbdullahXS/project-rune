@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
+import { unzlibSync } from "fflate";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..").replaceAll("\\", "/");
@@ -28,7 +29,6 @@ export async function exported(
   screens = "format" in wanted ? 0 : Number.POSITIVE_INFINITY,
 ): Promise<Made> {
   // Not the start page: its clean-up of unused files could take the pictures stored below.
-  page.on("console", (m) => m.text().startsWith("LABEL") && console.log(m.text()));
   await page.goto("/#/none");
   return page.evaluate(
     async ([root, build, wanted, screens]) => {
@@ -118,6 +118,81 @@ export async function exported(
   );
 }
 
+/** One page of a PDF as pdf.js draws it, `width` pixels wide, as a PNG. */
+export async function drawnPage(page: Page, pdf: string, number: number, width: number) {
+  const png = await page.evaluate(
+    async ([root, pdf, number, width]) => {
+      const base = `/@fs/${root}/apps/studio/node_modules/pdfjs-dist/build`;
+      const js = await import(/* @vite-ignore */ `${base}/pdf.mjs`);
+      js.GlobalWorkerOptions.workerSrc = `${base}/pdf.worker.mjs`;
+      const data = Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0));
+      const sheet = await (await js.getDocument({ data }).promise).getPage(number);
+      const viewport = sheet.getViewport({ scale: width / sheet.getViewport({ scale: 1 }).width });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      await sheet.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport }).promise;
+      return canvas.toDataURL("image/png").split(",")[1]!;
+    },
+    [root, pdf, number, width] as const,
+  );
+  return Buffer.from(png, "base64");
+}
+
+/**
+ * The fonts inside a PDF that Rune wrote: their names, and how many of their letters draw anything.
+ * Reads the letters from the font files themselves (CFF), not from what the PDF says about them.
+ */
+export function fontsIn(pdf: Buffer): { name: string; drawn: number }[] {
+  const raw = pdf.toString("latin1");
+  /** The entries of a CFF list from `at`, and where it ends. */
+  const list = (font: Buffer, at: number) => {
+    const count = font.readUInt16BE(at);
+    if (!count) return { items: [] as Buffer[], end: at + 2 };
+    const size = font[at + 2]!;
+    const offset = (i: number) => font.readUIntBE(at + 3 + i * size, size);
+    const from = at + 2 + (count + 1) * size;
+    return {
+      items: Array.from({ length: count }, (_, i) =>
+        font.subarray(from + offset(i), from + offset(i + 1)),
+      ),
+      end: from + offset(count),
+    };
+  };
+  return [...raw.matchAll(/\/FontName \/\w+\+(\S+) [^>]*?\/FontFile3? (\d+) 0 R/g)].map(
+    ([, name, id]) => {
+      const head = new RegExp(`(?:^|\\n)${id} 0 obj\\n<<[^>]*/Length (\\d+)[^>]*>>\\nstream\\n`);
+      const found = head.exec(raw)!;
+      const from = found.index + found[0].length;
+      const packed = pdf.subarray(from, from + Number(found[1]));
+      const font = packed[0] === 0x78 ? Buffer.from(unzlibSync(packed)) : packed;
+      const names = list(font, font[2]!);
+      const [top] = list(font, names.end).items;
+      let letters = 0;
+      for (let i = 0, value = 0; i < top!.length; ) {
+        const b = top![i]!;
+        if (b === 29) {
+          value = top!.readInt32BE(i + 1);
+          i += 5;
+        } else if (b === 28) {
+          value = top!.readInt16BE(i + 1);
+          i += 3;
+        } else if (b === 30) {
+          while ((top![++i]! & 15) !== 15);
+          i++;
+        } else {
+          // 17 says where the drawings of the letters are; 12 begins a command of two bytes.
+          if (b === 17) letters = value;
+          i += b === 12 ? 2 : 1;
+        }
+      }
+      // A letter that draws nothing is its width and an end, four bytes in all.
+      const drawn = list(font, letters).items.filter((l) => l.length > 4).length;
+      return { name: name!, drawn };
+    },
+  );
+}
+
 /** One page of a PDF drawn by pdf.js, beside the PNG of the same page, and how far they are apart. */
 export async function compare(page: Page, made: Made, number: number, name: string) {
   const out = await page.evaluate(
@@ -143,21 +218,31 @@ export async function compare(page: Page, made: Made, number: number, name: stri
       const [p, q] = [ctx, other].map((c) => c.getImageData(0, 0, image.width, image.height).data);
       const map = new ImageData(image.width, image.height);
       let off = 0;
-      // Soft edges of letters differ between two programs, so 3 by 3 pixels count together.
-      for (let y = 1; y < image.height - 1; y++) {
-        for (let x = 1; x < image.width - 1; x++) {
-          const i = (y * image.width + x) * 4;
-          let far = 0;
-          for (let k = 0; k < 3; k++) {
-            let sum = 0;
-            for (let v = -1; v <= 1; v++)
-              for (let u = -1; u <= 1; u++) {
-                const j = i + (v * image.width + u) * 4 + k;
-                sum += p![j]! - q![j]!;
-              }
-            far = Math.max(far, Math.abs(sum / 9));
-          }
+      /** The average colour of 3 by 3 pixels: soft edges of letters differ between two programs. */
+      const mean = (data: Uint8ClampedArray, x: number, y: number, k: number) => {
+        let sum = 0;
+        for (let v = -1; v <= 1; v++)
+          for (let u = -1; u <= 1; u++) sum += data[((y + v) * image.width + x + u) * 4 + k]!;
+        return sum / 9;
+      };
+      // A browser may put letters on whole pixels, and a PDF has them between, so the same thing
+      // one pixel further on is the same thing. What is missing or elsewhere is found as before.
+      const apart = (x: number, y: number, dx: number, dy: number) =>
+        Math.max(
+          ...[0, 1, 2].map((k) => Math.abs(mean(q!, x, y, k) - mean(p!, x + dx, y + dy, k))),
+        );
+      const near = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const;
+      for (let y = 2; y < image.height - 2; y++) {
+        for (let x = 2; x < image.width - 2; x++) {
+          let far = apart(x, y, 0, 0);
+          if (far > 48) far = Math.min(far, ...near.map(([dx, dy]) => apart(x, y, dx, dy)));
           if (far > 48) off++;
+          const i = (y * image.width + x) * 4;
           map.data.set([far > 48 ? 255 : 255 - far, 255 - far, 255 - far, 255], i);
         }
       }

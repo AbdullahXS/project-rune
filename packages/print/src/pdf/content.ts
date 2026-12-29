@@ -94,6 +94,11 @@ const standsAlone = (item: Extract<Item, { type: "group" }>): boolean =>
 
 /** The font of words that lie unseen over a picture. */
 const UNSEEN = "\0unseen";
+/**
+ * How wide an unseen letter is. Spaces are narrow: readers take a wide one for the gap between two
+ * columns, and then words that run from the right come out in the wrong order.
+ */
+const roomOf = (char: string) => (char === " " ? 100 : 500);
 const blankFont = (): FontProgram => ({
   name: "RuneText",
   unitsPerEm: 1000,
@@ -538,7 +543,10 @@ export class Assembly {
       out.push(this.state("/OP true /op true /OPM 1"));
       out.push("0 0 0 1 k");
     } else out.push(...this.overprint(item.colour), this.colour(item.colour, false));
-    if (item.colour.a < 1) out.push(this.state(`/ca ${n(item.colour.a)}`));
+    // Letters of an outline alone say how clear that is: some readers, and Firefox with them, draw
+    // outlined words with the clearness of what fills them.
+    const clear = filled ? item.colour.a : stroke!.colour.a;
+    if (clear < 1) out.push(this.state(`/ca ${n(clear)}`));
     if (stroke) out.push(...this.line(stroke));
     // 0 fills, 1 draws the outline, 2 both, 7 cuts out what is painted afterwards.
     const mode = paint ? 7 : stroke ? (filled ? 2 : 1) : 0;
@@ -612,12 +620,13 @@ export class Assembly {
         if (id === undefined) {
           id = this.unseen.size + 1;
           this.unseen.set(char, id);
-          font.used.push({ advance: 500, path: [], unicode: char });
+          font.used.push({ advance: roomOf(char), path: [], unicode: char });
         }
         return id.toString(16).padStart(4, "0");
       });
       const size = word.height * 0.8;
-      const stretch = (word.width / ((chars.length - 1) * size * 0.5)) * 100;
+      const natural = chars.slice(0, -1).reduce((sum, char) => sum + roomOf(char), 0) / 1000;
+      const stretch = (word.width / (natural * size)) * 100;
       return `/${font.name} ${n(size)} Tf ${n(stretch)} Tz 1 0 0 -1 ${n(word.x)} ${n(word.y + size)} Tm <${codes.join("")}> Tj`;
     });
     return lines.length ? ["q BT 3 Tr", ...lines, "ET Q"].join("\n") : "";

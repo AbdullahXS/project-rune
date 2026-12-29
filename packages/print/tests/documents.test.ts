@@ -236,6 +236,37 @@ describe("print PDF", () => {
     expect(words).toBe("Hi");
   });
 
+  it("never states an outline as see-through because its letters are filled apart from it", () => {
+    const letters = items[3]!;
+    if (letters.type !== "text") throw new Error("the drawing has changed");
+    const drawn = (stroke: typeof red) =>
+      latin(
+        writePrintPdf(
+          [
+            {
+              width: 400,
+              height: 300,
+              items: [{ ...letters, stroke: { colour: stroke, width: 2 } }],
+            },
+          ],
+          fonts,
+        ),
+      );
+    // Mozilla's reader, and Firefox with it, would draw nothing of these words' outline.
+    expect(drawn(red)).not.toContain("/ca 0 ");
+    expect(drawn({ ...red, a: 0.5 })).toMatch(/\/ca 0\.5 /);
+  });
+
+  it("reads unseen words from the right in order, however wide they are", async () => {
+    // As the studio writes them: the letters as they are seen, from the left.
+    for (const width of [150, 180, 260]) {
+      const text = [..."שלום עולם"].reverse().join("");
+      const words: Item = { type: "words", words: [{ text, x: 60, y: 20, width, height: 36 }] };
+      const bytes = writePrintPdf([{ width: 400, height: 300, items: [words] }], fonts);
+      expect((await textOf(bytes)).trim(), `${width} wide`).toBe("שלום עולם");
+    }
+  });
+
   it("puts unseen words over a picture", async () => {
     const words: Item = {
       type: "words",

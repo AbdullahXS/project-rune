@@ -37,14 +37,19 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 ### On tablets, phones and other browsers
 - **Fingers:** tap to pick, drag to move, hold for the menu. Two fingers move and zoom the view; a tap with two undoes, with three redoes.
 - **Pen:** draw with pressure. Once a pen is in use, one finger moves the view while you draw, and a resting hand is ignored.
-- **A layout for small screens:** on a phone the tools lie below the canvas and panels open as sheets. Every tool is still there.
+- **A layout for small screens:** on a phone the tools lie below the canvas and panels open as sheets. Every tool is still there. In 3D, the buttons beside the view no longer lie over the arrows that move an object.
 - **Technical drawings on a phone** use the whole width: tools above, settings below.
+- **Narrow phones:** every button of the top bar fits on 360 px, also when you can request a review.
+- **Without a connection** the canvas shows the fonts of your design, not a stand-in.
 - **Rune on the home screen:** add it from your browser, and it opens like an app and works without a connection.
 - **Safari and Firefox:** where a browser cannot write a kind of picture, sound or film, Rune uses the nearest one that works, or says so before you export. Saving goes on after the browser has put a tab to sleep. Where it cannot draw films and 3D at all, Rune now says so instead of "Something went wrong."
 
 ### Files that print and read well
 - **PDF with real text** and working links, and PDFs that can be read aloud.
 - **Hundreds of designs from Excel**, each row checked for missing pictures and text that does not fit.
+- **Outlined words are there in Firefox too.** Letters with an outline in another colour were missing from PDFs opened there. Export such PDFs again.
+- **Hebrew and Arabic can be searched in every PDF**, also where the words had to become a picture.
+- **The photographer's name stays** in the pictures of PowerPoint and email files, as in the other files.
 - **Print preview** on coated or uncoated paper or with your printer's profile, and colours with an ink of their own.
 - **Design tokens** in the W3C format, in and out.
 

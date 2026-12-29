@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { expect, test } from "./fixtures.ts";
 import { canvas } from "./helpers.ts";
+import { drawnPage } from "./pdf-tools.ts";
 
 test.describe.configure({ timeout: 120_000 });
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..").replaceAll("\\", "/");
@@ -366,6 +367,8 @@ test("lines, brushes, blends, copies and masks: canvas, PNG, SVG, PDF and websit
     };
   }, root);
 
+  const pdf = await drawnPage(page, built.pdf.data, 1, 1920);
+
   const files: Record<string, Uint8Array> = {
     ...unzipSync(Buffer.from(built.site.data, "base64")),
     "page.svg": Buffer.from(built.svg.data, "base64"),
@@ -432,24 +435,13 @@ test("lines, brushes, blends, copies and masks: canvas, PNG, SVG, PDF and websit
   const drawn = await page.screenshot({ clip: { x: 0, y: 0, width: 960, height: 1200 } });
 
   const png = Buffer.from(built.png.data, "base64");
-  // The page picture inside the file, as a reader would show it.
-  const file = Buffer.from(built.pdf.data, "base64");
-  const pdf = file.subarray(
-    file.indexOf(Buffer.from([0xff, 0xd8, 0xff])),
-    file.lastIndexOf(Buffer.from([0xff, 0xd9])) + 2,
-  );
-  // The file holds the page in more detail than a screen, so it is compared with a page shot alike:
+  // The file is drawn with more detail than a screen has, so it is compared with a page shot alike:
   // at single size a browser draws the smallest dots coarsely.
-  const density = await viewer.evaluate(async (data) => {
-    const blob = await (await fetch(`data:image/jpeg;base64,${data}`)).blob();
-    return (await createImageBitmap(blob)).width / 960;
-  }, pdf.toString("base64"));
-  expect(density).toBeGreaterThanOrEqual(2);
   const session = await viewer.context().newCDPSession(viewer);
   await session.send("Emulation.setDeviceMetricsOverride", {
     width: 960,
     height: 1200,
-    deviceScaleFactor: density,
+    deviceScaleFactor: 2,
     mobile: false,
   });
   await viewer.goto(`${origin}/__site/index.html`);
@@ -459,7 +451,7 @@ test("lines, brushes, blends, copies and masks: canvas, PNG, SVG, PDF and websit
   const dir = `${root}/.tmp/vector`;
   await mkdir(dir, { recursive: true });
   await Promise.all(
-    Object.entries({ site, svg, png, canvas: drawn }).map(([name, data]) =>
+    Object.entries({ site, svg, png, canvas: drawn, pdf }).map(([name, data]) =>
       writeFile(`${dir}/parity-${name}.png`, data),
     ),
   );

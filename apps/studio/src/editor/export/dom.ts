@@ -1,5 +1,6 @@
 /** Reading a laid-out page: what is where, and pictures of single parts of it. */
 import { parseColor, toHex } from "@rune/graphics";
+import { copyrightOf, stripPicture } from "@rune/print";
 import { encode } from "./encode.ts";
 import type { Box, PageLayout } from "./layout.ts";
 import { ONLY_MARKED, pageSvg } from "./raster.ts";
@@ -48,6 +49,23 @@ export const hasOwnText = (el: Element): boolean =>
         hasOwnText(n as Element)),
   );
 
+/** The copyright lines of the photos in an element, which a new picture of it would lose. */
+function creditOf(el: Element, own: boolean): string {
+  const lines = new Set<string>();
+  for (const part of own ? [el] : [el, ...el.querySelectorAll("*")]) {
+    const files = [
+      part.localName === "img" ? part.getAttribute("src") : null,
+      ...[...styleOf(part).backgroundImage.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]!),
+    ];
+    for (const file of files) {
+      const data = file?.match(/^data:image\/[\w+-]+;base64,(.+)$/)?.[1];
+      const line = data && copyrightOf(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+      if (line) lines.add(line);
+    }
+  }
+  return [...lines].join("; ");
+}
+
 export interface Shot {
   png: Uint8Array;
   box: Box;
@@ -86,8 +104,10 @@ export async function pictureOf(
   const canvas = new OffscreenCanvas(Math.ceil(width * k), Math.ceil(height * k));
   canvas.getContext("2d")!.drawImage(image, -x * k, -y * k, layout.width * k, layout.height * k);
   const raster = rasterOf(canvas, canvas.width, canvas.height);
+  const png = await encode({ kind: "png", raster, options: {} }, signal);
+  const credit = creditOf(el, own);
   return {
-    png: await encode({ kind: "png", raster, options: {} }, signal),
+    png: (credit && stripPicture(png, credit)) || png,
     box: { x, y, width, height },
   };
 }

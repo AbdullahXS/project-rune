@@ -612,12 +612,6 @@ export async function vectorise(svgText: string, context: VectorContext): Promis
         return style ? context.book.shape(p.text, 0, 0, style)?.width : undefined;
       });
       if (widths.some((w) => w === undefined)) {
-        console.debug(
-          "LABEL",
-          JSON.stringify(
-            chunk.map((p) => [p, context.book.shape(p.text, 0, 0, styleOf(p.look))?.width]),
-          ),
-        );
         const { families } = styleOf(chunk[0]!.look);
         const name = families[0]?.trim().replace(/^["']|["']$/g, "");
         const refused = context.book.refuses(families);
@@ -692,6 +686,15 @@ export async function vectorise(svgText: string, context: VectorContext): Promis
             letters: shaped.runs.flatMap((run) => context.book.outlines(run, style.size)),
           }),
         );
+        // From the right, letters are joined, so the whole piece is drawn a hair wider or narrower
+        // instead of moving them apart. It keeps its right end.
+        const off = style.rtl && chunk.length === 1 && piece.width ? piece.width - reach : 0;
+        if (Math.abs(off) > 0.25) {
+          const k = piece.width! / reach;
+          const end = x + shaped.width;
+          const matrix: Matrix = [k, 0, 0, 1, end * (1 - k), 0];
+          items.push({ type: "group", matrix, items: items.splice(from) });
+        }
         x += shaped.width;
         if (piece.block !== undefined) {
           items.push({ type: "group", tag: `#${piece.block}`, items: items.splice(from) });

@@ -9,6 +9,9 @@ import { addresses, compare, exported, meaning, words } from "./pdf-tools.ts";
 test.describe.configure({ timeout: 240_000 });
 test.skip(BUILT, NEEDS_SOURCES);
 
+/** One word of the frame that is missing is three times as much. */
+const LIMIT = 0.001;
+
 test("a frame full of effects looks the same in the PDF, and its words are words", async ({
   page,
 }) => {
@@ -26,14 +29,14 @@ test("a frame full of effects looks the same in the PDF, and its words are words
   ]) {
     expect(text).toContain(part);
   }
-  expect(off).toBeLessThan(0.004);
+  expect(off).toBeLessThan(LIMIT);
   // Only what a PDF cannot say became a picture.
   expect(made.warnings.join(" ")).not.toMatch(/font that cannot|Outlines|patterns/);
 });
 
 test("a web page and a leaflet keep their looks, their words and their links", async ({ page }) => {
   const web = await exported(page, WEB);
-  expect(await compare(page, web, 1, "web")).toBeLessThan(0.004);
+  expect(await compare(page, web, 1, "web")).toBeLessThan(LIMIT);
   const said = await words(web);
   for (const part of ["Boats leave at nine", "Tickets are sold on the pier", "See the times"]) {
     expect(said).toContain(part);
@@ -41,7 +44,7 @@ test("a web page and a leaflet keep their looks, their words and their links", a
   expect(await addresses(web)).toEqual(["https://harbour.example/times"]);
 
   const leaflet = await exported(page, FOLDER);
-  for (const n of [1, 2]) expect(await compare(page, leaflet, n, "leaflet")).toBeLessThan(0.004);
+  for (const n of [1, 2]) expect(await compare(page, leaflet, n, "leaflet")).toBeLessThan(LIMIT);
   expect(await words(leaflet)).toContain("Six routes for every season");
   expect(await words(leaflet, 2)).toContain("follows the river for two hours");
   expect(await addresses(leaflet)).toEqual(["https://walks.example/"]);
@@ -54,20 +57,26 @@ test("a photo behind a page is in the picture and in the PDF", async ({ page }) 
     const image = await createImageBitmap(
       await (await fetch(`data:image/png;base64,${png}`)).blob(),
     );
-    const c = new OffscreenCanvas(1, 1).getContext("2d")!;
-    c.drawImage(image, 0, 0, image.width, image.height, 0, 0, 1, 1);
-    return [...c.getImageData(0, 0, 1, 1).data];
+    // The average of a part without letters, which are white.
+    const c = new OffscreenCanvas(200, 200).getContext("2d")!;
+    c.drawImage(image, 0, 0);
+    const { data } = c.getImageData(0, 0, 200, 200);
+    return [0, 1, 2].map((k) => {
+      let sum = 0;
+      for (let i = k; i < data.length; i += 4) sum += data[i]!;
+      return sum / (data.length / 4);
+    });
   }, made.pngs[0]!);
   // Dark blue to green, not the white below it.
   expect(Math.max(r!, g!, b!)).toBeLessThan(200);
-  expect(await compare(page, made, 1, "backdrop")).toBeLessThan(0.004);
+  expect(await compare(page, made, 1, "backdrop")).toBeLessThan(LIMIT);
   expect(await words(made)).toContain("Harbour lights");
   expect(made.warnings).toEqual([]);
 });
 
 test("words from the right stay words, joined and in order", async ({ page }) => {
   const made = await exported(page, SCRIPTS);
-  expect(await compare(page, made, 1, "scripts")).toBeLessThan(0.004);
+  expect(await compare(page, made, 1, "scripts")).toBeLessThan(LIMIT);
   const said = (await words(made)).replace(/([(]) | ([)])/g, "$1$2");
   expect(said).toContain("שלום עולם 2024 (Rune) היום");
   expect(said).toContain("مرحبا بالعالم");

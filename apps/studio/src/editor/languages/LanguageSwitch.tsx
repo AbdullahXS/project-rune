@@ -14,7 +14,7 @@ export function LanguageSwitch() {
     <>
       <Menu
         trigger={
-          <Button variant="ghost" aria-label={`Language: ${languageName(lang)}`}>
+          <Button variant="ghost" aria-label={`Language: ${languageName(lang)}, ${lang}`}>
             <Languages size={16} strokeWidth={1.5} aria-hidden /> {lang}
           </Button>
         }

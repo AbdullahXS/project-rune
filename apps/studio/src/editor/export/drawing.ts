@@ -42,6 +42,16 @@ export async function exportFiles(doc: RuneDocument): Promise<Map<string, Export
   return out;
 }
 
+/**
+ * Words as wide as they were measured, as the PDF writes them. Where a browser puts the letters of a
+ * page on whole pixels, those of a drawing would otherwise drift away from them along a line.
+ */
+export const asMeasured = (svg: string) =>
+  svg.replace(
+    /data-w="([\d.]+)"([^>]*>[^<]*[^<\s]<)/g,
+    'textLength="$1" lengthAdjust="spacingAndGlyphs"$2',
+  );
+
 const url = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
 async function paint(svg: string, width: number, height: number, k = 1) {
@@ -265,7 +275,7 @@ export async function drawPageAsShapes(
   for (let round = 0; round < 3; round++) {
     signal?.throwIfAborted();
     const seen = await paint(
-      made.svg.replace(/^<svg [^>]*>/, (open) => `${open}<style>${styles}</style>`),
+      asMeasured(made.svg).replace(/^<svg [^>]*>/, (open) => `${open}<style>${styles}</style>`),
       width,
       height,
       k,

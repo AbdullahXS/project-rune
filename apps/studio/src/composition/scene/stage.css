@@ -84,9 +84,21 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  /* What lies between its parts belongs to the scene behind. */
+  pointer-events: none;
+}
+.scene-view > * {
+  pointer-events: auto;
 }
 .scene-view-tools {
   flex-direction: column;
+}
+/* On a phone a column would reach down over the handles of what stands in the middle. */
+@container stage (max-width: 480px) {
+  .scene-view-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .view-axes {
   position: relative;

@@ -116,7 +116,8 @@ test("the same sheet with the artwork on every box", async ({ page }) => {
     "str" in i && /Harbour/.test(i.str) ? [{ up: i.transform[3] > 0 }] : [],
   );
   const copies = copiesIn(bytes);
-  expect(copies).toBeGreaterThan(6);
+  // 302 by 300 mm with its bleed: three across and two down on 1000 by 700 mm, edge and gaps kept.
+  expect(copies).toBe(6);
   // The words are words on every copy, also on those that stand on their heads.
   expect(titles.length % copies).toBe(0);
   expect(titles.length).toBeGreaterThanOrEqual(copies * 2);
@@ -159,7 +160,7 @@ for (const scheme of ["dark", "light"] as const) {
     await createProject(page, "Preview");
     await page.keyboard.press("Control+k");
     await page.getByRole("searchbox", { name: "Search commands" }).fill("print preview");
-    await page.getByRole("option", { name: /Print preview/ }).click();
+    await page.getByRole("menuitem", { name: /Print preview/ }).click();
     const panel = page.getByRole("dialog", { name: "Print preview" });
     const picture = panel.locator("canvas[data-drawn]");
     await expect(picture).toBeVisible({ timeout: 60_000 });
