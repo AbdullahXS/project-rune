@@ -182,12 +182,15 @@ test("no decoder for packets: compressed sound comes out the same, without a sea
   const own = await heard(other);
   expect(own.length).toBe(usual.length);
   // Loud over the whole length, and never far from the same sound decoded packet by packet.
-  let [far, loud] = [0, 0];
+  let [far, loud, at, over] = [0, 0, 0, 0];
   for (let i = 0; i < own.length; i++) {
-    far = Math.max(far, Math.abs((own[i] as number) - (usual[i] as number)));
+    const apart = Math.abs((own[i] as number) - (usual[i] as number));
+    if (apart > far) [far, at] = [apart, i];
+    if (apart >= 400) over++;
     loud = Math.max(loud, Math.abs(own[i] as number));
   }
   expect(loud).toBeGreaterThan(8000);
-  expect(far).toBeLessThan(400);
+  // Where it is tells a seam (one place) from a decoder that rounds differently (everywhere).
+  expect(far, `sample ${at} of ${own.length}; ${over} are this far off`).toBeLessThan(400);
   await other.close();
 });

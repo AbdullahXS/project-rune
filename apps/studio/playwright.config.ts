@@ -142,7 +142,14 @@ export default defineConfig({
             ),
             // And there the processor draws: allowed only when asked for.
             ...(engine === "firefox" && {
-              launchOptions: { firefoxUserPrefs: { "webgl.force-enabled": true } },
+              launchOptions: {
+                firefoxUserPrefs: {
+                  "webgl.force-enabled": true,
+                  // Firefox saves WebP and AVIF and then shows them in a new tab, and Playwright
+                  // does not count that as a download. Here they are only saved.
+                  "browser.download.force_save_internally_handled_attachments": true,
+                },
+              },
             }),
             // Only offline.spec.ts is about it; elsewhere it would hide requests from the tests.
             serviceWorkers: "block",

@@ -121,9 +121,10 @@ test("typed lines, lists and pasted formatting", async ({ page }) => {
       `<p>, <b>bold</b> <a href="javascript:alert(1)" onclick="alert(1)">bad</a> <a href="https://example.com/">good</a><script>window.__pwned=1</script><img src=x onerror="alert(1)"></p>`,
     );
     data.setData("text/plain", "plain");
-    el.dispatchEvent(
-      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
-    );
+    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    // Firefox leaves the data out of a paste that a script makes; a real one has it.
+    Object.defineProperty(paste, "clipboardData", { value: data });
+    el.dispatchEvent(paste);
   });
   await bar(page).getByRole("button", { name: "Bulleted list" }).click();
   const list = canvas(page).locator("ul[data-rune-id]").first();
@@ -460,7 +461,8 @@ test("formatted text, lists and set type look the same in website, PNG and SVG",
   await own.dblclick();
   await expect(frame.locator("[data-rune-editing]")).toHaveCount(1);
   const words = async (from: number, letters: number) => {
-    await page.keyboard.press("ControlOrMeta+Home");
+    // To the start of the text, which has keys of its own on a Mac.
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home");
     for (let i = 0; i < from; i++) await page.keyboard.press("ArrowRight");
     for (let i = 0; i < letters; i++) await page.keyboard.press("Shift+ArrowRight");
   };

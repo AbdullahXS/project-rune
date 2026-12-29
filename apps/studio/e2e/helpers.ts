@@ -64,7 +64,8 @@ export async function redo(page: Page) {
 
 /**
  * What was copied, read by pasting it on a page beside the app: asking for the clipboard itself
- * needs a permission that only Chromium can give to a test.
+ * needs a permission that only Chromium can give to a test. In WebKit this is the clipboard of the
+ * computer, so leave such a test out where a person works (see canvas-tools.spec.ts).
  */
 export async function clipboard(page: Page): Promise<{ text: string; kinds: string[] }> {
   const beside = await page.context().newPage();

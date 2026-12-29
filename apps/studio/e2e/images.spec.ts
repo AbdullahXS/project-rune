@@ -102,9 +102,10 @@ test("an image can be dropped onto the canvas and pasted, each as one undo step"
           el.dispatchEvent(new DragEvent("dragover", { ...at, dataTransfer: data }));
           el.dispatchEvent(new DragEvent("drop", { ...at, dataTransfer: data }));
         } else {
-          el.dispatchEvent(
-            new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
-          );
+          const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+          // Firefox leaves the data out of a paste that a script makes; a real one has it.
+          Object.defineProperty(paste, "clipboardData", { value: data });
+          el.dispatchEvent(paste);
         }
       },
       { bytes, kind },

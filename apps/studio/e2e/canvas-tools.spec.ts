@@ -329,6 +329,11 @@ test("paste in place and over, copy as SVG and PNG", async ({ page }) => {
     .poll(async () => (await boxes(page)).some((b) => lies(b, [600, 600, 100, 100])))
     .toBe(true);
 
+  // WebKit has no clipboard of its own: at home it would read and replace what a person copied.
+  test.skip(
+    test.info().project.name === "webkit" && !process.env.CI,
+    "uses the clipboard of the person at this computer",
+  );
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("searchbox", { name: "Search commands" }).fill("copy svg");
   await page.keyboard.press("Enter");
