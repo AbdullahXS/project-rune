@@ -8,7 +8,7 @@ import {
 } from "@rune/document";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorStoreContext } from "../editor/store-context.tsx";
 import { createEditorStore, type EditorStore } from "../store/editor-store.ts";
 import { CompInspector } from "./CompInspector.tsx";
@@ -18,6 +18,9 @@ import { Timeline } from "./Timeline.tsx";
 import { sample } from "./testing.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// What the tracks load beside the editor arrives before the test's page is taken away.
+afterAll(() => vi.dynamicImportSettled());
 
 let host: HTMLDivElement;
 let root: Root;

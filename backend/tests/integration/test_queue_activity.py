@@ -152,6 +152,7 @@ async def test_capabilities(people):
         "storage": "local",
         "max_upload_bytes": 25 * 1024 * 1024,
         "publishing": False,
+        "legal": {"privacy": "", "terms": "", "contact": ""},
         "app_url": "http://localhost:5173",
     }
 

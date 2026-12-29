@@ -206,7 +206,11 @@ async def test_signing_out_ends_the_stream(net, monkeypatch):
 
 
 def presence(
-    actor: Actor, project: str, tab: str, page: str = "p_example000001", selected: list[str] | None = None
+    actor: Actor,
+    project: str,
+    tab: str,
+    page: str = "p_example000001",
+    selected: list[str] | None = None,
 ):
     body = {"tab_id": tab, "page_id": page, "selected": selected or []}
     return actor.put(f"/projects/{project}/presence", json=body)

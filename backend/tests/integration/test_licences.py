@@ -73,8 +73,9 @@ async def test_an_open_licence_needs_a_reason(people, monkeypatch):
     assert (await send(s, delivery)).status_code == 409
     assert (await send(s, delivery, "   ")).status_code == 409
     sent = ok(await send(s, delivery, "Bought again, papers follow"))
-    assert sent["delivery"]["override_reason"] == "Bought again, papers follow"
-    kinds = [e["kind"] for e in sent["delivery"]["events"]]
+    assert sent["override_reason"] == "Bought again, papers follow"
+    events = ok(await s.owner.get(f"{s.base}/deliveries/{delivery}"))["events"]
+    kinds = [e["kind"] for e in events]
     assert "licences" in kinds and "override" not in kinds
 
 

@@ -37,6 +37,16 @@ Leave these empty and the app says "not configured" where they would be used.
 
 `AI_ORIGINS` lists the AI services people may use in a browser with a key of their own, by default Anthropic and OpenAI. Requests go from their browser straight to the service; this server sees neither key nor text. Set it to an empty value to allow none.
 
+## Accounts and your own texts
+
+All optional, in `infrastructure/.env`; then `docker compose up -d`.
+
+- **Who may make an account.** Everybody, until you set `SIGN_UPS=invited` (only invited people) or `SIGN_UPS=domains` with `SIGN_UP_DOMAINS=example.com` (invited people, and addresses of these domains once they are confirmed by email, so email has to be set up). Create the first account before you close it.
+- **Privacy, terms, contact.** `PRIVACY_URL`, `TERMS_URL` and `CONTACT` are shown when an account is made, in About and on client pages. Drafts to begin with are in [docs/legal](../legal/README.md); they are not approved texts.
+- **Security log.** Owners read their organisation's log for `SECURITY_LOG_DAYS` days (365).
+- **Large files.** The library and deliveries take files up to `MAX_LARGE_UPLOAD_BYTES` (2 GiB), sent in pieces.
+- **Picture and material sources.** This server asks NASA, the Cleveland Museum of Art, ambientCG and Poly Haven on behalf of signed-in people. `RELAY_SOURCES` names the ones to allow; empty allows none.
+
 ## Publishing websites
 
 Off until you give it an address; Studio then says "Not set up".

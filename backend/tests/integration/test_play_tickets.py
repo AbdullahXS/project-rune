@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core import security
+from app.core.logging import configure_logging
 from app.services import periodic, play_service, upload_service
 from tests.integration.biz import ok
 from tests.integration.prod import studio
@@ -157,11 +158,13 @@ async def test_a_passcode_is_asked_for_the_ticket(people):
 
 
 async def test_a_ticket_is_written_down_nowhere(people, app, capsys):
+    configure_logging("prod")  # the logger keeps the stream it is configured with
     s, _, address, public = await setting(people)
     ticket = ok(await ticket_for(public, address))["ticket"]
     await part(public, ticket)
     await part(public, "y" * 43)
     out = capsys.readouterr()
+    configure_logging("test")
     assert ticket not in out.out + out.err and "y" * 43 not in out.out + out.err
     assert "/play/[token]" in out.out + out.err
     async with app.state.engine.connect() as conn:

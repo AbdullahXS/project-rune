@@ -64,6 +64,7 @@ def test_a_picture_carries_its_credit_and_an_uncredited_one_is_unknown():
         "date": "2026-03-12",
         "sha256": SHA,
         "origin": "library",
+        "until": None,
     }
     snap = found[("picture", "Snap")]
     assert snap["licence"] is None and snap["author"] is None
