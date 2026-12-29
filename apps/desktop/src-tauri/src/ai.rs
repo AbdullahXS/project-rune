@@ -1,5 +1,5 @@
 //! Requests to the online AI a person switched on (docs/architecture/0025-online-ai.md). The key goes
-//! into Windows' Credential Manager and never comes back out to the web layer: that layer writes the
+//! into the system's own store (secrets.rs) and never comes back out to the web layer: that layer writes the
 //! question, this one adds the key and sends it to the one address the key was saved for.
 
 use std::{collections::HashMap, net::IpAddr, sync::Mutex, time::Duration};
@@ -10,6 +10,8 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
     State, Url,
 };
+
+use crate::secrets;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -138,7 +140,7 @@ async fn ask(
     body: String,
     mut piece: impl FnMut(Vec<u8>) -> Result<()>,
 ) -> Result<Reply> {
-    let mut builder = Client::builder()
+    let mut builder = crate::net::client()
         .redirect(Policy::none())
         .retry(reqwest::retry::never())
         .connect_timeout(Duration::from_secs(20))
@@ -189,16 +191,8 @@ async fn ask(
     })
 }
 
-fn entry() -> Result<keyring::Entry> {
-    keyring::Entry::new(crate::ID, ENTRY).map_err(text)
-}
-
 fn saved() -> Result<Option<Saved>> {
-    match entry()?.get_password() {
-        Ok(value) => Ok(serde_json::from_str(&value).ok()),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(text(e)),
-    }
+    Ok(secrets::get(ENTRY)?.and_then(|value| serde_json::from_str(&value).ok()))
 }
 
 /// Saves the address together with its key, so that a key can only ever go where it was meant to.
@@ -210,7 +204,7 @@ pub fn ai_connect(provider: Provider, base: String, key: Option<String>) -> Resu
         key: clean_key(key)?,
     };
     let value = serde_json::to_string(&saved).map_err(text)?;
-    entry()?.set_password(&value).map_err(text)?;
+    secrets::set(ENTRY, &value)?;
     Ok(Connection {
         provider,
         has_key: saved.key.is_some(),
@@ -229,15 +223,14 @@ pub fn ai_connection() -> Result<Option<Connection>> {
 
 #[tauri::command(async)]
 pub fn ai_forget() -> Result<()> {
-    match entry()?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(text(e)),
-    }
+    secrets::delete(ENTRY)
 }
+
+type Stop = Box<dyn Fn() + Send>;
 
 /// How to stop each question under way; nothing for one that was stopped before it began.
 #[derive(Default)]
-pub struct Questions(Mutex<HashMap<u32, Option<Box<dyn Fn() + Send>>>>);
+pub struct Questions(Mutex<HashMap<u32, Option<Stop>>>);
 
 const STOPPED: &str = "Stopped.";
 

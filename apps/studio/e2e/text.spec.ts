@@ -537,7 +537,9 @@ test("formatted text, lists and set type look the same in website, PNG and SVG",
         const [p, q] = await Promise.all(
           both.map(async (data) => {
             const image = await createImageBitmap(
-              await (await fetch(`data:image/png;base64,${data}`)).blob(),
+              new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], {
+                type: "image/png",
+              }),
             );
             const pen = new OffscreenCanvas(1080, 1080).getContext("2d");
             pen?.drawImage(image, 0, 0);

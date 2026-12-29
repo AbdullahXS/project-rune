@@ -187,37 +187,53 @@ const N = 33;
 /** Distances below this cannot be told apart side by side. */
 const SEEN = 3;
 
-/** Changes finished pixels into what the print would show. */
-export class PrintProof {
-  private readonly table = new Float32Array(N * N * N * 4);
-  private readonly mark: boolean;
+/** What a colour becomes in print, 0 to 255, and how far away that is in steps of Lab. */
+export type PrintLook = (r: number, g: number, b: number) => { rgb: Triple; away: number };
 
-  constructor(space: OutputSpace, paper: Paper, asPaper: boolean, mark: boolean) {
-    this.mark = mark;
-    const range = new PrintRange(paper);
-    const into = times(adapt(D65, D50), toXyz[space]);
-    const out = inverse(into);
-    const { black } = range;
-    for (let r = 0, i = 0; r < N; r++) {
-      for (let g = 0; g < N; g++) {
-        for (let b = 0; b < N; b++, i += 4) {
-          const light = [r, g, b].map((v) => toLight(v / (N - 1))) as Triple;
-          // The darkest and the lightest go to the darkest and the lightest of the print.
-          const seen = through(into, light).map((v, q) => (v / D50[q]!) * (1 - black) + black);
-          const { lab, away } = range.nearest(labOf(seen[0]!, seen[1]!, seen[2]!));
-          const shown = xyzOf(lab).map(
-            (v, q) => D50[q]! * (asPaper ? v * range.paper[q]! : (v - black) / (1 - black)),
-          ) as Triple;
-          through(out, shown).forEach((v, q) => {
-            this.table[i + q] = toCode(v) * 255;
-          });
-          this.table[i + 3] = away;
-        }
+/** The look of a paper that was measured, without a profile. */
+export function paperLook(paper: Paper, asPaper: boolean, space: OutputSpace = "srgb"): PrintLook {
+  const range = new PrintRange(paper);
+  const into = times(adapt(D65, D50), toXyz[space]);
+  const out = inverse(into);
+  const { black } = range;
+  return (r, g, b) => {
+    const light = [r, g, b].map((v) => toLight(v / 255)) as Triple;
+    // The darkest and the lightest go to the darkest and the lightest of the print.
+    const seen = through(into, light).map((v, q) => (v / D50[q]!) * (1 - black) + black);
+    const { lab, away } = range.nearest(labOf(seen[0]!, seen[1]!, seen[2]!));
+    const shown = xyzOf(lab).map(
+      (v, q) => D50[q]! * (asPaper ? v * range.paper[q]! : (v - black) / (1 - black)),
+    ) as Triple;
+    return { rgb: through(out, shown).map((v) => toCode(v) * 255) as Triple, away };
+  };
+}
+
+/** Changes finished pixels into what the print would show. */
+export class ProofTable {
+  /** So many slices have to be filled before it is used. */
+  static readonly SLICES = N;
+  private readonly table = new Float32Array(N * N * N * 4);
+  private readonly mark: number;
+
+  /** `mark`: what is at least so far away becomes grey. */
+  constructor(mark: number | null) {
+    this.mark = mark ?? Number.POSITIVE_INFINITY;
+  }
+
+  /** In slices, so that a slow look does not hold up the screen. */
+  fill(look: PrintLook, r: number): void {
+    const step = 255 / (N - 1);
+    for (let g = 0, i = r * N * N * 4; g < N; g++) {
+      for (let b = 0; b < N; b++, i += 4) {
+        const { rgb, away } = look(r * step, g * step, b * step);
+        this.table.set([...rgb, away], i);
       }
     }
   }
 
-  run(pixels: Uint8ClampedArray): void {
+  /** Gives back how many pixels were marked. */
+  run(pixels: Uint8ClampedArray): number {
+    let marked = 0;
     const t = this.table;
     const step = [N * N * 4, N * 4, 4] as const;
     for (let i = 0; i < pixels.length; i += 4) {
@@ -237,7 +253,8 @@ export class PrintProof {
       const d = b + step[l]!;
       const [w0, w1, w2, w3] = [1 - part[f]!, part[f]! - part[m]!, part[m]! - part[l]!, part[l]!];
       const mix = (q: number) => t[at + q]! * w0 + t[a + q]! * w1 + t[b + q]! * w2 + t[d + q]! * w3;
-      if (this.mark && mix(3) > SEEN) {
+      if (mix(3) > this.mark) {
+        marked++;
         pixels[i] = pixels[i + 1] = pixels[i + 2] = 128;
         continue;
       }
@@ -246,5 +263,15 @@ export class PrintProof {
       pixels[i + 1] = green;
       pixels[i + 2] = blue;
     }
+    return marked;
+  }
+}
+
+/** The proof of a developed photo. */
+export class PrintProof extends ProofTable {
+  constructor(space: OutputSpace, paper: Paper, asPaper: boolean, mark: boolean) {
+    super(mark ? SEEN : null);
+    const look = paperLook(paper, asPaper, space);
+    for (let r = 0; r < N; r++) this.fill(look, r);
   }
 }

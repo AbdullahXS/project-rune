@@ -3,16 +3,18 @@ import { SPEECH_RATE, speechSamples } from "@rune/render/speech";
 
 export interface SyncJob {
   files: { file: Blob; duration: number }[];
+  /** The one the others are compared with. */
+  main: number;
 }
 export type SyncNews =
   | { step: number }
-  /** For each file, seconds after the first one's; null where the sound says nothing. */
+  /** For each file, seconds after the main one's; null where the sound says nothing. */
   | { at: (number | null)[] }
   | { failed: string };
 
 const tell = (news: SyncNews) => self.postMessage(news);
 
-self.onmessage = async ({ data: { files } }: MessageEvent<SyncJob>) => {
+self.onmessage = async ({ data: { files, main } }: MessageEvent<SyncJob>) => {
   try {
     // Listening takes most of the time; matching a little at the end.
     const total = files.length * 1.3;
@@ -24,11 +26,6 @@ self.onmessage = async ({ data: { files } }: MessageEvent<SyncJob>) => {
       done++;
       return sound;
     };
-    // The longest recording shares the most with the others.
-    const main = files.reduce(
-      (best, f, i) => (f.duration > (files[best]?.duration ?? 0) ? i : best),
-      0,
-    );
     const reference = await listen(files[main] as SyncJob["files"][number]);
     const lags: (number | null)[] = [];
     for (const [i, file] of files.entries()) {
@@ -40,12 +37,7 @@ self.onmessage = async ({ data: { files } }: MessageEvent<SyncJob>) => {
       const got = sound && reference && alignSound(reference, sound, SPEECH_RATE);
       lags.push(got?.found ? got.seconds : null);
     }
-    const first = lags[0];
-    tell({
-      at: lags.map((lag) =>
-        lag === null || first === null || first === undefined ? null : lag - first,
-      ),
-    });
+    tell({ at: lags });
   } catch (error) {
     tell({ failed: String((error as Error)?.message ?? error) });
   }

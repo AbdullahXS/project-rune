@@ -217,6 +217,17 @@ export function grid(d: Dieline, sheet: Sheet): number {
   return sheet.grain ? count(width, height) : Math.max(count(width, height), count(height, width));
 }
 
+/**
+ * The smallest sheet that takes one box with this edge around it, in whole millimetres. The box
+ * stands as it is drawn; without a grain to keep to, the sheet may be turned as well.
+ */
+export function leastSheet(d: Dieline, margin: number): { width: number; height: number } {
+  // A gap lies between boxes only.
+  const { width, height } = boundsOf(footprint(d, 0));
+  const whole = (v: number) => Math.ceil(v + 2 * margin - 1e-6);
+  return { width: whole(width), height: whole(height) };
+}
+
 export function nest(d: Dieline, sheet: Sheet): Nest {
   const ring = turned(footprint(d, sheet.gap), 0);
   // Half a gap lies around every copy, also at the edge of the sheet, where it is not needed.

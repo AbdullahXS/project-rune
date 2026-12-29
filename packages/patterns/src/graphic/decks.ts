@@ -38,7 +38,7 @@ export const pitch: Design = {
   title: (g) => {
     const { W, H, u } = g;
     return [
-      g.art(blobs(), { x: W - H * 1.02, y: -u * 2, w: H * 1.04, h: H * 1.04 }),
+      g.art(blobs(), { x: W - H * 0.89, y: -u * 2, w: H * 1.04, h: H * 1.04 }),
       g.stack(
         { x: u * 9, y: u * 9, w: W * 0.45, h: H - u * 18 },
         [
@@ -90,7 +90,7 @@ export const pitch: Design = {
       ["bell", "One clear alert", "Names the riser and the floor."],
     ];
     return [
-      slideHead(g, "The solution", "Hear the leak on night one", W * 0.42),
+      slideHead(g, "The solution", "Hear the leak on\u00a0night\u00a0one", W * 0.42),
       g.stack(
         { x: u * 9, y: H * 0.48, w: W * 0.42, h: H * 0.38 },
         steps.map(([icon, name, note]) =>

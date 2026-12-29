@@ -183,7 +183,7 @@
   align-items: end;
 }
 .overlay:has(.stock[data-trying]) .sheet {
-  height: min(264px, 40vh);
+  height: min(264px, 40dvh);
 }
 .stock[data-trying]
   :is(

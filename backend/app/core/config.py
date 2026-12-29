@@ -1,5 +1,6 @@
 """Application settings (pydantic-settings). All secrets come from the environment."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -12,6 +13,10 @@ MIN_JWT_SECRET_LENGTH = 32
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
+WEB_ADDRESS = re.compile(r"https?://[^\s\"'<>]+")
+EMAIL = re.compile(r"[^\s@<>:/]+@[^\s@<>:/]+")
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -20,8 +25,12 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(default="", repr=False)
     access_token_ttl_minutes: int = Field(default=15, ge=1)
     refresh_token_ttl_days: int = Field(default=30, ge=1)
-    # The studio dev server and the Windows app.
-    cors_origins: list[str] = ["http://localhost:5173", "http://tauri.localhost"]
+    # The studio dev server, the app on Windows and Android, and the app on macOS and iOS.
+    cors_origins: list[str] = [
+        "http://localhost:5173",
+        "http://tauri.localhost",
+        "tauri://localhost",
+    ]
     cookie_secure: bool | None = None  # None -> true unless APP_ENV=dev
     max_document_bytes: int = Field(default=5 * 1024 * 1024, ge=1024)
     rate_limit_enabled: bool = True
@@ -32,6 +41,12 @@ class Settings(BaseSettings):
     rate_limit_v1_per_address_per_minute: int = Field(default=1200, ge=1)
     rate_limit_default_per_minute: int = Field(default=120, ge=1)
     rate_limit_auth_per_minute: int = Field(default=10, ge=1)
+
+    # Sources of pictures and materials the relay passes on: "all", or some of
+    # nasa, cleveland, ambientcg, polyhaven; empty switches it off.
+    relay_sources: str = "all"
+    rate_limit_play_per_minute: int = Field(default=600, ge=1)
+    rate_limit_relay_per_minute: int = Field(default=240, ge=1)
 
     # Key material for secrets encrypted at rest (TOTP seeds, queued email). Falls back to
     # JWT_SECRET; set it separately so rotating JWT_SECRET does not invalidate MFA.
@@ -59,6 +74,8 @@ class Settings(BaseSettings):
     s3_access_key_id: str | None = Field(default=None, repr=False)
     s3_secret_access_key: str | None = Field(default=None, repr=False)
     max_upload_bytes: int = Field(default=25 * 1024 * 1024, ge=1024)
+    # Films, print files and other large files of an organisation arrive in pieces.
+    max_large_upload_bytes: int = Field(default=2 * 1024**3, ge=1024)
     signed_url_ttl_seconds: int = Field(default=300, ge=10, le=86400)
 
     # Email: SMTP when SMTP_HOST is set.
@@ -72,6 +89,9 @@ class Settings(BaseSettings):
     # Unreferenced files are removed this long after they were last used.
     blob_gc_enabled: bool = True
     blob_gc_grace_hours: int = Field(default=72, ge=24)
+    # Deleted projects, library items and organisations can be brought back for this long, then
+    # they are erased for good. 0: nothing is ever erased by itself.
+    deleted_keep_days: int = Field(default=30, ge=0)
     # Commercial: what an organisation without a subscription gets.
     default_plan: Literal["unlimited", "free", "team", "business"] = "unlimited"
     # Payments: active only when the keys and at least one price are set.
@@ -81,6 +101,15 @@ class Settings(BaseSettings):
     stripe_price_business: str | None = None
     # The Windows app's own service has one account: only who holds its password can make it.
     owner_password: str | None = Field(default=None, repr=False)
+    # Who may make an account: everybody, only invited people, or invited people and everybody
+    # with an address of these comma-separated domains (which then has to be confirmed).
+    sign_ups: Literal["open", "invited", "domains"] = "open"
+    sign_up_domains: str = ""
+    # Of whoever runs this server: shown when an account is made, in About and on client pages.
+    privacy_url: str = Field(default="", max_length=500)
+    terms_url: str = Field(default="", max_length=500)
+    contact: str = Field(default="", max_length=500)  # an address of a page, or of a mailbox
+    security_log_days: int = Field(default=365, ge=30)
     # GET /metrics answers only when this is set.
     metrics_token: str | None = Field(default=None, repr=False, min_length=16)
     # Comma-separated extension identifiers switched off for everyone (kill switch).
@@ -107,9 +136,21 @@ class Settings(BaseSettings):
             raise ValueError("S3_BUCKET is required when STORAGE_BACKEND=s3")
         if self.smtp_host and not self.smtp_from:
             raise ValueError("SMTP_FROM is required when SMTP_HOST is set")
+        if self.sign_ups == "domains" and not (self.sign_up_domain_set and self.can_send_email):
+            raise ValueError("SIGN_UPS=domains needs SIGN_UP_DOMAINS and a way to send email")
         if self.publish_url:
             self._check_publish_url()
+        for name in ("privacy_url", "terms_url", "contact"):
+            value = getattr(self, name)
+            mailbox = name == "contact" and EMAIL.fullmatch(value)
+            if value and not mailbox and not WEB_ADDRESS.fullmatch(value):
+                raise ValueError(f"{name.upper()} must be an address that begins with https://")
         return self
+
+    @property
+    def sign_up_domain_set(self) -> set[str]:
+        found = {d.strip().lower().lstrip("@") for d in self.sign_up_domains.split(",")}
+        return found - {""}
 
     def _check_publish_url(self) -> None:
         url = urlsplit(self.publish_url or "")

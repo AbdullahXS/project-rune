@@ -6,11 +6,12 @@ import {
   type Camera,
   cameras,
   cutTo,
+  longestHeard,
   type MulticamResult,
   makeMulticam,
+  placeBySound,
   shiftCamera,
   soundFrom,
-  zeroOf,
 } from "./multicam.ts";
 import type { SyncJob, SyncNews } from "./multicam.worker.ts";
 
@@ -85,16 +86,13 @@ export async function syncCameras(s: Session, ids = pickedCameras(s)): Promise<v
         if ("step" in data) view.set({ syncing: data.step });
         else resolve(data);
       };
-      w.postMessage({ files } satisfies SyncJob);
+      w.postMessage({ files, main: longestHeard(doc, clips) } satisfies SyncJob);
     });
     if (!news || stopped || "step" in news) return;
     if ("failed" in news) throw new Error(news.failed);
     const now = s.comp();
     if (ids.some((id) => !now.layers[id])) return view.set({ notice: "The clips have changed" });
-    // Where the sound says nothing, a camera stays as it lies, to be moved by hand.
-    const first = zeroOf(clips[0] as Camera);
-    const at = news.at.map((lag, i) => lag ?? zeroOf(clips[i] as Camera) - first);
-    const made = makeMulticam(s.editor.getState().doc, now, ids, at);
+    const made = makeMulticam(s.editor.getState().doc, now, ids, placeBySound(clips, news.at));
     if (made.problem) return view.set({ notice: made.problem });
     if (s.run(made.ops, "Multicam")) return;
     view.selectLayers([]);

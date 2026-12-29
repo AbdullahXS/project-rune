@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { build, createServer as viteServer } from "vite";
-import { extensionFrame, framePolicy } from "../extension-frame-plugin.ts";
+import { extensionFrame, framePolicy, permissionsPolicy } from "../extension-frame-plugin.ts";
 import type { Run } from "./extension-sandbox.host.ts";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -72,6 +72,8 @@ test.beforeAll(async () => {
   server = createServer((request, response) => {
     const path = request.url!.split("?")[0]!;
     response.setHeader("X-Content-Type-Options", "nosniff");
+    const kind = path === "/extension-frame.html" ? "other" : "app";
+    response.setHeader("Permissions-Policy", permissionsPolicy(kind));
     const file = files[path];
     if (file) {
       const [type, body, policy] = file;
@@ -190,6 +192,7 @@ addEventListener("message", async (event) => {
     document.body.append(css, style, form); form.submit();
     setTimeout(() => ok("tried"), 300);
   }));
+  await attempt("microphone", () => navigator.mediaDevices.getUserMedia({ audio: true }).then(() => "heard"));
   await attempt("popup", () => window.open(app + "/leak?popup"));
   await attempt("navigateTop", () => { top.location = app + "/leak?top"; return "moved"; });
   await attempt("noScope", () => call("api.request", { method: "GET", path: "/v1/projects" }));
@@ -214,6 +217,13 @@ const sha256 = async (text: string) => {
 test("a hostile package reaches nothing it was not given", async ({ page, context }) => {
   let popups = 0;
   context.on("page", () => popups++);
+  // The app itself may listen, for voice-over. That must not reach the package.
+  await context.grantPermissions(["microphone"]);
+  expect(
+    await page.evaluate(() =>
+      navigator.mediaDevices.getUserMedia({ audio: true }).then((heard) => heard.active),
+    ),
+  ).toBe(true);
   const html = HOSTILE.replace("APP_ORIGIN", origin);
   await run(page, { html, sha256: await sha256(html), permissions: ["jobs:read"], config: {} });
   await expect
@@ -232,6 +242,7 @@ test("a hostile package reaches nothing it was not given", async ({ page, contex
     fetch: "threw",
     xhr: "threw",
     socket: "blocked",
+    microphone: "threw",
     popup: "null",
     navigateTop: "threw",
     noScope: "missing_scope",

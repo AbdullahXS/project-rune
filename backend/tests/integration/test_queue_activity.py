@@ -144,6 +144,9 @@ async def test_production_without_smtp_says_so(people, app):
 async def test_capabilities(people):
     body = ok(await people.client().get("/capabilities"))
     assert body == {
+        "sign_ups": "open",
+        "sign_up_domains": [],
+        "deleted_keep_days": 30,
         "email": False,
         "billing": False,
         "storage": "local",

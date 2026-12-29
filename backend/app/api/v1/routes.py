@@ -10,7 +10,7 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from app.api.deps import SessionDep, SettingsDep, StorageDep
-from app.api.files import file_response, multipart_schema, read_upload
+from app.api.files import multipart_schema, read_upload, stream_attachment
 from app.api.v1.deps import Caller, require
 from app.core.errors import AppError
 from app.models import Blob, Resource
@@ -163,7 +163,7 @@ async def put_document(
 ) -> v1.V1Revision:
     """Safe to retry by nature: a stale base_revision answers 409."""
     await public_service.project_of(session, caller, project_id, "edit")
-    revision, updated_at = await project_service.put_document(
+    saved = await project_service.put_document(
         session,
         caller.user_id,
         project_id,
@@ -171,7 +171,7 @@ async def put_document(
         body.document,
         settings.max_document_bytes,
     )
-    return v1.V1Revision(revision=revision, updated_at=updated_at)
+    return v1.V1Revision(revision=saved.revision, updated_at=saved.updated_at)
 
 
 # Resources
@@ -249,6 +249,7 @@ async def create_resource(
             description="",
             license="",
             source_url="",
+            filename=filename,
         )
         return _resource(row, blob)
 
@@ -288,7 +289,7 @@ async def resource_content(
     row, blob = await resource_service.get_resource(
         session, caller.user_id, caller.org_id, resource_id
     )
-    return file_response(await storage.get(blob.storage_key), blob.mime, row.name, attachment=True)
+    return stream_attachment(storage.stream(blob.storage_key), blob.mime, row.name, blob.bytes)
 
 
 # Clients

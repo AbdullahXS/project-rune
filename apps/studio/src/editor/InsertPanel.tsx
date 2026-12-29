@@ -1,5 +1,6 @@
 /** The contents of the Insert picker: sections and parts that suit the page, searchable. */
 import { commit, createDocument, createId, type RuneDocument } from "@rune/document";
+import { generator, type VectorGenerator, vectorAsset } from "@rune/generate";
 import {
   createAssetSink,
   PATTERN_CATEGORIES,
@@ -7,9 +8,12 @@ import {
   type PatternDefinition,
 } from "@rune/patterns";
 import { BLOCKS, type BlockDefinition } from "@rune/patterns/blocks";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import { type KeyboardEvent, Suspense, useMemo, useState } from "react";
+import { openCreate } from "../create/state.ts";
+import { Region } from "../engine/Region.tsx";
+import { entriesOf } from "../entries/index.ts";
 import { FrameThumb } from "../features/projects/FrameThumb.tsx";
-import { workspaceOf } from "../workspaces/registry.ts";
+import { type WorkspaceId, workspaceOf } from "../workspaces/registry.ts";
 import { setupOf, type InsertTab as Tab } from "../workspaces/setup.ts";
 import { blockPreview, insertBlock, insertPattern } from "./insert-pattern.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
@@ -54,6 +58,28 @@ function sectionPreview(dna: RuneDocument["dna"], pattern: PatternDefinition): R
   const result = commit(
     doc,
     [...assets.operations(), { type: "node.insert", params: { parentId: page.rootId, node } }],
+    { actor: "user", ids: createId },
+  );
+  return result.ok ? result.doc : doc;
+}
+
+/** A code for cameras in the colours it will first have. */
+function codePreview(dna: RuneDocument["dna"]): RuneDocument {
+  const doc = createDocument({ name: "Preview", dna });
+  const { rootId } = doc.pages[doc.pageOrder[0] as string]!;
+  const asset = vectorAsset(generator("qr-code") as VectorGenerator, { seed: 1 });
+  const node = {
+    type: "vector" as const,
+    name: "QR code",
+    props: { assetId: asset.id },
+    style: { base: { width: 320, height: 320 } },
+  };
+  const result = commit(
+    doc,
+    [
+      { type: "asset.add", params: { asset } },
+      { type: "node.insert", params: { parentId: rootId, node } },
+    ],
     { actor: "user", ids: createId },
   );
   return result.ok ? result.doc : doc;
@@ -104,10 +130,16 @@ export default function InsertPanel({
   const labelOf = (t: Tab) => (t === "work" ? workspace.label : TAB_LABEL[t]);
   const onArtboard = useEditor((s) => Boolean(s.doc.pages[s.activePageId]?.artboard));
   // Whole sections belong to pages that flow; everything else can be used anywhere.
+  const parts = BLOCKS.some((b) => b.suits.includes(workspace.id));
   const tabs = [...new Set<Tab>([...first, "ui", "graphic", "sections"])].filter(
-    (t) => t !== "sections" || !onArtboard,
+    (t) => (t !== "sections" || !onArtboard) && (t !== "work" || parts),
   );
   const [tab, setTab] = useState<Tab>(start && tabs.includes(start) ? start : (tabs[0] as Tab));
+  const libraries = entriesOf("insert").filter(
+    (l) => l.suits?.(workspace.id as WorkspaceId) ?? true,
+  );
+  const [libraryId, setLibraryId] = useState<string | null>(null);
+  const library = libraries.find((l) => l.id === libraryId);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -132,12 +164,24 @@ export default function InsertPanel({
       preview: (d: RuneDocument["dna"]) => blockPreview(d, b),
       insert: () => insertBlock(store, b),
     }));
+    // Its words are asked for first: a code that leads nowhere is of no use on a page.
+    const code: Entry = {
+      id: "qr-code",
+      name: "QR code",
+      category: "Codes",
+      text: "QR code scan camera link address wifi",
+      preview: codePreview,
+      insert: () => {
+        openCreate(store, null, "qr-code");
+        return { ok: true };
+      },
+    };
     const suits = (b: BlockDefinition) => b.suits.includes(workspace.id);
     return {
       work: parts.filter((p) => suits(p.block)),
       sections,
       ui: parts.filter((p) => p.block.group === "ui"),
-      graphic: parts.filter((p) => p.block.group === "graphic"),
+      graphic: [...parts.filter((p) => p.block.group === "graphic"), code],
     } satisfies Record<Tab, Entry[]>;
   }, [store, workspace.id]);
 
@@ -153,15 +197,16 @@ export default function InsertPanel({
   return (
     <div className="insert-panel">
       <div className="insert-source">
-        {tabs.length > 1 ? (
+        {tabs.length + libraries.length > 1 ? (
           <fieldset>
             <legend className="sr-only">Library</legend>
             {tabs.map((t) => (
               <button
                 key={t}
                 type="button"
-                aria-pressed={t === tab}
+                aria-pressed={t === tab && !library}
                 onClick={() => {
+                  setLibraryId(null);
                   setTab(t);
                   setCategory("");
                 }}
@@ -169,21 +214,36 @@ export default function InsertPanel({
                 {labelOf(t)}
               </button>
             ))}
+            {libraries.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                aria-pressed={l === library}
+                onClick={() => {
+                  setLibraryId(l.id);
+                  setProblem(null);
+                }}
+              >
+                {l.label}
+              </button>
+            ))}
           </fieldset>
         ) : null}
-        <fieldset className="insert-categories">
-          <legend className="sr-only">Category</legend>
-          {["", ...categories].map((c) => (
-            <button
-              key={c || "all"}
-              type="button"
-              aria-pressed={category === c}
-              onClick={() => setCategory(c)}
-            >
-              {c || "All"}
-            </button>
-          ))}
-        </fieldset>
+        {library ? null : (
+          <fieldset className="insert-categories">
+            <legend className="sr-only">Category</legend>
+            {["", ...categories].map((c) => (
+              <button
+                key={c || "all"}
+                type="button"
+                aria-pressed={category === c}
+                onClick={() => setCategory(c)}
+              >
+                {c || "All"}
+              </button>
+            ))}
+          </fieldset>
+        )}
       </div>
       <div className="insert-main">
         <input
@@ -201,7 +261,13 @@ export default function InsertPanel({
             {problem}
           </p>
         ) : null}
-        {shown.length === 0 ? (
+        {library ? (
+          <Region key={library.id} name={library.label}>
+            <Suspense fallback={<p className="insert-empty">Loading…</p>}>
+              <library.Component query={query.trim()} onDone={onDone} />
+            </Suspense>
+          </Region>
+        ) : shown.length === 0 ? (
           <p className="insert-empty">No matches</p>
         ) : (
           <div className="insert-grid" role="menu" aria-label={labelOf(tab)} onKeyDown={moveFocus}>

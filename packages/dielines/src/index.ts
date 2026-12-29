@@ -9,5 +9,14 @@ export {
   type Size,
   type Values,
 } from "./kinds.ts";
-export { type Copy, footprint, grid, type Nest, nest, SHEETS, type Sheet } from "./nest.ts";
+export {
+  type Copy,
+  footprint,
+  grid,
+  leastSheet,
+  type Nest,
+  nest,
+  SHEETS,
+  type Sheet,
+} from "./nest.ts";
 export { flat, lengthOf, type Point } from "./shape.ts";

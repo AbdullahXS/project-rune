@@ -578,6 +578,28 @@ const widest = (doc: RuneDocument, box: Box) => {
   return Math.max(...box.text!.content.split("\n").map((line) => textWidth(line, metrics)));
 };
 
+/** What every text of a page had before the style: the same for each pairing that is tried. */
+interface Room {
+  id: string;
+  fixed: boolean;
+  boxes: ReadonlyMap<string, Box>;
+  /** Texts that collided, spilled or crossed artwork already. */
+  troubled: ReadonlySet<string>;
+}
+
+const roomOf = (doc: RuneDocument, id: string): Room => {
+  const m = measure(doc, id);
+  return {
+    id,
+    fixed: Boolean(doc.pages[id]?.artboard),
+    boxes: new Map(m.boxes.map((b) => [b.id, b])),
+    troubled: new Set([
+      ...crossings(doc, m).map((c) => c.box.id),
+      ...overflowing(m, true).map((b) => b.id),
+    ]),
+  };
+};
+
 /**
  * Makes every text fit the room it had before: no more lines, no taller, no wider, and nothing
  * newly lying across artwork. Size gives way first, then tracking.
@@ -585,20 +607,8 @@ const widest = (doc: RuneDocument, box: Box) => {
 function fitText(
   original: RuneDocument,
   styled: RuneDocument,
-  pageIds: readonly string[],
+  before: readonly Room[],
 ): { doc: RuneDocument; operations: Operation[] } {
-  const before = pageIds.map((id) => {
-    const m = measure(original, id);
-    return {
-      id,
-      fixed: Boolean(original.pages[id]?.artboard),
-      boxes: new Map(m.boxes.map((b) => [b.id, b])),
-      troubled: new Set([
-        ...crossings(original, m).map((c) => c.box.id),
-        ...overflowing(m, true).map((b) => b.id),
-      ]),
-    };
-  });
   let doc = styled;
   const operations: Operation[] = [];
   for (let round = 0; round < 24; round++) {
@@ -627,7 +637,8 @@ function fitText(
         if (!grew && !fresh.has(box.id)) continue;
         const metrics = textMetrics(doc, box.node, box.style);
         // Never below two thirds of what it was: past that the next pairing is the better answer.
-        const floor = old.text.size * 0.66;
+        // One line that would run out of its box goes further, as no pairing may be narrow enough.
+        const floor = old.text.size * (box.text.spills && !old.text.spills ? 0.5 : 0.66);
         const size = Math.max(floor, Math.round(metrics.size * 0.94 * 10) / 10);
         const next: StyleProps =
           size < metrics.size
@@ -828,6 +839,7 @@ export function applyStyle(doc: RuneDocument, request: StyleRequest): StyleResul
   );
 
   const before = collisions(doc, pageIds);
+  const rooms = pageIds.map((id) => roomOf(doc, id));
   // Ease off size, spacing, tracking and capitals until nothing new collides.
   const steps: Strength[] = [
     { type: style.type, space: style.space, upper: true, tracking: 1 },
@@ -841,7 +853,7 @@ export function applyStyle(doc: RuneDocument, request: StyleRequest): StyleResul
     for (const pairingId of pairings) {
       const operations = build(doc, style, pageIds, colors, pairingId, radius, strength);
       const styled = apply(doc, operations);
-      const fitted = fitText(doc, styled, pageIds);
+      const fitted = fitText(doc, styled, rooms);
       const fixes = readableText(fitted.doc, pageIds);
       const readable = apply(fitted.doc, fixes);
       const extra = ornaments(readable, style, pageIds);

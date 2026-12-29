@@ -1,5 +1,6 @@
 import type { RuneDocument } from "@rune/document";
 import { useEffect, useMemo, useState } from "react";
+import { usePictureUrls } from "../../create/pictures.ts";
 import { reportError } from "../../engine/errors.ts";
 import { frameHtml, frameSize } from "./doc-html.ts";
 import { useSeen } from "./use-seen.ts";
@@ -11,7 +12,7 @@ import { useSeen } from "./use-seen.ts";
 export function FrameThumb({
   doc,
   pageId,
-  assetUrl,
+  assetUrl: given,
   className = "",
   title = "Preview",
 }: {
@@ -23,6 +24,8 @@ export function FrameThumb({
 }) {
   const [ref, seen] = useSeen<HTMLSpanElement>();
   const [box, setBox] = useState({ width: 0, height: 0 });
+  const bundled = usePictureUrls(doc, seen && !given);
+  const assetUrl = given ?? bundled;
   const size = frameSize(doc, pageId);
   useEffect(() => {
     const el = ref.current;

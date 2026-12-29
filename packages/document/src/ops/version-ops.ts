@@ -1,12 +1,12 @@
 import { current, isDraft } from "immer";
 import { z } from "zod";
 import { tidyFlows } from "../editorial/flows.ts";
-import { checkIntegrity } from "../integrity.ts";
 import { loadDocument } from "../migrate.ts";
 import type { RuneDocument } from "../schema/document.ts";
 import type { RuneNode } from "../schema/nodes.ts";
 import { NodeIdSchema, PageIdSchema } from "../schema/primitives.ts";
 import { parseTokenPath, visitTokenRefs } from "../tokens.ts";
+import { validateDocument } from "../validate.ts";
 import {
   asDoc,
   type DocDraft,
@@ -19,6 +19,7 @@ import {
 } from "./core.ts";
 import { tidyParents } from "./editorial-ops.ts";
 import { bringVariables, dropOverlay } from "./interaction-ops.ts";
+import { bringWords } from "./language-ops.ts";
 
 type Entries = Record<string, unknown>;
 
@@ -52,7 +53,8 @@ function restoreAll(draft: DocDraft, from: RuneDocument): void {
     draft.components ??= {};
     become(draft.components, from.components);
   } else delete draft.components;
-  for (const key of ["componentSets", "modeGroups", "variables"] as const) {
+  const records = ["componentSets", "modeGroups", "variables", "compositions", "scenes"] as const;
+  for (const key of records) {
     const then = from[key];
     if (!then) delete draft[key];
     else {
@@ -60,7 +62,7 @@ function restoreAll(draft: DocDraft, from: RuneDocument): void {
       become(draft[key] as Entries, then);
     }
   }
-  for (const key of ["flows", "data"] as const) {
+  for (const key of ["flows", "data", "languages"] as const) {
     if (!from[key]) delete draft[key];
     else if (!same(draft[key], from[key])) Object.assign(draft, { [key]: plainCopy(from[key]) });
   }
@@ -134,6 +136,7 @@ function bringTree(draft: DocDraft, from: RuneDocument, rootId: string, ctx: OpC
   });
   bringNeeds(draft, from, nodes);
   bringVariables(draft, from, nodes);
+  bringWords(draft, from, new Map(ids.map((id) => [id, nameOf(id)])));
 }
 
 function restoreNode(draft: DocDraft, from: RuneDocument, nodeId: string, ctx: OpContext): void {
@@ -204,14 +207,17 @@ export const versionRestore = defineOp({
   actors: ["user", "system"],
   apply(draft, p, ctx) {
     const loaded = loadDocument(p.document);
-    if (!loaded.ok)
-      throw new OpError("INVALID_PARAMS", `This version is damaged: ${loaded.message}`);
+    if (!loaded.ok) {
+      const why = loaded.reason === "too-new" ? "" : "This version is damaged: ";
+      throw new OpError("INVALID_PARAMS", `${why}${loaded.message}`);
+    }
     if (p.nodeId) restoreNode(draft, loaded.doc, p.nodeId, ctx);
     else if (p.pageId) restorePage(draft, loaded.doc, p.pageId, ctx);
     else return restoreAll(draft, loaded.doc);
     tidyFlows(draft);
     tidyParents(draft);
-    const issue = checkIntegrity(plainCopy(asDoc(draft)))[0];
+    const checked = validateDocument(plainCopy(asDoc(draft)));
+    const issue = checked.ok ? undefined : checked.issues[0];
     if (issue) throw new OpError("INVALID_RESULT", issue.message, issue.path);
   },
 });

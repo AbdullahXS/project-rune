@@ -4,6 +4,13 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 export const givesUp = (ev: KeyboardEvent) =>
   ev.key === "Escape" || ((ev.ctrlKey || ev.metaKey) && /^[zy]$/i.test(ev.key));
 
+/**
+ * Whether a drag shall not snap: Control, or Command on Apple's devices. The Windows key is no such
+ * key: it belongs to the system and may be down by accident.
+ */
+export const isFree = (ev: { ctrlKey: boolean; metaKey: boolean }) =>
+  ev.ctrlKey || (ev.metaKey && /Mac|iP(hone|ad|od)/.test(navigator.platform));
+
 /** One pointer drag: moves, release, and the keys above to give it up. */
 export function drag(
   e: ReactPointerEvent | PointerEvent,

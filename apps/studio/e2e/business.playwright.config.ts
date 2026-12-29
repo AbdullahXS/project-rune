@@ -5,6 +5,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
+import { APP_PORT, BACKEND_PORT } from "./business-ports.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const studio = fileURLToPath(new URL("..", import.meta.url));
@@ -17,17 +18,16 @@ process.env.RUNE_BUSINESS_E2E = "1";
 /** The backend and the app pointed at it, also used by the main config. */
 export const businessServers = [
   {
-    command: `${python} 8031`,
-    url: "http://127.0.0.1:8031/capabilities",
+    command: `${python} ${BACKEND_PORT}`,
+    url: `http://127.0.0.1:${BACKEND_PORT}/capabilities`,
     cwd: studio,
     reuseExistingServer: false,
     timeout: 180_000,
     stdout: "pipe" as const,
   },
   {
-    command:
-      "pnpm exec vite --config e2e/business.vite.config.ts --host 127.0.0.1 --port 5195 --strictPort --bypass-lock",
-    url: "http://127.0.0.1:5195",
+    command: `pnpm exec vite --config e2e/business.vite.config.ts --host 127.0.0.1 --port ${APP_PORT} --strictPort --bypass-lock`,
+    url: `http://127.0.0.1:${APP_PORT}`,
     cwd: studio,
     reuseExistingServer: false,
     timeout: 60_000,
@@ -46,7 +46,7 @@ export default defineConfig({
   globalTeardown: "./business.teardown.ts",
   use: {
     ...devices["Desktop Chrome"],
-    baseURL: "http://127.0.0.1:5195",
+    baseURL: `http://127.0.0.1:${APP_PORT}`,
     viewport: { width: 1440, height: 900 },
     acceptDownloads: true,
     trace: "retain-on-failure",

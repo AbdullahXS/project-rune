@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: min(74vh, 720px);
+  max-height: min(74dvh, 720px);
 }
 /* The footer stays put; what is above it scrolls. */
 .xp-body {
@@ -138,6 +138,15 @@
   border-radius: var(--radius);
   background: var(--fill);
 }
+.xp-inks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .xp-number {
   width: 84px;
 }
@@ -238,7 +247,7 @@
   min-width: 0;
 }
 .xp-list {
-  max-height: 46vh;
+  max-height: 46dvh;
   overflow: auto;
   padding: 2px;
 }

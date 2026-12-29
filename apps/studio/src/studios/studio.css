@@ -183,7 +183,7 @@
 /* The table of a chart. */
 .st-grid {
   overflow: auto;
-  max-height: 46vh;
+  max-height: 46dvh;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
 }
@@ -254,6 +254,6 @@
   }
   .st-stage {
     order: -1;
-    height: 50vh;
+    height: 50dvh;
   }
 }

@@ -5,17 +5,19 @@
  * with them; only free elements without a pin are placed and scaled by proportion.
  */
 import { current } from "immer";
-import { releaseBoxes } from "./editorial/flows.ts";
-import type { DocDraft, OpContext } from "./ops/core.ts";
+import { releaseBoxes, tidyFlows } from "./editorial/flows.ts";
+import { assertValidNode, type DocDraft, type OpContext, OpError, plainCopy } from "./ops/core.ts";
 import type { Page, RuneDocument } from "./schema/document.ts";
 import type { RuneNode } from "./schema/nodes.ts";
 import type { PageSize } from "./schema/sizes.ts";
+import type { StyleProps } from "./schema/style.ts";
 import { resolveToken } from "./tokens.ts";
 
 type Values = Record<string, unknown>;
 
 /** Style properties that only make sense together: one exception covers them all. */
 const PLACE = ["position", "left", "top", "right", "bottom", "width", "height", "pin"];
+const PLACED = "style.base.place";
 const FIELDS = [
   "name",
   "hidden",
@@ -27,6 +29,8 @@ const FIELDS = [
   "interactions",
   "bind",
   "rules",
+  "stays",
+  "fills",
 ] as const;
 const LENGTHS =
   /^(gap|rowGap|columnGap|padding|margin|borderRadius$|border.*Width|minWidth|minHeight|maxWidth|maxHeight)/;
@@ -37,6 +41,13 @@ export interface SizeFit {
 }
 
 const round = (n: number) => Math.round(n);
+const within = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+/** The largest length and border width a style can have. */
+const MOST = 10000;
+const MOST_BORDER = 64;
+/** A length in another size: what can be seen stays visible, and nothing leaves the limits. */
+const scaled = (n: number, k: number, most = MOST) =>
+  within(round(n * k), n > 0 ? Math.min(n, 1) : -most, most);
 
 /** The base style of a master element as it starts out in another size. */
 function fitStyle(node: RuneNode, depth: number, fit: SizeFit, doc: RuneDocument): Values {
@@ -57,8 +68,8 @@ function fitStyle(node: RuneNode, depth: number, fit: SizeFit, doc: RuneDocument
     // What covers the page goes on covering it; drawings otherwise keep their shape.
     const fullX = w !== undefined && w >= fit.from.width * 0.95;
     const fullY = h !== undefined && h >= fit.from.height * 0.95;
-    const nextW = w === undefined ? undefined : round(w * (fullX || !art ? (fullX ? sx : s) : s));
-    const nextH = h === undefined ? undefined : round(h * (fullY || !art ? (fullY ? sy : s) : s));
+    const nextW = w === undefined ? undefined : scaled(w, fullX ? sx : s);
+    const nextH = h === undefined ? undefined : scaled(h, fullY ? sy : s);
     if (base.position === "absolute") {
       // On the page itself the centre keeps its share; deeper down everything shrinks alike.
       const onPage = depth <= 2;
@@ -66,10 +77,8 @@ function fitStyle(node: RuneNode, depth: number, fit: SizeFit, doc: RuneDocument
         const at = num(key);
         if (at === undefined) return;
         const k = !onPage ? s : key === "left" ? sx : sy;
-        base[key] =
-          own === undefined || next === undefined
-            ? round(at * k)
-            : round((at + own / 2) * k - next / 2);
+        const to = own === undefined || next === undefined ? at * k : (at + own / 2) * k - next / 2;
+        base[key] = within(round(to), -MOST, MOST);
       };
       place("left", w, nextW);
       place("top", h, nextH);
@@ -80,7 +89,12 @@ function fitStyle(node: RuneNode, depth: number, fit: SizeFit, doc: RuneDocument
   for (const key of Object.keys(base)) {
     const v = num(key);
     if (v !== undefined && LENGTHS.test(key)) {
-      base[key] = key === "borderRadius" && v >= 999 ? v : round(v * s);
+      if (key === "borderRadius" && v >= 999) continue;
+      base[key] = scaled(
+        v,
+        s,
+        key.startsWith("border") && key !== "borderRadius" ? MOST_BORDER : MOST,
+      );
     }
   }
   const ref = base.textStyle as { token?: string } | undefined;
@@ -90,11 +104,9 @@ function fitStyle(node: RuneNode, depth: number, fit: SizeFit, doc: RuneDocument
   const type = num("fontSize") ?? styled;
   if (type !== undefined) {
     const range = node.rules?.size;
-    // A derived size stays inside what the rules allow.
-    const next = Math.min(
-      range?.max ?? 400,
-      Math.max(range?.min ?? 6, Math.round(type * s * 10) / 10),
-    );
+    // A derived size stays inside what the rules allow, and what a style can hold.
+    const wished = within(Math.round(type * s * 10) / 10, range?.min ?? 6, range?.max ?? 400);
+    const next = within(wished, 6, 400);
     if (num("fontSize") !== undefined || next !== type) base.fontSize = next;
   }
   return base;
@@ -168,13 +180,17 @@ const fitOf = (master: Page, page: Page): SizeFit => ({
   to: page.artboard!,
 });
 
-/** Writes the values of `want` that `node` does not own. */
-function write(node: RuneNode, want: RuneNode, owned: ReadonlySet<string>): void {
-  const have = valuesOf(node);
+/** Writes the values of `want` that the element does not own. False when there were none. */
+function write(draft: DocDraft, old: RuneNode, want: RuneNode, owned: ReadonlySet<string>) {
+  const have = valuesOf(old);
   const wanted = valuesOf(want);
+  const keys = [...new Set([...have.keys(), ...wanted.keys()])].filter(
+    (key) => !owned.has(key) && !sameValue(have.get(key), wanted.get(key)),
+  );
+  if (keys.length === 0) return false;
+  const node = draft.nodes[old.id] as RuneNode;
   const record = node as unknown as Values;
-  for (const key of new Set([...have.keys(), ...wanted.keys()])) {
-    if (owned.has(key) || sameValue(have.get(key), wanted.get(key))) continue;
+  for (const key of keys) {
     const value = structuredClone(wanted.get(key));
     const [group, a, b] = key.split(".");
     if (group === "props") {
@@ -194,6 +210,7 @@ function write(node: RuneNode, want: RuneNode, owned: ReadonlySet<string>): void
     } else if (value === undefined) delete record[key];
     else record[key] = value;
   }
+  return true;
 }
 
 /** Notes what this transaction changed in a size itself: those are its exceptions from now on. */
@@ -263,8 +280,47 @@ function dropSubtree(draft: DocDraft, id: string): void {
   for (const each of ids) delete draft.nodes[each];
 }
 
+/**
+ * The place an element has to have in the container `to` to stay where it stood on the page in
+ * `from`, as that was before. Null where the layout decides the place and not the element.
+ */
+function moved(draft: DocDraft, was: RuneDocument, base: StyleProps, from: string, to: string) {
+  const up = (nodes: Record<string, RuneNode>, start: string) => {
+    const out: RuneNode[] = [];
+    for (let n = nodes[start]; n; n = nodes[n.parentId ?? ""]) out.push(n);
+    return out;
+  };
+  const old = up(was.nodes, from);
+  const next = up(draft.nodes as Record<string, RuneNode>, to);
+  const at = { left: 0, top: 0 };
+  const add = (style: StyleProps, sign: number) => {
+    const { position, pin, left, top } = style;
+    if (position !== "absolute" || pin || typeof left !== "number" || typeof top !== "number") {
+      return false;
+    }
+    at.left += left * sign;
+    at.top += top * sign;
+    return true;
+  };
+  // Containers that hold both make no difference.
+  const only = (chain: RuneNode[], other: RuneNode[]) =>
+    chain.filter((n) => !other.some((o) => o.id === n.id)).map((n) => n.style.base);
+  const free =
+    add(base, 1) &&
+    only(old, next).every((b) => add(b, 1)) &&
+    only(next, old).every((b) => add(b, -1));
+  const place = (n: number) => within(Math.round(n * 100) / 100, -MOST, MOST);
+  return free ? { position: "absolute", left: place(at.left), top: place(at.top) } : null;
+}
+
 /** Moves the elements that go on out of a container that is about to go, to where it stood. */
-function keepInside(draft: DocDraft, id: string, keep: ReadonlySet<string>): void {
+function keepInside(
+  draft: DocDraft,
+  was: RuneDocument,
+  size: PageSize,
+  id: string,
+  keep: ReadonlySet<string>,
+): void {
   const container = draft.nodes[id];
   const parent = container?.parentId ? draft.nodes[container.parentId] : undefined;
   if (!container || !parent) return;
@@ -283,15 +339,76 @@ function keepInside(draft: DocDraft, id: string, keep: ReadonlySet<string>): voi
     if (stay.length !== node.children.length) node.children = stay;
   };
   visit(id);
-  for (const child of out) draft.nodes[child]!.parentId = parent.id;
+  for (const child of out) {
+    const node = draft.nodes[child]!;
+    const from = node.parentId!;
+    const byHand = size.own?.[from]?.includes(PLACED) && !size.own[child]?.includes(PLACED);
+    // What stood where its container was put by hand goes on standing there.
+    const place = moved(draft, was, node.style.base, from, parent.id);
+    if (place) Object.assign(node.style.base, place);
+    if (place && byHand) size.own![child] = [...(size.own![child] ?? []), PLACED];
+    node.parentId = parent.id;
+  }
   parent.children.splice(parent.children.indexOf(id), 0, ...out);
 }
 
-/** Makes one size agree with its master again, keeping its exceptions and its own elements. */
-function follow(draft: DocDraft, pageId: string, ctx: OpContext): void {
+/** New elements of the master that stand where another went, like the instance of a component. */
+function heirs(before: RuneDocument, now: RuneDocument, inMaster: ReadonlyMap<string, number>) {
+  const out = new Map<string, string>();
+  for (const id of inMaster.keys()) {
+    const was = before.nodes[id]?.children;
+    const is = now.nodes[id]!.children;
+    if (!was || was === is || was.length !== is.length) continue;
+    for (const [i, old] of was.entries()) {
+      if (!inMaster.has(old) && !before.nodes[is[i]!]) out.set(is[i]!, old);
+    }
+  }
+  return out;
+}
+
+/** Whether `id` is `outer` or stands inside it. */
+function holds(draft: DocDraft, outer: string, id: string): boolean {
+  for (let at: string | null = id; at; at = draft.nodes[at]?.parentId ?? null) {
+    if (at === outer) return true;
+  }
+  return false;
+}
+
+/** What follows must be as sound as what is entered, or the project could not be opened again. */
+function assertSound(draft: DocDraft, pageId: string, changed: ReadonlySet<string>): void {
+  const page = draft.pages[pageId]!;
+  const refuse = (why: string) => {
+    throw new OpError("RULE", `${page.name}: ${why}`, `pages.${pageId}`);
+  };
+  for (const id of changed) {
+    try {
+      if (draft.nodes[id]) assertValidNode(draft, draft.nodes[id]!);
+    } catch (error) {
+      if (!(error instanceof OpError)) throw error;
+      refuse(error.message);
+    }
+  }
+  if (![...changed].some((id) => draft.nodes[id]?.anchor !== undefined)) return;
   const now = current(draft) as RuneDocument;
+  const anchors = new Set<string>();
+  for (const id of walk(now, page.rootId).keys()) {
+    const { anchor } = now.nodes[id]!;
+    if (anchor !== undefined && anchors.has(anchor)) refuse(`Anchor "${anchor}" is used twice`);
+    if (anchor !== undefined) anchors.add(anchor);
+  }
+}
+
+/** Makes one size agree with its master again, keeping its exceptions and its own elements. */
+function follow(
+  before: RuneDocument,
+  now: RuneDocument,
+  draft: DocDraft,
+  pageId: string,
+  ctx: OpContext,
+): void {
   const page = now.pages[pageId]!;
   const size = draft.pages[pageId]!.size as PageSize;
+  const had = plainCopy(size);
   const master = now.pages[size.of]!;
   const fit = fitOf(master, page);
   const inMaster = walk(now, master.rootId);
@@ -312,9 +429,10 @@ function follow(draft: DocDraft, pageId: string, ctx: OpContext): void {
   for (const [m, f] of Object.entries({ ...links })) {
     if (inMaster.has(m) && !left.has(m)) continue;
     delete links[m];
-    if (size.own) delete size.own[f];
     keepInside(
       draft,
+      now,
+      size,
       f,
       new Set(
         Object.keys(links)
@@ -322,6 +440,7 @@ function follow(draft: DocDraft, pageId: string, ctx: OpContext): void {
           .map((id) => links[id]!),
       ),
     );
+    if (size.own) delete size.own[f];
     const tree = draft.nodes[f] ? walk(current(draft) as RuneDocument, f) : new Map();
     const linked = new Set(Object.values(current(draft).pages[pageId]!.size!.links));
     // Something added only here keeps its container.
@@ -337,43 +456,70 @@ function follow(draft: DocDraft, pageId: string, ctx: OpContext): void {
     links[m] = ctx.ids("n");
     made.add(m);
   }
-  const plain = { ...current(draft).pages[pageId]!.size!.links };
+  // Read from plain copies: a draft is slow to look through.
+  const { links: plain, own } = plainCopy(size);
+  const here = Object.keys(had.links).every((m) => plain[m] === had.links[m])
+    ? now
+    : (current(draft) as RuneDocument);
+  const heirOf = heirs(before, now, inMaster);
+  const changed = new Set<string>();
   for (const m of wanted) {
     const source = now.nodes[m]!;
-    const f = links[m]!;
+    const f = plain[m]!;
     const want = derived(source, inMaster.get(m)!, fit, now, plain);
-    const parentId = source.parentId && m !== master.rootId ? links[source.parentId]! : null;
+    const parentId = source.parentId && m !== master.rootId ? plain[source.parentId]! : null;
     if (made.has(m)) {
       draft.nodes[f] = { ...structuredClone(want), id: f, parentId, children: [] } as RuneNode;
       if (parentId) draft.nodes[parentId]!.children.push(f);
+      changed.add(f).add(parentId ?? f);
+      // It takes over the place that was given by hand to the one it stands for.
+      const went = had.links[heirOf.get(m) ?? ""] ?? "";
+      const old = had.own?.[went]?.includes(PLACED) ? now.nodes[went] : undefined;
+      const place =
+        old?.parentId && parentId && moved(draft, now, old.style.base, old.parentId, parentId);
+      if (place) {
+        Object.assign(draft.nodes[f]!.style.base, place);
+        size.own ??= {};
+        size.own[f] = [PLACED];
+      }
       continue;
     }
-    if (ctx.actor === "ai" && draft.nodes[f]!.locked) continue;
-    const owned = new Set(size.own?.[f] ?? []);
-    write(draft.nodes[f] as RuneNode, want, owned);
-    const node = draft.nodes[f]!;
-    if (parentId && node.parentId !== parentId && !owned.has("place")) {
+    const node = here.nodes[f]!;
+    if (ctx.actor === "ai" && node.locked) continue;
+    const owned = new Set(own?.[f] ?? []);
+    if (write(draft, node, want, owned)) changed.add(f);
+    if (
+      parentId &&
+      node.parentId !== parentId &&
+      !owned.has("place") &&
+      !holds(draft, f, parentId)
+    ) {
+      const place =
+        owned.has(PLACED) && moved(draft, now, node.style.base, node.parentId!, parentId);
+      if (place) Object.assign(draft.nodes[f]!.style.base, place);
       const old = draft.nodes[node.parentId!];
       if (old) old.children = old.children.filter((c) => c !== f);
       draft.nodes[parentId]!.children.push(f);
-      node.parentId = parentId;
+      draft.nodes[f]!.parentId = parentId;
+      changed.add(parentId);
     }
   }
 
   // Order as in the master; elements of this size alone keep their places.
   for (const m of wanted) {
-    const f = links[m]!;
-    if (size.own?.[f]?.includes("order")) continue;
-    const node = draft.nodes[f]!;
-    const order = now.nodes[m]!.children.map((c) => links[c]).filter(
-      (c): c is string => c !== undefined && node.children.includes(c),
-    );
+    const f = plain[m]!;
+    const source = now.nodes[m]!.children;
+    if (source.length < 2 || own?.[f]?.includes("order")) continue;
+    const children = [...draft.nodes[f]!.children];
+    const inside = new Set(children);
+    const order = source.map((c) => plain[c]).filter((c) => c !== undefined && inside.has(c));
     const linked = new Set(order);
     let at = 0;
-    const next = node.children.map((c) => (linked.has(c) ? order[at++]! : c));
-    if (next.join() !== node.children.join()) node.children = next;
+    const next = children.map((c) => (linked.has(c) ? order[at++]! : c));
+    if (next.join() !== children.join()) draft.nodes[f]!.children = next;
   }
   if (size.own && Object.keys(size.own).length === 0) delete size.own;
+  if (changed.size > 0) assertSound(draft, pageId, changed);
 }
 
 /** Run at the end of every transaction, so that no edit can leave a size behind. */
@@ -386,9 +532,9 @@ export function followSizes(before: RuneDocument, draft: DocDraft, ctx: OpContex
     // Without its master (or a size to follow) a page simply stands on its own.
     if (!master?.artboard || master.size || !page.artboard) delete page.size;
   }
+  let now = current(draft) as RuneDocument;
   for (const id of ids) {
-    if (!draft.pages[id]?.size) continue;
-    const now = current(draft) as RuneDocument;
+    if (!now.pages[id]?.size) continue;
     const page = now.pages[id]!;
     const master = now.pages[page.size!.of]!;
     const touched =
@@ -400,7 +546,12 @@ export function followSizes(before: RuneDocument, draft: DocDraft, ctx: OpContex
       Object.values(page.size!.links).some((n) => !now.nodes[n]);
     if (!touched) continue;
     noteOwn(before, now, draft, id);
-    follow(draft, id, ctx);
+    follow(before, now, draft, id, ctx);
+    if (!draft.flows) continue;
+    // A box that the master filled cannot go on in a linked table.
+    tidyFlows(draft as RuneDocument);
+    // Linked text may have moved on to a box of another size.
+    now = current(draft) as RuneDocument;
   }
 }
 
@@ -421,6 +572,13 @@ export function sizeExceptions(doc: RuneDocument, pageId: string): SizeException
     ...(size.removed ?? []).map((nodeId) => ({ nodeId, key: null })),
   ];
 }
+
+/** The elements of other sizes that take this value from the master's element. */
+export const followersOf = (doc: RuneDocument, nodeId: string, key: string): string[] =>
+  Object.values(doc.pages).flatMap(({ size }) => {
+    const id = size?.links[nodeId];
+    return id && !size?.own?.[id]?.includes(key) ? [id] : [];
+  });
 
 /** The master of a set of sizes first, then its other sizes in page order. */
 export function sizeSet(doc: RuneDocument, pageId: string): string[] {

@@ -12,13 +12,15 @@ from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import resources as resource_repo
 from app.repositories.resources import Filters, Scope
-from app.services import access, asset_service
+from app.services import access, asset_service, keeping, media
 from app.services.access import OrgContext
 from app.services.activity_service import record_activity
 from app.services.pagination import decode_cursor, page
 from app.storage import Storage
 
 MAX_FOLDER_DEPTH = 10
+# A `.rune` file is one of these; which one, only the person who shares it can say.
+RUNE_KINDS = ("template", "part", "kit")
 
 
 async def _scope(session: AsyncSession, ctx: OrgContext) -> Scope:
@@ -69,7 +71,7 @@ async def create_resource(
     storage: Storage,
     user_id: uuid.UUID,
     org_id: uuid.UUID,
-    data: bytes,
+    data: bytes | media.ProcessedFile,
     *,
     name: str,
     workspace_id: uuid.UUID | None,
@@ -78,6 +80,9 @@ async def create_resource(
     description: str,
     license: str,
     source_url: str,
+    kind: str | None = None,
+    seconds: float | None = None,
+    filename: str = "",
 ) -> tuple[Resource, Blob, list[uuid.UUID]]:
     """Returns the resource, its blob and the visible resources with identical bytes."""
     ctx = await access.authorize_org(session, user_id, org_id)
@@ -86,7 +91,13 @@ async def create_resource(
         workspace_id = workspace_id or folder.workspace_id
         _folder_must_match(folder, workspace_id)
     await access.authorize_library(session, ctx, workspace_id, "edit")
-    file = await asset_service.process_upload(data)
+    file = (
+        data
+        if isinstance(data, media.ProcessedFile)
+        else await asset_service.process_upload(data, filename=filename, library=True)
+    )
+    if kind is not None and file.kind not in RUNE_KINDS:
+        raise AppError(422, "wrong_kind", "Only a .rune file can be a template, part or kit")
     blob = await asset_service.store_blob(session, storage, file, org_id=org_id, user_id=None)
     scope = await _scope(session, ctx)
     twins = await resource_repo.search(session, scope, Filters(blob_ids=(blob.id,)), 50)
@@ -98,7 +109,8 @@ async def create_resource(
             folder_id=folder_id,
             blob_id=blob.id,
             name=name,
-            kind=file.kind,
+            kind=kind or file.kind,
+            seconds=seconds if file.kind in ("video", "audio") else None,
             tags=tags,
             description=description,
             license=license,
@@ -167,13 +179,50 @@ async def update_resource(
     return resource, blob
 
 
+async def set_preview(
+    session: AsyncSession,
+    storage: Storage,
+    user_id: uuid.UUID,
+    org_id: uuid.UUID,
+    resource_id: uuid.UUID,
+    data: bytes,
+) -> tuple[Resource, Blob]:
+    """A still of a film, the wave of a sound, a view of a model: the Studio draws it."""
+    ctx = await access.authorize_org(session, user_id, org_id)
+    resource, blob = await resource_for(session, ctx, resource_id, "edit")
+    picture = await asset_service.process_upload(data)
+    if picture.kind != "image":
+        raise AppError(422, "invalid_image", "A preview has to be a picture")
+    stored = await asset_service.store_blob(session, storage, picture, org_id=org_id, user_id=None)
+    await repo.update(session, resource, {"preview_blob_id": stored.id})
+    return resource, blob
+
+
+async def thumbnail(
+    session: AsyncSession,
+    storage: Storage,
+    user_id: uuid.UUID,
+    org_id: uuid.UUID,
+    resource_id: uuid.UUID,
+) -> tuple[bytes, str]:
+    ctx = await access.authorize_org(session, user_id, org_id)
+    resource, blob = await resource_for(session, ctx, resource_id)
+    if resource.preview_blob_id is not None:
+        own = await repo.get_in_org(session, Blob, org_id, resource.preview_blob_id)
+        if own is not None:
+            return await storage.get(own.storage_key), own.mime
+    if blob.thumb_key is None:
+        raise AppError(404, "not_found", "No thumbnail for this file type")
+    return await storage.get(blob.thumb_key), "image/webp"
+
+
 async def delete_resource(
     session: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID, resource_id: uuid.UUID
 ) -> None:
     """Soft delete: projects that already use the file keep working."""
     ctx = await access.authorize_org(session, user_id, org_id)
     resource, _ = await resource_for(session, ctx, resource_id, "edit")
-    await repo.update(session, resource, {"deleted_at": datetime.now(UTC)})
+    await repo.update(session, resource, keeping.deletion(session, datetime.now(UTC)))
     await _log(session, ctx, resource, "resource.deleted")
 
 

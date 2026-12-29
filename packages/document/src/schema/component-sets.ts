@@ -9,8 +9,10 @@ const Name = z.string().min(1).max(60);
 const Parts = z.array(NodeIdSchema).max(1000);
 
 /**
- * What a person can set on an instance. A choice picks the variant; the others change the parts
- * they are bound to, so their values are ordinary overrides of the instance.
+ * What a person can set on an instance. A choice picks the variant. A slot is a frame that an
+ * instance may fill with elements of its own: they are children of the instance and name the part
+ * they fill (`fills`). The others change the parts they are bound to, so their values are ordinary
+ * overrides of the instance.
  */
 export const ComponentPropertySchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -20,7 +22,7 @@ export const ComponentPropertySchema = z.discriminatedUnion("kind", [
     options: z.array(Name).min(1).max(50),
   }),
   z.strictObject({
-    kind: z.enum(["switch", "text", "swap"]),
+    kind: z.enum(["switch", "text", "swap", "slot"]),
     id: ComponentPropertyIdSchema,
     name: Name,
     parts: Parts,

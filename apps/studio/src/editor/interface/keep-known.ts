@@ -1,4 +1,10 @@
-import type { Condition, NodeSpec, RuneDocument } from "@rune/document";
+import {
+  type Condition,
+  mapRules,
+  type NodeSpec,
+  type Rule,
+  type RuneDocument,
+} from "@rune/document";
 
 /**
  * Pasted elements may come from another project: whatever they do with variables, modes or overlays
@@ -15,7 +21,7 @@ export function keepKnown(doc: RuneDocument, spec: NodeSpec): NodeSpec {
   const condition = (c: Condition) => c.tests.every((t) => variable(t.variable, t.value));
   const { modes, interactions, bind, children, ...rest } = spec;
   const kept = Object.fromEntries(Object.entries(modes ?? {}).filter(([g, m]) => mode(g, m)));
-  const click = (interactions?.click ?? []).flatMap((rule) => {
+  const rule = (rule: Rule): Rule[] => {
     if (rule.when && !condition(rule.when)) return [];
     const actions = rule.actions.filter((a) => {
       if (a.do === "open" || a.do === "swap") {
@@ -28,7 +34,8 @@ export function keepKnown(doc: RuneDocument, spec: NodeSpec): NodeSpec {
       return true;
     });
     return actions.length > 0 ? [{ ...rule, actions }] : [];
-  });
+  };
+  const does = interactions && mapRules(interactions, (rules) => rules.flatMap(rule));
   const follows = {
     ...(bind?.shown && condition(bind.shown) && { shown: bind.shown }),
     ...(bind?.text && variable(bind.text) && { text: bind.text }),
@@ -36,7 +43,7 @@ export function keepKnown(doc: RuneDocument, spec: NodeSpec): NodeSpec {
   return {
     ...rest,
     ...(Object.keys(kept).length > 0 && { modes: kept }),
-    ...(click.length > 0 && { interactions: { click } }),
+    ...(does && { interactions: does }),
     ...(Object.keys(follows).length > 0 && { bind: follows }),
     ...(children && { children: children.map((c) => keepKnown(doc, c)) }),
   };

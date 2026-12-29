@@ -141,10 +141,17 @@ export class Objects {
     const bothSides = piece.bothSides || (solid.shape.type === "plane" && solid.shape.bothSides);
     return piece.surfaces.map((surface: PieceSurface) => {
       if (surface.type === "own") return this.materials.own(surface.material, piece.opacity);
+      const own = maps.get(surface.material) ?? {};
+      const { wash } = surface;
       return this.materials.scene(
         materials[surface.material] ?? PLAIN,
-        maps.get(surface.material) ?? {},
-        { color: surface.color, opacity: piece.opacity, bothSides },
+        // A picture that was put on the material wins, and is tinted as by a single colour.
+        wash && !own.color ? { ...own, color: this.materials.wash(wash) } : own,
+        {
+          color: wash && !own.color ? [1, 1, 1, wash.opacity] : surface.color,
+          opacity: piece.opacity,
+          bothSides,
+        },
       );
     });
   }

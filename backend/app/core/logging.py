@@ -46,6 +46,9 @@ def _safe_traceback(_logger: object, _method: str, event_dict: dict) -> dict:
 
 
 def configure_logging(app_env: str) -> None:
+    # Its own lines carry whole addresses, and with them what somebody searched for.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     processors: list = [
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,

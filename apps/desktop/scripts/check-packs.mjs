@@ -2,22 +2,81 @@
  * Adds a real pack in the Windows app, from a server on this computer:
  *
  *   pnpm --filter @rune/desktop build:check
- *   pnpm --filter @rune/desktop check:packs --exe <copy>/rune.exe --id dev.rune.check --pack <file>
+ *   pnpm --filter @rune/desktop check:packs --exe <copy>/rune.exe --id dev.rune.check [--pack <file>]
  *
- * Only a copy made by build:check asks that server; see SHELVES in src-tauri/src/downloads.rs. The
+ * Without --pack it makes one: a texture of Rune's own and half a minute of noise. Only a copy made by build:check asks that server; see SHELVES in src-tauri/src/downloads.rs. The
  * list of packs is replaced in the page, since the one in the app names published packs alone.
  */
-import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  createReadStream,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { createApp, data, exe, expect, id } from "./app-window.mjs";
+import { createApp, data, exe, expect, id, root } from "./app-window.mjs";
 
 if (id === "dev.rune.desktop") throw new Error("Use a copy with data of its own: --id");
 if (existsSync(data)) throw new Error(`${data} is there already. Remove it first.`);
-const path = process.argv[process.argv.indexOf("--pack") + 1];
+const work = mkdtempSync(join(tmpdir(), "rune-packs-"));
+
+async function makePack() {
+  const { writeZip } = await import("../../studio/src/features/zip.ts");
+  const texture = readFileSync(join(root, "apps/studio/public/packs/textures/0.webp"));
+  // Noise, so that the pack is as large as it says and can be stopped on the way.
+  const sound = randomBytes(30_000_000);
+  sound.write("RIFF", 0);
+  sound.writeUInt32LE(sound.length - 8, 4);
+  sound.write("WAVEfmt ", 8);
+  sound.writeUInt32LE(16, 16);
+  sound.writeUInt16LE(1, 20); // plain samples
+  sound.writeUInt16LE(2, 22); // two channels
+  sound.writeUInt32LE(48_000, 24);
+  sound.writeUInt32LE(192_000, 28);
+  sound.writeUInt16LE(4, 32);
+  sound.writeUInt16LE(16, 34);
+  sound.write("data", 36);
+  sound.writeUInt32LE(sound.length - 44, 40);
+  const files = [texture, sound].map((bytes) => ({
+    bytes,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  }));
+  const item = (kind, name, { bytes, sha256 }) => ({
+    id: kind,
+    kind,
+    name,
+    tags: ["check"],
+    author: "Rune",
+    licence: "CC0-1.0",
+    source: "https://github.com/AbdullahXS/project-rune",
+    retrieved: "2026-12-29",
+    file: { sha256, bytes: bytes.length },
+  });
+  const manifest = {
+    format: 1,
+    id: "checked",
+    version: "1.0.0",
+    name: "Checked pack",
+    bytes: texture.length + sound.length,
+    items: [item("texture", "Checked texture", files[0]), item("sound", "Boom", files[1])],
+  };
+  const zip = await writeZip([
+    { name: "manifest.json", data: Buffer.from(JSON.stringify(manifest)) },
+    ...files.map(({ bytes, sha256 }) => ({ name: `files/${sha256}`, data: bytes })),
+  ]);
+  const made = join(work, "checked.runepack");
+  writeFileSync(made, Buffer.from(await zip.arrayBuffer()));
+  return made;
+}
+const given = process.argv.indexOf("--pack");
+const path = given > 0 ? process.argv[given + 1] : await makePack();
 const { size } = statSync(path);
 const hash = createHash("sha256");
 await pipeline(createReadStream(path), hash);
@@ -61,7 +120,6 @@ const server = createServer((request, response) => {
   response.on("close", () => file.destroy());
 }).listen(9336, "127.0.0.1");
 
-const work = mkdtempSync(join(tmpdir(), "rune-packs-"));
 const app = createApp(exe, work);
 let current;
 const openPacks = async () => {

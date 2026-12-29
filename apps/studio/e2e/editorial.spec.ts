@@ -1,7 +1,8 @@
 /** Parent pages, linked text, tables, baseline grid, data, contents and footnotes in the editor. */
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { unzipSync, unzlibSync } from "fflate";
+import { unzipSync } from "fflate";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { expect, test } from "./fixtures.ts";
 import { canvas, redo, undo, waitSaved } from "./helpers.ts";
 
@@ -87,30 +88,19 @@ function svgLines(bytes: Buffer): string[] {
   // The drawn hyphen is a character here; on the canvas it belongs to the style.
   return joined(words).map((line) => line.replace(/ ?-$/, ""));
 }
-function pdfLines(bytes: Buffer): string[] {
-  const all = [...bytes.toString("latin1").matchAll(/FlateDecode \/Length (\d+) >>\nstream\n/g)]
-    .map((m) => {
-      const from = m.index + m[0].length;
-      return Buffer.from(unzlibSync(bytes.subarray(from, from + Number(m[1])))).toString("latin1");
-    })
-    .join("\n");
-  const letters = new Map(
-    [...all.matchAll(/^<(\w{4})> <(\w+)>$/gm)].map((m) => [
-      m[1]!,
-      String.fromCharCode(...m[2]!.match(/.{4}/g)!.map((h) => Number.parseInt(h, 16))),
-    ]),
-  );
-  return joined(
-    [...all.matchAll(/1 0 0 1 ([-\d.]+) ([-\d.]+) Tm <(\w+)> Tj/g)].map((m) => ({
-      x: Number(m[1]),
-      y: Number(m[2]),
-      text: m[3]!
-        .match(/.{4}/g)!
-        .map((id) => letters.get(id))
-        .join("")
-        .trim(),
-    })),
-  );
+/** Lines of the first page as Mozilla's reader finds them. */
+async function pdfLines(bytes: Buffer): Promise<string[]> {
+  const file = await getDocument({ data: new Uint8Array(bytes), useSystemFonts: false }).promise;
+  const { items } = await (await file.getPage(1)).getTextContent();
+  const lines: { x: number; y: number; text: string }[] = [];
+  for (const item of items) {
+    if (!("str" in item) || !item.str) continue;
+    const [x, y] = [item.transform[4] as number, item.transform[5] as number];
+    const last = lines.at(-1);
+    if (last && Math.abs(last.y - y) < 2 && x >= last.x) last.text += item.str;
+    else if (item.str.trim()) lines.push({ x, y, text: item.str });
+  }
+  return lines.map((line) => line.text.replace(/\s+/g, " ").trim().replace(/-$/, ""));
 }
 async function openTools(page: Page) {
   await page.getByRole("button", { name: "Tables and data" }).click();
@@ -189,7 +179,7 @@ test("text runs from box to box and gets the pages it needs", async ({ page }) =
   const canvasLines = first.map((line) => line.trim().split(/\s+/).join(" "));
   const files = { SVG: await exported(page, "SVG"), PDF: await exported(page, "PDF") };
   expect(svgLines(files.SVG).slice(0, first.length)).toEqual(canvasLines);
-  expect(pdfLines(files.PDF).slice(0, first.length)).toEqual(canvasLines);
+  expect((await pdfLines(files.PDF)).slice(0, first.length)).toEqual(canvasLines);
 });
 
 test("a table is typed, pasted, merged and kept", async ({ page }) => {
@@ -229,7 +219,7 @@ test("many designs from a table of data", async ({ page }) => {
   await sheet(page);
   const panel = await openTools(page);
   const chooser = page.waitForEvent("filechooser");
-  await panel.getByRole("button", { name: "Import CSV" }).click();
+  await panel.getByRole("button", { name: "Import data" }).click();
   await (await chooser).setFiles({
     name: "guests.csv",
     mimeType: "text/csv",
@@ -240,9 +230,12 @@ test("many designs from a table of data", async ({ page }) => {
   await expect(canvas(page).locator("p")).toHaveText("Ada");
   await panel.getByRole("button", { name: "Next record" }).click();
   await expect(canvas(page).locator("p")).toHaveText("Grace");
-  await panel.getByRole("combobox", { name: "Format" }).selectOption("svg");
+  await panel.getByRole("button", { name: "Export 3 designs" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export all designs" });
+  await dialog.getByRole("combobox", { name: "Format" }).selectOption("svg");
+  await expect(dialog.getByText("Every record has its values, and all words fit.")).toBeVisible();
   const download = page.waitForEvent("download", { timeout: 60_000 });
-  await panel.getByRole("button", { name: "Export 3" }).click();
+  await dialog.getByRole("button", { name: "Export 3" }).click();
   const files = unzipSync(await readFile((await (await download).path())!));
   const texts = Object.values(files).map((f) => new TextDecoder().decode(f));
   expect(texts).toHaveLength(3);

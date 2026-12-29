@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-project-file-choose"
+description = "Enables the project_file_choose command without any pre-configured scope."
+commands.allow = ["project_file_choose"]
+
+[[permission]]
+identifier = "deny-project-file-choose"
+description = "Denies the project_file_choose command without any pre-configured scope."
+commands.deny = ["project_file_choose"]

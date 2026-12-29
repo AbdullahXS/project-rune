@@ -1,19 +1,17 @@
 /** The delivery record against the real backend: materials, finding a file, making it again. */
 import { readFileSync } from "node:fs";
-import { type APIResponse, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import type { RuneDocument } from "@rune/document";
+import { CSRF, json, newOwner, photo } from "./business-helpers.ts";
 import { insertSection, PATTERNS } from "./helpers.ts";
+import { houseDesign } from "./house-design.ts";
 
 test.skip(!process.env.RUNE_BUSINESS_E2E, "needs the backend: use business.playwright.config.ts");
 
+test.use({ actionTimeout: 20_000 });
+
 const run = `r${Date.now().toString(36)}`;
 const PASSWORD = "correct horse battery";
-const CSRF = { "X-Rune-CSRF": "1" };
-
-async function json<T>(response: Promise<APIResponse>): Promise<T> {
-  const r = await response;
-  expect(r.ok(), `${r.url()} ${r.status()}`).toBe(true);
-  return (r.status() === 204 ? undefined : await r.json()) as T;
-}
 
 async function register(page: Page) {
   await page.goto("/");
@@ -152,6 +150,134 @@ test("a delivered file is recorded, found again, made again and followed up", as
     page.request.post(`${orgApi}/reviews/${review.id}/rounds`, { headers: CSRF, data: {} }),
   );
   await page.goto(`${org}/reviews/${second.id}`);
-  await expect(page.getByRole("region", { name: "Changed since" })).toContainText("Say it shorter");
-  await expect(page.getByRole("region", { name: "Unchanged" })).toContainText("This is right");
+  const earlier = page.getByRole("region", { name: "Earlier comments" });
+  const entry = (text: string) => earlier.getByRole("listitem").filter({ hasText: text });
+  await expect(entry("Say it shorter").first()).toContainText("Changed");
+  await expect(entry("This is right").first()).toContainText("Not changed");
+  await expect(earlier).toContainText("Nothing else changed.");
+});
+
+test("a client sees what they asked for, what changed, and that nothing else did", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { org, api } = await newOwner(page, `ada-${run}@example.com`, "Ada Asked", "Studio West");
+  const post = <T>(url: string, data: object) =>
+    json<T>(page.request.post(url, { headers: CSRF, data }));
+  const workspace = await post<{ id: string }>(`${api}/workspaces`, { name: "Juniper Homes" });
+  const project = await post<{ id: string }>(`${api}/projects`, {
+    name: "Open house",
+    workspace_id: workspace.id,
+  });
+  const change = async (edit: (doc: RuneDocument) => RuneDocument) => {
+    const url = `/api/projects/${project.id}`;
+    const now = await json<{ revision: number; document: RuneDocument }>(page.request.get(url));
+    await json(
+      page.request.put(`${url}/document`, {
+        headers: CSRF,
+        data: { base_revision: now.revision, document: edit(now.document) },
+      }),
+    );
+  };
+  const words = (from: string, to: string) =>
+    change((doc) => {
+      const next = structuredClone(doc);
+      const hit = Object.values(next.nodes).filter((n) => {
+        const props = n.props as { text?: string };
+        if (!props.text?.includes(from)) return false;
+        props.text = props.text.replace(from, to);
+        return true;
+      });
+      if (!hit.length) throw new Error(`nothing says ${from}`);
+      return next;
+    });
+  await change((doc) => ({ ...houseDesign(), id: doc.id }));
+
+  type Round = { id: string; links: { token: string }[] };
+  const cleo = { name: "Cleo Hart", email: "cleo@example.com" };
+  const first = await post<Round>(`${api}/reviews`, {
+    project_id: project.id,
+    title: "Open house",
+    external: [cleo],
+  });
+  const design = await json<{ document: RuneDocument }>(
+    page.request.get(`/api/projects/${project.id}`),
+  );
+  const { nodes, pageOrder } = design.document;
+  const says = (text: string) =>
+    Object.values(nodes).find((n) => (n.props as { text?: string }).text?.includes(text))?.id;
+  const shared = `/api/share/${first.links[0]?.token}`;
+  for (const [node_id, body] of [
+    [says("€465,000"), "The price is 455,000"],
+    [says("18 Alder Crescent"), "I like this"],
+  ])
+    await post(`${shared}/comments`, { body, node_id, page_id: pageOrder[0] });
+  await post(`${api}/reviews/${first.id}/comments`, {
+    body: "They always ask for less",
+    internal: true,
+    page_id: pageOrder[0],
+  });
+  await post(`${shared}/decision`, { decision: "changes_requested", note: "See my comments" });
+
+  // The price is changed, and the comment settled: what was done for it is written down.
+  await words("€465,000", "€455,000");
+  await page.goto(`${org}/reviews/${first.id}`);
+  const thread = page.locator(".th-thread").filter({ hasText: "The price is 455,000" });
+  await thread.getByRole("button", { name: "Resolve" }).click();
+  await expect(thread.getByRole("insertion")).toContainText("€455,000");
+  await expect(thread.getByRole("deletion")).toContainText("€465,000");
+  await photo(page, "resolved");
+
+  const link = async (round: Round) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const client = await context.newPage();
+    await client.goto(`/#/share?token=${round.links[0]?.token}`);
+    return client;
+  };
+  const second = await post<Round>(`${api}/reviews/${first.id}/rounds`, {});
+  const client = await link(second);
+  const earlier = client.getByRole("region", { name: "Your earlier comments" });
+  const entry = (text: string) => earlier.getByRole("listitem").filter({ hasText: text }).first();
+  await expect(entry("The price is 455,000").getByRole("insertion")).toContainText("€455,000");
+  await expect(entry("I like this")).toContainText("Not changed");
+  await expect(earlier).toContainText("Nothing else changed.");
+  await expect(client.locator("body")).not.toContainText("They always ask for less");
+
+  // Both rounds, cut to the part in question.
+  await entry("The price is 455,000").getByRole("button", { name: "Before and after" }).click();
+  for (const [round, price] of [
+    ["Round 1", "€465,000"],
+    ["Round 2", "€455,000"],
+  ] as const) {
+    const picture = earlier.locator("figure").filter({ hasText: round });
+    const part = picture.frameLocator("iframe").getByText(price).first();
+    await expect(part).toBeVisible();
+    const [frame, text] = [
+      await picture.locator(".pp-frame").boundingBox(),
+      await part.boundingBox(),
+    ];
+    if (!frame || !text) throw new Error("not drawn");
+    const middle = [text.x + text.width / 2, text.y + text.height / 2] as const;
+    expect(middle[0]).toBeGreaterThan(frame.x);
+    expect(middle[0]).toBeLessThan(frame.x + frame.width);
+    expect(middle[1]).toBeGreaterThan(frame.y);
+    expect(middle[1]).toBeLessThan(frame.y + frame.height);
+  }
+  await photo(client, "asked-changed");
+  await client.setViewportSize({ width: 390, height: 844 });
+  const wide = await client.evaluate(() => document.documentElement.scrollWidth);
+  expect(wide, "nothing runs off the side of a phone").toBeLessThanOrEqual(390);
+  await photo(client, "asked-changed-phone");
+
+  // Something nobody asked for is never kept quiet about.
+  await words("18 Alder Crescent", "18 Elder Crescent");
+  await post(`${api}/reviews/${second.id}/comments`, { body: "Ready" });
+  const third = await post<Round>(`${api}/reviews/${second.id}/rounds`, {});
+  const later = await link(third);
+  const all = later.getByRole("region", { name: "Your earlier comments" });
+  await expect(all).toContainText("I like this");
+  await expect(all.getByRole("insertion").filter({ hasText: "18 Elder Crescent" })).toBeVisible();
+  await later.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(later.getByText("Your approval is recorded")).toBeVisible();
 });

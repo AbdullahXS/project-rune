@@ -1,7 +1,9 @@
 import { LAYER_BLEND_MODES, type LayerBlendMode } from "@rune/document";
 import type { Adjust } from "./adjust.ts";
 import type { Filter } from "./filters/index.ts";
-import { blank, type Surface } from "./surface.ts";
+import { inMemory } from "./shelf.ts";
+import type { LayerSource } from "./source.ts";
+import { blank, fineOf, type Surface } from "./surface.ts";
 import type { Placing } from "./transform.ts";
 
 /** The usual 27: those of compositions, dissolve, and the two that pick a whole colour. */
@@ -41,6 +43,8 @@ export interface PixelLayer extends Base {
   filters: Filter[];
   /** A transform being tried out. Drawn quickly now, worked out properly when it is accepted. */
   placing?: Placing;
+  /** What the pixels are made from: source.ts. */
+  source?: LayerSource;
 }
 export interface AdjustLayer extends Base {
   kind: "adjust";
@@ -233,14 +237,26 @@ export function ungroupLayer(p: Picture, id: string): Picture {
   return withSiblings({ ...p, layers }, parent, list);
 }
 
-/** Bytes of all tiles in the pictures, each counted once. */
+/** Every surface of a picture, and of the pictures in it. */
+export function* surfacesOf(p: Picture): Generator<Surface> {
+  if (p.selection) yield p.selection;
+  for (const l of Object.values(p.layers)) {
+    if (l.mask) yield l.mask.surface;
+    if (l.kind !== "pixels") continue;
+    yield l.surface;
+    if (l.source) yield l.source.drawn;
+    if (l.source?.kind === "picture") yield* surfacesOf(l.source.picture);
+  }
+}
+
+/** Bytes of all tiles that the pictures have in memory, each counted once. */
 export function weigh(pictures: Iterable<Picture>, into = new Set<object>()): number {
   let sum = 0;
   const add = (s: Surface | null | undefined) => {
-    for (const tile of s?.tiles.values() ?? []) {
+    for (const tile of s ? inMemory(s) : []) {
       if (into.has(tile)) continue;
       into.add(tile);
-      sum += tile.byteLength;
+      sum += tile.byteLength + (fineOf(tile)?.byteLength ?? 0);
     }
   };
   for (const p of pictures) {
@@ -248,7 +264,10 @@ export function weigh(pictures: Iterable<Picture>, into = new Set<object>()): nu
     for (const l of Object.values(p.layers)) {
       if (into.has(l)) continue;
       into.add(l);
-      if (l.kind === "pixels") add(l.surface);
+      if (l.kind === "pixels") {
+        add(l.surface);
+        if (l.source?.kind === "picture") sum += weigh([l.source.picture], into);
+      }
       add(l.mask?.surface);
     }
   }

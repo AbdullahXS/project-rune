@@ -71,7 +71,8 @@ export function defaultFrameUrl(
   userAgent = globalThis.navigator?.userAgent ?? "",
 ): string {
   if (!desktop) return "/extension-frame.html";
-  const origin = userAgent.includes("Windows")
+  // Apple keeps the name of a scheme; the others make a web address of it.
+  const origin = /Windows|Android/.test(userAgent)
     ? "http://rune-ext.localhost"
     : "rune-ext://localhost";
   return `${origin}/extension-frame.html`;

@@ -7,13 +7,14 @@ import {
   type RuneDocument,
   type RuneNode,
   setOf,
-  variantLabel,
   variantOf,
 } from "@rune/document";
+import { placeable } from "../components/placeable.ts";
 import { PanelSection } from "../controls/index.tsx";
 import { WordField } from "../inspector/words.tsx";
 import { useEditor } from "../store-context.tsx";
 import { op, SelectField, Setting, Switch, useRun, WordChoice } from "./bits.tsx";
+import { SlotFill } from "./SlotFill.tsx";
 
 type Instance = Extract<RuneNode, { type: "instance" }>;
 const ON = /^(?:on|yes|true)$/i;
@@ -29,16 +30,7 @@ function sharedSet(doc: RuneDocument, nodes: readonly RuneNode[]): ComponentSet 
 /** Everything that can stand where this part is. */
 function swapOptions(doc: RuneDocument, part: RuneNode, ownSet: ComponentSet) {
   if (part.type === "instance") {
-    const own = new Set(ownSet.variants.map((v) => v.componentId));
-    return Object.values(doc.components ?? {})
-      .filter((c) => !own.has(c.id) && doc.nodes[c.rootId]?.type !== "section")
-      .map((c) => {
-        const set = setOf(doc, c.id);
-        const variant = set && variantOf(set, c.id);
-        return set && variant
-          ? { value: c.id, label: variantLabel(set, variant), group: set.name }
-          : { value: c.id, label: c.name };
-      });
+    return placeable(doc, new Set(ownSet.variants.map((v) => v.componentId)));
   }
   const kind = part.type === "image" ? "image" : "vector";
   return Object.values(doc.assets)
@@ -88,6 +80,11 @@ function Property({
         )}
       </Setting>
     );
+  }
+  // Each copy holds its own elements.
+  if (property.kind === "slot") {
+    const [node] = nodes;
+    return node && nodes.length === 1 ? <SlotFill node={node} property={property} /> : null;
   }
   const states = nodes.flatMap(
     (n) => propertyValue(doc, property, n.props.componentId, n.props.overrides) ?? [],

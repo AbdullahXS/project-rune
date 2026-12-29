@@ -69,6 +69,7 @@ function Invite({ token }: { token: string }) {
       </Card>
     );
 
+  const invited = { token, email: preview.email };
   const email = session.user?.email.toLowerCase();
   const wrongAccount = email !== undefined && email !== preview.email.toLowerCase();
 
@@ -81,10 +82,10 @@ function Invite({ token }: { token: string }) {
       {session.status !== "signedIn" ? (
         <>
           <div className="token-row">
-            <Button variant="primary" onPress={() => show("register")}>
+            <Button variant="primary" onPress={() => show("register", invited)}>
               Create an account
             </Button>
-            <Button onPress={() => show("signIn")}>Sign in</Button>
+            <Button onPress={() => show("signIn", invited)}>Sign in</Button>
           </div>
         </>
       ) : wrongAccount ? (

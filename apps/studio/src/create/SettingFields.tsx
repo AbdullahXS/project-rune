@@ -1,5 +1,5 @@
 /** Controls built from a generator's settings, each with a lock that shuffling respects. */
-import type { Setting, Settings, SettingValue } from "@rune/generate";
+import { isFixed, type Setting, type Settings, type SettingValue } from "@rune/generate";
 import { Lock, LockOpen } from "lucide-react";
 import { IconToggle, SliderField } from "../editor/controls/index.tsx";
 import "../editor/controls/controls.css";
@@ -100,7 +100,7 @@ export function SettingFields({
             onChange={(value) => onChange(setting.key, value)}
           />
           {/* Words and the ground are never shuffled, so there is nothing to lock. */}
-          {setting.type === "text" || setting.key === "ground" || setting.key === "grain" ? (
+          {isFixed(setting) ? (
             <span />
           ) : (
             <IconToggle

@@ -12,13 +12,14 @@ import {
   maxScale,
   multiply,
   type SceneFrame,
+  sourceSpeed,
 } from "@rune/motion";
 import { blendIndex } from "./blend.ts";
 import { contentBounds, piecePoints } from "./bounds.ts";
 import type { EffectEnv } from "./effects/env.ts";
 import { EFFECT_PASSES, effectReach, fillsFrame } from "./effects/index.ts";
 import type { FluidRenderer } from "./fluid/fluid-renderer.ts";
-import { holdFootage } from "./footage/collect.ts";
+import { hasScene, holdFootage } from "./footage/collect.ts";
 import { type Box, grow, intersect, transformBox } from "./geometry.ts";
 import { COPY, CROP } from "./gpu/glsl.ts";
 import type { Gpu, Target } from "./gpu/gpu.ts";
@@ -80,6 +81,13 @@ interface Nested {
   key: string;
   target: Target;
 }
+
+const cornersOf = ({ x, y, width, height }: Box): Vec2[] => [
+  [x, y],
+  [x + width, y],
+  [x, y + height],
+  [x + width, y + height],
+];
 
 export class Compositor {
   private doc!: RuneDocument;
@@ -317,29 +325,50 @@ export class Compositor {
     let processed = gpu.acquire(stage.width, stage.height);
     gpu.pass(COPY, { uTex: below.texture, uOpacity: 1, uOffset: [0, 0] }, processed);
     processed = this.effects(stage, processed, layer, whole, below);
-    let cover: Target;
-    if (layer.masks.length) {
-      const matrix = this.matrixOf(stage, layer, whole);
-      cover = maskCoverage(gpu, this.sources, layer.masks, matrix, stage.width, stage.height);
-    } else {
-      cover = gpu.acquire(stage.width, stage.height);
-      gpu.clear(cover, [1, 1, 1, 1]);
+    // What the masks leave of it at one moment.
+    const matte = layer.matte && this.matteSource(stage, layer.matte.layer, whole, below);
+    const at = (moment: FrameLayer): Target => {
+      let cover: Target;
+      if (moment.masks.length) {
+        const matrix = this.matrixOf(stage, moment, whole);
+        cover = maskCoverage(gpu, this.sources, moment.masks, matrix, stage.width, stage.height);
+      } else {
+        cover = gpu.acquire(stage.width, stage.height);
+        gpu.clear(cover, [1, 1, 1, 1]);
+      }
+      if (matte && layer.matte) cover = this.matted(cover, matte, layer.matte.mode);
+      const out = gpu.acquire(stage.width, stage.height);
+      gpu.pass(
+        ADJUSTMENT,
+        {
+          uTex: processed.texture,
+          uBackdrop: below.texture,
+          uCover: cover.texture,
+          uMode: blendIndex(layer.blend),
+          uOpacity: moment.opacity,
+        },
+        out,
+      );
+      gpu.release(cover);
+      return out;
+    };
+    const samples = this.samplesFor(stage, layer);
+    let out: Target;
+    if (samples < 2) out = at(layer);
+    else {
+      const sum = gpu.acquire(stage.width, stage.height, "float");
+      gpu.clear(sum);
+      for (const time of shutterTimes(stage.frame.time, stage.shutter, samples)) {
+        const one = at(this.moment(stage, time).get(layer.id) ?? layer);
+        gpu.pass(ACCUMULATE, { uTex: one.texture, uWeight: 1 / samples }, sum, { blend: "add" });
+        gpu.release(one);
+      }
+      out = gpu.acquire(stage.width, stage.height);
+      gpu.pass(RESOLVE, { uTex: sum.texture, uAt: [0, 0] }, out);
+      gpu.release(sum);
     }
-    if (layer.matte) cover = this.matte(stage, cover, layer, whole);
-    const out = gpu.acquire(stage.width, stage.height);
-    gpu.pass(
-      ADJUSTMENT,
-      {
-        uTex: processed.texture,
-        uBackdrop: below.texture,
-        uCover: cover.texture,
-        uMode: blendIndex(layer.blend),
-        uOpacity: layer.opacity,
-      },
-      out,
-    );
+    if (matte) gpu.release(matte.target);
     gpu.release(processed);
-    gpu.release(cover);
     gpu.release(below);
     return out;
   }
@@ -379,26 +408,37 @@ export class Compositor {
     }
     if (nested.held) gpu.release(nested.held.target);
     target = this.effects(stage, target, layer, rect, below);
-    if (layer.matte) target = this.matte(stage, target, layer, rect);
+    if (layer.matte) {
+      const source = this.matteSource(stage, layer.matte.layer, rect, below);
+      target = this.matted(target, source, layer.matte.mode);
+      gpu.release(source.target);
+    }
     return { target, opacity };
   }
 
-  private matte(stage: Stage, target: Target, layer: FrameLayer, rect: Box): Target {
+  /** The layer that shapes another. Glass in it shows what lies below the one it shapes. */
+  private matteSource(stage: Stage, source: FrameLayer, rect: Box, below: Target | undefined) {
+    return this.surface(stage, source, rect, this.samplesFor(stage, source), below);
+  }
+
+  /** `target` cut to what the matte shows. */
+  private matted(
+    target: Target,
+    source: { target: Target; opacity: number },
+    mode: NonNullable<FrameLayer["matte"]>["mode"],
+  ): Target {
     const { gpu } = this;
-    const matte = layer.matte as NonNullable<FrameLayer["matte"]>;
-    const source = this.surface(stage, matte.layer, rect, this.samplesFor(stage, matte.layer));
     const out = gpu.acquire(target.width, target.height);
     gpu.pass(
       MATTE,
       {
         uTex: target.texture,
         uMatte: source.target.texture,
-        uMode: MATTE_MODES[matte.mode],
+        uMode: MATTE_MODES[mode],
         uOpacity: source.opacity,
       },
       out,
     );
-    gpu.release(source.target);
     gpu.release(target);
     return out;
   }
@@ -680,17 +720,26 @@ export class Compositor {
                   return seen;
                 }
               : null,
-          draw: (frame, w, h, scale) =>
-            this.draw(this.doc, frame, {
-              scale,
-              width: w,
-              height: h,
-              samples: 1,
-              sceneSamples: stage.sceneSamples,
-              transparent: false,
-              depth: stage.depth + 1,
-              patience: stage.patience,
-            }),
+          pictures: {
+            draw: (frame, w, h, scale) =>
+              this.draw(this.doc, frame, {
+                scale,
+                width: w,
+                height: h,
+                samples: 1,
+                sceneSamples: stage.sceneSamples,
+                transparent: false,
+                depth: stage.depth + 1,
+                patience: stage.patience,
+              }),
+            loaded: ({ layers }) =>
+              [
+                this.assets.version,
+                this.sources.arrived(layers),
+                hasScene(layers) ? this.scenes.loads : "",
+              ].join("/"),
+            unfinished: () => this.fluids.behind,
+          },
         },
         target,
       );
@@ -760,15 +809,16 @@ export class Compositor {
       const at = this.moment(stage, stage.frame.time + k * stage.shutter).get(layer.id);
       if (!at) continue;
       const particles = at.content.type === "particles";
-      const box = particles
-        ? { x: 0, y: 0, width: stage.frame.width, height: stage.frame.height }
-        : this.bounds(at);
       const m = this.matrixOf(stage, at, this.whole(stage));
       const corners: Vec2[] = [
-        [box.x, box.y],
-        [box.x + box.width, box.y],
-        [box.x, box.y + box.height],
-        [box.x + box.width, box.y + box.height],
+        // An adjustment is seen by its masks alone; without them its place changes nothing.
+        ...(at.content.type === "adjustment"
+          ? at.masks.flatMap((mask) => mask.path.points.map(({ p }): Vec2 => [p[0], p[1]]))
+          : cornersOf(
+              particles
+                ? { x: 0, y: 0, width: stage.frame.width, height: stage.frame.height }
+                : this.bounds(at),
+            )),
         ...piecePoints(at.content, this.family(at) ?? "sans-serif"),
         ...(particles ? [[k * stage.shutter * speed, 0] as Vec2] : []),
       ];
@@ -785,7 +835,7 @@ export class Compositor {
 
   private speed(stage: Stage, layerId: string): number {
     const layer = stage.comp.layers[layerId];
-    return layer?.type === "comp" ? layer.props.speed : 1;
+    return layer?.type === "comp" ? Math.abs(sourceSpeed(layer, stage.frame.time)) : 1;
   }
 
   private whole(stage: Stage): Box {

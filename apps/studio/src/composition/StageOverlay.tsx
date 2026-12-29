@@ -27,7 +27,7 @@ import {
   toParent,
   turned,
 } from "./geometry.ts";
-import { drag } from "./gesture.ts";
+import { drag, isFree } from "./gesture.ts";
 import { animOf, propAt, TRANSFORM_PATHS, valueAt } from "./properties.ts";
 import { SceneOverlay } from "./scene/SceneOverlay.tsx";
 import type { Session } from "./session.ts";
@@ -239,7 +239,7 @@ export function StageOverlay(props: Props) {
     );
     gesture(e, "Move anchor", (ev, delta) => {
       let to: Vec2 = [origin[0] + delta[0], origin[1] + delta[1]];
-      if (!ev.ctrlKey) {
+      if (!isFree(ev)) {
         to = snaps.find((s) => Math.hypot(s[0] - to[0], s[1] - to[1]) * screen.zoom < 7) ?? to;
       }
       const shift = toParent(parent, [to[0] - origin[0], to[1] - origin[1]]);
@@ -665,7 +665,7 @@ export function moveDrag(
       if (ev.shiftKey) {
         delta = Math.abs(delta[0]) > Math.abs(delta[1]) ? [delta[0], 0] : [0, delta[1]];
       }
-      if (!ev.ctrlKey && !ev.metaKey) {
+      if (!isFree(ev)) {
         const snapped = snapMove(own, delta, targets, 6 / zoom);
         delta = snapped.delta;
         onGuides(snapped.guides);

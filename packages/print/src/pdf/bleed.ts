@@ -30,7 +30,14 @@ export function extendToBleed(
 ): Item[] {
   if (bleed <= 0) return [...items];
   const out = (v: number, edge: number, sign: -1 | 1) =>
-    sign < 0 ? (v <= TOUCH ? -bleed : v) : v >= edge - TOUCH ? edge + bleed : v;
+    // What already reaches further than the bleed stays where it is.
+    sign < 0
+      ? v <= TOUCH
+        ? Math.min(v, -bleed)
+        : v
+      : v >= edge - TOUCH
+        ? Math.max(v, edge + bleed)
+        : v;
   const stretch = (path: PathOp[]): PathOp[] => {
     const box = asRect(path);
     if (!box) return path;

@@ -14,7 +14,7 @@ from app.core.errors import AppError
 from app.models import RecoveryCode, User, UserMfa
 from app.repositories import account as account_repo
 from app.repositories import base as repo
-from app.services import auth_service
+from app.services import auth_service, security_events
 from app.services.account_service import confirm_password
 from app.services.auth_service import IssuedTokens
 from app.services.security_events import security_event
@@ -151,5 +151,10 @@ async def complete_login(
         or claims["pv"] != auth_service.password_fingerprint(user)
     ):
         raise expired
-    await _check(session, settings, await _enabled(session, user.id), code)
-    return await auth_service.start_session(session, settings, user, user_agent)
+    try:
+        await _check(session, settings, await _enabled(session, user.id), code)
+    except AppError as exc:
+        if exc.code == "invalid_code":
+            await security_events.sign_in_failed(session, user.id, "code", user_agent)
+        raise
+    return await auth_service.start_session(session, settings, user, user_agent, method="code")

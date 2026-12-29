@@ -26,6 +26,7 @@ import {
   type VideoAsset,
 } from "@rune/document";
 import { naturalDistance } from "@rune/motion";
+import { carry, sharedGroup } from "./carry.ts";
 
 /** What buttons and menus of a 3D scene do, as lists of operations. Nothing here changes anything. */
 
@@ -481,17 +482,23 @@ export function removeObjects(
   ];
 }
 
-/** A new group around objects that stand side by side, so that none of them moves. */
+/** A new group around objects, none of which moves, whatever groups they came from. */
 export function groupObjects(
   layer: SceneLayer,
   scene: Scene,
   objectIds: readonly string[],
   ids: IdFactory = createId,
-): { ops: Operation[]; id: string | null } {
+): { ops: Operation[]; id: string | null; problem?: string } {
   const roots = selectionRoots(scene, objectIds);
-  const parentId = roots[0]?.parentId;
-  if (layer.locked || !roots.length || roots.some((o) => o.locked || o.parentId !== parentId)) {
-    return { ops: [], id: null };
+  if (layer.locked || !roots.length || roots.some((o) => o.locked)) return { ops: [], id: null };
+  const parentId = sharedGroup(scene, roots);
+  const carried: Operation[] = [];
+  for (const o of roots) {
+    const moved = carry(scene, o, parentId);
+    if ("problem" in moved) return { ops: [], id: null, problem: moved.problem };
+    for (const [path, value] of Object.entries(moved)) {
+      carried.push(objectSet(layer, o.id, path, value));
+    }
   }
   const group = createSceneObject(
     "group",
@@ -516,6 +523,7 @@ export function groupObjects(
         },
       },
       ...roots.map((o) => objectSet(layer, o.id, "parentId", group.id)),
+      ...carried,
     ],
     id: group.id,
   };
@@ -595,9 +603,13 @@ export function applyLook(layer: SceneLayer, material: Material, look: MaterialL
       ? []
       : [materialSet(layer, material.id, key, next[key])],
   );
-  // A name that only said the old look follows the new one.
-  const old = Object.values(MATERIAL_LOOKS).map((l) => l.label as string);
-  if (old.includes(material.name.replace(/ \d+$/, ""))) {
+  // A name that only said the old look follows the new one. "Porcelain" on something that has
+  // nothing of it was typed by somebody, and stays.
+  const said = material.name.replace(/ \d+$/, "");
+  const old = Object.values(MATERIAL_LOOKS).find((l) => l.label === said)?.look;
+  const same = (key: "color" | "roughness") =>
+    JSON.stringify(old?.[key]) === JSON.stringify(material[key]);
+  if (old && (same("color") || same("roughness"))) {
     ops.push(materialSet(layer, material.id, "name", label));
   }
   return ops;

@@ -15,10 +15,20 @@ from app.storage import Storage, blob_key
 
 
 async def process_upload(
-    data: bytes, *, filename: str = "", deliverable: bool = False, playable: bool = False
+    data: bytes,
+    *,
+    filename: str = "",
+    deliverable: bool = False,
+    playable: bool = False,
+    library: bool = False,
 ) -> media.ProcessedFile:
     return await asyncio.to_thread(
-        media.process, data, filename=filename, deliverable=deliverable, playable=playable
+        media.process,
+        data,
+        filename=filename,
+        deliverable=deliverable,
+        playable=playable,
+        library=library,
     )
 
 
@@ -34,11 +44,14 @@ async def store_blob(
     tenant_user = None if org_id else user_id
     existing = await asset_repo.touch(session, org_id, tenant_user, file.sha256)
     if existing is None and org_id is not None:
-        await entitlements.require_room(session, org_id, "storage_bytes", len(file.data))
+        await entitlements.require_room(session, org_id, "storage_bytes", file.bytes)
     key = blob_key(org_id=org_id, user_id=tenant_user, sha256=file.sha256)
     thumb_key = f"{key}.thumb.webp" if file.thumbnail else None
     # Written even when the row exists (a no-op if the object is there): restores a lost object.
-    await storage.put(key, file.data, file.mime)
+    if file.path is not None:
+        await storage.put_file(key, file.path, file.mime)
+    else:
+        await storage.put(key, file.data, file.mime)
     if thumb_key and file.thumbnail:
         await storage.put(thumb_key, file.thumbnail, "image/webp")
     if existing is not None:
@@ -49,7 +62,7 @@ async def store_blob(
         user_id=tenant_user,
         sha256=file.sha256,
         mime=file.mime,
-        bytes=len(file.data),
+        bytes=file.bytes,
         width=file.width,
         height=file.height,
         storage_key=key,
@@ -77,16 +90,15 @@ async def upload_project_asset(
 
 async def get_project_asset(
     session: AsyncSession,
-    storage: Storage,
     user_id: uuid.UUID,
     project_id: uuid.UUID,
     sha256: str,
-) -> tuple[Blob, bytes]:
+) -> Blob:
     await access.authorize_project(session, user_id, project_id)
     blob = await asset_repo.project_blob(session, project_id, sha256)
     if blob is None:
         raise access.not_found("Asset not found")
-    return blob, await storage.get(blob.storage_key)
+    return blob
 
 
 def document_shas(document: dict[str, Any], *, sources: bool = False) -> set[str]:

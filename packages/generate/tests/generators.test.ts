@@ -2,6 +2,7 @@ import { RecipeSchema, sequentialIds, VectorAssetSchema } from "@rune/document";
 import { describe, expect, it } from "vitest";
 import type { AnyGenerator, Settings } from "../src/index.ts";
 import {
+  codeProblem,
   contrastPairs,
   drawVector,
   FORMATS,
@@ -17,6 +18,7 @@ import {
   variations,
   vectorAsset,
 } from "../src/index.ts";
+import { outlines, qrModules } from "../src/vector/codes.ts";
 
 const vectors = GENERATORS.filter((g) => g.kind === "vector");
 const rasters = GENERATORS.filter((g) => g.kind === "raster");
@@ -39,6 +41,52 @@ const extreme = (gen: AnyGenerator, end: "min" | "max"): Settings =>
   );
 
 const coordinates = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+
+describe("QR code", () => {
+  const gen = GENERATORS.find((g) => g.id === "qr-code")!;
+  const inside = (loops: [number, number][][], x: number, y: number) =>
+    loops.reduce((sum, loop) => {
+      let hits = 0;
+      loop.forEach(([ax, ay], i) => {
+        const [bx, by] = loop[(i + 1) % loop.length]!;
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) hits++;
+      });
+      return sum + hits;
+    }, 0) %
+      2 ===
+    1;
+
+  it("draws exactly the modules of the code", () => {
+    const { data } = qrModules("https://example.com/a?b=c", "M", false);
+    const loops = outlines((x, y) => data[y]![x]!, data.length);
+    expect(data.map((row, y) => row.map((_, x) => inside(loops, x + 0.5, y + 0.5)))).toEqual(data);
+  });
+
+  it("raises the safety and clears the middle when a mark goes there", () => {
+    const plain = qrModules("https://example.com", "L", false).data;
+    const { data } = qrModules("https://example.com", "L", true);
+    expect(data.length).toBeGreaterThan(plain.length);
+    const middle = (data.length - 1) / 2;
+    for (const by of [-2, 0, 2]) expect(data[middle + by]?.[middle + by]).toBe(false);
+    // Far below the third of the code that the highest safety can do without.
+    const room = Math.floor((data.length * 0.22 - 1) / 2) * 2 + 1;
+    expect(room ** 2 / data.length ** 2).toBeLessThan(0.07);
+  });
+
+  it("keeps its words, and leaves them, the safety and the room alone when shuffled", () => {
+    const settings = { words: "Table 7", safety: "Q", middle: true };
+    const after = shuffle(gen, settings, new Set(), 9);
+    expect(after).toMatchObject(settings);
+    if (gen.kind !== "vector") throw new Error("a drawing");
+    expect(vectorAsset(gen, { seed: 1, settings }).recipe?.settings.words).toBe("Table 7");
+  });
+
+  it("warns about colours that cameras do not read", () => {
+    expect(codeProblem(["#FFFFFF", "#111111"])).toBeNull();
+    expect(codeProblem(["#111111", "#FFFFFF"])).toContain("dark ground");
+    expect(codeProblem(["#FFFFFF", "#F3A712"])).toContain("too close");
+  });
+});
 
 describe("generators", () => {
   it("has each kind the brief asks for, with unique ids", () => {
@@ -151,6 +199,14 @@ describe("takes", () => {
       const drawn = takes(gen, { seed: 1 }).map((r) => JSON.stringify(drawVector(gen, r).shapes));
       expect(new Set(drawn).size, id).toBeGreaterThan(6);
     }
+  });
+
+  it("never offer the same code twice", () => {
+    const gen = GENERATORS.find((g) => g.id === "qr-code");
+    if (gen?.kind !== "vector") throw new Error("a drawing");
+    const drawn = takes(gen, { seed: 1 }).map((r) => JSON.stringify(drawVector(gen, r).shapes));
+    expect(drawn).toHaveLength(6);
+    expect(new Set(drawn).size).toBe(6);
   });
 });
 

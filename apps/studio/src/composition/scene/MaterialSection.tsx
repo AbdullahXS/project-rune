@@ -6,6 +6,8 @@ import {
 } from "@rune/document";
 import { ArrowLeft, Copy, Plus, Trash2 } from "lucide-react";
 import {
+  Header,
+  MenuSection,
   MenuTrigger,
   Popover,
   Button as RacButton,
@@ -44,6 +46,7 @@ const MAPS = [
 ] as const;
 
 const LOOKS = Object.keys(MATERIAL_LOOKS) as MaterialLook[];
+const LOOK_GROUPS = [...new Set(LOOKS.map((key) => MATERIAL_LOOKS[key].group))];
 
 /** A menu of the built-in looks, each with its colour. */
 function Looks({
@@ -63,21 +66,26 @@ function Looks({
       </RacButton>
       <Popover placement="bottom start" offset={4}>
         <RacMenu className="menu sc-looks">
-          {LOOKS.map((key) => {
-            const { label: name, look } = MATERIAL_LOOKS[key];
-            return (
-              <RacMenuItem
-                key={key}
-                id={key}
-                className="menu-item"
-                textValue={name}
-                onAction={() => onPick(key)}
-              >
-                <span className="sc-dot" style={{ background: look.color.v }} aria-hidden />
-                <span>{name}</span>
-              </RacMenuItem>
-            );
-          })}
+          {LOOK_GROUPS.map((group) => (
+            <MenuSection key={group}>
+              <Header>{group}</Header>
+              {LOOKS.filter((key) => MATERIAL_LOOKS[key].group === group).map((key) => {
+                const { label: name, look } = MATERIAL_LOOKS[key];
+                return (
+                  <RacMenuItem
+                    key={key}
+                    id={key}
+                    className="menu-item"
+                    textValue={name}
+                    onAction={() => onPick(key)}
+                  >
+                    <span className="sc-dot" style={{ background: look.color.v }} aria-hidden />
+                    <span>{name}</span>
+                  </RacMenuItem>
+                );
+              })}
+            </MenuSection>
+          ))}
         </RacMenu>
       </Popover>
     </MenuTrigger>

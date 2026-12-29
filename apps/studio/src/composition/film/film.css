@@ -490,3 +490,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Speeds of a clip, one row for each stretch. */
+.speed-row .ci-label {
+  font-variant-numeric: tabular-nums;
+}
+.speed-kind {
+  color: var(--text-muted);
+}
+.speed-remove {
+  margin-left: auto;
+}
+.speed-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0 2px 22px;
+}

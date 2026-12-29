@@ -14,7 +14,7 @@ from app.models import Invitation, Membership, User, Workspace, WorkspaceGrant
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import workspaces as workspace_repo
-from app.services import access, entitlements
+from app.services import access, entitlements, security_events
 from app.services.access import ROLE_RANK
 from app.services.activity_service import notify, record_activity
 
@@ -116,6 +116,9 @@ async def revoke_invitation(
         raise access.forbidden()
     if invitation.accepted_at is None and invitation.revoked_at is None:
         await repo.update(session, invitation, {"revoked_at": datetime.now(UTC)})
+        await security_events.record(
+            session, org_id, user_id, "invitation.revoked", "invitation", invitation.id
+        )
 
 
 async def _by_token(session: AsyncSession, token: str, *, lock: bool) -> Invitation:
@@ -125,6 +128,17 @@ async def _by_token(session: AsyncSession, token: str, *, lock: bool) -> Invitat
     if invitation is None:
         raise access.not_found("Invitation not found")
     return invitation
+
+
+async def invites(session: AsyncSession, token: str, email: str) -> bool:
+    """Does this token invite this address, now?"""
+    invitation = await org_repo.invitation_by_hash(session, security.hash_token(token))
+    return (
+        invitation is not None
+        and invitation.email == email.lower()
+        and status_of(invitation) == "pending"
+        and await org_repo.get_org(session, invitation.org_id) is not None
+    )
 
 
 async def preview(session: AsyncSession, token: str) -> tuple[Invitation, str]:

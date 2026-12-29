@@ -4,6 +4,8 @@ import { flowOf, type RuneNode } from "@rune/document";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Button as RacButton } from "react-aria-components";
+import { dayOf } from "../../licences/check.ts";
+import { shownDoc } from "../../store/editor-store.ts";
 import { Button, Menu, MenuItem } from "../../ui/primitives.tsx";
 import { run } from "../commands.ts";
 import { PanelSection, Row } from "../controls/index.tsx";
@@ -20,7 +22,7 @@ export default function StorySection({ node }: { node: RuneNode }) {
   const head = useEditor((s) => s.doc.nodes[flow?.boxes[0] ?? node.id]);
   const columns = useEditor((s) => s.doc.data?.columns);
   const overset = useShown(() =>
-    compose(store.getState().doc).overset.has(flow?.boxes.at(-1) ?? node.id),
+    compose(shownDoc(store.getState())).overset.has(flow?.boxes.at(-1) ?? node.id),
   );
   const [problem, setProblem] = useState<string | null>(null);
   const words = node.type === "text" || node.type === "heading";
@@ -67,6 +69,15 @@ export default function StorySection({ node }: { node: RuneNode }) {
                 Footnote
               </MenuItem>
             ) : null}
+            <MenuItem id="date" onAction={() => insertField(store, `date: ${dayOf(new Date())}`)}>
+              Date
+            </MenuItem>
+            <MenuItem id="number" onAction={() => insertField(store, "number: 1000")}>
+              Number
+            </MenuItem>
+            <MenuItem id="price" onAction={() => insertField(store, "price: 100 EUR")}>
+              Price
+            </MenuItem>
             {(columns ?? []).map((name) => (
               <MenuItem key={name} id={`column:${name}`} onAction={() => insertField(store, name)}>
                 {name}

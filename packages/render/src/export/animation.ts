@@ -8,7 +8,7 @@ import {
   writeAnimatedWebp,
 } from "@rune/print";
 import { ExportError, type ExportRequest } from "../types.ts";
-import { openSession, yieldToPage } from "./common.ts";
+import { breathe, openSession } from "./common.ts";
 import { encodeWebp, frameRaster } from "./picture.ts";
 
 export type AnimationType = "gif" | "apng" | "webp";
@@ -48,7 +48,7 @@ export async function exportAnimation(request: AnimationRequest): Promise<Blob> 
     }
     const frame = async (n: number) => {
       session.check();
-      await yieldToPage();
+      await breathe(request);
       return frameRaster(session, request, (session.first + n) / fps, transparent);
     };
     // Whole milliseconds that add up to the true length.

@@ -160,6 +160,7 @@ export function Preview({
     void draw.current();
   }, [dieline, pictures, look, size]);
 
+  const last = useRef({ x: 0, y: 0 });
   return (
     <div className="pk-space">
       <canvas
@@ -170,11 +171,14 @@ export function Preview({
         aria-label="Folded box. Turn it with the arrow keys."
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
+          last.current = { x: e.clientX, y: e.clientY };
           e.currentTarget.focus({ preventScroll: true });
         }}
         onPointerMove={(e) => {
           if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            onTurn(e.movementX * 0.5, e.movementY * 0.5);
+            const { x, y } = last.current;
+            last.current = { x: e.clientX, y: e.clientY };
+            onTurn((e.clientX - x) * 0.5, (e.clientY - y) * 0.5);
           }
         }}
         onKeyDown={(e) => {

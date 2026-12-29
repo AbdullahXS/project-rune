@@ -2,6 +2,7 @@
 import {
   createId,
   type IdFactory,
+  type ImageAsset,
   type Operation,
   type VectorAsset,
   type VisualDNA,
@@ -9,6 +10,8 @@ import {
 import { iconAsset } from "@rune/graphics";
 import { type Art, artAsset, type Ink } from "../art.ts";
 import { type ColorName, createKit } from "../kit.ts";
+import { pictureAsset } from "../picture-asset.ts";
+import type { PictureKey } from "../pictures.ts";
 import type { AssetSink } from "../types.ts";
 
 export function createAssetSink(
@@ -40,7 +43,14 @@ export function createAssetSink(
     }
     return asset.id;
   };
+  const pictures = new Map<PictureKey, ImageAsset>();
+  const picture = (key: PictureKey) => {
+    const asset = pictures.get(key) ?? pictureAsset(key, ids);
+    pictures.set(key, asset);
+    return asset.id;
+  };
   return {
+    picture,
     art: (art: Art) => keep(`art:${JSON.stringify(art)}`, () => artAsset(art, ids)),
     icon: (name, ink = "text") =>
       keep(`icon:${name}:${ink}`, () =>
@@ -51,6 +61,9 @@ export function createAssetSink(
         }),
       ),
     operations: () =>
-      [...assets.values()].map((asset) => ({ type: "asset.add", params: { asset } })),
+      [...assets.values(), ...pictures.values()].map((asset) => ({
+        type: "asset.add",
+        params: { asset },
+      })),
   };
 }

@@ -1,11 +1,11 @@
 /** Copies the selection as a picture. Loaded when first used: it brings the export code. */
 import { composeDocument, type ExportAsset, exportPageSvg } from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
-import { getPlatform } from "../../platform/index.ts";
 import type { EditorStore } from "../../store/editor-store.ts";
 import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
 import { targetsOf } from "../commands.ts";
 import { layoutPage, loadResources, measureBoxes, measureLines } from "../export/layout.ts";
+import { outgoing, outgoingFile } from "../export/outgoing.ts";
 import { renderPageImage, unionBox } from "../export/raster.ts";
 import { ancestors } from "../selection.ts";
 
@@ -51,13 +51,15 @@ async function pictures(doc: RuneDocument): Promise<Map<string, ExportAsset>> {
   const out = new Map<string, ExportAsset>();
   for (const asset of Object.values(doc.assets)) {
     if (asset.kind === "vector") continue;
-    const blob = await getPlatform().blobs.get(asset.storage.sha256);
-    if (blob) out.set(asset.id, { bytes: blob.bytes, fileName: asset.name });
+    const bytes = await outgoingFile(doc, asset);
+    if (bytes) out.set(asset.id, { bytes, fileName: asset.name });
   }
   return out;
 }
 
-async function svg(doc: RuneDocument, pageId: string, ids: readonly string[]): Promise<string> {
+async function svg(source: RuneDocument, pageId: string, ids: readonly string[]): Promise<string> {
+  // The text goes to other programs and people, like an exported file.
+  const doc = await outgoing(source, []);
   const resources = await loadResources(doc, [pageId]);
   const layout = await layoutPage(doc, pageId, resources, VIEWPORT_WIDTH.desktop);
   try {
@@ -85,17 +87,31 @@ async function svg(doc: RuneDocument, pageId: string, ids: readonly string[]): P
   }
 }
 
+/**
+ * The promise goes straight in, so the browser still sees the key press behind it: Safari and
+ * Firefox refuse what comes later.
+ */
+async function put(type: string, made: Promise<Blob>): Promise<void> {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ [type]: made })]);
+  } catch {
+    // Why the picture could not be made says more than that nothing was copied.
+    await made;
+    throw new Error("The browser did not allow copying.");
+  }
+}
+
 /** Puts the selection on the system clipboard. Throws with a message for the person. */
 export async function copyAsImage(store: EditorStore, format: "png" | "svg"): Promise<void> {
   const { doc, activePageId, viewport } = store.getState();
   const ids = targetsOf(store);
   if (ids.length === 0) return;
   if (format === "svg") {
-    await navigator.clipboard.writeText(await svg(doc, activePageId, ids));
-    return;
+    const type = "text/plain";
+    return put(
+      type,
+      svg(doc, activePageId, ids).then((text) => new Blob([text], { type })),
+    );
   }
-  // The promise goes straight in, so the browser still sees the key press behind it.
-  await navigator.clipboard.write([
-    new ClipboardItem({ "image/png": png(doc, activePageId, ids, VIEWPORT_WIDTH[viewport]) }),
-  ]);
+  return put("image/png", png(doc, activePageId, ids, VIEWPORT_WIDTH[viewport]));
 }

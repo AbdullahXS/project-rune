@@ -8,7 +8,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-pub const COLLECTIONS: [&str; 9] = [
+pub const COLLECTIONS: [&str; 10] = [
     "documents",
     "history",
     "versions",
@@ -18,6 +18,7 @@ pub const COLLECTIONS: [&str; 9] = [
     "settings",
     "backups",
     "media",
+    "records",
 ];
 pub const MAX_RECORD_BYTES: usize = 64 * 1024 * 1024;
 
@@ -170,6 +171,15 @@ mod tests {
         s.delete("documents", "d_abc").unwrap();
         s.delete("documents", "d_abc").unwrap();
         assert!(s.keys("documents").unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_record_is_named_by_its_collection_and_a_hash() {
+        let (_dir, s) = store();
+        // The longest name records.ts makes: 30, `_` and 64.
+        let key = format!("{}_{}", "a".repeat(30), "f".repeat(64));
+        s.put("records", &key, b"{}").unwrap();
+        assert_eq!(s.keys("records").unwrap(), [key]);
     }
 
     #[test]

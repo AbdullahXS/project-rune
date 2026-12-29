@@ -257,6 +257,34 @@ const harness = {
     }
   },
 
+  /** A frame drawn before anything was loaded, the same one afterwards, and by a new renderer. */
+  async late(doc: RuneDocument, id: string, options: RenderOptions) {
+    const comp = doc.compositions?.[id] as { width: number; height: number };
+    const read = (r: CompositionRenderer) => {
+      let data: number[] = [];
+      r.withFrame(id, 0, options, comp.width, comp.height, (target, gpu) => {
+        data = Array.from(gpu.read(target));
+      });
+      return data;
+    };
+    const fresh = () => {
+      const canvas = document.createElement("canvas");
+      const made = createRenderer({ canvas, assets }) as CompositionRenderer;
+      made.setDocument(doc);
+      return made;
+    };
+    const one = fresh();
+    const before = read(one);
+    await one.prepare(id);
+    const after = read(one);
+    one.release();
+    const two = fresh();
+    await two.prepare(id);
+    const right = read(two);
+    two.release();
+    return { width: comp.width, before, after, right };
+  },
+
   /** The whole float buffer of a frame. */
   async pixels(doc: RuneDocument, id: string, time: number, options: RenderOptions) {
     await load(doc, id);
@@ -378,6 +406,7 @@ const harness = {
     format: VideoFormat,
     at: [number, number][],
     scale = 1,
+    transparent = false,
   ) {
     const progress: number[] = [];
     const blob = await exportVideo({
@@ -386,6 +415,7 @@ const harness = {
       assets,
       scale,
       format,
+      transparent,
       quality: "high",
       onProgress: (done) => progress.push(done),
     });

@@ -70,6 +70,12 @@ export function visitAssets(
       const where = { compositionId: comp.id, layerId: layer.id };
       const use: AssetUse = { key: `layer:${comp.id}:${layer.id}`, at: "layer", ...where };
       if ("assetId" in layer.props) at(use, layer.props);
+      for (const effect of layer.effects) {
+        if (effect.type !== "look") continue;
+        const params: { lut?: string | undefined } = effect.params;
+        const next = params.lut && visit(use, params.lut);
+        if (next && next !== params.lut) params.lut = next;
+      }
       if (layer.type === "particles" && layer.props.look.kind === "asset") {
         const { assetIds } = layer.props.look;
         for (const [i, id] of assetIds.entries()) {

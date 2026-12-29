@@ -1,8 +1,8 @@
 /** One stroke of any painting tool, from the first touch to letting go. */
 import { blendInto } from "../blend.ts";
 import { toFloat } from "../compose.ts";
-import { touch } from "../mips.ts";
 import type { BlendMode } from "../model.ts";
+import { touch } from "../shelf.ts";
 import {
   grow,
   intersect,

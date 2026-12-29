@@ -18,6 +18,7 @@ export const LOOK_KEYS = [
   "fontStyle",
   "fontCaps",
   "fontFeatures",
+  "fontAxes",
   "lineHeight",
   "letterSpacing",
   "textTransform",

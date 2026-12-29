@@ -10,11 +10,11 @@ import {
   REASONS,
 } from "@rune/local-ai";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { store } from "./shelf.ts";
+import { shelf } from "./shelf.ts";
 
 export const localAi = createLocalAi({
   worker: () => new Worker(new URL("./ai.worker.ts", import.meta.url), { type: "module" }),
-  shelf: { get: (file) => store().get(file) },
+  shelf: { get: async (file) => (await shelf()).get(file) },
 });
 
 export interface Working {
@@ -74,7 +74,7 @@ export function useJob() {
       label: string,
     ): Promise<Jobs[J]["out"] | null> => {
       const id = modelFor(job, input);
-      if (!(await store().has(modelById(id)))) {
+      if (!(await (await shelf()).has(modelById(id)))) {
         setNeeds(id);
         return null;
       }

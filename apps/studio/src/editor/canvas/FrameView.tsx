@@ -7,6 +7,7 @@ import {
   googleFontsHref,
   nodeClass,
   pageDirection,
+  usedAxes,
 } from "@rune/compiler";
 import {
   memo,
@@ -21,6 +22,7 @@ import { createPortal } from "react-dom";
 import { reportError } from "../../engine/errors.ts";
 import type { AssetUrls } from "../../features/assets/asset-urls.ts";
 import { fontSource } from "../../features/fonts.ts";
+import { shownDoc } from "../../store/editor-store.ts";
 import { useEditor } from "../store-context.tsx";
 import { CanvasEnvContext } from "./env.ts";
 import { FRAME_SHELL, upsert } from "./frame.ts";
@@ -30,6 +32,7 @@ import { NodeStyles } from "./node-styles.ts";
 // Appended after the compiled CSS so the page grows with its content inside the iframe.
 const CANVAS_OVERRIDES = [
   "html{height:auto}",
+  "*{touch-action:none}",
   "body{min-height:0;-webkit-user-select:none;user-select:none}",
   "a{cursor:default}",
   "img{-webkit-user-drag:none}",
@@ -131,13 +134,15 @@ export const FrameView = memo(function FrameView({
       return "";
     }
   }, [dna, modeGroups, settings, assets, page, pageRoot, pageId, component, urls]);
-  const fontsHref = useMemo(() => fontSource(googleFontsHref(dna)), [dna]);
+  const axes = useEditor((s) => usedAxes(s.doc));
+  const fontsHref = useMemo(() => fontSource(googleFontsHref(dna, axes)), [dna, axes]);
   const sizeCss = component ? "body{padding:32px}" : "";
   // The page root is not an element of its own: its class belongs on the body.
   const bodyClass = component || !page ? "" : nodeClass(page.rootId);
   const bodyDir = useEditor((s) =>
-    component || !page ? undefined : pageDirection(s.doc, page.rootId),
+    component || !page ? undefined : pageDirection(shownDoc(s), page.rootId),
   );
+  const lang = useEditor((s) => s.lang ?? s.doc.meta.lang);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: generation re-runs this after the shell is rewritten
   useLayoutEffect(() => {
@@ -150,12 +155,25 @@ export const FrameView = memo(function FrameView({
     upsert(frameDoc, "style", "rune-canvas").textContent = CANVAS_OVERRIDES + sizeCss;
     frameDoc.body.className = bodyClass;
     frameDoc.body.dir = bodyDir ?? "";
+    // Hyphens, quotes and the shapes of some letters follow the language.
+    frameDoc.documentElement.lang = lang;
     const link = upsert(frameDoc, "link", "rune-fonts");
     link.rel = "stylesheet";
     if (fontsHref) link.href = fontsHref;
     else link.removeAttribute("href");
     onLayout(pageId);
-  }, [frameDoc, generation, baseCss, sizeCss, bodyClass, bodyDir, fontsHref, pageId, onLayout]);
+  }, [
+    frameDoc,
+    generation,
+    baseCss,
+    sizeCss,
+    bodyClass,
+    bodyDir,
+    lang,
+    fontsHref,
+    pageId,
+    onLayout,
+  ]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a rewritten shell needs a new registry
   const styles = useMemo(

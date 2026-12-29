@@ -41,6 +41,7 @@ export function drawStill(
   target: HTMLCanvasElement,
   width: number,
   live: () => boolean,
+  at?: number,
 ): Promise<void> {
   const job = queue.then(async () => {
     const comp = firstComposition(doc);
@@ -54,7 +55,7 @@ export function drawStill(
       renderer.setDocument(doc);
       await renderer.prepare(comp.id);
       if (!live()) return;
-      const time = Math.min(comp.duration - 1 / comp.fps, comp.duration * 0.57);
+      const time = Math.min(comp.duration - 1 / comp.fps, at ?? comp.duration * 0.57);
       renderer.render(comp.id, Math.max(0, time), {
         scale: Math.min(1, width / comp.width),
         samples: 0,

@@ -86,6 +86,8 @@ End-to-end tests are Playwright:
 pnpm --filter @rune/studio e2e      # the editor; RUNE_E2E_NO_BACKEND=1 leaves out what needs the backend
 ```
 
+The same specs in WebKit and Firefox, and what works where: [Browsers](browsers.md).
+
 ## Regenerating schemas
 
 The JSON Schema for the document model is generated from the Zod schema in `@rune/document`. After changing the schema, regenerate and commit the output:
@@ -113,14 +115,17 @@ pnpm build                 # packages, the studio and the public page
 | `node scripts/fetch-fonts.mjs` | Fetches the fonts again after `packages/presets/src/typography.ts` gained a family |
 | `check:app` | Starts the built app: blank window, errors, saving, `.rune` files, repair, fonts, the workspace on this computer. `-- --look` only opens it, `-- --exe <path>` checks an installed copy |
 | `build:setup` | Only packs the installers again. Their program is in `apps/desktop/setup` |
+| `check:studios`, `check:project-file`, `check:packs`, `check:models` | Try one area each in that copy of `build:check`: a film, photo and print file, a project kept in a file, a content pack, the AI models |
 | `check:setup` | Installs, updates and removes Rune for real; `-- --former <installer>` begins with an earlier version. Only where Rune is not installed |
 | `build:check` | Builds a copy with a name and data of its own, `.tmp/check/rune.exe`, for checks on a computer where Rune is in use (`-- --id dev.rune.check`) |
 | `check:update` | Offers that copy a newer version and forged ones |
 | `check:sign-in` | Signs in to a server from the built app. Needs a throwaway server on port 8000; the command is at the top of the script |
 
-The checks refuse to run where Rune already keeps projects.
+The checks refuse to run where Rune already keeps projects. Dialogs of the copy from `build:check` start in the folder of the check, and Save is only pressed when folder and name were read back from the dialog. At the end each check looks into Documents, Desktop, Downloads, Pictures, Videos and Music of the person at this computer: a new or changed file there makes it fail. It deletes nothing there.
 
 The app accepts an update only with a signature by Rune's private update key, made for that version. The key is not in this repository. The public half and the address the app asks are in `tauri.conf.json`; the answer there is a [static file](https://v2.tauri.app/plugin/updater/#static-json-file) naming the version, the installer and its signature.
+
+With a code-signing certificate in the Windows certificate store, set `RUNE_SIGN_CERTIFICATE` to its thumbprint. `desktop:build`, `build:setup` and `make-update.mjs` then sign the app, the installers and the small update, and ask a time server to confirm when (`RUNE_SIGN_TIMESTAMP`). Without it they are unsigned, and Windows warns at the installation.
 
 A debug executable (`cargo build`, `desktop:dev`) shows an empty window unless the Studio dev server is running: it loads the page from there.
 

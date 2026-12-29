@@ -1,7 +1,13 @@
 import { outputPages } from "./editorial/pages.ts";
 import type { Issue } from "./integrity.ts";
 import type { RuneDocument } from "./schema/document.ts";
-import type { Action, Condition, VariableValue } from "./schema/interactions.ts";
+import type {
+  Action,
+  Condition,
+  Interactions,
+  Rule,
+  VariableValue,
+} from "./schema/interactions.ts";
 import type { RuneNode } from "./schema/nodes.ts";
 
 export type VariableKind = "text" | "number" | "switch";
@@ -20,11 +26,37 @@ export const COMPARISONS_FOR = {
 export const showsVariable = (node: RuneNode): boolean =>
   node.type === "text" || node.type === "heading" || node.type === "link";
 
+/** The rules of an element, whatever sets them off. */
+export const rulesOf = ({ interactions }: Pick<RuneNode, "interactions">): Rule[] => [
+  ...(interactions?.click ?? []),
+  ...(interactions?.hover ?? []),
+  ...(interactions?.delay?.rules ?? []),
+];
+
+/** The same interactions with other rules; a trigger left without any goes. */
+export function mapRules(
+  interactions: Interactions,
+  map: (rules: Rule[]) => Rule[],
+): Interactions | undefined {
+  const click = map(interactions.click ?? []);
+  const hover = map(interactions.hover ?? []);
+  const delayed = map(interactions.delay?.rules ?? []);
+  if (click.length + hover.length + delayed.length === 0) return undefined;
+  return {
+    ...(click.length > 0 && { click }),
+    ...(hover.length > 0 && { hover }),
+    ...(interactions.delay &&
+      delayed.length > 0 && {
+        delay: { after: interactions.delay.after, rules: delayed },
+      }),
+  };
+}
+
 export const actionsOf = (node: Pick<RuneNode, "interactions">): Action[] =>
-  (node.interactions?.click ?? []).flatMap((rule) => rule.actions);
+  rulesOf(node).flatMap((rule) => rule.actions);
 
 export const conditionsOf = (node: Pick<RuneNode, "interactions" | "bind">): Condition[] => [
-  ...(node.interactions?.click ?? []).flatMap((rule) => rule.when ?? []),
+  ...rulesOf(node).flatMap((rule) => rule.when ?? []),
   ...(node.bind?.shown ? [node.bind.shown] : []),
 ];
 
@@ -44,13 +76,25 @@ export function publishedPages(doc: RuneDocument): string[] {
   return pages.length > 0 ? pages : all;
 }
 
+/** The screen a prototype begins with: the chosen one, or the first page. */
+export function startPage(doc: RuneDocument): string | undefined {
+  const chosen = doc.settings.prototype?.startPageId;
+  return chosen && isScreen(doc, chosen) ? chosen : publishedPages(doc)[0];
+}
+
+/** Whether a page is a screen of its own, and not a parent page or an overlay. */
+export const isScreen = (doc: Pick<RuneDocument, "pages">, pageId: string): boolean => {
+  const page = Object.hasOwn(doc.pages, pageId) ? doc.pages[pageId] : undefined;
+  return page !== undefined && page.role !== "parent" && !page.overlay;
+};
+
 /** Rules for what an element does when it is clicked and which variables it follows. */
 export function interactionIssues(doc: RuneDocument, node: RuneNode): Issue[] {
   if (!node.interactions && !node.bind) return [];
   const out: Issue[] = [];
   const path = `nodes.${node.id}`;
   const add = (code: string, message: string) => out.push({ code, message, path });
-  if (node.type === "root") {
+  if (node.type === "root" && (node.bind || node.interactions?.click || node.interactions?.hover)) {
     add("interaction", "A page itself cannot be clicked or hidden");
     return out;
   }

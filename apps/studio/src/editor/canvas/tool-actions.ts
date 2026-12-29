@@ -24,6 +24,7 @@ import { type WorkspaceView, workspaceView } from "../../workspaces/view-state.t
 import { openDesignDialog } from "../generate/state.ts";
 import { startDrawing } from "../insert.ts";
 import { addPage, pageLikeThis } from "../pages/page-commands.ts";
+import { previewStart } from "../prototype.ts";
 
 export type Hue = "arrange" | "text" | "paint" | "draw" | "media" | "motion" | "parts";
 
@@ -136,7 +137,10 @@ const ACTIONS: ToolAction[] = [
     label: "Preview",
     icon: Play,
     hue: "motion",
-    run: (store) => store.getState().present(store.getState().activePageId),
+    run: (store) => {
+      const { doc, activePageId, present } = store.getState();
+      present(previewStart(doc, activePageId));
+    },
   },
   {
     id: "speaker",

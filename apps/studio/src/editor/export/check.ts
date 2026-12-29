@@ -10,6 +10,7 @@ import {
   type RuneNode,
   type StyleSet,
 } from "@rune/document";
+import { type LicenceFinding, licenceFindings } from "../../licences/check.ts";
 import { isWideAsset } from "../../raw/wide.ts";
 import { pageOf } from "../quality/model.ts";
 import { type ExportFormat, type ExportSettings, isRaster, usesPages } from "./formats.ts";
@@ -41,7 +42,7 @@ export interface MissingFile {
 }
 
 /** Elements that are really drawn: nothing inside a hidden one, components once. */
-function drawnNodes(doc: RuneDocument, roots: readonly string[]): RuneNode[] {
+export function drawnNodes(doc: RuneDocument, roots: readonly string[]): RuneNode[] {
   const seen = new Map<string, RuneNode>();
   const visit = (id: string) => {
     const node = doc.nodes[id];
@@ -75,6 +76,12 @@ const hasLink = (node: RuneNode) =>
 const changesOnTouch = (style: StyleSet) =>
   [style.hover, style.focus, style.pressed].some((s) => s && Object.keys(s).length > 0);
 
+/** What a PDF has no words for: it is drawn as a picture of just that part. */
+const needsPicture = ({ type, props, style: { base: s } }: RuneNode) =>
+  s.backdropBlur ||
+  (s.filter && Object.values(s.filter).some((v) => v !== undefined)) ||
+  (type === "frame" && "form" in props && props.form);
+
 /** `settings.pageIds` must already be the pages that will be exported. */
 export function exportLosses(
   doc: RuneDocument,
@@ -90,11 +97,7 @@ export function exportLosses(
     overset.length > 0
       ? [{ id: "overset", label: "Text that does not fit its boxes", nodeIds: overset, keptBy: [] }]
       : [];
-  // Paper keeps the letters and shapes of a frame; a responsive page has no drawing of its own.
-  if (format === "print" && settings.pageIds.some((id) => !doc.pages[id]?.artboard)) {
-    return [...unfit, { id: "flat", label: "Web pages become pictures", nodeIds: [], keptBy: [] }];
-  }
-  if (!raster && format !== "svg" && format !== "pdf") return unfit;
+  if (!raster && format !== "svg" && format !== "pdf" && format !== "print") return unfit;
   const nodes = drawnNodes(doc, rootsOf(doc, settings, selection));
   const losses: Loss[] = [...unfit];
   const add = (
@@ -106,6 +109,11 @@ export function exportLosses(
     const nodeIds = nodes.filter(test).map((n) => n.id);
     if (nodeIds.length) losses.push({ id, label, nodeIds, keptBy });
   };
+  if (format === "pdf" || format === "print") {
+    // Everything else stays shapes and words.
+    add("flat", "Effects become pictures", [], needsPicture);
+    if (format === "print") return losses;
+  }
   add(
     "motion",
     "Motion",
@@ -119,12 +127,6 @@ export function exportLosses(
     (n) => n.motion?.hover !== undefined || changesOnTouch(n.style),
   );
   add("interactions", "Interactions", ["website"], (n) => n.interactions ?? n.bind);
-  // What stops being separate, editable things.
-  const words = ["text", "heading", "button", "link"];
-  const isWords = (n: RuneNode) => words.includes(n.type);
-  if (format === "pdf") {
-    add("flat", "Pages become pictures, words stay searchable", ["print", "svg"], isWords);
-  }
   if (format !== "pdf") add("links", "Links", ["pdf", "website"], hasLink);
   if (["pdf", "print", "bmp", "gif", "pptx"].includes(format)) {
     add("colour", "Wide colours of photos", ["png", "jpeg", "webp", "website"], (n) =>
@@ -162,6 +164,45 @@ export function exportLosses(
   return losses;
 }
 
+/** Licences of the files this export carries that are unknown, have ended or soon will. */
+export function licencesOf(
+  doc: RuneDocument,
+  settings: ExportSettings,
+  today: string,
+  selection: readonly string[] = [],
+): LicenceFinding[] {
+  if (settings.format === "tokens" || settings.format === "rune") return [];
+  const paged = usesPages(settings.format);
+  const roots = paged
+    ? rootsOf(doc, settings, selection)
+    : outputPages(doc).flatMap((id) => doc.pages[id]?.rootId ?? []);
+  const nodes = drawnNodes(doc, roots);
+  const used = referencedAssets(
+    paged ? withoutSharing(doc) : doc,
+    nodes.map((n) => n.id),
+  );
+  for (const node of nodes) {
+    if ("assetId" in node.props && node.props.assetId) used.add(node.props.assetId);
+    if (node.type === "button" && node.props.icon) used.add(node.props.icon.assetId);
+  }
+  return findingsFor(doc, used, today);
+}
+
+/** Findings about these files. An adjusted picture is named as its original, however far back. */
+export function findingsFor(
+  doc: RuneDocument,
+  ids: Iterable<string>,
+  today: string,
+): LicenceFinding[] {
+  const used = new Set(ids);
+  // What is added on the way is visited as well.
+  for (const id of used) {
+    const asset = doc.assets[id];
+    if (asset?.kind === "image" && asset.edit) used.add(asset.edit.source);
+  }
+  return licenceFindings(doc, today).filter((f) => used.has(f.assetId));
+}
+
 /** The picture shown when a link is shared belongs to a website, not to a picture of a page. */
 const withoutSharing = (doc: RuneDocument): RuneDocument => ({
   ...doc,
@@ -194,9 +235,14 @@ export async function missingFiles(
   const out: MissingFile[] = [];
   for (const assetId of used) {
     const asset = doc.assets[assetId];
-    if (!asset || asset.kind === "vector" || (format !== "rune" && isMediaAsset(asset))) continue;
-    // A project file also carries what an edited picture was made from.
-    const files = format === "rune" ? assetFiles(asset) : [asset.storage];
+    if (!asset) continue;
+    // A project file also carries what an edited picture was made from, and proofs of licences.
+    const files =
+      format === "rune"
+        ? assetFiles(asset)
+        : asset.kind === "vector" || isMediaAsset(asset)
+          ? []
+          : [asset.storage];
     for (const { sha256 } of files) {
       if (await has(sha256)) continue;
       out.push({ assetId, name: asset.name });

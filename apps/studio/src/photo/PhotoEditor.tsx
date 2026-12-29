@@ -1,4 +1,5 @@
 /** The photo editor: tools on the left, the picture, its layers and settings on the right. */
+import type { ImageAsset } from "@rune/document";
 import {
   Minus,
   PanelLeft,
@@ -13,7 +14,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { IconAction, PanelSection } from "../editor/controls/index.tsx";
 import { ReportList } from "../editor/import-report/ReportList.tsx";
 import { useEditor, useEditorStore } from "../editor/store-context.tsx";
+import { SheetGrip } from "../touch/SheetGrip.tsx";
 import { Button, Dialog, IconButton, Menu, MenuItem } from "../ui/primitives.tsx";
+import type { PhotoClient } from "./client.ts";
 import { bringBack, editedAsset, filesOf } from "./finish.ts";
 import { HistogramGraph, histogramWords } from "./Graphs.tsx";
 import { handlePhotoKey } from "./keys.ts";
@@ -29,8 +32,10 @@ import {
   usePhotoSession,
   useView,
 } from "./session.ts";
+import { useSharpText } from "./TextSettings.tsx";
 import { ToolColumn } from "./ToolColumn.tsx";
 import { ToolSettings } from "./ToolSettings.tsx";
+import { startText } from "./text.ts";
 import type { ToolId } from "./tools.ts";
 import { cropFor, endTransform, startTransform } from "./transforming.ts";
 import "./photo.css";
@@ -77,6 +82,7 @@ function Room({ assetId }: { assetId: string }) {
       if (stopped) return;
       const { message } = await client.job("open", original, layers, asset.name);
       start.current = view.getState().photo?.history.at ?? 0;
+      void moreBits(client, asset);
       if (message) setNotes([message, "The finished picture was opened without them."]);
     })().catch((e: Error) => {
       if (!stopped) setFailed(e.message);
@@ -85,6 +91,11 @@ function Room({ assetId }: { assetId: string }) {
       stopped = true;
     };
   }, [editor, client, view, assetId]);
+
+  useSharpText();
+  useEffect(() => {
+    session.write = (at) => void session.attempt(startText(session, editor.getState().doc, at));
+  }, [session, editor]);
 
   const close = useCallback(() => editor.getState().editPhoto(null), [editor]);
 
@@ -146,7 +157,10 @@ function Room({ assetId }: { assetId: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [session, setTool, settle]);
 
-  const changed = photo ? photo.history.at !== start.current : false;
+  // With the contents of a layer open, the steps are those of the contents.
+  const touched = (p = view.getState().photo) =>
+    Boolean(p && (p.inside.length > 0 || p.history.at !== start.current));
+  const changed = touched(photo);
   // Closing the window must not lose work that is only in here.
   useEffect(() => {
     if (!changed) return;
@@ -162,13 +176,16 @@ function Room({ assetId }: { assetId: string }) {
       (async () => {
         if (transforming) await endTransform(session, true);
         await client.rest();
-        if (view.getState().photo?.history.at === start.current && !transforming) return;
+        if (!touched() && !transforming) return;
         const problem = await bringBack(editor, assetId, await client.job("finish"));
         if (problem) throw new Error(problem);
       })(),
     );
     setSaving(false);
     if (ok) close();
+  };
+  const undo = () => {
+    if (!settle(false)) client.send("undo");
   };
   const cancel = () => (changed && !lost ? setLeaving(true) : close());
 
@@ -213,9 +230,7 @@ function Room({ assetId }: { assetId: string }) {
           label="Undo"
           shortcut="Ctrl+Z"
           isDisabled={!photo || photo.history.at === 0}
-          onPress={() => {
-            if (!settle(false)) client.send("undo");
-          }}
+          onPress={undo}
         />
         <IconButton
           icon={Redo2}
@@ -238,7 +253,29 @@ function Room({ assetId }: { assetId: string }) {
       <div className="workspace ph-workspace" data-drawer={drawer ?? undefined}>
         <ToolColumn onTool={setTool} />
         <div className="ph-middle">
-          <Stage />
+          <Stage undo={undo} redo={() => client.send("redo")} />
+          {photo?.inside.length ? (
+            <nav className="ph-inside" aria-label="Contents of a layer">
+              <span>{photo.inside.at(-1)}</span>
+              <Button onPress={() => void session.attempt(client.job("leave", false))}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onPress={() =>
+                  void session.attempt(
+                    (async () => {
+                      if (view.getState().transforming) await endTransform(session, true);
+                      await client.rest();
+                      await client.job("leave", true);
+                    })(),
+                  )
+                }
+              >
+                Back
+              </Button>
+            </nav>
+          ) : null}
           {compare ? <span className="ph-badge">Original</span> : null}
           {!photo ? <span className="ph-badge">Opening…</span> : null}
           {progress === null ? null : (
@@ -258,12 +295,15 @@ function Room({ assetId }: { assetId: string }) {
           <History />
         </aside>
         {drawer ? (
-          <button
-            type="button"
-            className="drawer-shade"
-            aria-label="Close panel"
-            onClick={() => setDrawer(null)}
-          />
+          <>
+            <SheetGrip onClose={() => setDrawer(null)} />
+            <button
+              type="button"
+              className="drawer-shade"
+              aria-label="Close panel"
+              onClick={() => setDrawer(null)}
+            />
+          </>
         ) : null}
       </div>
       <Dialog title="About this file" isOpen={notes !== null} onOpenChange={() => setNotes(null)}>
@@ -302,6 +342,25 @@ function Room({ assetId }: { assetId: string }) {
       </Dialog>
     </div>
   );
+}
+
+/** A photograph from a RAW file is developed once more with 16 bits, while it can be worked on. */
+async function moreBits(client: PhotoClient, asset: ImageAsset): Promise<void> {
+  const { ASSET_SPACE, isRawAsset, openAsset } = await import("../raw/raw-asset.ts");
+  const { width, height } = asset.layers ? { width: 0, height: 0 } : asset.storage;
+  if (!isRawAsset(asset) || width * height > 40_000_000) return;
+  try {
+    const { session } = await openAsset(asset);
+    try {
+      const { settings, size } = asset.raw;
+      const { blob } = await session.save(settings, { format: "tiff", space: ASSET_SPACE, size });
+      await client.job("refine", blob);
+    } finally {
+      session.close();
+    }
+  } catch {
+    // Without the RAW file, or closed meanwhile, it stays as the design has it.
+  }
 }
 
 /** After Apply or Cancel in the panel, which did the work already. */
@@ -355,8 +414,13 @@ function ZoomMenu() {
 
 function Histogram() {
   const h = useView((v) => v.histogram);
+  const fine = useView((v) => v.photo?.fine);
   return (
-    <PanelSection id="photo-histogram" title="Histogram">
+    <PanelSection
+      id="photo-histogram"
+      title="Histogram"
+      actions={fine ? <span className="ph-value">16 bits</span> : null}
+    >
       <figure
         className="ph-histogram-box"
         aria-label={h ? `Histogram. ${histogramWords(h)}` : "Histogram"}

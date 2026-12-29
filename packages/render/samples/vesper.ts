@@ -8,6 +8,7 @@ import {
   createScene,
   createSceneObject,
   createTextAnimator,
+  type IdFactory,
   type Layer,
   type Material,
   type RuneDocument,
@@ -44,8 +45,10 @@ const s3 = (x: number, y: number, z: number): Vec3 => [x, y, z];
 
 const CREAM = "#f4e6d0";
 
-export function vesperFilm(): { doc: RuneDocument; id: string } {
-  const ids = sequentialIds("vesper");
+export function vesperFilm(ids: IdFactory = sequentialIds("vesper")): {
+  doc: RuneDocument;
+  id: string;
+} {
   let doc = createDocument({ name: "Vesper", ids, now: "2026-01-01T00:00:00.000Z" });
   const comp = createComposition({ ids, name: "Vesper film", duration: 9, background: "#07050a" });
 

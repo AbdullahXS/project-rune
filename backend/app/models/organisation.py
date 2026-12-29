@@ -8,10 +8,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -29,7 +31,14 @@ def user_fk(**kw: Any) -> Mapped[uuid.UUID]:
 
 class Organisation(Base):
     __tablename__ = "organisations"
-    __table_args__ = (CheckConstraint("kind IN ('business','agency','department')", name="kind"),)
+    __table_args__ = (
+        CheckConstraint("kind IN ('business','agency','department')", name="kind"),
+        Index(
+            "ix_organisations_erase_after",
+            "erase_after",
+            postgresql_where=text("erase_after IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     name: Mapped[str] = mapped_column(String(200))
@@ -41,6 +50,7 @@ class Organisation(Base):
     )
     created_at: Mapped[datetime] = created_at_col()
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    erase_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Membership(Base):

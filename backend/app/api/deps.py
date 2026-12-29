@@ -17,6 +17,7 @@ from app.models import User
 from app.repositories import tokens as token_repo
 from app.repositories import users as user_repo
 from app.services import auth_service, rate_service
+from app.services.security_events import network_of
 from app.storage import Storage
 
 ACCESS_COOKIE = "rune_access"
@@ -33,6 +34,7 @@ SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     async for session in session_scope(request.app.state.session_factory):
         session.info["settings"] = request.app.state.settings
+        session.info["network"] = network_of(request.client.host if request.client else None)
         yield session
 
 
@@ -142,8 +144,9 @@ async def current_user(request: Request, session: SessionDep, settings: Settings
 CurrentUser = Annotated[User, Depends(current_user, scope="function")]
 
 
-async def read_json_body(request: Request, settings: SettingsDep) -> bytes:
+async def read_json_body(request: Request, session: SessionDep, settings: SettingsDep) -> bytes:
     """Read the raw body with a hard cap: reject on Content-Length first, then while streaming."""
+    await session.commit()  # no connection is held while it arrives
     limit = settings.max_document_bytes + 4096  # envelope overhead
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > limit:

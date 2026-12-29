@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "pnpm --filter @rune/studio build && pnpm --filter @rune/desktop build:service"
+  },
+  "bundle": {
+    "resources": {
+      "service": "service"
+    }
+  }
+}

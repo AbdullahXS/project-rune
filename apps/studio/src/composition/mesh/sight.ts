@@ -90,6 +90,7 @@ export function under(
   pointer: Vec2,
   ray: Ray | null,
   through: boolean,
+  reach = REACH,
 ): number {
   const { mesh, at } = view;
   if (mode === "face") return (ray && faceAt(mesh, ray.from, ray.direction)?.face) ?? -1;
@@ -97,12 +98,12 @@ export function under(
   if (mode === "point") {
     for (let i = 0; i < mesh.pointCount; i++) {
       const far = Math.hypot(at[i * 2]! - pointer[0], at[i * 2 + 1]! - pointer[1]);
-      if (far < REACH) found.push({ id: i, far });
+      if (far < reach) found.push({ id: i, far });
     }
   } else {
     for (const h of edgeList(mesh)) {
       const far = distanceTo(view, h, pointer);
-      if (far < REACH) found.push({ id: h, far });
+      if (far < reach) found.push({ id: h, far });
     }
   }
   found.sort((a, b) => a.far - b.far);

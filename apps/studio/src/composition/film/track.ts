@@ -8,15 +8,7 @@ import {
   type RuneDocument,
   type Vec2,
 } from "@rune/document";
-import {
-  apply,
-  frameCount,
-  invert,
-  layerMatrix,
-  mediaTime,
-  snapToFrame,
-  stabiliseMatrix,
-} from "@rune/motion";
+import { apply, frameCount, invert, layerMatrix, mediaTime, snapToFrame } from "@rune/motion";
 import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { nextName, setOp } from "../edits.ts";
@@ -180,6 +172,7 @@ export function runTrack(
     if (!file) return "The footage is not on this device";
     const { width, height, duration } = asset.storage;
     const { stabilise } = layer.props;
+    const camera = stabilise && asset.cameraPaths?.[stabilise.path];
     const from = snapToFrame(s.view.getState().time, comp.fps);
     const ways = [
       trackTimes(comp, layer, duration, from, 1),
@@ -187,10 +180,6 @@ export function runTrack(
     ] as const;
     const all = ways[0].length + ways[1].length;
     if (all < 3) return "The playhead is not on the footage";
-    // The point was picked on the picture as shown.
-    const shown = mediaTime(layer, duration, from) ?? 0;
-    const back = stabilise && invert(stabiliseMatrix(stabilise, width, height, shown));
-    const picked = back ? apply(back, mark.at) : mark.at;
     const steps = [0, 0];
     const follow = (i: 0 | 1) =>
       new Promise<TrackPoint[] | "plain">((resolve, reject) => {
@@ -213,12 +202,7 @@ export function runTrack(
             data.tracked.flatMap((p, n): TrackPoint[] => {
               const t = times[n]?.t;
               if (t === undefined || !p.seen) return [];
-              const raw: Vec2 = [p.x + 0.5 - width / 2, p.y + 0.5 - height / 2];
-              // A stabilised picture shows the point elsewhere than the file has it.
-              const file = times[n]?.file ?? 0;
-              const at = stabilise
-                ? apply(stabiliseMatrix(stabilise, width, height, file), raw)
-                : raw;
+              const at: Vec2 = [p.x + 0.5 - width / 2, p.y + 0.5 - height / 2];
               return [{ t, at, scale: p.scale, rotation: p.rotation }];
             }),
           );
@@ -226,9 +210,11 @@ export function runTrack(
         worker.postMessage({
           file,
           times: times.map((x) => x.file),
-          x: picked[0] + width / 2 - 0.5,
-          y: picked[1] + height / 2 - 0.5,
+          x: mark.at[0] + width / 2 - 0.5,
+          y: mark.at[1] + height / 2 - 0.5,
           radius: mark.radius,
+          // A stabilised picture shows the point elsewhere than the file has it.
+          steady: camera && [stabilise, camera, width, height],
         } satisfies TrackJob);
       });
     // One after the other: two decoders at once are too much for some devices.

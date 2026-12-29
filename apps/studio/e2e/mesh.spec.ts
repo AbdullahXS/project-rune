@@ -202,11 +202,16 @@ test("a picture is exported with ray tracing, and can be stopped", async ({ page
   await dialog.getByRole("checkbox", { name: "Ray tracing" }).check();
   await dialog.getByRole("combobox", { name: "Ray tracing quality" }).selectOption("master");
   await dialog.getByRole("button", { name: "Export", exact: true }).click();
-  await expect(dialog.getByRole("img", { name: "Picture so far" })).toBeVisible();
+  await page.getByRole("button", { name: /^Exports:/ }).click();
+  const list = page.getByRole("dialog", { name: "Exports" });
+  await expect(list.getByRole("img", { name: "Picture so far" })).toBeVisible();
   await page.waitForTimeout(4000);
   await shot(page, "rays");
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog.getByRole("progressbar")).toHaveCount(0);
+  await list.getByRole("button", { name: "Cancel export" }).click();
+  await expect(list).toHaveCount(0);
+  // The dialog comes back as it was left.
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(dialog.getByRole("combobox", { name: "Export as" })).toHaveValue("picture");
   await dialog.getByRole("combobox", { name: "Ray tracing quality" }).selectOption("standard");
   const saved = page.waitForEvent("download", { timeout: 400_000 });
   await dialog.getByRole("button", { name: "Export", exact: true }).click();

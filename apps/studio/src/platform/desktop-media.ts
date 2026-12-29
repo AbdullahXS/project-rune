@@ -85,12 +85,44 @@ export function createMediaFiles(call: Call) {
   };
 }
 
-/** Asks where to save and writes there; false when the person cancels. */
+/**
+ * A file from another app on a phone, read in pieces: `2`, name length (u32 LE), UTF-8 name, size
+ * (u64 LE).
+ */
+export async function receivedFile(call: Call, reply: unknown): Promise<File | null> {
+  const bytes = new Uint8Array(reply as ArrayBuffer);
+  if (bytes[0] !== 2) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  const end = 5 + view.getUint32(1, true);
+  const size = Number(view.getBigUint64(end, true));
+  const parts: Blob[] = [];
+  for (let offset = 0; offset < size; offset += CHUNK_BYTES) {
+    const piece = await call("opened_read", { offset, length: CHUNK_BYTES });
+    parts.push(new Blob([piece as ArrayBuffer]));
+  }
+  return new File(parts, decoder.decode(bytes.subarray(5, end)));
+}
+
+/** Replaces the file a project is kept in. */
+export async function writeProjectFile(
+  call: Call,
+  { project, file, version, over }: { project: string; file: Blob; version: string; over: boolean },
+) {
+  const id = (await call("project_file_begin", { project, over })) as number;
+  await upload(call, id, fileChunks(file), () =>
+    call("project_file_commit", { project, id, version, over }),
+  );
+}
+
+/** Asks where to save and writes there; false when the person cancels, before or after. */
 export async function saveInPieces(call: Call, blob: Blob, hexName: string): Promise<boolean> {
   const id = (await call("save_begin", new Uint8Array(0), {
     headers: { "x-name": hexName },
   })) as number | null;
   if (id === null) return false;
-  await upload(call, id, fileChunks(blob), () => call("save_commit", { id }));
-  return true;
+  let saved = true;
+  await upload(call, id, fileChunks(blob), async () => {
+    saved = (await call("save_commit", { id })) !== false;
+  });
+  return saved;
 }

@@ -77,6 +77,13 @@ export function backgroundCss(background = "page"): string {
     : "";
 }
 
+/**
+ * Leaves only what `[data-xp]` marks. The rule must not reach the SVG around the page: a hidden
+ * `foreignObject` draws nothing at all, whatever is visible in it.
+ */
+export const ONLY_MARKED =
+  "html,body{background:none!important}html *{visibility:hidden!important}";
+
 export function pageSvg(doc: Document, width: number, height: number, extra = ""): string {
   const html = doc.documentElement.cloneNode(true) as Element;
   // The page's own background has to reach the bottom edge.

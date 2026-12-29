@@ -211,7 +211,9 @@ export function moveLayers(comp: Composition, ids: readonly string[], delta: num
 }
 
 /** Layers with a time of their own: footage, sound, nested compositions, scenes and subtitles. */
-export const playing = (layer: Layer): { offset: number; speed: number } | null =>
+export const playing = (
+  layer: Layer,
+): { offset: number; speed: number; time?: Animated<number> | undefined } | null =>
   layer.type === "captions"
     ? { offset: layer.props.offset, speed: 1 }
     : layer.type === "video" ||
@@ -233,7 +235,9 @@ export const runningAt = (layer: Layer, t: number) =>
 /** The place in the file or composition that plays at `t`, so a cut there changes nothing. */
 export function offsetAt(layer: Layer, t: number): number | null {
   const props = playing(layer);
-  return props && Math.round((props.offset + (t - layer.start) * props.speed) * 1e6) / 1e6;
+  // A curve already says so for every moment.
+  if (!props || props.time) return null;
+  return Math.round((props.offset + (t - layer.start) * props.speed) * 1e6) / 1e6;
 }
 
 /**
@@ -270,7 +274,8 @@ export function trimLayers(
 
 export function earliest(layer: Layer, fps: number): number {
   const props = playing(layer);
-  if (!props || layer.type === "comp" || layer.type === "scene") return Number.NEGATIVE_INFINITY;
+  if (!props || props.time || layer.type === "comp" || layer.type === "scene")
+    return Number.NEGATIVE_INFINITY;
   const first = layer.start - props.offset / props.speed;
   return Math.min(layer.start, Math.ceil(first * fps - 1e-4) / fps);
 }

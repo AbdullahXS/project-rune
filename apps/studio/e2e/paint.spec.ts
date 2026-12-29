@@ -390,3 +390,36 @@ test("fills: a picture and a pattern, and another colour under the pointer", asy
     }
   }
 });
+
+test("harmony: colours that go with the chosen one, from one click", async ({ page }) => {
+  await start(page, "Harmony");
+  const heading = canvas(page).locator("h1").first();
+  await heading.click();
+  await page.getByRole("button", { name: /^Colour: / }).click();
+  const picker = page.getByRole("dialog", { name: "Colour", exact: true });
+  const hex = picker.getByRole("textbox", { name: "Colour hex" });
+  await hex.fill("#1d6fd1");
+  await hex.press("Tab");
+  await expect(heading).toHaveCSS("color", "rgb(29, 111, 209)");
+  await picker.getByRole("radio", { name: "Harmony" }).click();
+  const rows = picker.locator(".cp-harmony");
+  expect(await rows.count()).toBeGreaterThan(3);
+  // Each row holds the colour itself, and marks it.
+  for (const row of await rows.all()) {
+    await expect(row.getByRole("button", { name: "#1d6fd1", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  }
+  const other = rows.first().getByRole("button").last();
+  const name = (await other.getAttribute("aria-label"))!;
+  expect(name).toMatch(/^#[\da-f]{6}$/);
+  expect(name).not.toBe("#1d6fd1");
+  await other.click();
+  const channels = [1, 3, 5].map((i) => Number.parseInt(name.slice(i, i + 2), 16));
+  await expect(heading).toHaveCSS("color", `rgb(${channels.join(", ")})`);
+  await shot(page, "harmony");
+  await page.keyboard.press("Escape");
+  await undo(page);
+  await expect(heading).toHaveCSS("color", "rgb(29, 111, 209)");
+});

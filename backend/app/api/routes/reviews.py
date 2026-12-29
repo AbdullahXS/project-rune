@@ -3,13 +3,15 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from app.api.deps import CurrentUser, SessionDep, SettingsDep, default_rate_limit
+from app.api.deps import CurrentUser, SessionDep, SettingsDep, StorageDep, default_rate_limit
 from app.schemas.review import (
     CommentEdit,
     CommentIn,
     CommentOut,
     DecisionIn,
-    EarlierComment,
+    EarlierOut,
+    FilmAdded,
+    FilmCreate,
     ResolveIn,
     ReviewCreate,
     ReviewCreated,
@@ -19,8 +21,19 @@ from app.schemas.review import (
     ReviewStatus,
     RoundCreate,
     SharedDocument,
+    TicketIn,
+    TicketOut,
+    ViewAdded,
+    ViewCreate,
 )
-from app.services import review_changes, review_service
+from app.services import (
+    client_view,
+    film_service,
+    play_service,
+    review_changes,
+    review_service,
+    upload_service,
+)
 
 router = APIRouter(
     prefix="/orgs/{org_id}/reviews", tags=["reviews"], dependencies=[Depends(default_rate_limit)]
@@ -62,6 +75,80 @@ async def list_reviews(
     return ReviewPage(items=[ReviewOut.model_validate(r) for r in rows], next_cursor=next_cursor)
 
 
+@router.post("/films", status_code=201)
+async def add_film(
+    org_id: uuid.UUID,
+    body: FilmCreate,
+    user: CurrentUser,
+    session: SessionDep,
+    storage: StorageDep,
+    settings: SettingsDep,
+) -> FilmAdded:
+    """A rendered film for a review that is about to be opened (`film_ids`). Unused after two
+    days, it is removed."""
+    async with upload_service.whole(
+        session, storage, settings, user.id, org_id, body.upload_id
+    ) as found:
+        film = await film_service.add(
+            session, storage, user.id, org_id, found.file, body.model_dump(exclude={"upload_id"})
+        )
+        out = FilmAdded(id=film.id)
+    return out
+
+
+@router.post("/views", status_code=201)
+async def add_view(
+    org_id: uuid.UUID,
+    body: ViewCreate,
+    user: CurrentUser,
+    session: SessionDep,
+    storage: StorageDep,
+    settings: SettingsDep,
+) -> ViewAdded:
+    """The pages a link shows, drawn by the Studio: a ZIP file with `view.json` and the files its
+    pages name. Unused after two days, it is removed."""
+    async with upload_service.whole(
+        session, storage, settings, user.id, org_id, body.upload_id, archive=True
+    ) as found:
+        view = await client_view.add(
+            session,
+            storage,
+            user.id,
+            org_id,
+            found.file.path,
+            project_id=body.project_id,
+            revision=body.revision,
+            review_id=body.review_id,
+        )
+        out = ViewAdded(id=view.id)
+    return out
+
+
+@router.get("/waiting")
+async def waiting_reviews(
+    org_id: uuid.UUID, user: CurrentUser, session: SessionDep
+) -> list[ReviewOut]:
+    """Reviews whose links show nothing until their view is added: at most 50."""
+    rows = await client_view.waiting(session, user.id, org_id)
+    return [ReviewOut.model_validate(r) for r in rows]
+
+
+@router.post("/{review_id}/films/{film_id}/ticket")
+async def film_ticket(
+    org_id: uuid.UUID,
+    review_id: uuid.UUID,
+    film_id: uuid.UUID,
+    body: TicketIn,
+    user: CurrentUser,
+    session: SessionDep,
+) -> TicketOut:
+    """For playing a film of this round or of an earlier one, for 15 minutes; ask again in time."""
+    ticket, seconds = await play_service.for_member(
+        session, user.id, org_id, review_id, film_id, body.ticket
+    )
+    return TicketOut(ticket=ticket, seconds=seconds)
+
+
 @router.get("/{review_id}")
 async def get_review(
     org_id: uuid.UUID, review_id: uuid.UUID, user: CurrentUser, session: SessionDep
@@ -99,6 +186,8 @@ async def new_round(
         review_id,
         body.due_date,
         body.link_expires_in_days,
+        body.film_ids,
+        body.view_id,
     )
     return _created(review, links)
 
@@ -129,10 +218,11 @@ async def decide(
 @router.get("/{review_id}/earlier-comments")
 async def earlier_comments(
     org_id: uuid.UUID, review_id: uuid.UUID, user: CurrentUser, session: SessionDep
-) -> list[EarlierComment]:
-    """Comments of earlier rounds, and whether the parts they are on have changed since."""
-    rows = await review_changes.earlier_comments(session, user.id, org_id, review_id)
-    return [EarlierComment.model_validate(r) for r in rows]
+) -> EarlierOut:
+    """Comments of earlier rounds, what changed about their parts since, and what else did."""
+    return EarlierOut.model_validate(
+        await review_changes.for_team(session, user.id, org_id, review_id)
+    )
 
 
 @router.get("/{review_id}/comments")

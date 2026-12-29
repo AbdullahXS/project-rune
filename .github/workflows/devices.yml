@@ -1,0 +1,350 @@
+name: Devices
+
+# The app for macOS, iOS and Android (ADR-0037). Everything here is a test build: no signature of Rune's
+# own, no secrets. It proves that the app compiles, starts and opens a project on each system.
+#
+# Whatever a run keeps can be fetched by everyone who is signed in to GitHub. So the apps themselves are
+# only kept when the run was started by hand with "keep_apps"; pictures of the screen always are.
+on:
+  workflow_dispatch:
+    inputs:
+      keep_apps:
+        description: Keep the test builds for 7 days, for everyone who can see this repository
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["apps/desktop/**", ".github/workflows/devices.yml"]
+  pull_request:
+    paths: ["apps/desktop/**", ".github/workflows/devices.yml"]
+
+permissions:
+  contents: read
+
+# A step that does not need the one before it runs even when that one failed: one round then shows every
+# fault. The job is red all the same.
+
+# A pipe fails when any part of it does.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: devices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS (Apple silicon and Intel)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+            !apps/desktop/src-tauri/target/*/release/bundle
+          key: cargo-macos-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: cargo-macos-
+
+      - name: Add the Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      # The app does not compile without the files it brings along.
+      - name: Build the studio
+        id: studio
+        run: pnpm --filter @rune/studio build
+
+      - name: Clippy
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Rust tests
+        if: ${{ !cancelled() && steps.studio.outcome == 'success' }}
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked --no-fail-fast
+
+      - name: Build the app and its disk image
+        id: build
+        if: ${{ !cancelled() && steps.studio.outcome == 'success' }}
+        run: pnpm --filter @rune/desktop exec tauri build --ci --target universal-apple-darwin
+
+      - name: Install from the disk image
+        id: install
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          mkdir -p files
+          cp apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg files/
+          for file in files/*.dmg; do mv "$file" "${file%.dmg}_test-build.dmg"; done
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/image" files/*.dmg
+          ditto "$RUNNER_TEMP/image/Rune.app" /Applications/Rune.app
+          hdiutil detach "$RUNNER_TEMP/image"
+
+      - name: Signature and both processors
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          codesign --verify --deep --strict /Applications/Rune.app
+          archs="$(lipo -archs /Applications/Rune.app/Contents/MacOS/*)"
+          echo "$archs"
+          case "$archs" in *arm64*) ;; *) exit 1 ;; esac
+          case "$archs" in *x86_64*) ;; *) exit 1 ;; esac
+
+      - name: Start it, open a project and quit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --filter @rune/desktop check:device macos /Applications/Rune.app
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && inputs.keep_apps && steps.install.outcome == 'success' }}
+        with:
+          name: Rune for macOS (test build)
+          path: files/*
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: What the Mac said
+        if: failure()
+        run: |
+          log show --last 10m --style compact --predicate 'process == "rune"' | tail -200 || true
+          cat ~/Library/Logs/DiagnosticReports/rune* 2>/dev/null | head -100 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-macos
+          path: .tmp/device-check/*.png
+          retention-days: 7
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  android:
+    name: Android (arm64 and x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.gradle/caches
+            apps/desktop/src-tauri/target
+          key: cargo-android-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: cargo-android-
+
+      - name: Add the Rust targets
+        run: rustup target add aarch64-linux-android x86_64-linux-android
+
+      # The runner has Android's tools. The project is made anew each time and is not in the repository.
+      - name: Make the Android project
+        run: |
+          # Gradle and Kotlin follow a new Java slowly, and the runner's own is the newest.
+          {
+            echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME"
+            echo "JAVA_HOME=$JAVA_HOME_21_X64"
+          } >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME" JAVA_HOME="$JAVA_HOME_21_X64"
+          pnpm --filter @rune/desktop exec tauri android init --ci
+          pnpm --filter @rune/desktop exec tauri icon app-icon.svg --ios-color "#000"
+
+      - name: Build the app
+        run: pnpm --filter @rune/desktop exec tauri android build --ci --apk --target aarch64 x86_64
+
+      # Android installs nothing without a signature. This key is made here and thrown away with the
+      # machine, so a test build can never be updated: it has to be removed first.
+      - name: Sign with a throwaway key
+        id: sign
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          export password
+          key="$RUNNER_TEMP/throwaway.jks"
+          keytool -genkeypair -keystore "$key" -storepass:env password -alias throwaway \
+            -keyalg RSA -keysize 3072 -validity 30 -dname "CN=Rune test build"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          version="$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+          out=apps/desktop/src-tauri/gen/android/app/build/outputs
+          mkdir -p files
+          apk="files/Rune_${version}_android_test-build.apk"
+          "$tools/zipalign" -P 16 -f 4 "$(find "$out/apk" -name '*release*.apk')" "$apk"
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:password "$apk"
+          "$tools/apksigner" verify "$apk"
+          rm "$key"
+
+      # Only what ADR-0037 names may be asked of the person.
+      - name: What it asks for
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/aapt2" dump permissions files/*.apk | tee permissions.txt
+          if grep -E 'READ_EXTERNAL|WRITE_EXTERNAL|MANAGE_EXTERNAL|READ_MEDIA|CAMERA|LOCATION|CONTACTS' permissions.txt; then
+            echo "::error::The app asks for more than it needs"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && inputs.keep_apps && steps.sign.outcome == 'success' }}
+        with:
+          name: Rune for Android (test build)
+          path: files/*
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Start an emulator
+        id: emulator
+        if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # avdmanager and the emulator look in different places unless they are told.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;default;x86_64"
+          "$tools/sdkmanager" --install platform-tools emulator "$image" < <(yes) > /dev/null
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo no | "$tools/avdmanager" create avd -n rune -k "$image" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd rune -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 600 adb wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
+            || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+
+      - name: Start it and open a project
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        run: pnpm --filter @rune/desktop check:device android "$PWD"/files/*.apk
+
+      - name: What the device said
+        if: failure()
+        run: |
+          adb logcat -d | grep -iE 'rune|tauri|AndroidRuntime|chromium' | tail -200 || true
+          tail -50 "$RUNNER_TEMP/emulator.log" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-android
+          path: .tmp/device-check/*.png
+          retention-days: 7
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  ios:
+    name: iOS (simulator)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: cargo-ios-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: cargo-ios-
+
+      - name: Add the Rust targets
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+
+      # Made anew each time and not in the repository.
+      - name: Make the Xcode project
+        id: project
+        run: |
+          pnpm --filter @rune/desktop exec tauri ios init --ci
+          pnpm --filter @rune/desktop exec tauri icon app-icon.svg --ios-color "#000"
+
+      # A real iPhone takes only what an Apple Developer account signed, so there is no file for one. That
+      # the code compiles for it is checked all the same.
+      - name: Compile for a real device
+        working-directory: apps/desktop/src-tauri
+        run: |
+          pnpm --filter @rune/studio build
+          cargo check --locked --target aarch64-apple-ios
+
+      - name: Build for the simulator
+        id: build
+        if: ${{ !cancelled() && steps.project.outcome == 'success' }}
+        run: pnpm --filter @rune/desktop exec tauri ios build --ci --no-sign --target aarch64-sim
+
+      - name: Pack it
+        id: pack
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          mkdir -p files
+          app="$(find "$PWD/apps/desktop/src-tauri/gen/apple/build" -name Rune.app -type d | head -1)"
+          test -n "$app" || { find apps/desktop/src-tauri/gen/apple/build -maxdepth 4; exit 1; }
+          echo "APP=$app" >> "$GITHUB_ENV"
+          version="$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+          ditto -c -k --keepParent "$app" "files/Rune_${version}_ios-simulator_test-build.zip"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && inputs.keep_apps && steps.pack.outcome == 'success' }}
+        with:
+          name: Rune for the iOS simulator (test build)
+          path: files/*
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Start it and open a project
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: |
+          phone="$(xcrun simctl list devices available -j | node -e '
+            const { devices } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const phones = Object.entries(devices).filter(([name]) => name.includes("iOS"))
+              .flatMap(([, list]) => list).filter((d) => d.name.startsWith("iPhone"));
+            if (!phones.length) throw new Error("There is no iPhone to simulate");
+            console.log(phones.at(-1).udid);')"
+          xcrun simctl bootstatus "$phone" -b
+          pnpm --filter @rune/desktop check:device ios "$APP"
+
+      - name: What the simulator said
+        if: failure()
+        run: |
+          xcrun simctl spawn booted log show --last 10m --style compact \
+            --predicate 'process == "Rune" OR process == "rune"' | tail -200 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-ios
+          path: .tmp/device-check/*.png
+          retention-days: 7
+          include-hidden-files: true
+          if-no-files-found: ignore

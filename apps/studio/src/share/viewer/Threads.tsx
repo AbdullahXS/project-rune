@@ -4,7 +4,28 @@
  * the server has accepted it.
  */
 import { useState } from "react";
+import { ChangeList } from "./ChangeList.tsx";
+import type { ObjectChange } from "./changes.ts";
 import type { Spot } from "./DesignViewer.tsx";
+import { type FilmSpot, momentText } from "./moments.ts";
+
+/** What a comment is about: a place on a page, or a moment in a film. */
+export type Place = Spot | FilmSpot;
+
+/** The fields of a place as the server takes them. */
+export function placeFields(place: Place | null) {
+  const page = place && "page_id" in place ? place : null;
+  const film = place && "start_ms" in place ? place : null;
+  return {
+    page_id: page?.page_id ?? null,
+    node_id: page?.node_id ?? null,
+    x: page?.x ?? null,
+    y: page?.y ?? null,
+    composition_id: film?.composition_id ?? null,
+    start_ms: film?.start_ms ?? null,
+    end_ms: film?.end_ms ?? null,
+  };
+}
 
 export interface Comment {
   id: string;
@@ -16,7 +37,12 @@ export interface Comment {
   page_id: string | null;
   x: number | null;
   y: number | null;
+  composition_id: string | null;
+  start_ms: number | null;
+  end_ms: number | null;
   resolved: boolean;
+  /** What was changed for it, written down when it was resolved. */
+  changed?: { objects: ObjectChange[]; total: number } | null | undefined;
   verified: boolean;
   deleted?: boolean;
   internal?: boolean;
@@ -27,7 +53,7 @@ export interface NewComment {
   body: string;
   parent_id: string | null;
   internal: boolean;
-  spot: Spot | null;
+  spot: Place | null;
 }
 
 /** Roots in order, numbered like their pins. */
@@ -136,14 +162,19 @@ export function Threads({
   onResolve?: ((id: string, resolved: boolean) => void) | undefined;
   onEdit?: ((id: string, body: string) => Promise<string | null>) | undefined;
   onDelete?: ((id: string) => void) | undefined;
-  /** A pin placed on the design and not yet written. */
-  draft: Spot | null;
+  /** A pin placed on the design or a moment of the film, not yet written about. */
+  draft: Place | null;
   onDiscardDraft: () => void;
   internalOption?: boolean;
 }) {
   const [replying, setReplying] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const list = threads(comments);
+  const here = draft && "start_ms" in draft ? `at ${momentText(draft)}` : "on this spot";
+  const title = (c: Comment, n: number) =>
+    c.start_ms !== null
+      ? `${n} · ${momentText({ start_ms: c.start_ms, end_ms: c.end_ms })}`
+      : `${c.x === null ? "Comment" : "Pin"} ${n}`;
 
   const item = (c: Comment) => (
     <div className="th-comment" key={c.id}>
@@ -201,9 +232,9 @@ export function Threads({
     <div className="th">
       {onAdd && draft ? (
         <div className="th-thread" data-active>
-          <p className="th-meta">New comment on this spot</p>
+          <p className="th-meta">New comment {here}</p>
           <Composer
-            label="Comment on this spot"
+            label={`Comment ${here}`}
             submitLabel="Add comment"
             autoFocus
             internalOption={internalOption}
@@ -227,7 +258,7 @@ export function Threads({
           >
             <div className="th-head">
               <button type="button" className="th-number" onClick={() => onSelect(root.id)}>
-                {root.x === null ? `Comment ${number}` : `Pin ${number}`}
+                {title(root, number)}
               </button>
               {root.resolved ? <span className="th-tag">Resolved</span> : null}
               {onResolve ? (
@@ -237,6 +268,13 @@ export function Threads({
               ) : null}
             </div>
             {item(root)}
+            {root.resolved && root.changed ? (
+              root.changed.total ? (
+                <ChangeList changes={root.changed.objects} total={root.changed.total} />
+              ) : (
+                <p className="th-meta">Nothing was changed</p>
+              )
+            ) : null}
             {replies.map(item)}
             {onAdd ? (
               replying === root.id ? (

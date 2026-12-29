@@ -11,7 +11,7 @@ import type { Axis } from "./TrackRow.tsx";
 export function waveColumns(
   engine: Pick<Engine, "peakColumns">,
   peaks: Peaks,
-  clip: ReturnType<typeof audioClips>[number],
+  clips: ReturnType<typeof audioClips>,
   duration: number,
   from: number,
   pps: number,
@@ -20,10 +20,15 @@ export function waveColumns(
   const out = new Float32Array(columns * 2);
   for (let c = 0; c < columns; c++) {
     const t = from + c / pps;
-    if (t < clip.start || t >= clip.end) continue;
-    const raw = clip.offset + (t - clip.start) * clip.speed;
+    const clip = clips.find((k) => t >= k.start && t < k.end);
+    if (!clip) continue;
+    const place = clip.place ?? ((x: number) => clip.offset + (x - clip.start) * clip.speed);
+    const [a, b] = [place(t), place(t + 1 / pps)];
+    // Nothing is heard while it stands still.
+    if (Math.abs(b - a) * pps < 0.02) continue;
+    const raw = Math.min(a, b);
     const at = clip.loop ? raw % duration : raw;
-    const [low = 0, high = 0] = engine.peakColumns(peaks, at, at + clip.speed / pps, 1);
+    const [low = 0, high = 0] = engine.peakColumns(peaks, at, at + Math.abs(b - a), 1);
     const gain = clip.gain(t);
     out[c * 2] = low * gain;
     out[c * 2 + 1] = high * gain;
@@ -65,8 +70,9 @@ export function Waveform({ layer, axis }: { layer: Layer; axis: Axis }) {
     };
   }, [sha, assetId]);
 
-  const clip = useMemo(
-    () => audioClips(doc, comp).find((c) => c.id === layer.id),
+  // Along a curve a layer may be heard, fall silent and be heard again.
+  const clips = useMemo(
+    () => audioClips(doc, comp).filter((c) => c.id.split("#")[0] === layer.id),
     [doc, comp, layer.id],
   );
   const left = Math.max(layer.start, axis.left);
@@ -81,10 +87,10 @@ export function Waveform({ layer, axis }: { layer: Layer; axis: Axis }) {
     el.width = Math.max(1, Math.round(width * dpr));
     el.height = Math.max(1, Math.round(height * dpr));
     const g = el.getContext("2d");
-    if (!g || !engine || !found || !clip || !media || width < 1) return;
+    if (!g || !engine || !found || !clips.length || !media || width < 1) return;
     const { duration } = media.storage;
     const pps = axis.pps * dpr;
-    const wave = waveColumns(engine, found.peaks, clip, duration, left, pps, el.width);
+    const wave = waveColumns(engine, found.peaks, clips, duration, left, pps, el.width);
     g.fillStyle = getComputedStyle(el).color;
     const middle = el.height / 2;
     for (let x = 0; x < el.width; x++) {
@@ -92,7 +98,7 @@ export function Waveform({ layer, axis }: { layer: Layer; axis: Axis }) {
       const bottom = Math.max(-1, Math.min(1, wave[x * 2] as number));
       g.fillRect(x, middle * (1 - top), 1, Math.max(1, middle * (top - bottom)));
     }
-  }, [engine, found, clip, media, left, width, axis.pps]);
+  }, [engine, found, clips, media, left, width, axis.pps]);
 
   if (!media || width < 1) return null;
   return (

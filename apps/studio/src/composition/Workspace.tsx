@@ -6,16 +6,21 @@ import { useEditor, useEditorStore } from "../editor/store-context.tsx";
 import { Region } from "../engine/Region.tsx";
 import { Movable, useMoved } from "../second-window/Movable.tsx";
 import { listenKeys } from "../second-window/window.ts";
+import { SheetGrip } from "../touch/SheetGrip.tsx";
 import { Button } from "../ui/primitives.tsx";
 import { areaStyle, useArrangement } from "../workspaces/arrangement.ts";
 import { workspaceOf } from "../workspaces/registry.ts";
 import { CompInspector } from "./CompInspector.tsx";
 import { SessionContext } from "./context.tsx";
-import { ExportDialog } from "./ExportDialog.tsx";
+import { ExportDialog } from "./export/ExportDialog.tsx";
+import { ExportsButton, useDock } from "./export/ExportsButton.tsx";
+import { sweepFilms } from "./export/file.ts";
+import { setPlaying } from "./export/manners.ts";
 import { AnglesView } from "./film/AnglesView.tsx";
 import { drag } from "./gesture.ts";
 import { InsertMenu } from "./InsertMenu.tsx";
 import { LayerColumn } from "./LayerColumn.tsx";
+import { setOpenSession } from "./open-session.ts";
 import { PresetPanel } from "./presets/PresetPanel.tsx";
 import { Stage } from "./Stage.tsx";
 import { freeView, sceneAt } from "./scene/look.ts";
@@ -77,6 +82,18 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
       session.settle();
     };
   }, [editor, session]);
+
+  useEffect(() => setOpenSession(session), [session]);
+
+  useDock();
+  useEffect(() => {
+    void sweepFilms().catch(() => {});
+    const off = session.view.subscribe((s) => setPlaying(s.playing));
+    return () => {
+      off();
+      setPlaying(false);
+    };
+  }, [session]);
 
   // A 3D project opens where one can walk around in it, with its floor. A camera that moves is what
   // the scene is about, so then its picture comes first.
@@ -150,6 +167,7 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
               <span className="comp-meta">
                 {`${comp.width} × ${comp.height} · ${comp.fps} fps`}
               </span>
+              <ExportsButton />
               <Button variant="primary" onPress={() => setExporting(true)} aria-label="Export">
                 <Download size={15} aria-hidden />
                 <span className="comp-wide">Export</span>
@@ -192,12 +210,15 @@ export default function CompositionWorkspace({ compositionId }: { compositionId:
           </Movable>
         </Region>
         {drawer ? (
-          <button
-            type="button"
-            className="drawer-shade"
-            aria-label="Close panel"
-            onClick={() => editor.getState().closeDrawer()}
-          />
+          <>
+            <SheetGrip onClose={() => editor.getState().closeDrawer()} />
+            <button
+              type="button"
+              className="drawer-shade"
+              aria-label="Close panel"
+              onClick={() => editor.getState().closeDrawer()}
+            />
+          </>
         ) : null}
         {exporting ? <ExportDialog onClose={() => setExporting(false)} /> : null}
       </div>

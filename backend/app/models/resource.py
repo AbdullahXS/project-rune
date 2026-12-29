@@ -7,8 +7,10 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
+    Double,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -61,6 +63,40 @@ class Blob(Base):
     touched_at: Mapped[datetime] = created_at_col()
 
 
+class Upload(Base):
+    """A large file that arrives in pieces. It becomes a blob when something uses it."""
+
+    __tablename__ = "uploads"
+    __table_args__ = (Index("ix_uploads_expires_at", "expires_at"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(200))
+    bytes: Mapped[int] = mapped_column(BigInteger)
+    sha256: Mapped[str] = mapped_column(String(64))
+    received: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list, server_default="{}")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class Takeout(Base):
+    """An archive of everything an organisation has, for its owner to take away."""
+
+    __tablename__ = "takeouts"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(String(10), default="waiting", server_default="waiting")
+    bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_col()
+
+
 class ProjectAsset(Base):
     __tablename__ = "project_assets"
     __table_args__ = (
@@ -96,7 +132,16 @@ class ResourceFolder(Base):
 class Resource(Base):
     __tablename__ = "resources"
     __table_args__ = (
-        CheckConstraint("kind IN ('image','vector','font','document','other')", name="kind"),
+        CheckConstraint(
+            "kind IN ('image','vector','font','document','other','video','audio','model','light',"
+            "'look','template','part','kit')",
+            name="kind",
+        ),
+        Index(
+            "ix_resources_erase_after",
+            "erase_after",
+            postgresql_where=text("erase_after IS NOT NULL"),
+        ),
         Index("ix_resources_org_created", "org_id", "created_at", "id"),
     )
 
@@ -113,6 +158,11 @@ class Resource(Base):
     )
     name: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(16))
+    # How long a film or sound is, and a picture of what no server can draw: made by the Studio.
+    seconds: Mapped[float | None] = mapped_column(Double)
+    preview_blob_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("blobs.id", ondelete="SET NULL")
+    )
     tags: Mapped[list[str]] = mapped_column(ARRAY(String(50)), default=list, server_default="{}")
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     license: Mapped[str] = mapped_column(String(200), default="", server_default="")
@@ -123,6 +173,7 @@ class Resource(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    erase_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Collection(Base):

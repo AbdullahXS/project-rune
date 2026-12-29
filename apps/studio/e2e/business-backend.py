@@ -34,8 +34,23 @@ def stop() -> None:
         )
 
 
+# All move together with RUNE_E2E_PORT, as in business-ports.ts.
+PORT = int(os.environ.get("RUNE_E2E_PORT") or 8031)
+APP_PORT = PORT - 8031 + 5195
 # The publishing server's own origin (ADR-0029): another host name, so it shares no cookies.
-PUBLISH_PORT = 8040
+PUBLISH_PORT = PORT + 9
+# The same server for two teams who do not let everybody in (business-sign-ups.spec.ts). Neither sends
+# mail: nothing answers at that address, and the worker belongs to the first server.
+CLOSED = {
+    PORT + 1: {"sign_ups": "invited"},
+    PORT + 2: {
+        "sign_ups": "domains",
+        "sign_up_domains": "studio.example",
+        "smtp_host": "127.0.0.1",
+        "smtp_port": 9,
+        "smtp_from": "rune@studio.example",
+    },
+}
 
 
 def serve(port: int) -> None:
@@ -45,7 +60,7 @@ def serve(port: int) -> None:
         RUN_WORKER="true",
         RATE_LIMIT_ENABLED="false",
         VAR_DIR=str(DATA / "var"),
-        PUBLIC_APP_URL=os.environ.get("PUBLIC_APP_URL", "http://127.0.0.1:5195"),
+        PUBLIC_APP_URL=os.environ.get("PUBLIC_APP_URL", f"http://127.0.0.1:{APP_PORT}"),
         SMTP_HOST="",
         PUBLISH_URL=f"http://sites.localhost:{PUBLISH_PORT}",
         PUBLISH_CHECK_URL=f"http://127.0.0.1:{PUBLISH_PORT}",
@@ -66,6 +81,16 @@ def serve(port: int) -> None:
         kwargs={"factory": True, "host": "127.0.0.1", "port": PUBLISH_PORT, "access_log": False},
         daemon=True,
     ).start()
+    from app.core.config import Settings
+    from app.main import create_app
+
+    for closed, rules in CLOSED.items() if port == PORT else ():
+        threading.Thread(
+            target=uvicorn.run,
+            args=(create_app(Settings(run_worker=False, **rules)),),
+            kwargs={"host": "127.0.0.1", "port": closed, "access_log": False},
+            daemon=True,
+        ).start()
     uvicorn.run("app.main:app_from_env", factory=True, host="127.0.0.1", port=port, timeout_graceful_shutdown=3)
 
 

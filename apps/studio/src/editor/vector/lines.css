@@ -100,6 +100,19 @@
 .br-motif .ve-art {
   height: 100%;
 }
+.br-ready summary {
+  padding-block: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.br-ready[open] summary {
+  margin-block-end: 4px;
+}
+.br-ready summary:focus-visible {
+  outline: 2px solid var(--focus);
+  border-radius: 4px;
+}
 .br-picker {
   display: grid;
   gap: 12px;

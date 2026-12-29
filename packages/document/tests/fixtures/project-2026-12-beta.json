@@ -1,0 +1,973 @@
+{
+  "format": "rune",
+  "schemaVersion": 1,
+  "id": "d_beta000003",
+  "meta": {
+    "name": "Test",
+    "kind": "website",
+    "lang": "en",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "settings": {
+    "breakpoints": {
+      "tablet": 1024,
+      "mobile": 640
+    },
+    "prototype": {
+      "startPageId": "p_beta000001",
+      "device": {
+        "name": "Phone",
+        "width": 390,
+        "height": 844
+      }
+    }
+  },
+  "dna": {
+    "color": {
+      "bg": {
+        "value": "#FFFFFF",
+        "role": "bg"
+      },
+      "surface": {
+        "value": "#F4F5F7",
+        "role": "surface"
+      },
+      "text": {
+        "value": "#101217",
+        "role": "text"
+      },
+      "muted": {
+        "value": "#5A6270",
+        "role": "muted"
+      },
+      "accent": {
+        "value": "#E4002B",
+        "role": "accent",
+        "spot": {
+          "name": "PANTONE 185 C",
+          "cmyk": [
+            0,
+            93,
+            79,
+            0
+          ]
+        }
+      },
+      "onAccent": {
+        "value": "#FFFFFF",
+        "role": "on-accent"
+      },
+      "border": {
+        "value": "#E2E5EA",
+        "role": "border"
+      }
+    },
+    "space": {
+      "xs": 4,
+      "sm": 8,
+      "md": 16,
+      "lg": 24,
+      "xl": 32,
+      "xxl": 48,
+      "xxxl": 64,
+      "huge": 96
+    },
+    "radius": {
+      "none": 0,
+      "sm": 6,
+      "md": 10,
+      "lg": 16,
+      "full": 9999
+    },
+    "shadow": {
+      "sm": [
+        {
+          "x": 0,
+          "y": 1,
+          "blur": 2,
+          "spread": 0,
+          "color": "#1012170F"
+        }
+      ],
+      "md": [
+        {
+          "x": 0,
+          "y": 4,
+          "blur": 12,
+          "spread": 0,
+          "color": "#1012171A"
+        }
+      ],
+      "lg": [
+        {
+          "x": 0,
+          "y": 12,
+          "blur": 32,
+          "spread": -4,
+          "color": "#10121726"
+        }
+      ]
+    },
+    "font": {
+      "display": {
+        "family": "Inter",
+        "source": "google",
+        "weights": [
+          600,
+          700
+        ],
+        "fallback": "sans-serif"
+      },
+      "body": {
+        "family": "Inter",
+        "source": "google",
+        "weights": [
+          400,
+          500,
+          600
+        ],
+        "fallback": "sans-serif"
+      },
+      "mono": {
+        "family": "JetBrains Mono",
+        "source": "google",
+        "weights": [
+          400
+        ],
+        "fallback": "monospace"
+      }
+    },
+    "text": {
+      "display": {
+        "font": "display",
+        "size": 64,
+        "lineHeight": 1.05,
+        "weight": 700,
+        "letterSpacing": -0.02
+      },
+      "h1": {
+        "font": "display",
+        "size": 48,
+        "lineHeight": 1.1,
+        "weight": 700,
+        "letterSpacing": -0.015
+      },
+      "h2": {
+        "font": "display",
+        "size": 36,
+        "lineHeight": 1.15,
+        "weight": 700,
+        "letterSpacing": -0.01
+      },
+      "h3": {
+        "font": "display",
+        "size": 24,
+        "lineHeight": 1.25,
+        "weight": 600
+      },
+      "body": {
+        "font": "body",
+        "size": 17,
+        "lineHeight": 1.6,
+        "weight": 400
+      },
+      "small": {
+        "font": "body",
+        "size": 14,
+        "lineHeight": 1.5,
+        "weight": 400
+      },
+      "label": {
+        "font": "body",
+        "size": 13,
+        "lineHeight": 1.4,
+        "weight": 600,
+        "letterSpacing": 0.04,
+        "transform": "uppercase"
+      }
+    },
+    "duration": {
+      "fast": 150,
+      "base": 300,
+      "slow": 600
+    },
+    "easing": {
+      "standard": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "out": [
+        0.16,
+        1,
+        0.3,
+        1
+      ],
+      "inOut": [
+        0.65,
+        0,
+        0.35,
+        1
+      ]
+    },
+    "motion": {
+      "intensity": "subtle"
+    },
+    "illustration": {
+      "style": "clean geometric shapes with flat fills",
+      "strokeWidth": 2,
+      "cornerStyle": "rounded",
+      "palette": [
+        {
+          "token": "color.accent"
+        },
+        {
+          "token": "color.text"
+        },
+        {
+          "token": "color.surface"
+        }
+      ]
+    },
+    "icons": {
+      "style": "outline",
+      "strokeWidth": 1.75
+    },
+    "layout": {
+      "maxWidth": 1200,
+      "gutter": 24,
+      "sectionPadding": {
+        "desktop": 96,
+        "tablet": 72,
+        "mobile": 56
+      }
+    }
+  },
+  "pages": {
+    "p_beta000001": {
+      "id": "p_beta000001",
+      "name": "Home",
+      "slug": "",
+      "rootId": "n_beta000002"
+    },
+    "p_menu00001": {
+      "id": "p_menu00001",
+      "name": "Menu",
+      "slug": "menu",
+      "rootId": "n_menuroot1",
+      "overlay": {
+        "position": "left"
+      }
+    }
+  },
+  "pageOrder": [
+    "p_beta000001",
+    "p_menu00001"
+  ],
+  "nodes": {
+    "n_beta000002": {
+      "id": "n_beta000002",
+      "type": "root",
+      "parentId": null,
+      "children": [
+        "n_section01"
+      ],
+      "props": {},
+      "style": {
+        "base": {}
+      },
+      "interactions": {
+        "delay": {
+          "after": 3000,
+          "rules": [
+            {
+              "actions": [
+                {
+                  "do": "open",
+                  "pageId": "p_menu00001"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "n_menuroot1": {
+      "id": "n_menuroot1",
+      "type": "root",
+      "parentId": null,
+      "children": [],
+      "props": {},
+      "style": {
+        "base": {}
+      }
+    },
+    "n_title0001": {
+      "id": "n_title0001",
+      "type": "heading",
+      "parentId": "n_section01",
+      "children": [],
+      "props": {
+        "text": "Open all summer",
+        "level": 1
+      },
+      "style": {
+        "base": {
+          "fontAxes": {
+            "wght": 640,
+            "opsz": 72
+          }
+        }
+      }
+    },
+    "n_go0000001": {
+      "id": "n_go0000001",
+      "type": "button",
+      "parentId": "n_section01",
+      "children": [],
+      "props": {
+        "label": "Menu"
+      },
+      "style": {
+        "base": {}
+      },
+      "interactions": {
+        "click": [
+          {
+            "actions": [
+              {
+                "do": "go",
+                "href": "/menu",
+                "transition": {
+                  "kind": "push",
+                  "from": "left",
+                  "duration": 300,
+                  "easing": "ease-out"
+                }
+              }
+            ]
+          }
+        ],
+        "hover": [
+          {
+            "actions": [
+              {
+                "do": "open",
+                "pageId": "p_menu00001",
+                "transition": {
+                  "kind": "dissolve",
+                  "duration": 200
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "n_photo0001": {
+      "id": "n_photo0001",
+      "type": "image",
+      "parentId": "n_section01",
+      "children": [],
+      "props": {
+        "assetId": "a_photo0001"
+      },
+      "style": {
+        "base": {
+          "flowAround": {
+            "distance": 24
+          }
+        },
+        "mobile": {
+          "flowAround": "none"
+        }
+      }
+    },
+    "n_cardtext1": {
+      "id": "n_cardtext1",
+      "type": "text",
+      "parentId": "n_card00001",
+      "children": [],
+      "props": {
+        "text": "Card"
+      },
+      "style": {
+        "base": {}
+      }
+    },
+    "n_slottext1": {
+      "id": "n_slottext1",
+      "type": "text",
+      "parentId": "n_slot00001",
+      "children": [],
+      "props": {
+        "text": "Usual"
+      },
+      "style": {
+        "base": {}
+      }
+    },
+    "n_slot00001": {
+      "id": "n_slot00001",
+      "type": "frame",
+      "parentId": "n_card00001",
+      "children": [
+        "n_slottext1"
+      ],
+      "props": {},
+      "style": {
+        "base": {}
+      }
+    },
+    "n_card00001": {
+      "id": "n_card00001",
+      "type": "frame",
+      "parentId": null,
+      "children": [
+        "n_cardtext1",
+        "n_slot00001"
+      ],
+      "props": {},
+      "style": {
+        "base": {}
+      }
+    },
+    "n_section01": {
+      "id": "n_section01",
+      "type": "section",
+      "parentId": "n_beta000002",
+      "children": [
+        "n_title0001",
+        "n_go0000001",
+        "n_photo0001",
+        "n_cardinst1"
+      ],
+      "props": {
+        "tag": "section"
+      },
+      "style": {
+        "base": {}
+      },
+      "stays": true
+    },
+    "n_cardinst1": {
+      "id": "n_cardinst1",
+      "type": "instance",
+      "parentId": "n_section01",
+      "children": [
+        "n_own000001"
+      ],
+      "props": {
+        "componentId": "c_card00001"
+      },
+      "style": {
+        "base": {}
+      }
+    },
+    "n_own000001": {
+      "id": "n_own000001",
+      "type": "text",
+      "parentId": "n_cardinst1",
+      "children": [],
+      "props": {
+        "text": "Own words"
+      },
+      "style": {
+        "base": {}
+      },
+      "fills": "n_slot00001"
+    }
+  },
+  "assets": {
+    "a_photo0001": {
+      "id": "a_photo0001",
+      "kind": "image",
+      "name": "Harbour",
+      "storage": {
+        "key": "local/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mime": "image/png",
+        "bytes": 10,
+        "width": 400,
+        "height": 300,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "wide": true,
+      "origin": "library",
+      "tags": [
+        "sea",
+        "summer"
+      ],
+      "credit": {
+        "author": "Ada Example",
+        "license": "Bought, one campaign",
+        "until": "2027-06-30",
+        "note": "Not for billboards.",
+        "proof": {
+          "name": "receipt.pdf",
+          "key": "local/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "mime": "application/pdf",
+          "bytes": 1200,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      },
+      "from": {
+        "library": "pack:nature",
+        "id": "harbour",
+        "version": "1"
+      },
+      "addedAt": "2026-12-29T10:00:00.000Z"
+    },
+    "a_film00001": {
+      "id": "a_film00001",
+      "kind": "video",
+      "name": "Waves",
+      "storage": {
+        "key": "local/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "bytes": 99,
+        "duration": 8,
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "mime": "video/mp4",
+        "width": 1920,
+        "height": 1080,
+        "fps": 25,
+        "hasAudio": true
+      },
+      "origin": "upload"
+    },
+    "a_look00001": {
+      "id": "a_look00001",
+      "kind": "look",
+      "name": "Warm",
+      "storage": {
+        "key": "local/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "mime": "application/x-cube",
+        "bytes": 50,
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "origin": "upload",
+      "credit": {
+        "author": "Ada Example"
+      }
+    },
+    "a_chart0001": {
+      "id": "a_chart0001",
+      "kind": "vector",
+      "name": "Visitors",
+      "viewBox": [
+        0,
+        0,
+        400,
+        300
+      ],
+      "nodes": {},
+      "rootIds": [],
+      "origin": "generated",
+      "chart": {
+        "type": "bar",
+        "table": {
+          "columns": [
+            "Month",
+            "Visitors"
+          ],
+          "rows": [
+            {
+              "label": "May",
+              "values": [
+                12
+              ]
+            }
+          ]
+        },
+        "width": 400,
+        "height": 300,
+        "colors": [
+          "#112233"
+        ],
+        "text": "#000000",
+        "line": "#cccccc",
+        "ground": "#ffffff",
+        "textSize": 12,
+        "legend": "none",
+        "source": {
+          "name": "Town hall",
+          "url": "https://example.org/numbers",
+          "date": "2026-05-31"
+        }
+      },
+      "tags": [
+        "sea",
+        "summer"
+      ],
+      "credit": {
+        "author": "Ada Example",
+        "license": "Bought, one campaign",
+        "until": "2027-06-30",
+        "note": "Not for billboards.",
+        "proof": {
+          "name": "receipt.pdf",
+          "key": "local/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "mime": "application/pdf",
+          "bytes": 1200,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      },
+      "from": {
+        "library": "pack:nature",
+        "id": "harbour",
+        "version": "1"
+      },
+      "addedAt": "2026-12-29T10:00:00.000Z"
+    }
+  },
+  "components": {
+    "c_card00001": {
+      "id": "c_card00001",
+      "name": "Card",
+      "rootId": "n_card00001",
+      "from": {
+        "library": "mine",
+        "id": "card",
+        "version": "3"
+      }
+    }
+  },
+  "componentSets": {
+    "t_card00001": {
+      "id": "t_card00001",
+      "name": "Card",
+      "properties": [
+        {
+          "kind": "slot",
+          "id": "q_slot00001",
+          "name": "Content",
+          "parts": [
+            "n_slot00001"
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "componentId": "c_card00001",
+          "values": {}
+        }
+      ]
+    }
+  },
+  "scenes": {
+    "s_scene0001": {
+      "id": "s_scene0001",
+      "name": "Scene",
+      "environment": {
+        "source": {
+          "kind": "studio",
+          "preset": "soft"
+        },
+        "intensity": {
+          "v": 1
+        },
+        "rotation": {
+          "v": 0
+        }
+      },
+      "background": null,
+      "objects": {},
+      "objectOrder": [],
+      "materials": {}
+    }
+  },
+  "compositions": {
+    "k_inner0001": {
+      "id": "k_inner0001",
+      "name": "Film",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration": 5,
+      "background": "#000000",
+      "motionBlur": {
+        "enabled": false,
+        "shutter": 180,
+        "samples": 16
+      },
+      "layers": {},
+      "layerOrder": []
+    },
+    "k_film00001": {
+      "id": "k_film00001",
+      "name": "Film",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration": 5,
+      "background": "#000000",
+      "motionBlur": {
+        "enabled": false,
+        "shutter": 180,
+        "samples": 16
+      },
+      "layers": {
+        "l_clip00001": {
+          "id": "l_clip00001",
+          "name": "video",
+          "start": 0,
+          "end": 5,
+          "blend": "normal",
+          "transform": {
+            "anchor": {
+              "v": [
+                0,
+                0
+              ]
+            },
+            "position": {
+              "v": [
+                0,
+                0
+              ]
+            },
+            "scale": {
+              "v": [
+                1,
+                1
+              ]
+            },
+            "rotation": {
+              "v": 0
+            },
+            "opacity": {
+              "v": 1
+            }
+          },
+          "masks": [],
+          "effects": [],
+          "type": "video",
+          "props": {
+            "assetId": "a_film00001",
+            "offset": 0,
+            "speed": 1,
+            "time": {
+              "v": 0,
+              "keys": [
+                {
+                  "t": 0,
+                  "v": 0
+                },
+                {
+                  "t": 2,
+                  "v": 2
+                },
+                {
+                  "t": 3,
+                  "v": 2
+                },
+                {
+                  "t": 5,
+                  "v": 0
+                }
+              ]
+            },
+            "keepPitch": true,
+            "volume": {
+              "v": 1
+            },
+            "fadeIn": 0,
+            "fadeOut": 0
+          }
+        },
+        "l_inner00001": {
+          "id": "l_inner00001",
+          "name": "comp",
+          "start": 0,
+          "end": 5,
+          "blend": "normal",
+          "transform": {
+            "anchor": {
+              "v": [
+                0,
+                0
+              ]
+            },
+            "position": {
+              "v": [
+                0,
+                0
+              ]
+            },
+            "scale": {
+              "v": [
+                1,
+                1
+              ]
+            },
+            "rotation": {
+              "v": 0
+            },
+            "opacity": {
+              "v": 1
+            }
+          },
+          "masks": [],
+          "effects": [],
+          "type": "comp",
+          "props": {
+            "compId": "k_inner0001",
+            "offset": 0,
+            "speed": 1,
+            "time": {
+              "v": 0,
+              "keys": [
+                {
+                  "t": 0,
+                  "v": 0
+                },
+                {
+                  "t": 2,
+                  "v": 2
+                },
+                {
+                  "t": 3,
+                  "v": 2
+                },
+                {
+                  "t": 5,
+                  "v": 0
+                }
+              ]
+            }
+          }
+        },
+        "l_scene00001": {
+          "id": "l_scene00001",
+          "name": "scene",
+          "start": 0,
+          "end": 5,
+          "blend": "normal",
+          "transform": {
+            "anchor": {
+              "v": [
+                0,
+                0
+              ]
+            },
+            "position": {
+              "v": [
+                0,
+                0
+              ]
+            },
+            "scale": {
+              "v": [
+                1,
+                1
+              ]
+            },
+            "rotation": {
+              "v": 0
+            },
+            "opacity": {
+              "v": 1
+            }
+          },
+          "masks": [],
+          "effects": [],
+          "type": "scene",
+          "props": {
+            "sceneId": "s_scene0001",
+            "width": 1920,
+            "height": 1080,
+            "offset": 0,
+            "speed": 1,
+            "time": {
+              "v": 0,
+              "keys": [
+                {
+                  "t": 0,
+                  "v": 0
+                },
+                {
+                  "t": 2,
+                  "v": 2
+                },
+                {
+                  "t": 3,
+                  "v": 2
+                },
+                {
+                  "t": 5,
+                  "v": 0
+                }
+              ]
+            }
+          }
+        }
+      },
+      "layerOrder": [
+        "l_clip00001",
+        "l_inner00001",
+        "l_scene00001"
+      ]
+    }
+  },
+  "languages": {
+    "list": [
+      {
+        "lang": "de",
+        "currency": "EUR"
+      },
+      {
+        "lang": "ar",
+        "currency": "AED"
+      }
+    ],
+    "texts": {
+      "de": {
+        "n_title0001": {
+          "words": {
+            "text": "Den ganzen Sommer offen",
+            "runs": [
+              {
+                "start": 4,
+                "end": 10,
+                "color": {
+                  "token": "color.accent"
+                }
+              }
+            ],
+            "of": "Open all summer"
+          }
+        },
+        "n_go0000001": {
+          "words": {
+            "text": "Karte"
+          },
+          "href": "/karte",
+          "label": "Karte öffnen"
+        },
+        "n_cardinst1": {
+          "parts": {
+            "n_cardtext1": {
+              "text": "Karte"
+            }
+          }
+        }
+      },
+      "ar": {
+        "n_title0001": {
+          "words": {
+            "text": "مفتوح طوال الصيف"
+          }
+        }
+      }
+    },
+    "pages": {
+      "de": {
+        "p_beta000001": {
+          "title": "Hafen",
+          "description": "Offen von Mai bis September."
+        }
+      }
+    }
+  }
+}

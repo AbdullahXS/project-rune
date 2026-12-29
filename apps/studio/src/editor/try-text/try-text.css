@@ -28,7 +28,7 @@
 }
 .tt-view {
   overflow: hidden;
-  max-height: 60vh;
+  max-height: 60dvh;
   border: 1px solid var(--border);
 }
 .tt-view iframe {

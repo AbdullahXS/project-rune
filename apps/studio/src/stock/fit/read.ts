@@ -1,4 +1,5 @@
 /** Pictures are read small, one at a time, in a worker where the browser has one. */
+import { WORKERS_DRAW } from "../../platform/web-canvas.ts";
 import { type Fit, type FrameSpec, fitOf } from "./measure.ts";
 import { phash } from "./phash.ts";
 
@@ -51,7 +52,7 @@ const waiting = new Map<number, (answer: Read | null) => void>();
 
 export function read(blob: Blob, frame?: FrameSpec): Promise<Read | null> {
   const job = { id: ++next, blob, frame };
-  if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") {
+  if (!WORKERS_DRAW) {
     return readPicture(job).then((a) => ("failed" in a ? null : a));
   }
   if (!worker) {

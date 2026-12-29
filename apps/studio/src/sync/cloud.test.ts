@@ -1,8 +1,15 @@
-import { commit, createDocument, type RuneDocument, sequentialIds } from "@rune/document";
+import {
+  commit,
+  createDocument,
+  type Operation,
+  type RuneDocument,
+  sequentialIds,
+} from "@rune/document";
 import { describe, expect, it } from "vitest";
 import { createApi } from "../api/client.ts";
 import { sha256Hex } from "../platform/hash.ts";
 import { createWebPlatform } from "../platform/web.ts";
+import { createEditorStore } from "../store/editor-store.ts";
 import { createAssetLedger } from "./assets.ts";
 import { createSyncEngine } from "./engine.ts";
 
@@ -370,6 +377,7 @@ describe("organisation projects", () => {
     const remote = server.projects.get(made.data.remoteId) as Remote;
     remote.document = rename(remote.document, "Theirs");
     remote.revision += 1;
+    await a.platform.records.remove("cloud-bases", doc.id);
     await a.platform.projects.put(rename(doc, "Mine"));
     await a.engine.pushNow(doc.id);
     expect(a.engine.getStatus(doc.id).phase).toBe("conflict");
@@ -378,5 +386,147 @@ describe("organisation projects", () => {
     const copy = [...server.projects.values()].find((p) => p.id !== remote.id) as Remote;
     expect(copy.workspace_id).toBe("ws1");
     expect(server.files.get(copy.id)?.has(imageSha(copy.document))).toBe(true);
+  });
+});
+
+describe("two people in one project", () => {
+  const addPage = (id: string, name: string): Operation => ({
+    type: "page.add",
+    params: { pageId: id, name, slug: name.toLowerCase() },
+  });
+  const change = (doc: RuneDocument, ...ops: Operation[]) => {
+    const r = commit(doc, ops, { actor: "user" });
+    if (!r.ok) throw new Error(r.error.message);
+    return r.doc;
+  };
+  const pages = (doc: unknown) =>
+    Object.values((doc as RuneDocument).pages)
+      .map((p) => p.name)
+      .sort();
+
+  /** Ann made it, Bob opened it. Both have the same revision. */
+  async function both() {
+    const server = fakeServer();
+    const ann = await device(server);
+    const { doc } = await withImage(ann);
+    const made = await ann.engine.uploadToWorkspace(doc.id, "org1", "ws1");
+    if (!made.ok) throw new Error(made.message);
+    const bob = await device(server);
+    const down = await bob.engine.download(made.data.remoteId);
+    if (!down.ok) throw new Error(down.message);
+    const remote = server.projects.get(made.data.remoteId) as Remote;
+    const read = async (d: typeof ann) => (await d.platform.projects.get(doc.id)) as RuneDocument;
+    return { server, ann, bob, remote, id: doc.id, read };
+  }
+
+  it("keeps the changes of both, without asking, and then rests", async () => {
+    const { server, ann, bob, remote, id, read } = await both();
+    await ann.platform.projects.put(change(await read(ann), addPage("p_annpage1", "Ann")));
+    await bob.platform.projects.put(change(await read(bob), addPage("p_bobpage1", "Bob")));
+    await ann.engine.pushNow(id);
+    await bob.engine.pushNow(id);
+    expect(bob.engine.getStatus(id).phase).toBe("idle");
+    expect(pages(remote.document)).toEqual(expect.arrayContaining(["Ann", "Bob"]));
+    await ann.engine.news(id, remote.revision);
+    expect(await read(ann)).toEqual(await read(bob));
+    const { revision } = remote;
+    const puts = server.log.filter((l) => l.startsWith("PUT")).length;
+    for (const d of [ann, bob, ann, bob]) await d.engine.news(id, Number.POSITIVE_INFINITY);
+    expect(remote.revision).toBe(revision);
+    expect(server.log.filter((l) => l.startsWith("PUT"))).toHaveLength(puts);
+  });
+
+  it("brings an hour offline together with what others did", async () => {
+    const { server, ann, bob, remote, id, read } = await both();
+    server.state.offline = true;
+    for (const name of ["One", "Two", "Three"]) {
+      const page = addPage(`p_${name.toLowerCase()}page`, name);
+      await bob.platform.projects.put(change(await read(bob), page));
+      await bob.engine.pushNow(id);
+    }
+    server.state.offline = false;
+    await ann.platform.projects.put(change(await read(ann), addPage("p_annpage1", "Ann")));
+    await ann.engine.pushNow(id);
+    await until(async () => !(await bob.platform.projects.getSummary(id))?.cloud?.dirtySinceSync);
+    expect(pages(remote.document)).toEqual(expect.arrayContaining(["Ann", "One", "Two", "Three"]));
+  });
+
+  it("says when both changed the same, and keeps the other one's in the history", async () => {
+    const { ann, bob, remote, id, read } = await both();
+    const history: string[] = [];
+    bob.platform.versions.add = async (version, info) => {
+      history.push(version.meta.name);
+      return { ...info, id: "v", at: "", label: "", pages: 1, size: 0, files: [] };
+    };
+    await ann.platform.projects.put(rename(await read(ann), "By Ann"));
+    await ann.engine.pushNow(id);
+    await bob.platform.projects.put(rename(await read(bob), "By Bob"));
+    await bob.engine.pushNow(id);
+    expect(remote.name).toBe("By Bob");
+    expect(bob.engine.takenIn(id)?.clashes).toEqual([{ name: "Project name", kind: "mine" }]);
+    expect(history).toEqual(["By Ann"]);
+  });
+
+  it("comes into an open editor, which goes on, but not in the middle of a drag", async () => {
+    const { ann, bob, remote, id, read } = await both();
+    const { projects } = bob.platform;
+    const store = createEditorStore({
+      doc: await read(bob),
+      autosaveMs: 5,
+      save: async (doc) => void (await projects.put(doc)),
+    });
+    let busy = true;
+    const detach = bob.engine.attach(id, {
+      busy: () => busy,
+      takeIn: store.getState().takeIn,
+    });
+    const doing = (op: Operation) => store.getState().dispatch([op], { label: "Page" });
+    doing(addPage("p_bobpage1", "Bob"));
+    await ann.platform.projects.put(change(await read(ann), addPage("p_annpage1", "Ann")));
+    await ann.engine.pushNow(id);
+    await bob.engine.news(id, remote.revision);
+    expect(pages(store.getState().doc)).not.toContain("Ann");
+    busy = false;
+    await bob.engine.news(id, remote.revision);
+    expect(pages(store.getState().doc)).toEqual(expect.arrayContaining(["Ann", "Bob"]));
+    // Both added to the list of pages, so that step cannot be taken back any more; a new one can.
+    doing({ type: "page.update", params: { pageId: "p_bobpage1", name: "Bob two" } });
+    store.getState().undo();
+    expect(pages(store.getState().doc)).toEqual(expect.arrayContaining(["Ann", "Bob"]));
+    await store.getState().flush();
+    await bob.engine.pushNow(id);
+    expect(pages(remote.document)).toEqual(expect.arrayContaining(["Ann", "Bob"]));
+    expect(await read(bob)).toEqual(store.getState().doc);
+    detach();
+    store.dispose();
+  });
+
+  it("asks when it cannot know: a rule of the design broken only by both together", async () => {
+    const { ann, bob, remote, id, read } = await both();
+    const head = (doc: RuneDocument) => doc.pages[doc.pageOrder[0] as string]?.rootId as string;
+    const start = change(await read(ann), {
+      type: "node.insert",
+      params: {
+        parentId: head(await read(ann)),
+        node: {
+          id: "n_box000001",
+          type: "section",
+          children: [{ id: "n_text00001", type: "text", props: { text: "Hi" } }],
+        },
+      },
+    });
+    await ann.platform.projects.put(start);
+    await ann.engine.pushNow(id);
+    await bob.engine.news(id, remote.revision);
+    const rules = { nodeId: "n_text00001", rules: { size: { max: 40 } } };
+    await ann.platform.projects.put(change(start, { type: "node.setRules", params: rules }));
+    await ann.engine.pushNow(id);
+    const big = { nodeId: "n_box000001", target: "base", set: { fontSize: 60 } };
+    await bob.platform.projects.put(
+      change(await read(bob), { type: "node.updateStyle", params: big }),
+    );
+    await bob.engine.pushNow(id);
+    expect(bob.engine.getStatus(id).phase).toBe("conflict");
+    expect(bob.engine.getStatus(id).message).toContain("not allowed");
   });
 });

@@ -12,6 +12,7 @@ import {
   type Kind,
   LAYERS,
   type LayerId,
+  leastSheet,
   nest,
   SHEETS,
   sizesOf,
@@ -65,6 +66,7 @@ export default function PackPanel({ onClose }: { onClose: () => void }) {
   const [message, setMessage] = useState("");
   const [film, setFilm] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [withArt, setWithArt] = useState(true);
   const [press, setPress] = useState<{ id: SheetId; margin: number; gap: number; grain: boolean }>({
     id: "b1",
     margin: 10,
@@ -85,7 +87,11 @@ export default function PackPanel({ onClose }: { onClose: () => void }) {
     if (shown !== "sheet") return null;
     const on = { ...calmSheet, ...SHEETS[calmSheet.id] };
     const result = nest(calm, on);
-    return { result, svg: sheetSvg(calm, hidden, on, result) };
+    return {
+      result,
+      svg: sheetSvg(calm, hidden, on, result),
+      needs: result.copies.length ? null : leastSheet(calm, on.margin),
+    };
   }, [shown, calm, hidden, calmSheet]);
 
   // The artwork is read from the page once; new sizes stretch it until the box is updated.
@@ -149,9 +155,38 @@ export default function PackPanel({ onClose }: { onClose: () => void }) {
     if (run(store, ops, "Update box")) onClose();
   };
   const saveSheet = () => {
-    if (!nested) return;
+    if (!nested || nested.needs) return;
     const file = new Blob([nested.svg], { type: "image/svg+xml" });
     void getPlatform().files.save(file, `${kind.label} on ${press.id.toUpperCase()}.svg`);
+  };
+
+  // The artwork lies on a box of the stored sizes; for others there is none yet.
+  const artwork =
+    editing?.placed?.pageId && JSON.stringify(made.values) === JSON.stringify(editing.was.values)
+      ? editing.placed
+      : null;
+  const savePress = async () => {
+    if (!nested || nested.needs) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const { pressPdf } = await import("./press.ts");
+      const { bytes, notes: said } = await pressPdf({
+        dieline: made,
+        hidden,
+        sheet,
+        nest: nest(made, sheet),
+        title: kind.label,
+        ...(artwork && withArt && { art: { doc: store.getState().doc, placed: artwork } }),
+      });
+      const file = new Blob([bytes as BlobPart], { type: "application/pdf" });
+      await getPlatform().files.save(file, `${kind.label} on ${press.id.toUpperCase()}.pdf`);
+      if (said.length) setMessage(said.join(". "));
+    } catch (error) {
+      setMessage(reportError(error, "press sheet").message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const folds = made.net.panels.some((p) => p.hinge && p.angle !== 0);
@@ -333,8 +368,9 @@ export default function PackPanel({ onClose }: { onClose: () => void }) {
               <>
                 <h3>Sheet</h3>
                 <p className="pk-size" role="status">
-                  {nested.result.copies.length} on a sheet, {Math.round(nested.result.used * 100)}%
-                  used
+                  {nested.needs
+                    ? `This box does not fit the sheet, it needs at least ${nested.needs.width} × ${nested.needs.height} mm.`
+                    : `${nested.result.copies.length} on a sheet, ${Math.round(nested.result.used * 100)}% used`}
                 </p>
                 <Choice
                   label="Size"
@@ -367,7 +403,20 @@ export default function PackPanel({ onClose }: { onClose: () => void }) {
                   value={press.grain}
                   onChange={(grain) => setPress({ ...press, grain })}
                 />
-                <Button onPress={saveSheet}>Save sheet as SVG</Button>
+                {artwork ? (
+                  <Check label="With the artwork" value={withArt} onChange={setWithArt} />
+                ) : null}
+                <div className="st-row">
+                  <Button
+                    isDisabled={busy || nested.needs !== null}
+                    onPress={() => void savePress()}
+                  >
+                    Save sheet as PDF
+                  </Button>
+                  <Button isDisabled={nested.needs !== null} onPress={saveSheet}>
+                    Save sheet as SVG
+                  </Button>
+                </div>
               </>
             ) : null}
             <h3>Lines</h3>

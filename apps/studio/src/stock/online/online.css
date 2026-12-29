@@ -60,6 +60,19 @@
 .online-type {
   font-size: 32px;
 }
+.online-listen {
+  grid-auto-flow: column;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+.online-listen span:empty {
+  display: none;
+}
 .online-ink {
   width: 40px;
   height: 40px;

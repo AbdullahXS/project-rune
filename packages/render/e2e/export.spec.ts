@@ -67,6 +67,62 @@ test("video in every format this device encodes, decoded again", async () => {
   }
 });
 
+test("a see-through film: colour and opacity as in the composition, soft edges without a dark line", async () => {
+  const doc = document(
+    composition(
+      [
+        shape([160, 180], "#ff8040", { position: [80, 90], opacity: 0.5 }),
+        // Its right edge runs through the middle of a pixel.
+        shape([81, 180], "#2040c0", { position: [200, 90] }),
+      ],
+      { width: 320, height: 180, duration: 0.5, fps: 24, background: "#ffffff" },
+    ),
+  );
+  const at = [
+    [60, 90],
+    [200, 90],
+    [300, 90],
+    [244, 90],
+    [240, 90],
+  ];
+  const out = await page.evaluate(
+    (a) =>
+      window.harness.video(a.doc as never, a.id, "webm-vp9", a.at as [number, number][], 1, true),
+    { doc, id, at },
+  );
+  expect(out.stamps).toHaveLength(12);
+  for (const seen of [out.colors[0], out.colors[11]]) {
+    const want = [
+      [255, 128, 64, 128],
+      [32, 64, 192, 255],
+    ];
+    want.forEach((colour, i) => {
+      colour.forEach((n, c) => {
+        expect(Math.abs((seen?.[i]?.[c] ?? -99) - n), `${seen?.[i]}`).toBeLessThan(10);
+      });
+    });
+    // Neither the background nor a trace of anything else.
+    expect(seen?.[2]?.[3]).toBeLessThan(3);
+    expect(seen?.[3]?.[3]).toBeLessThan(12);
+    // Half covered, and still the blue of the shape: nothing dark was mixed in.
+    const edge = seen?.[4] ?? [];
+    expect(edge[3], `${edge}`).toBeGreaterThan(80);
+    expect(edge[3], `${edge}`).toBeLessThan(176);
+    [32, 64, 192].forEach((n, c) => {
+      expect(Math.abs((edge[c] ?? -99) - n), `${edge}`).toBeLessThan(20);
+    });
+  }
+  const refused = await page.evaluate(
+    (a) =>
+      window.harness.video(a.doc as never, a.id, "mp4-h264", [], 1, true).then(
+        () => "",
+        (error: Error) => error.message,
+      ),
+    { doc, id },
+  );
+  expect(refused).toBe("Only WebM with VP9 can be transparent.");
+});
+
 test("cancelling stops the export", async () => {
   const out = await page.evaluate((a) => window.harness.abort(a.doc as never, a.id, "webm-vp9"), {
     doc: scene(),

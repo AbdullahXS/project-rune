@@ -1,6 +1,8 @@
 /** Paints a texture and encodes it, away from the interface. Cancelled by ending the worker. */
 import { type Grade, generator, gradePixels, paintSteps, type VectorRequest } from "@rune/generate";
 
+import { pack } from "../platform/web-canvas.ts";
+
 export interface RasterJob {
   id: number;
   generator: string;
@@ -23,7 +25,7 @@ self.onmessage = async ({ data: job }: MessageEvent<RasterJob>) => {
     if (job.grade) gradePixels(pixels, job.grade);
     const canvas = new OffscreenCanvas(width, height);
     canvas.getContext("2d")?.putImageData(new ImageData(pixels, width, height), 0, 0);
-    post({ id: job.id, blob: await canvas.convertToBlob({ type: job.mime, quality: 0.92 }) });
+    post({ id: job.id, blob: await pack(canvas, job.mime, 0.92) });
   } catch (error) {
     post({ id: job.id, error: error instanceof Error ? error.message : "Could not paint" });
   }

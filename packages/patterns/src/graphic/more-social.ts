@@ -142,12 +142,18 @@ export const thumbTalk: Design = {
       g.art(burst(400, 24), { x: W * 0.6 - u * 2, y: H * 0.06, w: u * 76, h: u * 76 }),
       g.art(avatar(3), { x: W * 0.6 + u * 3, y: H * 0.13, w: u * 66, h: u * 66 }),
       g.stack(
-        { x: W * 0.6, y: H - u * 20, w: W * 0.4 },
+        { x: W * 0.6, y: H - u * 23, w: W * 0.4, h: u * 23 },
         [
           g.text("Rosa Delgado", { size: u * 5.4, weight: 700, ink: on, align: "center" }),
           g.text("Bakery owner", { size: u * 3.6, ink: on, align: "center" }),
         ],
-        { align: "center", gap: u, name: "Guest", style: { backgroundColor: token("text") } },
+        {
+          align: "center",
+          justify: "center",
+          gap: u,
+          name: "Guest",
+          style: { backgroundColor: token("text") },
+        },
       ),
       g.stack(
         { x: m, y: u * 8, w: W * 0.53, h: H - u * 16 },
@@ -177,8 +183,8 @@ export const pinRecipe: Design = {
     ];
     return [
       g.art(
-        dots(6, 6, 24, "accent"),
-        { x: W - u * 24, y: u * 4, w: u * 20, h: u * 20 },
+        dots(9, 3, 24, "accent"),
+        { x: W - u * 27, y: u * 3.4, w: u * 20, h: u * 6.7 },
         { opacity: 0.4 },
       ),
       g.stack(
@@ -198,7 +204,7 @@ export const pinRecipe: Design = {
         ],
         { gap: u * 2.4, name: "Recipe title" },
       ),
-      g.art(bowl(), { x: W * 0.22, y: H * 0.23, w: W * 0.56, h: W * 0.56 }),
+      g.art(bowl(), { x: W * 0.22, y: H * 0.25, w: W * 0.56, h: W * 0.56 }),
       g.stack(
         { x: m, y: H * 0.64, w: W - m * 2, h: H * 0.36 - m },
         [

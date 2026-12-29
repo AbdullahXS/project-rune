@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WebAddressSchema } from "./origin.ts";
 import { TokenKeySchema } from "./primitives.ts";
 
 /** Numbers and look of a chart. The asset's shapes are drawn from them and can be drawn again. */
@@ -39,6 +40,18 @@ export const ChartTableSchema = z
     message: "Every row needs one value for each series",
   });
 export type ChartTable = z.infer<typeof ChartTableSchema>;
+
+/** Where the numbers came from. They are fetched again only when somebody asks. */
+export const ChartSourceSchema = z.strictObject({
+  name: z.string().min(1).max(200),
+  url: WebAddressSchema.optional(),
+  /** The day of the numbers, as YYYY-MM-DD. */
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+export type ChartSource = z.infer<typeof ChartSourceSchema>;
 
 export const ChartSchema = z.strictObject({
   type: z.enum(CHART_TYPES),
@@ -85,5 +98,6 @@ export const ChartSchema = z.strictObject({
   hole: z.number().min(0.1).max(0.9).optional(),
   lineWidth: z.number().min(0.5).max(20).optional(),
   marker: z.number().min(0).max(40).optional(),
+  source: ChartSourceSchema.optional(),
 });
 export type Chart = z.infer<typeof ChartSchema>;

@@ -31,7 +31,9 @@ vec3 inTile(mat4 M, vec3 P, bool persp, float near, float far) {
 }
 
 /*
- * How much of a source reaches P: 0 to 1. size is the part of the source this render stands for
+ * How much of a source reaches P: 0 to 1. A map reaches as far as the things that cast into it, the
+ * ground they stand on lies behind that: it is shaded too, and an empty place in the map (depth 1)
+ * hides nothing from it. size is the part of the source this render stands for
  * (a radius, or the tangent of an angle).
  */
 float shadowTile(int tile, vec3 P, vec3 N, float size) {
@@ -48,7 +50,6 @@ float shadowTile(int tile, vec3 P, vec3 N, float size) {
   vec3 q = inTile(M, lifted, persp, near, far);
   if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q.xy, vec2(1.0)))) return 1.0;
   float d = q.z;
-  if (d > far) return 1.0;
   float world = span * (persp ? d : 1.0);
   // How the surface's own distance changes across the map, so wide filters do not shade itself.
   vec3 T = normalize(cross(N, abs(N.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
@@ -69,7 +70,7 @@ float shadowTile(int tile, vec3 P, vec3 N, float size) {
     vec2 at = clamp(q.xy + vogel(i, 8, turn) * search, 0.5 / res, 1.0 - 0.5 / res);
     float z = textureLod(uShadowAtlas, rect.xy + at * rect.z, 0.0).r;
     float b = persp ? near * far / (far - z * (far - near)) : mix(near, far, z);
-    if (b < d + dot(at - q.xy, lean) - bias) { blockers += b; found += 1.0; }
+    if (z < 1.0 && b < d + dot(at - q.xy, lean) - bias) { blockers += b; found += 1.0; }
   }
   if (found == 0.0) return 1.0;
   float blocker = blockers / found;
@@ -80,7 +81,7 @@ float shadowTile(int tile, vec3 P, vec3 N, float size) {
     vec2 at = clamp(q.xy + vogel(i, 16, turn + 1.0) * radius, 0.5 / res, 1.0 - 0.5 / res);
     float z = textureLod(uShadowAtlas, rect.xy + at * rect.z, 0.0).r;
     float b = persp ? near * far / (far - z * (far - near)) : mix(near, far, z);
-    lit += step(d + dot(at - q.xy, lean) - bias, b);
+    lit += z < 1.0 ? step(d + dot(at - q.xy, lean) - bias, b) : 1.0;
   }
   return lit / 16.0;
 }

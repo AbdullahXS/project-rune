@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../../api/client.ts";
+import { filmsFrom } from "../../api/films-from.ts";
 import { chooseLocal, localBase, localChosen } from "../../api/local.ts";
 import { apiBase, findApi, parseServer, saveServer } from "../../api/server.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
@@ -50,6 +51,7 @@ export function ServerSetting() {
     // Sign out first, so the stored token is never sent to a different server.
     if (found !== current) await api.logout();
     saveServer(found);
+    await filmsFrom(found);
     window.location.reload();
   };
 

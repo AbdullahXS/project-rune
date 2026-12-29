@@ -15,6 +15,8 @@ import { useSession, useView } from "../context.tsx";
 import { CUT_TOOLS, type CutTool, type Edge } from "./cut.ts";
 import * as act from "./cut-actions.ts";
 import { pickedCameras, syncCameras } from "./multicam-actions.ts";
+import { canRamp } from "./ramp.ts";
+import { speedActions } from "./SpeedSection.tsx";
 import "./film.css";
 
 const LOOK: Record<CutTool, { icon: LucideIcon; keys: string }> = {
@@ -64,6 +66,9 @@ export function CutBar() {
   const tool = useView((s) => s.cut);
   const edge = useView((s) => s.cutEdge);
   const any = useView((s) => s.layers.length > 0);
+  // Speeds are for one clip: the one picked last.
+  const last = useView((s) => s.layers.at(-1));
+  const clip = last && canRamp(session.comp().layers[last]) ? last : undefined;
   // How many of the picked clips could be cameras; counted again when the picking changes.
   useView((s) => s.layers);
   const two = pickedCameras(session).length;
@@ -91,6 +96,27 @@ export function CutBar() {
       >
         <MenuItem id="split" hint="Ctrl+Shift+D" onAction={() => split(session)}>
           Split at playhead
+        </MenuItem>
+        <MenuItem
+          id="freeze"
+          isDisabled={!clip}
+          onAction={() => clip && speedActions.freeze(session, clip)}
+        >
+          Freeze frame
+        </MenuItem>
+        <MenuItem
+          id="speed"
+          isDisabled={!clip}
+          onAction={() => clip && speedActions.split(session, clip)}
+        >
+          Split speed at playhead
+        </MenuItem>
+        <MenuItem
+          id="reverse"
+          isDisabled={!clip}
+          onAction={() => clip && speedActions.reverse(session, clip)}
+        >
+          Reverse clip
         </MenuItem>
         <MenuItem
           id="delete"

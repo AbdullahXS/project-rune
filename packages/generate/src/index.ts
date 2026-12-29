@@ -1,5 +1,6 @@
 export * from "./colors.ts";
 export { type ColorValue, Drawing, MAX_SHAPES } from "./draw.ts";
+export * from "./music/index.ts";
 export { random } from "./random.ts";
 export * from "./registry.ts";
 export * from "./stock/gradients.ts";

@@ -1,6 +1,7 @@
 """Visitors of published sites: forms, visit counts and published status (ADR-0035)."""
 
 # ruff: noqa: F811 (fixtures imported from the publishing tests)
+import asyncio
 import csv
 import io
 import json
@@ -9,6 +10,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -273,12 +275,135 @@ async def test_sending_is_limited(owner, app, db_settings):
         assert not [k for k in keys if "127.0.0.1" in k and k.startswith("pubform")]
 
 
-async def test_a_full_box_takes_no_more(owner, public, monkeypatch):
+async def test_a_full_box_takes_no_more_and_the_owner_is_told(owner, public, monkeypatch):
     project = await published(owner)
-    monkeypatch.setattr(visitor_service, "MAX_KEPT", 1)
+    monkeypatch.setattr(visitor_service, "MAX_KEPT", 2)
     assert (await fill(public)).status_code == 303
-    assert (await fill(public)).status_code == 503
+    assert (await inbox(owner, project))["full"] is False
+    assert (await fill(public)).status_code == 303
+    for _ in range(2):
+        assert (await fill(public)).status_code == 503
+    box = await inbox(owner, project)
+    assert (box["total"], box["full"]) == (2, True)
+    told = ok(await owner.get("/notifications"))["items"]
+    assert [n["title"] for n in told if n["kind"] == "form_message"] == [
+        "Message box full: Mine",
+        "New message: Mine",
+    ]
+
+
+async def test_a_slow_body_holds_no_connection_and_is_given_up(owner, public, monkeypatch):
+    await published(owner)
+    monkeypatch.setattr(publishing, "BODY_SECONDS", 0.3)
+    engine = public._transport.app.state.engine
+    for path in ("/contact/_send", "/contact/_unlock", "/_report"):
+        waiting = asyncio.Event()
+
+        async def slow(waiting=waiting):
+            yield b"_form="
+            waiting.set()
+            await asyncio.sleep(3)
+
+        sent = asyncio.create_task(public.post(path, content=slow()))
+        await waiting.wait()
+        held = engine.pool.checkedout()
+        r = await sent
+        assert (held, r.status_code) == (0, 408), path
+        assert r.headers["connection"] == "close"
+
+
+def send_in_parts(public, stamp: str, meanwhile=None):
+    """A message whose second half arrives after `meanwhile` has happened."""
+
+    async def body():
+        yield f"_form={KEY}&_time={stamp}&fname=Ada".encode()
+        if meanwhile:
+            await meanwhile()
+        yield b"&femail=ada%40example.org"
+
+    return public.post("/contact/_send", content=body())
+
+
+async def stamp_of(public) -> str:
+    html = (await public.get("/contact/")).text
+    return re.search(r'name="_time" value="([^"]+)"', html).group(1)
+
+
+async def test_what_happens_to_the_site_while_a_message_is_on_its_way(
+    owner, public, db_settings, monkeypatch
+):
+    monkeypatch.setattr(db_settings, "publish_form_min_seconds", 0)
+    project = await published(owner)
+    address = f"/projects/{project}/publication"
+
+    async def lock():
+        ok(await owner.patch(address, json={"password": "open sesame"}))
+
+    async def take_off():
+        ok(await owner.delete(address))
+
+    async def change():
+        await send(owner, project, site())  # a version without the form
+
+    async def remove():
+        assert (await owner.delete(f"/projects/{project}")).status_code == 204
+
+    assert (await send_in_parts(public, await stamp_of(public))).status_code == 303
+    for meanwhile, code in ((change, 404), (take_off, 404), (lock, 401)):
+        await send(owner, project, form_site())
+        r = await send_in_parts(public, await stamp_of(public), meanwhile)
+        assert r.status_code == code, meanwhile
     assert (await inbox(owner, project))["total"] == 1
+    ok(await owner.patch(address, json={"password": ""}))
+    r = await send_in_parts(public, await stamp_of(public), remove)
+    assert r.status_code == 404
+
+
+async def test_messages_that_arrive_together_do_not_overfill_the_box(
+    owner, public, db_settings, monkeypatch
+):
+    monkeypatch.setattr(db_settings, "publish_form_min_seconds", 0)
+    monkeypatch.setattr(visitor_service, "MAX_KEPT", 2)
+    project = await published(owner)
+    stamp = await stamp_of(public)
+    count = visitor_service.visitor_repo.message_count
+
+    async def counted(*args):
+        kept = await count(*args)
+        await asyncio.sleep(0.2)  # all have counted before one is stored
+        return kept
+
+    monkeypatch.setattr(visitor_service.visitor_repo, "message_count", counted)
+    replies = await asyncio.gather(*(send_in_parts(public, stamp) for _ in range(4)))
+    assert sorted(r.status_code for r in replies) == [303, 303, 503, 503]
+    assert (await inbox(owner, project))["total"] == 2
+    told = ok(await owner.get("/notifications"))["items"]
+    assert sorted(n["title"] for n in told if n["kind"] == "form_message") == [
+        "Message box full: Mine",
+        "New message: Mine",
+    ]
+
+
+async def test_a_message_to_an_organisation_is_stored_as_that_organisation(
+    people, public, db_settings, monkeypatch
+):
+    """Row security holds for the whole request, also after the body was waited for."""
+    monkeypatch.setattr(db_settings, "publish_form_min_seconds", 0)
+    boss = await people.make("boss")
+    org = await make_org(boss, "acme")
+    project = await make_project(boss, org, await make_workspace(boss, org, "Site"), "Shop")
+    await send(boss, project["id"], form_site(), name="contact")
+    roles: list[tuple] = []
+    receive = visitor_service.receive
+
+    async def seen(session, *args):
+        who = text("SELECT current_user, current_setting('app.org_id', true)")
+        roles.append(tuple((await session.execute(who)).one()))
+        return await receive(session, *args)
+
+    monkeypatch.setattr(visitor_service, "receive", seen)
+    assert (await send_in_parts(public, await stamp_of(public))).status_code == 303
+    assert roles == [("rune_app", org)]
 
 
 # --- reading, exporting, deleting ----------------------------------------------------------------
@@ -362,6 +487,24 @@ async def test_one_notification_without_the_visitors_words(owner, public, app):
     assert "SECRET" not in json.dumps(found) and "Ada" not in json.dumps(mine)
 
 
+async def test_a_steady_stream_of_messages_is_still_told(owner, public, app, monkeypatch):
+    await published(owner)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    newest = text(
+        "UPDATE form_messages SET created_at = :at "
+        "WHERE id = (SELECT id FROM form_messages ORDER BY created_at DESC LIMIT 1)"
+    )
+    for i in range(10):
+        moment = start + timedelta(minutes=9 * i)
+        clock = SimpleNamespace(now=lambda _, moment=moment: moment)
+        monkeypatch.setattr(visitor_service, "datetime", clock)
+        assert (await fill(public)).status_code == 303
+        async for session in session_scope(app.state.session_factory):
+            await session.execute(newest, {"at": moment})
+    found = ok(await owner.get("/notifications"))["items"]
+    assert len([n for n in found if n["kind"] == "form_message"]) == 9
+
+
 # --- visit counts --------------------------------------------------------------------------------
 
 
@@ -414,12 +557,14 @@ async def test_status_finds_broken_links_and_calls_only_public_https(
     owner, public, monkeypatch, app
 ):
     asked: list[str] = []
+    held: list[int] = []
 
     async def resolve(host, port):
         return ["10.0.0.7"] if host == "inside.example" else ["93.184.216.34"]
 
     def fake(request: httpx.Request) -> httpx.Response:
         asked.append(f"{request.method} {request.headers['host']}{request.url.path}")
+        held.append(app.state.engine.pool.checkedout())
         if request.url.path == "/gone":
             return httpx.Response(404)
         if request.url.path == "/private":
@@ -463,6 +608,7 @@ async def test_status_finds_broken_links_and_calls_only_public_https(
         ("https://127.0.0.1/", "no_answer"),
     }
     assert found["not_checked"] == 2  # http, and the refusal
+    assert not any(held)  # no database connection waits for another site
     # Nothing was sent to an address inside, and no redirect was followed.
     assert sorted(asked) == [
         "HEAD ok.example/",

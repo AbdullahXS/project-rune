@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { releaseBoxes, spreadTextStyle } from "../editorial/flows.ts";
+import { canTake, flowKind, flowOf, releaseBoxes, spreadTextStyle } from "../editorial/flows.ts";
 import {
   type Bindings,
   BindingsSchema,
@@ -13,6 +13,7 @@ import {
   AnchorSchema,
   canContain,
   DEFAULT_PROPS,
+  fillsSlot,
   NODE_TYPES,
   type NodeType,
 } from "../schema/nodes.ts";
@@ -32,7 +33,9 @@ import { adjustRuns } from "../text-runs.ts";
 import {
   ALL_ACTORS,
   assertEditable,
+  assertFlowsEditable,
   assertInstancesFit,
+  assertPlace,
   assertValidNode,
   type DocDraft,
   defineOp,
@@ -43,6 +46,7 @@ import {
   subtreeIds,
 } from "./core.ts";
 import { copyLinks } from "./editorial-ops.ts";
+import { copyTreeWords } from "./language-ops.ts";
 
 /** Upper bound on nodes created by a single insert/duplicate. */
 export const MAX_SUBTREE_NODES = 2000;
@@ -62,6 +66,8 @@ export interface NodeSpec {
   interactions?: Interactions;
   bind?: Bindings;
   rules?: NodeRules;
+  stays?: true;
+  fills?: string;
   children?: NodeSpec[];
 }
 
@@ -85,6 +91,8 @@ export const NodeSpecSchema: z.ZodType<NodeSpec> = z.lazy(() =>
     interactions: InteractionsSchema.optional(),
     bind: BindingsSchema.optional(),
     rules: NodeRulesSchema.optional(),
+    stays: z.literal(true).optional(),
+    fills: NodeIdSchema.optional(),
     children: z.array(NodeSpecSchema).max(500).optional(),
   }),
 );
@@ -100,7 +108,7 @@ function buildSubtree(
   if (used.size >= MAX_SUBTREE_NODES) {
     throw new OpError("LIMIT", `Cannot create more than ${MAX_SUBTREE_NODES} nodes at once`);
   }
-  if (!canContain(parentType, spec.type)) {
+  if (!canContain(parentType, spec.type) && !fillsSlot(parentType, spec)) {
     throw new OpError("INVALID_TARGET", `A ${spec.type} cannot be placed inside a ${parentType}`);
   }
   const id = spec.id ?? ctx.ids("n");
@@ -127,6 +135,8 @@ function buildSubtree(
     ...(spec.interactions && { interactions: structuredClone(spec.interactions) }),
     ...(spec.bind && { bind: structuredClone(spec.bind) }),
     ...(spec.rules && { rules: structuredClone(spec.rules) }),
+    ...(spec.stays && { stays: true }),
+    ...(spec.fills && parentType === "instance" && { fills: spec.fills }),
   } as RuneNode;
   assertValidNode(draft, node);
   draft.nodes[id] = node;
@@ -145,6 +155,7 @@ export const nodeInsert = defineOp({
   apply(draft, p, ctx) {
     const parent = getNode(draft, p.parentId);
     assertEditable(draft, parent.id, ctx);
+    assertPlace(draft, parent.id, p.node);
     const index = p.index ?? parent.children.length;
     if (index > parent.children.length) {
       throw new OpError("INVALID_TARGET", `Index ${index} is out of range`);
@@ -176,6 +187,7 @@ export const nodeDelete = defineOp({
     assertEditable(draft, node.id, ctx, "subtree");
     const parent = getNode(draft, node.parentId);
     const ids = subtreeIds(draft, node.id);
+    assertFlowsEditable(draft, ids, ctx);
     releaseBoxes(draft, ids);
     parent.children.splice(parent.children.indexOf(node.id), 1);
     for (const id of ids) delete draft.nodes[id];
@@ -190,6 +202,8 @@ export const nodeMove = defineOp({
     nodeId: NodeIdSchema,
     parentId: NodeIdSchema,
     index: z.number().int().min(0).optional(),
+    /** When it goes into an instance: the slot it fills. Absent: the one it fills already. */
+    fills: NodeIdSchema.optional(),
   }),
   actors: ALL_ACTORS,
   apply(draft, p, ctx) {
@@ -199,15 +213,18 @@ export const nodeMove = defineOp({
     if (subtreeIds(draft, node.id).includes(target.id)) {
       throw new OpError("INVALID_TARGET", "A node cannot be moved inside itself");
     }
-    if (!canContain(target.type, node.type)) {
-      throw new OpError(
-        "INVALID_TARGET",
-        `A ${node.type} cannot be placed inside a ${target.type}`,
-      );
-    }
+    const fills = target.type === "instance" ? (p.fills ?? node.fills) : undefined;
+    const moving = { type: node.type, fills };
+    assertPlace(draft, target.id, moving, node.parentId === target.id ? 0 : 1);
     assertEditable(draft, node.id, ctx, "subtree");
     assertEditable(draft, target.id, ctx);
     const targetRoot = treeRoot(draft, target.id);
+    // Boxes in a component cannot be linked.
+    if (Object.values(draft.components ?? {}).some((c) => c.rootId === targetRoot)) {
+      const ids = subtreeIds(draft, node.id);
+      assertFlowsEditable(draft, ids, ctx);
+      releaseBoxes(draft, ids);
+    }
     if (treeRoot(draft, node.id) !== targetRoot) {
       // Anchors are unique per page: a clashing one is dropped rather than blocking the move.
       const taken = new Set(subtreeIds(draft, targetRoot).map((id) => getNode(draft, id).anchor));
@@ -224,6 +241,8 @@ export const nodeMove = defineOp({
     }
     target.children.splice(index, 0, node.id);
     node.parentId = target.id;
+    if (fills) node.fills = fills;
+    else delete node.fills;
     assertInstancesFit(draft, subtreeIds(draft, node.id));
   },
 });
@@ -240,6 +259,7 @@ export const nodeDuplicate = defineOp({
     }
     const parent = getNode(draft, original.parentId);
     assertEditable(draft, parent.id, ctx);
+    assertPlace(draft, parent.id, original);
     if (subtreeIds(draft, original.id).length > MAX_SUBTREE_NODES) {
       throw new OpError("LIMIT", `Cannot duplicate more than ${MAX_SUBTREE_NODES} nodes`);
     }
@@ -261,6 +281,7 @@ export const nodeDuplicate = defineOp({
     const copyId = clone(original.id, parent.id, p.newId);
     parent.children.splice(parent.children.indexOf(original.id) + 1, 0, copyId);
     copyLinks(draft, original.id, copyId, ctx);
+    copyTreeWords(draft, original.id, copyId);
   },
 });
 
@@ -302,6 +323,13 @@ export const nodeUpdateProps = defineOp({
     // Removing a required prop fails validation here and rolls back the whole transaction.
     assertValidNode(draft, node);
     assertInstancesFit(draft, [node.id]);
+    const head = flowOf(draft, node.id)?.boxes[0];
+    if (head) {
+      const kind = flowKind(getNode(draft, head));
+      if (!kind || (head !== node.id && !canTake(node, kind))) {
+        throw new OpError("INVALID_TARGET", "Unlink this box first", `nodes.${node.id}`);
+      }
+    }
   },
 });
 
@@ -319,6 +347,7 @@ export const nodeUpdateStyle = defineOp({
   apply(draft, p, ctx) {
     const node = getNode(draft, p.nodeId);
     assertEditable(draft, node.id, ctx);
+    assertFlowsEditable(draft, [node.id], ctx);
     const style = node.style;
     style[p.target] ??= {};
     const props = style[p.target] as Record<string, unknown>;
@@ -417,6 +446,20 @@ export const nodeSetLocked = defineOp({
   },
 });
 
+export const nodeSetStays = defineOp({
+  type: "node.setStays",
+  summary: "Keep an element in its place on the screen while the page scrolls, or let it scroll.",
+  params: z.strictObject({ nodeId: NodeIdSchema, stays: z.boolean() }),
+  actors: ALL_ACTORS,
+  apply(draft, p, ctx) {
+    const node = getNode(draft, p.nodeId);
+    assertEditable(draft, node.id, ctx);
+    if (node.type === "root") throw new OpError("INVALID_TARGET", "A page itself cannot stay");
+    if (p.stays) node.stays = true;
+    else delete node.stays;
+  },
+});
+
 export const nodeSetRules = defineOp({
   type: "node.setRules",
   summary:
@@ -446,5 +489,6 @@ export const NODE_OPS = [
   nodeSetAnchor,
   nodeSetHidden,
   nodeSetLocked,
+  nodeSetStays,
   nodeSetRules,
 ] as const;

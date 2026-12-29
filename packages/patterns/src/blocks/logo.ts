@@ -67,7 +67,7 @@ export const LOGO_PARTS = [
     t.root("Side lockup", 330, {}, [
       t.row("Lockup", 22, [
         t.vector(petals("accent", "text"), 88),
-        t.strong("Juniper", 60, "text", { lineHeight: 1, letterSpacing: -0.02 }),
+        t.strong("Sorrelby", 60, "text", { lineHeight: 1, letterSpacing: -0.02 }),
       ]),
     ]),
   ),
@@ -148,7 +148,7 @@ export const LOGO_PARTS = [
           ...t.pad(18, 8),
           ...t.line("accent"),
         },
-        [lockup(t, 70, petals("accent", "text"), "Juniper")],
+        [lockup(t, 70, petals("accent", "text"), "Sorrelby")],
       ),
       edge("Below"),
     ]);

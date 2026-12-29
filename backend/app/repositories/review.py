@@ -2,18 +2,24 @@ import uuid
 from collections.abc import Collection
 from datetime import date, datetime
 
-from sqlalchemy import select, tuple_, update
+from sqlalchemy import delete, exists, select, tuple_, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models import (
     Blob,
+    CommentChange,
     Delivery,
+    Notification,
     Project,
     ProjectSnapshot,
     Review,
-    ReviewAsset,
     ReviewDecision,
     Reviewer,
+    ReviewFilm,
+    ReviewView,
+    ReviewViewFile,
     ShareLink,
     Workspace,
 )
@@ -95,11 +101,97 @@ async def project(session: AsyncSession, project_id: uuid.UUID) -> Project | Non
     return await session.get(Project, project_id)
 
 
-async def frozen_blob(session: AsyncSession, review_id: uuid.UUID, sha256: str) -> Blob | None:
+async def view_of(session: AsyncSession, review_id: uuid.UUID) -> ReviewView | None:
+    return await session.scalar(select(ReviewView).where(ReviewView.review_id == review_id))
+
+
+async def view_file(session: AsyncSession, view_id: uuid.UUID, name: str) -> Blob | None:
     return await session.scalar(
         select(Blob)
-        .join(ReviewAsset, ReviewAsset.blob_id == Blob.id)
-        .where(ReviewAsset.review_id == review_id, Blob.sha256 == sha256)
+        .join(ReviewViewFile, ReviewViewFile.blob_id == Blob.id)
+        .where(ReviewViewFile.view_id == view_id, ReviewViewFile.name == name)
+    )
+
+
+async def without_view(
+    session: AsyncSession, org_id: uuid.UUID, workspaces: Collection[uuid.UUID], now: datetime
+) -> list[Review]:
+    """Reviews a link still leads to, and the earlier rounds such a link can show."""
+    linked = (
+        select(Review.id, Review.previous_id)
+        .join(ShareLink, ShareLink.review_id == Review.id)
+        .where(Review.org_id == org_id)
+        .where(ShareLink.revoked_at.is_(None), ShareLink.expires_at > now)
+        .cte("shown", recursive=True)
+    )
+    before = aliased(Review)
+    shown = linked.union(
+        select(before.id, before.previous_id).join(linked, linked.c.previous_id == before.id)
+    )
+    stmt = (
+        select(Review)
+        .join(Project, Project.id == Review.project_id)
+        .where(Review.org_id == org_id, Review.workspace_id.in_(workspaces))
+        .where(Project.deleted_at.is_(None), Review.id.in_(select(shown.c.id)))
+        .where(~exists().where(ReviewView.review_id == Review.id))
+        .order_by(Review.created_at.desc(), Review.id)
+        .limit(50)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def drop_unused_views(session: AsyncSession, before: datetime) -> None:
+    await session.execute(
+        delete(ReviewView).where(ReviewView.review_id.is_(None), ReviewView.created_at < before)
+    )
+
+
+async def told(session: AsyncSession, org_id: uuid.UUID, kind: str, object_id: uuid.UUID) -> bool:
+    stmt = select(Notification.id).where(
+        Notification.org_id == org_id,
+        Notification.kind == kind,
+        Notification.object_id == object_id,
+    )
+    return await session.scalar(stmt.limit(1)) is not None
+
+
+async def put_comment_change(session: AsyncSession, change: CommentChange) -> None:
+    row = {
+        c.key: getattr(change, c.key)
+        for c in CommentChange.__table__.columns
+        if c.key not in ("id", "created_at")
+    }
+    statement = pg_insert(CommentChange).values(**row)
+    # Two people resolve it at the same time: one record, the later one.
+    await session.execute(statement.on_conflict_do_update(index_elements=["comment_id"], set_=row))
+
+
+async def drop_comment_change(session: AsyncSession, comment_id: uuid.UUID) -> None:
+    await session.execute(delete(CommentChange).where(CommentChange.comment_id == comment_id))
+
+
+async def comment_changes(
+    session: AsyncSession, comment_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, CommentChange]:
+    rows = await session.scalars(
+        select(CommentChange).where(CommentChange.comment_id.in_(comment_ids))
+    )
+    return {row.comment_id: row for row in rows}
+
+
+async def films(session: AsyncSession, review_id: uuid.UUID) -> list[tuple[ReviewFilm, Blob]]:
+    stmt = (
+        select(ReviewFilm, Blob)
+        .join(Blob, Blob.id == ReviewFilm.blob_id)
+        .where(ReviewFilm.review_id == review_id)
+        .order_by(ReviewFilm.name, ReviewFilm.id)
+    )
+    return [(film, blob) for film, blob in (await session.execute(stmt)).all()]
+
+
+async def drop_unused_films(session: AsyncSession, before: datetime) -> None:
+    await session.execute(
+        delete(ReviewFilm).where(ReviewFilm.review_id.is_(None), ReviewFilm.created_at < before)
     )
 
 

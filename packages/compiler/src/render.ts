@@ -3,6 +3,7 @@ import {
   type InstanceOverride,
   type RuneDocument,
   type RuneNode,
+  slotContents,
 } from "@rune/document";
 import {
   type Direction,
@@ -22,7 +23,13 @@ import { nodeClass, pageNodeIds } from "./document-css.ts";
 import { composeDocument } from "./editorial/compose.ts";
 import { classOf, madeOf } from "./editorial/made.ts";
 import { FORM_CLASS, formData, formPreview } from "./form.ts";
-import { initialNode, makeLive, overlayElement, overlaysOf } from "./interactive/live.ts";
+import {
+  initialNode,
+  makeLive,
+  overlayElement,
+  overlaysOf,
+  pageDelay,
+} from "./interactive/live.ts";
 import { compileMotion } from "./motion.ts";
 import { pictureGeometry } from "./picture.ts";
 import { cssColor, tokenOf } from "./style-css.ts";
@@ -68,6 +75,9 @@ interface Instance {
   overrides: Readonly<Record<string, InstanceOverride>>;
   /** The instance ids leading here, which tells copies of the same component apart. */
   path?: string;
+  /** What it puts into slots of the component, and the scope that belongs to. */
+  slots: ReadonlyMap<string, readonly string[]>;
+  outer: Instance | null;
 }
 
 const MAX_DEPTH = 40;
@@ -110,7 +120,7 @@ export function renderNode(
       const path = `${scope?.path ?? ""}${node.id}-`;
       const el = visit(
         component.rootId,
-        { overrides, path },
+        { overrides, path, slots: slotContents(doc, node), outer: scope },
         node,
         depth + 1,
         node.style.base.direction ?? around,
@@ -151,8 +161,14 @@ export function renderNode(
     const aria = () => {
       if (label) attrs["aria-label"] = label;
     };
-    const kids = () =>
-      node.children.flatMap((child) => visit(child, scope, null, depth + 1, flows.inherited) ?? []);
+    const kids = () => {
+      const filled = scope?.slots.get(node.id);
+      return (filled ?? node.children).flatMap(
+        (child) =>
+          visit(child, filled ? (scope?.outer ?? null) : scope, null, depth + 1, flows.inherited) ??
+          [],
+      );
+    };
 
     switch (node.type) {
       case "root":
@@ -310,10 +326,12 @@ export function renderPage(
         ).classes
       : undefined);
   const dir = pageDirection(doc, page.rootId);
-  const contents = (rootId: string, more: Partial<RenderOptions> = {}) =>
-    (doc.nodes[rootId]?.children ?? []).flatMap(
+  const contents = (rootId: string, more: Partial<RenderOptions> = {}): RenderElement[] => [
+    ...(doc.nodes[rootId]?.children ?? []).flatMap(
       (id) => renderNode(doc, id, { ...options, classes, ...more }, hooks) ?? [],
-    );
+    ),
+    ...(options.live ? pageDelay(doc.nodes[rootId], options.href ?? ((value) => value)) : []),
+  ];
   return {
     rootId: page.rootId,
     className: nodeClass(page.rootId),

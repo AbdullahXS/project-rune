@@ -1,9 +1,12 @@
 /** Asks every source of a kind at once and reports each answer as it comes. */
 import type { StockKind } from "../kinds.ts";
-import { searchCommons } from "./commons.ts";
+import { searchAmbient } from "./ambientcg.ts";
+import { searchCleveland } from "./cleveland.ts";
+import { searchCommons, searchDrawings, searchFilms, searchSounds } from "./commons.ts";
 import { searchFonts } from "./fontsource.ts";
 import { searchIconify } from "./iconify.ts";
 import { searchMet } from "./met.ts";
+import { searchNasa } from "./nasa.ts";
 import { type Ask, OnlineError } from "./net.ts";
 import { searchScene, searchTextures } from "./polyhaven.ts";
 import { type Source, type SourceId, sourcesFor } from "./sources.ts";
@@ -12,7 +15,15 @@ import type { Result } from "./types.ts";
 type Adapter = (query: string, ask: Ask) => Promise<Result[]>;
 
 const ADAPTERS: Record<SourceId, Partial<Record<StockKind, Adapter>>> = {
-  commons: { pictures: searchCommons },
+  commons: {
+    pictures: searchCommons,
+    illustrations: searchDrawings,
+    films: searchFilms,
+    sounds: searchSounds,
+  },
+  cleveland: { pictures: searchCleveland },
+  nasa: { pictures: searchNasa },
+  ambientcg: { textures: searchAmbient },
   met: { pictures: searchMet },
   iconify: { icons: searchIconify },
   fontsource: { fonts: searchFonts },

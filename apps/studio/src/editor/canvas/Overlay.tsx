@@ -14,6 +14,11 @@ export interface SelectionBox extends Box {
   tag: string;
 }
 
+/** What somebody else has selected; `tag` is their name. */
+export interface TheirBox extends SelectionBox {
+  hue: number;
+}
+
 /** What the selection offers besides its size. Measured together with the boxes. */
 export interface Extras {
   corners: Record<Corner, number> | null;
@@ -88,6 +93,7 @@ export function Overlay({
   scale,
   hover,
   boxes,
+  others,
   handles,
   rotatable,
   extras,
@@ -104,6 +110,7 @@ export function Overlay({
   scale: number;
   hover: SelectionBox | null;
   boxes: SelectionBox[];
+  others: TheirBox[];
   handles: readonly Handle[];
   rotatable: boolean;
   extras: Extras;
@@ -173,6 +180,18 @@ export function Overlay({
         <div className="hover-box" aria-hidden style={boxStyle(hover)} />
       ) : null}
 
+      {others.map((b) => (
+        <div
+          key={`${b.tag}${b.id}`}
+          className="their-box"
+          data-testid="their-box"
+          data-hue={b.hue}
+          aria-hidden
+          style={boxStyle(b)}
+        >
+          <span>{b.tag}</span>
+        </div>
+      ))}
       {boxes.map((b) => (
         <div key={b.id} className="sel-box" data-part={single ? undefined : ""} style={boxStyle(b)}>
           {single && b.tag && !dragging && wide > ROOM.tag ? (
@@ -200,6 +219,14 @@ export function Overlay({
                 />
               ))
             : null}
+          {rotatable && !quiet ? (
+            // Fingers cannot find the corners that turn, so there is one that can be seen.
+            <div
+              className="turn-knob"
+              data-testid="rotate-knob"
+              onPointerDown={(e) => onGrab({ kind: "rotate" }, e)}
+            />
+          ) : null}
           {quiet
             ? null
             : shown.map((h) => (

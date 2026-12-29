@@ -3,6 +3,7 @@ import type { FrameShape3D, Matrix4, Rgba } from "@rune/motion";
 import type { BufferGeometry, Material, Texture } from "three";
 import type { RenderAssets } from "../types.ts";
 import type { Body } from "./solids/meshes.ts";
+import type { Wash } from "./solids/wash.ts";
 
 /**
  * The seam between what an object is made of (geometry) and how a scene is lit (scene renderer).
@@ -26,8 +27,11 @@ export interface SolidPiece {
 }
 
 export type PieceSurface =
-  /** A material of the scene. `color` replaces its colour: a logo that keeps the drawing's. */
-  | { type: "scene"; material: string; color?: Rgba }
+  /**
+   * A material of the scene. `color` replaces its colour: a logo that keeps the drawing's. `wash`
+   * does so from place to place, unless the material has a picture; `color` is then its middle.
+   */
+  | { type: "scene"; material: string; color?: Rgba; wash?: Wash }
   /** The model's own material, untouched by Rune's settings. */
   | { type: "own"; material: Material; textures: Texture[] };
 

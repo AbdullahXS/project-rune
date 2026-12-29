@@ -10,6 +10,8 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
+from app.services.delivery_scope import Scope
+
 MAX_CONTENTS = 20_000
 _HEX = re.compile(r"^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 _TEXT_KEYS = ("text", "label")
@@ -19,6 +21,11 @@ _ASSET_KEYS = ("assetId", "ogImage")
 def _print(value: Any) -> str:
     body = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(body.encode()).hexdigest()
+
+
+def asset_print(sha256: str) -> str:
+    """What a picture with these bytes is known by, wherever it was used."""
+    return _print(sha256)
 
 
 def _ref(*parts: str) -> str:
@@ -151,26 +158,58 @@ class _Collector:
             self.values(parent.get("overrides"), page_id, place)
         self.tree(page["rootId"], page_id, set())
 
+    def film(self, comp_id: str, seen: set[str]) -> None:
+        """A composition with everything it shows: other compositions, 3D scenes, pages."""
+        comp = (self.doc.get("compositions") or {}).get(comp_id)
+        if not isinstance(comp, dict) or comp_id in seen:
+            return
+        seen.add(comp_id)
+        self.values(comp.get("background"), comp_id, {"compositionId": comp_id})
+        for layer_id, layer in (comp.get("layers") or {}).items():
+            place = {"compositionId": comp_id, "layerId": layer_id}
+            shown = [layer.get("props"), layer.get("effects")]
+            self.values(shown, layer_id, place)
+            for _, item in _walk(shown):
+                if not isinstance(item, str) or item in seen:
+                    continue
+                if item in (self.doc.get("scenes") or {}):
+                    self.scene(item, seen)
+                elif item in (self.doc.get("pages") or {}):
+                    seen.add(item)
+                    self.page(item)
+                else:
+                    self.film(item, seen)
+
+    def scene(self, scene_id: str, seen: set[str]) -> None:
+        if scene_id in seen:
+            return
+        seen.add(scene_id)
+        scene = self.doc["scenes"][scene_id]
+        self.values(
+            [scene.get("objects"), scene.get("materials"), scene.get("background")], scene_id, {}
+        )
+
     def motion(self) -> None:
         """Compositions and 3D scenes, for files that are made from the whole project."""
-        for comp_id, comp in (self.doc.get("compositions") or {}).items():
-            self.values(comp.get("background"), comp_id, {"compositionId": comp_id})
-            for layer_id, layer in (comp.get("layers") or {}).items():
-                place = {"compositionId": comp_id, "layerId": layer_id}
-                self.values([layer.get("props"), layer.get("effects")], layer_id, place)
-        for scene_id, scene in (self.doc.get("scenes") or {}).items():
-            self.values(
-                [scene.get("objects"), scene.get("materials"), scene.get("background")],
-                scene_id,
-                {},
-            )
+        # Pages were looked at already.
+        seen = set(self.doc.get("pages") or {})
+        for comp_id in self.doc.get("compositions") or {}:
+            self.film(comp_id, seen)
+        for scene_id in self.doc.get("scenes") or {}:
+            self.scene(scene_id, seen)
 
 
-def contents_of(document: dict[str, Any], page_id: str | None = None) -> list[dict[str, Any]]:
-    """Of one page, or of the whole project when the file was not made from a single page."""
+def contents_of(document: dict[str, Any], of: Scope | str | None = None) -> list[dict[str, Any]]:
+    """Of the pages or the film the file was made from, or of the whole project."""
     collector = _Collector(document)
-    if page_id and page_id in document.get("pages", {}):
-        collector.page(page_id)
+    scope = Scope.read(of)
+    if scope.gone(document):
+        scope = Scope()
+    if scope.film is not None:
+        collector.film(scope.film, set())
+    elif scope.pages:
+        for each in scope.pages:
+            collector.page(each)
     else:
         for each in document.get("pageOrder", []):
             collector.page(each)

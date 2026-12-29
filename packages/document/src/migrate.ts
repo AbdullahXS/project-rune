@@ -1,3 +1,5 @@
+import { liftCameraPaths } from "./camera-paths.ts";
+import { freeElements } from "./free-elements.ts";
 import type { Issue } from "./integrity.ts";
 import { CURRENT_SCHEMA_VERSION, type RuneDocument } from "./schema/document.ts";
 import { validateDocument } from "./validate.ts";
@@ -81,7 +83,18 @@ export function loadDocument(
     doc.schemaVersion = v;
   }
 
+  liftCameraPaths(doc);
+  freeElements(doc);
   const result = validateDocument(doc);
+  if (!result.ok && result.newer) {
+    return {
+      ok: false,
+      reason: "too-new",
+      version,
+      message: "Made with a newer version of Rune. Update Rune to open it.",
+      issues: result.issues,
+    };
+  }
   if (!result.ok) {
     return {
       ok: false,

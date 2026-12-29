@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEditorStore } from "../store/editor-store.ts";
 import * as edits from "./edits.ts";
 import { rectPath, removePoint, scaleTo, snapMove, splitSegment, turned } from "./geometry.ts";
+import { isFree } from "./gesture.ts";
 import { adapt, LEVELS, playTime, previewScale, startPace } from "./playback.ts";
 import { layerProps, propAt } from "./properties.ts";
 import { createSession } from "./session.ts";
@@ -227,4 +228,22 @@ describe("shortcuts", () => {
     expect(key("d", { ctrlKey: true })).toBe("duplicate");
     expect(key("ArrowRight", { shiftKey: true })).toBe("nudge:10:0");
   });
+});
+
+describe("dragging without snapping", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each([
+    ["Win32", false],
+    ["Linux x86_64", false],
+    ["MacIntel", true],
+    ["iPad", true],
+  ])(
+    "on %s: Control always, the system's own key only where it is Command",
+    (platform, command) => {
+      vi.stubGlobal("navigator", { platform });
+      expect(isFree({ ctrlKey: false, metaKey: false })).toBe(false);
+      expect(isFree({ ctrlKey: true, metaKey: false })).toBe(true);
+      expect(isFree({ ctrlKey: false, metaKey: true })).toBe(command);
+    },
+  );
 });

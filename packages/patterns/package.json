@@ -10,11 +10,14 @@
     "./ui": "./src/ui/index.ts",
     "./graphic": "./src/graphic/index.ts",
     "./film": "./src/film/index.ts",
+    "./stage": "./src/film/stage.ts",
+    "./parts": "./src/film/parts.ts",
     "./sizes": "./src/sizes.ts",
     "./theme": "./src/theme.ts",
     "./blocks": "./src/blocks.ts",
     "./art": "./src/art.ts",
     "./scene": "./src/scene.ts",
+    "./picture-asset": "./src/picture-asset.ts",
     "./graphic-kit": "./src/graphic/kit.ts"
   },
   "scripts": {

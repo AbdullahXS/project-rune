@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect, needs, test } from "./fixtures.ts";
 import { createProject } from "./helpers.ts";
 
 /** Sound and footage as a person uses them: imported, seen, cut, heard and exported. */
@@ -73,8 +73,9 @@ async function exportAs(page: Page, kind: string) {
   const wanted = page.waitForEvent("download", { timeout: 60_000 });
   await dialog.getByRole("button", { name: "Export" }).click();
   const download = await wanted;
-  await expect(dialog.getByRole("status")).toHaveText("Saved");
-  await dialog.getByRole("button", { name: "Close" }).last().click();
+  await expect(
+    page.getByRole("status").filter({ hasText: `Saved: ${download.suggestedFilename()}` }),
+  ).toHaveCount(1);
   return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) };
 }
 
@@ -133,6 +134,7 @@ test("sound and footage from import to export", async ({ page }, info) => {
     const wanted = file.readInt16LE(44 + i * 2);
     expect(Math.abs(sound.bytes.readInt16LE(44 + i * 4) - wanted)).toBeLessThan(3);
   }
+  await needs(page, "video writing", "video reading");
   const film = await exportAs(page, "Video");
 
   // The film made here comes back as footage, with its sound.

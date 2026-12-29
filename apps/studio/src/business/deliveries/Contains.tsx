@@ -30,6 +30,7 @@ export function Contains({ item }: { item: DeliveryItem }) {
                   )}
                 </>
               ) : null}
+              {m.until ? ` · until ${formatDate(`${m.until}T00:00`)}` : ""}
               {m.date ? ` · ${formatDate(m.date)}` : ""}
               {m.sha256 ? <code title={m.sha256}> {m.sha256.slice(0, 12)}</code> : null}
             </small>

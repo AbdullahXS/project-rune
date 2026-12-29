@@ -1,4 +1,5 @@
-import { type CameraPath, cameraPath } from "@rune/render/camera";
+import type { CameraPath } from "@rune/document";
+import { cameraPath } from "@rune/render/camera";
 
 export interface StabiliseJob {
   file: Blob;

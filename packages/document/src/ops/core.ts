@@ -2,8 +2,9 @@ import { current, type Draft, isDraft } from "immer";
 import type { z } from "zod";
 import type { IdFactory } from "../ids.ts";
 import { instanceIssues, nodeReferenceIssues } from "../integrity.ts";
+import { placeProblem } from "../placement.ts";
 import type { RuneDocument } from "../schema/document.ts";
-import { NodeSchema, type RuneNode } from "../schema/nodes.ts";
+import { NodeSchema, type NodeType, type RuneNode } from "../schema/nodes.ts";
 
 export const ACTORS = ["user", "ai", "system"] as const;
 export type Actor = (typeof ACTORS)[number];
@@ -104,11 +105,31 @@ export function assertEditable(
   }
 }
 
+/** Linked boxes share their words and look: the AI may not change one while another is locked. */
+export function assertFlowsEditable(draft: DocDraft, ids: Iterable<string>, ctx: OpContext): void {
+  if (ctx.actor !== "ai" || !draft.flows) return;
+  const touched = new Set(ids);
+  for (const { boxes } of Object.values(draft.flows)) {
+    if (boxes.some((id) => touched.has(id))) for (const id of boxes) assertEditable(draft, id, ctx);
+  }
+}
+
 export function formatZodError(error: z.ZodError): string {
   return error.issues
     .slice(0, 5)
     .map((i) => `${i.path.length ? i.path.join(".") : "(root)"}: ${i.message}`)
     .join("; ");
+}
+
+/** Refuse a container that cannot take an element. `more`: 0 when it holds the element already. */
+export function assertPlace(
+  draft: DocDraft,
+  parentId: string,
+  node: { type: NodeType; fills?: string | undefined },
+  more = 1,
+): void {
+  const problem = placeProblem(asDoc(draft), parentId, [node], more);
+  if (problem) throw new OpError("INVALID_TARGET", problem, `nodes.${parentId}`);
 }
 
 /** Check every instance among `ids` once they sit at their final place in the tree. */

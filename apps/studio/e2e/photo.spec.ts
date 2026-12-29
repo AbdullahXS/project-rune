@@ -1,10 +1,13 @@
+import { readFile } from "node:fs/promises";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { BUILT, expect, NEEDS_SOURCES, needs, test } from "./fixtures.ts";
 import { canvas, createProject, undo, waitSaved } from "./helpers.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
 test.beforeEach(async ({ page }) => {
+  await needs(page, "drawing in a worker");
   // The app's own download, which can be driven, as in rune-file.spec.ts.
   await page.addInitScript(() => {
     (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = undefined;
@@ -307,6 +310,99 @@ test("brushes: eraser, clone, healing, spot, dodge, burn, smudge, red eye", asyn
     await click(page, 200, 250);
     expect((await seen(page, 200, 250))[0]).toBeLessThan(80);
   });
+});
+
+test("a photograph in Display P3 keeps colours that sRGB has not", async ({ page }) => {
+  test.skip(
+    !(await page.evaluate(
+      () =>
+        document
+          .createElement("canvas")
+          .getContext("2d", { colorSpace: "display-p3" })
+          ?.getContextAttributes?.().colorSpace === "display-p3",
+    )),
+    "this browser has no canvas in Display P3",
+  );
+  await createProject(page, "Wide");
+  const wide = await page.evaluate(async () => {
+    const c = new OffscreenCanvas(400, 300);
+    const g = c.getContext("2d", { colorSpace: "display-p3" })!;
+    g.fillStyle = "color(display-p3 1 0 0)";
+    g.fillRect(0, 0, 400, 300);
+    const bytes = new Uint8Array(await (await c.convertToBlob()).arrayBuffer());
+    return [...bytes];
+  });
+  await page.getByRole("tab", { name: "Assets" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload images" }).click();
+  await (await chooser).setFiles({
+    name: "wide.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(wide),
+  });
+  await page.getByRole("button", { name: /^Insert wide/ }).click();
+  await expect(canvas(page).locator("img")).toHaveAttribute("src", /^blob:/);
+  await canvas(page).locator("img").dblclick();
+  await expect(stage(page)).toBeVisible();
+  await settled(page);
+  await page.getByRole("button", { name: "New layer" }).click();
+  await tool(page, "Brush");
+  await amount(page, "Hardness", "100");
+  await ink(page, "#ff0000");
+  await drag(page, [
+    [60, 75],
+    [140, 75],
+  ]);
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(stage(page)).toBeHidden();
+  const inWide = (x: number, y: number) =>
+    canvas(page)
+      .locator("img")
+      .evaluate(
+        async (img: HTMLImageElement, [x, y]) => {
+          await img.decode();
+          const c = document.createElement("canvas");
+          c.width = c.height = 1;
+          const g = c.getContext("2d", { colorSpace: "display-p3" })!;
+          g.drawImage(img, x!, y!, 1, 1, 0, 0, 1, 1);
+          return [...g.getImageData(0, 0, 1, 1, { colorSpace: "display-p3" }).data].slice(0, 3);
+        },
+        [x, y],
+      );
+  const close = async (x: number, y: number, want: number[]) =>
+    expect
+      .poll(async () => {
+        const got = await inWide(x, y);
+        return want.every((v, i) => Math.abs(v - got[i]!) <= 4) ? "same" : got.join();
+      })
+      .toBe("same");
+  // The red of the palette is the red of sRGB, duller than the one around it.
+  await close(100, 75, [234, 51, 35]);
+  await close(300, 225, [255, 0, 0]);
+
+  // A page exported as a picture has them too: the pixels of this red, counted.
+  await waitSaved(page);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export" });
+  for (const format of ["PNG", "JPEG", "WebP"]) {
+    await dialog.getByRole("radio", { name: format, exact: true }).check();
+    const saved = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const bytes = (await readFile((await (await saved).path())!)).toString("base64");
+    const many = await page.evaluate(async (data) => {
+      const blob = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]);
+      const image = await createImageBitmap(blob);
+      const c = new OffscreenCanvas(image.width, image.height);
+      const g = c.getContext("2d", { colorSpace: "display-p3" })!;
+      g.drawImage(image, 0, 0);
+      const px = g.getImageData(0, 0, c.width, c.height, { colorSpace: "display-p3" }).data;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4)
+        if (px[i]! > 248 && px[i + 1]! < 14 && px[i + 2]! < 14) n++;
+      return n;
+    }, bytes);
+    expect(many, format).toBeGreaterThan(10_000);
+  }
 });
 
 test("selections limit what is painted, and can be changed", async ({ page }) => {
@@ -822,7 +918,155 @@ test("layers travel in PSD and .rune files", async ({ page, browser }, testInfo)
   await other.close();
 });
 
+test("words stay words, effects stay outside the pixels, and a layer holds a picture of its own", async ({
+  page,
+}, testInfo) => {
+  await opened(page);
+  const rows = page.getByRole("list", { name: "Layers" }).getByRole("listitem");
+  await tool(page, "Text");
+  await click(page, 60, 60);
+  const words = page.getByRole("textbox", { name: "Text", exact: true });
+  await expect(words).toBeFocused();
+  // Fast typing loses no letter, though the picture follows later.
+  await page.keyboard.type("Autumn market 1234567890");
+  await expect(words).toHaveValue("Autumn market 1234567890");
+  await words.selectText();
+  await page.keyboard.type("MMM");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("MMM");
+  await page.getByRole("button", { name: "Font", exact: false }).first().click();
+  await page.getByRole("textbox", { name: "Search fonts" }).fill("Arial");
+  await page.getByRole("button", { name: "Arial", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await settled(page);
+  /** How much of the picture's upper left quarter is not its own colour. */
+  const covered = async () => {
+    await settled(page);
+    const box = (await stage(page).boundingBox())!;
+    const from = await spot(page, 60, 40);
+    const to = await spot(page, 160, 90);
+    return page.locator(".ph-canvas").evaluate(
+      (el: HTMLCanvasElement, [x, y, w, h]) => {
+        const k = devicePixelRatio;
+        const c = document.createElement("canvas");
+        c.width = 100;
+        c.height = 50;
+        const g = c.getContext("2d")!;
+        g.imageSmoothingEnabled = false;
+        g.drawImage(el, x! * k, y! * k, w! * k, h! * k, 0, 0, 100, 50);
+        const { data } = g.getImageData(0, 0, 100, 50);
+        let many = 0;
+        for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i]! - 200) > 60) many++;
+        return many;
+      },
+      [from.x - box.x, from.y - box.y, to.x - from.x, to.y - from.y],
+    );
+  };
+  const plain = await covered();
+  expect(plain).toBeGreaterThan(100);
+  // An outline makes them broader and can be taken away again.
+  await menu(page, "Layer", "Outline");
+  await page.getByRole("button", { name: /^Outline colour/ }).click();
+  const field = page.getByRole("dialog", { name: "Outline colour" }).getByRole("textbox").first();
+  await field.fill("#000000");
+  await field.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect.poll(covered).toBeGreaterThan(plain);
+  await page.screenshot({ path: testInfo.outputPath("words-dark.png") });
+  await page.getByRole("button", { name: "Hide Outline" }).click();
+  await expect.poll(covered).toBe(plain);
+
+  // Into a picture of its own, which is changed there and seen here.
+  await menu(page, "Layer", "Nest");
+  await expect(rows).toHaveCount(2);
+  await expect(words).toBeHidden();
+  await page.getByRole("button", { name: "Edit contents" }).click();
+  const inside = page.getByRole("navigation", { name: "Contents of a layer" });
+  await expect(inside).toContainText("MMM");
+  await expect(rows).toHaveCount(1);
+  await expect(words).toHaveValue("MMM");
+  await page.screenshot({ path: testInfo.outputPath("inside.png") });
+  await words.fill("MMMMMM");
+  await settled(page);
+  await inside.getByRole("button", { name: "Back" }).click();
+  await expect(inside).toBeHidden();
+  await expect(rows).toHaveCount(2);
+
+  // Through a Photoshop file, and through the project.
+  const saving = page.waitForEvent("download");
+  await menu(page, "Picture", "Save as PSD…");
+  const psd = testInfo.outputPath("words.psd");
+  await (await saving).saveAs(psd);
+  await menu(page, "Layer", "Flatten");
+  const chooser = page.waitForEvent("filechooser");
+  await menu(page, "Picture", "Open PSD…");
+  await (await chooser).setFiles(psd);
+  await expect(rows).toHaveCount(2);
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(stage(page)).toBeHidden();
+  await canvas(page).locator("img").dblclick();
+  await expect(rows).toHaveCount(2);
+  await rows.first().getByRole("button", { name: "MMM" }).last().click();
+  await page.getByRole("button", { name: "Edit contents" }).click();
+  await expect(words).toHaveValue("MMMMMM");
+  await inside.getByRole("button", { name: "Cancel" }).click();
+  await expect(rows).toHaveCount(2);
+});
+
+test("16 bits a channel go in and come out", async ({ page }, testInfo) => {
+  // A ramp in the dark of 400 steps, of which 8 bits have 7.
+  const raw = Buffer.alloc((400 * 6 + 1) * 300);
+  for (let y = 0; y < 300; y++)
+    for (let x = 0; x < 400; x++)
+      for (let c = 0; c < 3; c++)
+        raw.writeUInt16BE(3000 + x * 4, y * (400 * 6 + 1) + 1 + x * 6 + c * 2);
+  const part = (kind: string, data: Buffer) => {
+    const out = Buffer.alloc(data.length + 12);
+    out.writeUInt32BE(data.length);
+    out.write(kind, 4, "latin1");
+    data.copy(out, 8);
+    out.writeUInt32BE(crc32(out.subarray(4, data.length + 8)), data.length + 8);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(400);
+  head.writeUInt32BE(300, 4);
+  head.set([16, 2, 0, 0, 0], 8);
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    part("IHDR", head),
+    part("IDAT", deflateSync(raw)),
+    part("IEND", Buffer.alloc(0)),
+  ]);
+  await createProject(page, "Deep");
+  await page.getByRole("tab", { name: "Assets" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload images" }).click();
+  await (await chooser).setFiles({ name: "deep.png", mimeType: "image/png", buffer: png });
+  await page.getByRole("button", { name: /^Insert deep/ }).click();
+  await expect(canvas(page).locator("img")).toHaveAttribute("src", /^blob:/);
+  await canvas(page).locator("img").dblclick();
+  await expect(stage(page)).toBeVisible();
+  await settled(page);
+  await expect(page.getByText("16 bits", { exact: true })).toBeVisible();
+  const saving = page.waitForEvent("download");
+  await menu(page, "Picture", "Save as PNG, 16 bits…");
+  const path = testInfo.outputPath("deep.png");
+  await (await saving).saveAs(path);
+  const back = await readFile(path);
+  expect(back[24]).toBe(16);
+  const parts: Buffer[] = [];
+  for (let at = 8; at < back.length; at += back.readUInt32BE(at) + 12)
+    if (back.toString("latin1", at + 4, at + 8) === "IDAT")
+      parts.push(back.subarray(at + 8, at + 8 + back.readUInt32BE(at)));
+  const rows = inflateSync(Buffer.concat(parts));
+  // The first row is written as it is: the row above it is nothing.
+  const steps = new Set(Array.from({ length: 400 }, (_, x) => rows.readUInt16BE(1 + x * 8)));
+  expect(steps.size).toBe(400);
+});
+
 test("the graphics chip and the processor give the same picture", async ({ page }) => {
+  test.skip(BUILT, NEEDS_SOURCES);
   await page.goto("/");
   const root = `/@fs/${new URL("../../../packages/raster/src/", import.meta.url).pathname.slice(1)}`;
   const off = await page.evaluate(async (root) => {

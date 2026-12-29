@@ -1,4 +1,4 @@
-from app.models.account import EmailToken, RecoveryCode, UserMfa
+from app.models.account import EmailToken, RecoveryCode, SecurityLog, SignIn, UserMfa
 from app.models.activity import Activity, Notification, QueuedJob
 from app.models.delivery import Delivery, DeliveryContent, DeliveryEvent, DeliveryItem
 from app.models.organisation import (
@@ -57,13 +57,20 @@ from app.models.resource import (
     Resource,
     ResourceFolder,
     ResourceUsage,
+    Takeout,
+    Upload,
 )
 from app.models.review import (
+    CommentChange,
+    PlayTicket,
     Review,
     ReviewAsset,
     ReviewComment,
     ReviewDecision,
     Reviewer,
+    ReviewFilm,
+    ReviewView,
+    ReviewViewFile,
     ShareLink,
 )
 from app.models.snapshot import ProjectSnapshot, SnapshotReason
@@ -79,6 +86,7 @@ __all__ = [
     "Client",
     "Collection",
     "CollectionItem",
+    "CommentChange",
     "Delivery",
     "DeliveryContent",
     "DeliveryEvent",
@@ -97,6 +105,7 @@ __all__ = [
     "NotificationPreference",
     "OidcState",
     "Organisation",
+    "PlayTicket",
     "Presence",
     "Preset",
     "Procedure",
@@ -121,14 +130,21 @@ __all__ = [
     "ReviewAsset",
     "ReviewComment",
     "ReviewDecision",
+    "ReviewFilm",
+    "ReviewView",
+    "ReviewViewFile",
     "Reviewer",
+    "SecurityLog",
     "ShareLink",
+    "SignIn",
     "SnapshotReason",
     "SsoIdentity",
     "Subscription",
+    "Takeout",
     "Task",
     "Team",
     "TeamMember",
+    "Upload",
     "User",
     "UserMfa",
     "VisitCount",

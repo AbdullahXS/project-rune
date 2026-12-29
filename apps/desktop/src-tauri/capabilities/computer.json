@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "computer",
+  "description": "What only a computer has: closing the window, a dialog that gives one file, and projects kept in a file.",
+  "windows": ["main"],
+  "platforms": ["windows", "macOS"],
+  "permissions": [
+    "core:window:allow-destroy",
+    "allow-file-open",
+    "allow-project-file-choose",
+    "allow-project-file-begin",
+    "allow-project-file-commit",
+    "allow-project-file-list",
+    "allow-project-file-forget"
+  ]
+}

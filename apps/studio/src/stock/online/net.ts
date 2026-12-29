@@ -1,5 +1,5 @@
 /** The only way out to the network: listed hosts, size caps, no personal data, cancellable. */
-import { offered, SOURCES, type SourceId } from "./sources.ts";
+import { offered, relayed, SOURCES, type SourceId } from "./sources.ts";
 
 export class OnlineError extends Error {
   readonly reason: "host" | "size" | "type" | "answer";
@@ -20,6 +20,8 @@ export const LIMITS = {
   font: 10 * MB,
   light: 60 * MB,
   model: 80 * MB,
+  film: 120 * MB,
+  sound: 60 * MB,
   side: 16_000,
   pixels: 80_000_000,
 } as const;
@@ -29,6 +31,11 @@ export interface Ask {
   /** Longest wait for the whole answer. */
   wait?: number;
 }
+
+const busy = (status: number) =>
+  status === 429 || status === 503
+    ? "The source is busy. Try again later."
+    : `The source answered with an error (${status}).`;
 
 export function allowed(source: SourceId, address: string): boolean {
   let url: URL;
@@ -84,6 +91,8 @@ export async function getBytes(
   address: string,
   max: number,
   { signal, wait = 60_000 }: Ask = {},
+  /** What the server is told to expect, where it does the asking. */
+  expect: "json" | "file" = "file",
 ): Promise<Uint8Array<ArrayBuffer>> {
   const off = () => new OnlineError("The file is on a server that is not on the list.", "host");
   if (!allowed(source, address)) throw off();
@@ -98,6 +107,11 @@ export async function getBytes(
     wait,
   );
   try {
+    if (relayed(from)) {
+      // Loaded here: most sources never need the server.
+      const { throughServer } = await import("./relay.ts");
+      return await readCapped(await throughServer(source, address, expect, stop.signal), max);
+    }
     const named = from.namedAt === new URL(address).hostname;
     const response = await fetch(address, {
       signal: stop.signal,
@@ -109,11 +123,7 @@ export async function getBytes(
     // A redirect may have led somewhere else.
     if (response.url && !allowed(source, response.url)) throw off();
     if (!response.ok) {
-      throw new OnlineError(
-        response.status === 429 || response.status === 503
-          ? "The source is busy. Try again later."
-          : `The source answered with an error (${response.status}).`,
-      );
+      throw new OnlineError(busy(response.status));
     }
     return await readCapped(response, max);
   } catch (error) {
@@ -127,7 +137,7 @@ export async function getBytes(
 }
 
 export async function getJson(source: SourceId, address: string, ask: Ask = {}): Promise<unknown> {
-  const bytes = await getBytes(source, address, LIMITS.json, { wait: 20_000, ...ask });
+  const bytes = await getBytes(source, address, LIMITS.json, { wait: 20_000, ...ask }, "json");
   try {
     return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
   } catch {

@@ -20,6 +20,8 @@ import { useStore } from "zustand";
 import { round } from "../geometry.ts";
 import { drag } from "../gesture.ts";
 import { sceneOf, toSceneTime } from "../scene/bind.ts";
+import { freeView, hold } from "../scene/look.ts";
+import { turnOrbit } from "../scene/orbit.ts";
 import type { SceneStage } from "../scene/SceneOverlay.tsx";
 import {
   add,
@@ -131,11 +133,18 @@ export function MeshStage({
     const r = canvas.current?.getBoundingClientRect();
     return [e.clientX - (r?.left ?? 0), e.clientY - (r?.top ?? 0)];
   };
-  const target = (e: { clientX: number; clientY: number }, now: View): number => {
+  const target = (e: ReactPointerEvent, now: View): number => {
     const { tool, through } = meshState(session).getState();
     const ray = rayAt(now.sight, stage.pointer(e));
     const mode = tool === "loop" ? "edge" : now.picked.mode;
-    return under(now.projected, mode, place(e), ray && intoMesh(now.world, ray), through);
+    return under(
+      now.projected,
+      mode,
+      place(e),
+      ray && intoMesh(now.world, ray),
+      through,
+      e.pointerType === "touch" ? 22 : undefined,
+    );
   };
 
   const onMove = (e: ReactPointerEvent) => {
@@ -194,6 +203,17 @@ export function MeshStage({
     const id = target(e, now);
     if (tool === "loop" && id >= 0) {
       cutLoop(e, now, id);
+      return;
+    }
+    const view = id < 0 && e.pointerType === "touch" ? freeView(session) : null;
+    if (view) {
+      // Where nothing is, a finger turns the view.
+      hold();
+      drag(e, {
+        move: (_, dx, dy) => session.view.getState().set({ orbit: turnOrbit(view, dx, dy) }),
+        end: (moved) => moved || e.shiftKey || runCommand(session, "none"),
+        cancel: () => session.view.getState().set({ orbit: view }),
+      });
       return;
     }
     if (id < 0 || tool === "loop") {

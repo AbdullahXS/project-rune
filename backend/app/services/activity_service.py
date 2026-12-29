@@ -13,7 +13,7 @@ from app.models import Activity, Notification, NotificationPreference
 from app.repositories import activity as activity_repo
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
-from app.services import access, events, live
+from app.services import access, events, live, security_events
 from app.services.pagination import decode_cursor, page
 
 # Kinds a person can switch off; the value says whether they also go out by email.
@@ -23,9 +23,11 @@ NOTIFICATION_KINDS = {
     "mention": True,
     "review.requested": True,
     "review.decided": True,
+    "review.view_missing": True,
     "due_soon": True,
     "delivery.sent": True,
     "delivery.downloaded": True,
+    "licence.ending": True,
     "request.updated": False,
     "form_message": True,
 }
@@ -59,6 +61,10 @@ async def record_activity(
         )
     )
     await session.flush()
+    if verb in security_events.WATCHED:
+        await security_events.record(
+            session, org_id, actor_id, verb, object_type, object_id, meta or {}
+        )
     await events.publish(session, org_id, verb, object_type, object_id, workspace_id, meta or {})
     await live.publish(
         session,

@@ -1,5 +1,18 @@
 /** Picture files to pixels, in the worker. The size is read from the file before it is unpacked. */
-import { blank, checkSize, fromPixels, Refusal, type Surface, TILE, tilesIn } from "@rune/raster";
+import {
+  blank,
+  checkSize,
+  fromPixels,
+  isPng16,
+  Refusal,
+  readPng16,
+  type Space,
+  type Surface,
+  setFine,
+  TILE,
+  tileKey,
+  tilesIn,
+} from "@rune/raster";
 import { sniffImage } from "../features/assets/sniff.ts";
 
 const HEAD = 512 * 1024;
@@ -58,13 +71,16 @@ export interface Decoded {
   height: number;
 }
 
-export async function decode(file: Blob): Promise<Decoded> {
+/** `space`: what the numbers of the pixels are to mean. */
+export async function decode(file: Blob, space: Space = "srgb"): Promise<Decoded> {
   const head = new Uint8Array(await file.slice(0, HEAD).arrayBuffer());
   const type = sniffImage(head);
   if (!type) throw new Refusal("This is not a PNG, JPEG, WebP, AVIF or GIF picture.");
   const size = statedSize(head);
   if (!size) throw new Refusal("This picture does not say how large it is. It may be damaged.");
   checkSize(...size);
+  // Browsers would hand it over with 8.
+  if (isPng16(head)) return readPng16(new Blob([file]), space);
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(new Blob([file], { type }));
@@ -74,17 +90,17 @@ export async function decode(file: Blob): Promise<Decoded> {
   const { width, height } = bitmap;
   try {
     checkSize(width, height);
-    return { surface: pixelsOf(bitmap), width, height };
+    return { surface: pixelsOf(bitmap, space), width, height };
   } finally {
     bitmap.close();
   }
 }
 
 /** Read in blocks, so the whole picture is never held twice. */
-function pixelsOf(bitmap: ImageBitmap): Surface {
+function pixelsOf(bitmap: ImageBitmap, colorSpace: Space): Surface {
   const side = TILE * 4;
   const canvas = new OffscreenCanvas(side, side);
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const ctx = canvas.getContext("2d", { willReadFrequently: true, colorSpace });
   if (!ctx) throw new Error("No 2d context");
   const tiles = new Map(blank(4).tiles);
   for (let y = 0; y < bitmap.height; y += side) {
@@ -97,11 +113,69 @@ function pixelsOf(bitmap: ImageBitmap): Surface {
       };
       ctx.clearRect(0, 0, side, side);
       ctx.drawImage(bitmap, -x, -y);
-      const { data } = ctx.getImageData(0, 0, rect.width, rect.height);
+      const { data } = ctx.getImageData(0, 0, rect.width, rect.height, { colorSpace });
       for (const [key, tile] of fromPixels(data, rect, 4).tiles) tiles.set(key, tile);
     }
   }
   return { channels: 4, fill: 0, tiles };
+}
+
+/**
+ * Gives the tiles of a developed photograph the 16 bits it was developed with. `file` is the TIFF
+ * that @rune/raw writes: whole lines of red, green and blue, not packed. Returns whether it is the
+ * same picture; if not, nothing is changed.
+ */
+export async function refine(surface: Surface, file: Blob, size: Size): Promise<boolean> {
+  const head = new DataView(await file.slice(0, 64 * 1024).arrayBuffer());
+  const count = head.getUint16(8, true);
+  const tags = new Map<number, number>();
+  for (let i = 0; i < count; i++) {
+    const at = 10 + i * 12;
+    const short = head.getUint16(at + 2, true) === 3;
+    tags.set(
+      head.getUint16(at, true),
+      short ? head.getUint16(at + 8, true) : head.getUint32(at + 8, true),
+    );
+  }
+  const { width, height } = size;
+  if (tags.get(256) !== width || tags.get(257) !== height) return false;
+  // The lines follow one another to the end of the file.
+  const start = file.size - width * height * 6;
+  if (start < 8) return false;
+  const made = new Map<number, Uint16Array>();
+  let off = 0;
+  let seen = 0;
+  for (let y = 0; y < height; y += TILE) {
+    const rows = Math.min(TILE, height - y);
+    const from = start + y * width * 6;
+    const px = new Uint16Array(await file.slice(from, from + rows * width * 6).arrayBuffer());
+    for (const [tx, ty] of tilesIn({ x: 0, y, width, height: rows })) {
+      const tile = surface.tiles.get(tileKey(tx, ty));
+      if (!tile) continue;
+      const fine = Uint16Array.from(tile, (v) => v * 257);
+      const right = Math.min(TILE, width - tx * TILE);
+      for (let r = 0; r < rows; r++) {
+        for (let x = 0; x < right; x++) {
+          const s = (r * width + tx * TILE + x) * 3;
+          const o = (r * TILE + x) * 4;
+          for (let c = 0; c < 3; c++) fine[o + c] = px[s + c] as number;
+          if ((x & 7) === 0) {
+            off += Math.abs((px[s + 1] as number) / 257 - (tile[o + 1] as number));
+            seen++;
+          }
+        }
+      }
+      made.set(tileKey(tx, ty), fine);
+    }
+  }
+  // Developed by another version, or otherwise: painted places would not fit the rest any more.
+  if (!seen || off / seen > 3) return false;
+  for (const [key, fine] of made) setFine(surface.tiles.get(key) as Uint8ClampedArray, fine);
+  return true;
+}
+interface Size {
+  width: number;
+  height: number;
 }
 
 /** Draws a picture block by block and packs it. */
@@ -111,10 +185,11 @@ export async function encode(
   read: (rect: { x: number; y: number; width: number; height: number }) => Uint8ClampedArray,
   type: string,
   quality: number,
+  colorSpace: Space,
   progress: (share: number) => void,
 ): Promise<Blob> {
   const canvas = new OffscreenCanvas(width, height);
-  const ctx = canvas.getContext("2d", { alpha: type !== "image/jpeg" });
+  const ctx = canvas.getContext("2d", { alpha: type !== "image/jpeg", colorSpace });
   if (!ctx) throw new Error("No 2d context");
   const strip = 256;
   for (let y = 0; y < height; y += strip) {
@@ -125,7 +200,11 @@ export async function encode(
       const w = Math.min(TILE * 4, width - x);
       const px = read({ x, y, width: w, height: h });
       if (type === "image/jpeg") onWhite(px);
-      ctx.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, w, h), x, y);
+      ctx.putImageData(
+        new ImageData(px as Uint8ClampedArray<ArrayBuffer>, w, h, { colorSpace }),
+        x,
+        y,
+      );
     }
     progress((y + h) / height);
   }

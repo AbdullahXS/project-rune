@@ -333,6 +333,33 @@ a.btn:hover {
   border-color: var(--danger);
   background: var(--danger-bg);
 }
+.bz-waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+.bz-waiting > div {
+  flex: 1 1 320px;
+}
+.bz-waiting p {
+  max-width: 68ch;
+  margin: 2px 0 0;
+}
+.bz-waiting ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bz-waiting li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.bz-waiting li:empty {
+  display: none;
+}
 .bz-gate {
   height: 100%;
   overflow: auto;
@@ -384,6 +411,7 @@ a.btn:hover {
 .bz-steps small,
 .bz-item small,
 .bz-notes small,
+.bz-plain small,
 .bz-check small {
   display: block;
   color: var(--text-muted);
@@ -518,7 +546,7 @@ a.btn:hover {
   max-width: 100%;
 }
 .dialog:has(.bz-form, .bz-grants, .bz-codes, .bz-qr) {
-  max-height: 86vh;
+  max-height: 86dvh;
   overflow: auto;
 }
 .bz-fieldset {
@@ -628,7 +656,7 @@ a.btn:hover {
 /* Notifications */
 .bz-pop {
   width: min(340px, calc(100vw - 16px));
-  max-height: 70vh;
+  max-height: 70dvh;
   overflow: auto;
   padding: 12px;
 }
@@ -829,7 +857,7 @@ a.btn:hover {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow: auto;
   padding-left: 16px;
   border-left: 1px solid var(--border);
@@ -864,7 +892,7 @@ a.btn:hover {
   width: 100%;
 }
 .bz-picker-files {
-  max-height: 46vh;
+  max-height: 46dvh;
   overflow: auto;
 }
 
@@ -1056,7 +1084,7 @@ a.btn:hover {
   color: var(--text-muted);
 }
 .bz-files {
-  height: max(320px, calc(100vh - 260px));
+  height: max(320px, calc(100dvh - 260px));
   overflow: auto;
 }
 .bz-search-open {
@@ -1149,7 +1177,7 @@ a.btn:hover {
   text-decoration: underline;
 }
 .bz-scrolls {
-  max-height: 50vh;
+  max-height: 50dvh;
   overflow: auto;
 }
 .bz-extension {
@@ -1193,12 +1221,225 @@ a.btn:hover {
   padding: 4px 0;
   overflow-wrap: anywhere;
 }
-.bz-drop {
+.bz-dropzone {
   padding: 24px 0;
   border-block: 1px solid var(--border);
 }
-.bz-drop input {
+.bz-dropzone input {
   display: block;
   margin-top: 8px;
   max-width: 100%;
+}
+
+/* Delivered files: what changed, what was found, before and after */
+.bz-cell-check {
+  width: 28px;
+}
+.bz-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bz-changes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.bz-grants .bz-changes li {
+  justify-content: flex-start;
+  padding: 0;
+  border: 0;
+}
+.bz-changes del {
+  color: var(--text-muted);
+}
+.bz-changes ins {
+  text-decoration: none;
+  font-weight: 550;
+}
+.bz-value {
+  overflow-wrap: anywhere;
+}
+.bz-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.bz-find {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: 12px 16px;
+  align-items: start;
+  margin: 0 0 16px;
+  padding: 0 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+.bz-find-colour {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--control);
+  gap: 6px;
+  align-items: end;
+}
+.bz-find-colour input[type="color"] {
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.bz-table[aria-busy] {
+  opacity: 0.6;
+}
+.bz-renewed {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bz-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.bz-pair figure {
+  margin: 0;
+}
+/* A sheet on a desk: white work needs an edge, in both themes. */
+.bz-proof {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.bz-proof > div {
+  position: relative;
+}
+.bz-proof img {
+  display: block;
+  max-width: 100%;
+  max-height: 46vh;
+  outline: 1px solid var(--border-strong);
+}
+.bz-words {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+.bz-words > * {
+  margin: 0;
+}
+.bz-words h3 {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.bz-failed {
+  color: var(--danger);
+}
+.bz-changed {
+  position: absolute;
+  /* A soft mark under the words, without a line through their neighbours. */
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  border-radius: 6px;
+}
+.bz-pair figcaption {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+/* On a phone each row is a block: the columns would leave a few letters each. */
+@media (max-width: 720px) {
+  .bz-outdated thead {
+    display: none;
+  }
+  .bz-outdated tr {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .bz-outdated td {
+    grid-column: 2;
+    padding: 2px 0;
+    border: 0;
+  }
+  .bz-outdated .bz-cell-check {
+    grid-area: 1 / 1;
+  }
+  .bz-outdated .bz-cell-actions {
+    grid-area: 1 / 3;
+  }
+}
+
+.bz-progress {
+  display: grid;
+  gap: 6px;
+  color: var(--text-muted);
+}
+.bz-progress progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+label.bz-dropzone {
+  display: block;
+  color: var(--text-muted);
+}
+.bz-dropzone[data-over] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.bz-ask {
+  display: grid;
+  gap: 12px;
+}
+.bz-ask p {
+  margin: 0;
+}
+/* A picture of the file, or what kind it is. */
+.bz-peek {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 54px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.bz-peek img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.bz-peek + span {
+  flex: 1;
+  min-width: 0;
+}
+
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 32px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.legal-links a {
+  color: inherit;
 }

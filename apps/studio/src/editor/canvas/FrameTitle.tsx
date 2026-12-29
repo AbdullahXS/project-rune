@@ -47,6 +47,7 @@ export function FrameTitle({
     <button
       type="button"
       className="frame-title"
+      data-canvas=""
       aria-label={`Frame ${name}`}
       aria-pressed={selected}
       aria-keyshortcuts="F2 Enter"

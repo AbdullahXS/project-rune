@@ -1,0 +1,150 @@
+.imp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+/* As wide as the pages need, up to the window. */
+.dialog:has(> [data-pages="some"]) {
+  width: min(720px, calc(100vw - 32px));
+}
+.dialog:has(> [data-pages="many"]) {
+  width: min(960px, calc(100vw - 32px));
+}
+.imp-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.imp-bar {
+  position: relative;
+  overflow: hidden;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fill);
+}
+.imp-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--accent-fill);
+  transition: width var(--dur) var(--ease);
+}
+.imp-bar:not([aria-valuenow]) > span {
+  width: 30%;
+  animation: imp-run 1.2s var(--ease) infinite alternate;
+}
+@keyframes imp-run {
+  to {
+    left: 70%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .imp-bar:not([aria-valuenow]) > span {
+    animation: none;
+    width: 100%;
+    opacity: 0.4;
+  }
+}
+.imp-as {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.imp-as > p {
+  flex: 1 1 240px;
+}
+.imp-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 16px 12px;
+  margin: 0;
+  /* Room for the focus ring of the outer ones. */
+  padding: 4px;
+  border: 0;
+  max-height: min(46dvh, 480px);
+  overflow: auto;
+}
+.imp-single {
+  grid-template-columns: minmax(0, 240px);
+  justify-content: center;
+}
+.imp-thumb {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.imp-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 132px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+.imp-sheet {
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  max-height: 100%;
+  /* A page is paper, whatever the theme. */
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--border);
+}
+/* The largest that fits into the frame of 116 pixels in height and keeps its shape. */
+.imp-frame > .imp-sheet {
+  width: min(100%, calc(116px * var(--shape)));
+}
+.imp-sheet > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.imp-tick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.imp-thumb:hover .imp-frame {
+  background: var(--bg-active);
+}
+.imp-thumb > :checked + .imp-frame {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.imp-thumb > :checked + .imp-frame > .imp-tick {
+  display: grid;
+}
+.imp-thumb > :checked ~ span:last-child {
+  color: var(--text);
+}
+.imp-thumb > :focus-visible + .imp-frame {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.imp-range {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.imp-range > .field {
+  flex: 1;
+}
+.imp-range:has(.field-error) {
+  align-items: center;
+}

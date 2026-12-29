@@ -29,6 +29,8 @@ class Publication(Base):
     indexable: Mapped[bool] = mapped_column(default=False, server_default="false")
     # The version on show; null while unpublished.
     live_number: Mapped[int | None]
+    # Counts on when versions are deleted, so no number means two things.
+    last_number: Mapped[int] = mapped_column(default=0, server_default="0")
     published_at: Mapped[datetime | None] = stamp()
     published_by: Mapped[uuid.UUID | None] = ref("users", "SET NULL")
     unpublished_at: Mapped[datetime | None] = stamp()
@@ -51,6 +53,8 @@ class PublicationVersion(Base):
     number: Mapped[int]
     home: Mapped[str] = mapped_column(String(100))
     bytes: Mapped[int]
+    # Which exporter made it, by its own account: 0 is from before pictures were cut and cleaned.
+    exporter: Mapped[int] = mapped_column(default=0, server_default="0")
     # The forms of this version, by the key their page sends: what a message is checked against.
     forms: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     created_by: Mapped[uuid.UUID | None] = ref("users", "SET NULL")

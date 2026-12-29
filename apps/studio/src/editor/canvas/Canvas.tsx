@@ -21,9 +21,12 @@ import { flushSync } from "react-dom";
 import { Region } from "../../engine/Region.tsx";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
+import { COARSE, matches } from "../../touch/media.ts";
+import type { Surface } from "../../touch/surface.ts";
+import { TouchBar } from "../../touch/TouchBar.tsx";
 import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
 import { setBridge } from "../bridge.ts";
-import { run } from "../commands.ts";
+import { deleteNodes, run, targetsOf } from "../commands.ts";
 import {
   addFrame,
   moveFrames,
@@ -38,6 +41,8 @@ import { HANDLES, type Handle } from "../geometry/resize.ts";
 import { snapRect, snapTargets } from "../geometry/snap.ts";
 import { rowOf } from "../geometry/spacing.ts";
 import { clampZoom, fitZoom, zoomStep } from "../geometry/zoom.ts";
+import { LanguageSwitch } from "../languages/LanguageSwitch.tsx";
+import { previewStart } from "../prototype.ts";
 import { isFree, viewRootId } from "../selection.ts";
 import { isTypingTarget } from "../shortcuts.ts";
 import "../text/TextBar.tsx";
@@ -47,6 +52,7 @@ import { CommandMenu } from "./CommandMenu.tsx";
 import { Connectors } from "./Connectors.tsx";
 import { ContextMenu } from "./ContextMenu.tsx";
 import "./canvas.css";
+import { useTheirSelection } from "../../sync/presence.ts";
 import { SafeAreas } from "../../workspaces/SafeAreas.tsx";
 import { elementRect, layoutBox, nodeElement, nodeIndex, visualBox } from "./dom.ts";
 import { fitToContent } from "./edit-commands.ts";
@@ -74,7 +80,14 @@ import {
   scaleGesture,
   spaceGesture,
 } from "./handle-gestures.ts";
-import { type Extras, type Grab, NO_EXTRAS, Overlay, type SelectionBox } from "./Overlay.tsx";
+import {
+  type Extras,
+  type Grab,
+  NO_EXTRAS,
+  Overlay,
+  type SelectionBox,
+  type TheirBox,
+} from "./Overlay.tsx";
 import { drag } from "./pointer.ts";
 import { QuickBar } from "./QuickBar.tsx";
 import { type Axis, Rulers } from "./Rulers.tsx";
@@ -174,6 +187,7 @@ export function Canvas() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different view starts fitted
   useEffect(() => setZoom("fit"), [all, componentId, all ? "" : pageId]);
 
+  const keepView = useRef((_: { w: number; h: number }) => {});
   useEffect(() => {
     const scroll = scrollRef.current;
     if (!scroll) return;
@@ -183,6 +197,7 @@ export function Canvas() {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const { offsetWidth: w, offsetHeight: h } = scroll;
+        keepView.current({ w, h });
         setAvailable((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
       });
     });
@@ -261,6 +276,32 @@ export function Canvas() {
     updateVisible.current();
   }, [bounds.x, bounds.y, bounds.w, bounds.h, scale, available, all]);
 
+  // A turned phone, a sheet or the keyboard: what is selected stays in sight, otherwise the middle.
+  keepView.current = (next) => {
+    const scroll = scrollRef.current;
+    const changed = next.w !== available.w || next.h !== available.h;
+    if (!scroll || !worldRef.current || !changed || !available.w || !matches(COARSE)) return;
+    const r = scroll.getBoundingClientRect();
+    const inView = (p: Point) =>
+      p.x >= r.left && p.x <= r.left + available.w && p.y >= r.top && p.y <= r.top + available.h;
+    const chosen = boxes.length > 0 ? onSurface(union(boxes)) : null;
+    if (chosen) {
+      const point = { x: chosen.x + chosen.w / 2, y: chosen.y + chosen.h / 2 };
+      const tall = chosen.h * scale > next.h;
+      // Of something taller than the view, the beginning counts.
+      if (tall) point.y = chosen.y + next.h / 2 / scale;
+      if (inView(toClient(point))) {
+        pending.current = { point };
+        return;
+      }
+    }
+    const top = scroll.scrollTop === 0 && !all;
+    const x = r.left + available.w / 2;
+    pending.current = top
+      ? { point: toWorld({ x, y: r.top }), client: { x: r.left + next.w / 2, y: r.top } }
+      : { point: toWorld({ x, y: r.top + available.h / 2 }) };
+  };
+
   const zoomAt = useCallback(
     (next: number | "fit", client?: Point) => {
       const scroll = scrollRef.current;
@@ -309,6 +350,25 @@ export function Canvas() {
     if (percent.current) percent.current.textContent = `${Math.round(scale * g.k * 100)}%`;
     clearTimeout(g.timer);
     g.timer = window.setTimeout(settleZoom, ZOOM_SETTLE);
+  };
+  /** Two fingers: the same stretching, which also follows the fingers; sharp once they lift. */
+  const pinch: Surface["view"] = {
+    start(from) {
+      settleZoom();
+      zoomGesture(1, from);
+      clearTimeout(gesture.current?.timer);
+    },
+    move({ k, from, at }) {
+      const g = gesture.current;
+      const fit = fitRef.current;
+      if (!g || !fit) return;
+      const { scale } = latest.current;
+      g.k = clampZoom(scale * k) / scale;
+      g.client = at;
+      fit.style.transform = `translate(${at.x - from.x}px, ${at.y - from.y}px) scale(${g.k})`;
+      if (percent.current) percent.current.textContent = `${Math.round(scale * g.k * 100)}%`;
+    },
+    end: settleZoom,
   };
   const percent = useRef<HTMLSpanElement>(null);
   useEffect(() => () => clearTimeout(gesture.current?.timer), []);
@@ -465,6 +525,8 @@ export function Canvas() {
       row: null,
     };
   };
+  const theirs = useTheirSelection(pageId);
+  const [others, setOthers] = useState<TheirBox[]>([]);
   measure.current = () => {
     const frameDoc = activeHandle()?.doc;
     if (!frameDoc) return;
@@ -489,12 +551,13 @@ export function Canvas() {
     const selection = state.selected.flatMap(boxOf);
     setBoxes(selection);
     setExtras(extrasOf(frameDoc, state.selected, selection));
+    setOthers(theirs.flatMap((t) => boxOf(t.id).map((b) => ({ ...b, tag: t.name, hue: t.hue }))));
     setHover(hoverId && !state.selected.includes(hoverId) ? (boxOf(hoverId)[0] ?? null) : null);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever content or layout inputs change
   useLayoutEffect(
     () => measure.current(),
-    [doc, selected, hoverId, viewport, urls, componentId, pageId, scale, ready],
+    [doc, selected, theirs, hoverId, viewport, urls, componentId, pageId, scale, ready],
   );
 
   // ── interactions ────────────────────────────────────────────────────────────
@@ -557,6 +620,7 @@ export function Canvas() {
     report: setErrors,
     zoomKey,
     zoomWheel: (deltaY, client) => zoomGesture(Math.exp(-deltaY * 0.0015), client),
+    pinch,
     zoomClick: (point, out) => {
       const r = iframeRef.current?.getBoundingClientRect();
       if (!r) return;
@@ -769,7 +833,12 @@ export function Canvas() {
       e.preventDefault();
       return zoomAt(zoomStep(scale, e.altKey ? -1 : 1), { x: e.clientX, y: e.clientY });
     }
-    if (!all) return state.select(null);
+    if (!all) {
+      state.select(null);
+      // Beside the page a finger moves the view, as it does everywhere else on a phone.
+      if (e.pointerType === "touch") ui.pan(e.currentTarget, e.nativeEvent);
+      return;
+    }
     if (isTypingTarget(document.activeElement)) (document.activeElement as HTMLElement).blur();
     e.preventDefault();
     const start = toWorld({ x: e.clientX, y: e.clientY });
@@ -1007,6 +1076,7 @@ export function Canvas() {
                             scale={scale}
                             hover={hover}
                             boxes={boxes}
+                            others={others}
                             handles={handles}
                             rotatable={rotatable}
                             extras={
@@ -1128,6 +1198,13 @@ export function Canvas() {
             }}
             onMore={setMenu}
           />
+          <TouchBar
+            remove={
+              selected.length > 0 && !editing
+                ? () => deleteNodes(store, targetsOf(store))
+                : undefined
+            }
+          />
           <div className="canvas-zoom">
             {doc.meta.kind === "website" && !component ? (
               <>
@@ -1167,6 +1244,7 @@ export function Canvas() {
                 <span className="zoom-sep" aria-hidden />
               </>
             ) : null}
+            <LanguageSwitch />
             {component ? null : (
               <>
                 {all ? (
@@ -1182,7 +1260,10 @@ export function Canvas() {
                 <IconButton
                   icon={Play}
                   label="Preview"
-                  onPress={() => store.getState().present(store.getState().activePageId)}
+                  onPress={() => {
+                    const { doc, activePageId, present } = store.getState();
+                    present(previewStart(doc, activePageId));
+                  }}
                 />
                 <span className="zoom-sep" aria-hidden />
               </>
@@ -1193,7 +1274,7 @@ export function Canvas() {
               aria-label={`${Math.round(scale * 100)}%, zoom to 100%`}
               onPress={() => zoomAt(1)}
             >
-              <span ref={percent} aria-live="polite">
+              <span ref={percent} data-testid="zoom-level" aria-live="polite">
                 {Math.round(scale * 100)}%
               </span>
             </Button>

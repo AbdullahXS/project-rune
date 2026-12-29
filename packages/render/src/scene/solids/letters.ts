@@ -1,6 +1,7 @@
 import type { Vec2, Vec3 } from "@rune/document";
 import { firstStrong, hasRtl, visualIndices } from "@rune/graphics";
 import { type FrameShape3D, type Matrix4, multiply4, placeMatrix, unitWeights } from "@rune/motion";
+import { mirrored } from "@rune/print";
 import { create, type Font, type Glyph } from "fontkit";
 import type { FontFile } from "../../types.ts";
 import { linePieces, separable, tokens } from "../../units.ts";
@@ -145,7 +146,7 @@ export function letter(text: string, faces: Face[], spaced: boolean): Lettering 
         const joined = !separable(run.text);
         // Spaced letters never join into ligatures.
         const shaped = font.layout(
-          run.text,
+          part.rtl ? mirrored(run.text) : run.text,
           spaced && !joined ? { liga: false, clig: false } : {},
           undefined,
           undefined,

@@ -98,25 +98,25 @@ export function useRenderer(
       const range = state.work ?? [0, comp.duration];
       const work: [number, number] = [range[0], Math.min(range[1], comp.duration)];
       const { time } = playTime(state.time, 0, work, state.loop, comp.fps);
+      const silent = (error: unknown) => {
+        sounding = false;
+        // The picture goes on by its own clock, from where it stands.
+        clock = null;
+        reportError(error, "sound");
+        if (!gone) view.getState().set({ notice: "The sound could not be played" });
+      };
       try {
         player ??= loaded.createAudioPlayer({ assets });
         player.setDocument(doc);
         const loop = state.loop ? { loop: { start: work[0], end: work[1] } } : {};
         const mine = player;
-        void mine.play(comp.id, time, loop).then(
-          () => {
-            const { missing } = view.getState();
-            const more = mine.missing.filter((name) => !missing.includes(name));
-            if (more.length && !gone) view.getState().set({ missing: [...missing, ...more] });
-          },
-          (error) => {
-            sounding = false;
-            reportError(error, "sound");
-          },
-        );
+        void mine.play(comp.id, time, loop).then(() => {
+          const { missing } = view.getState();
+          const more = mine.missing.filter((name) => !missing.includes(name));
+          if (more.length && !gone) view.getState().set({ missing: [...missing, ...more] });
+        }, silent);
       } catch (error) {
-        sounding = false;
-        reportError(error, "sound");
+        silent(error);
       }
     };
 

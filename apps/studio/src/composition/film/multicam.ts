@@ -7,7 +7,7 @@ import {
   type Operation,
   type RuneDocument,
 } from "@rune/document";
-import { SAME_TIME, snapToFrame } from "@rune/motion";
+import { SAME_TIME, snapToFrame, sourceTime } from "@rune/motion";
 
 /**
  * Several cameras on one event. Nothing new is in the project: each camera stays a clip (its
@@ -23,27 +23,34 @@ export interface MulticamResult {
 }
 
 const isCamera = (l: Layer): l is Camera => l.type === "video" && l.props.angle !== undefined;
-const isCut = (l: Camera) => Boolean(l.props.muted) && !l.hidden;
+/** A source whose sound is on, or was before it was muted: it lies there without a picture. */
+const isUnseen = ({ transform: { opacity } }: Camera) => opacity.v === 0 && !opacity.keys?.length;
+const isSource = (l: Camera) => l.hidden || !l.props.muted || isUnseen(l);
 const layersOf = (comp: Composition) =>
   comp.layerOrder.flatMap((id): Layer[] => (comp.layers[id] ? [comp.layers[id] as Layer] : []));
 
+/** The source of each camera: the lowest, as a clip of the cut may have been hidden or unmuted. */
 export const cameras = (comp: Composition): Camera[] =>
   layersOf(comp)
     .filter(isCamera)
-    .filter((l) => !isCut(l))
+    .filter(isSource)
+    .filter((l, i, all) => all.findIndex((o) => o.props.angle === l.props.angle) === i)
     .sort((a, b) => (a.props.angle as number) - (b.props.angle as number));
 
-export const cuts = (comp: Composition): Camera[] =>
-  layersOf(comp)
+export function cuts(comp: Composition): Camera[] {
+  const sources = cameras(comp);
+  return layersOf(comp)
     .filter(isCamera)
-    .filter(isCut)
+    .filter((l) => !l.hidden && !sources.includes(l))
     .sort((a, b) => a.start - b.start);
+}
 
 export const cutAt = (comp: Composition, t: number) =>
   cuts(comp).find((c) => c.start <= t + SAME_TIME && t < c.end - SAME_TIME);
 
 /** The moment of the composition at which a camera's file begins. */
-export const zeroOf = (l: Camera) => l.start - l.props.offset / l.props.speed;
+export const zeroOf = (l: Camera) =>
+  l.props.time ? l.start - sourceTime(l, l.start) : l.start - l.props.offset / l.props.speed;
 
 const clean = (t: number) => Math.round(t * 1e6) / 1e6;
 const up = (t: number, fps: number) => Math.ceil(t * fps - 1e-4) / fps + 0;
@@ -53,6 +60,29 @@ const durationOf = (doc: RuneDocument, l: Camera) => {
   const asset = doc.assets[l.props.assetId];
   return asset?.kind === "video" ? asset.storage.duration : 0;
 };
+
+/** Which clip is listened to first: the longest with sound shares the most with the others. */
+export function longestHeard(doc: RuneDocument, clips: readonly Camera[]): number {
+  const lengths = clips.map((l) => {
+    const asset = doc.assets[l.props.assetId];
+    return asset?.kind === "video" && asset.storage.hasAudio ? asset.storage.duration : 0;
+  });
+  return lengths.indexOf(Math.max(...lengths));
+}
+
+/**
+ * Seconds after the first clip's file that each file begins, from where their sound was found.
+ * Where the sound says nothing (null), a camera stays as it lies, to be moved by hand.
+ */
+export function placeBySound(clips: readonly Camera[], found: readonly (number | null)[]) {
+  const lies = clips.map((clip) => zeroOf(clip) - zeroOf(clips[0] as Camera));
+  const heard = found.findIndex((at) => at !== null);
+  const start = (lies[heard] ?? 0) - (found[heard] ?? 0);
+  return lies.map((lie, i) => {
+    const at = found[i] ?? null;
+    return at === null ? lie : start + at;
+  });
+}
 
 /** A clip of the cut: the camera's picture for a stretch of time, silent. */
 function cutOf(camera: Camera, start: number, end: number, name: string, ids?: IdFactory): Camera {
@@ -66,7 +96,8 @@ function cutOf(camera: Camera, start: number, end: number, name: string, ids?: I
   copy.props.muted = true;
   copy.props.fadeIn = 0;
   copy.props.fadeOut = 0;
-  copy.props.offset = clean(Math.max(0, start - zeroOf(camera)));
+  // A camera that runs along a curve has it in composition time: its cuts take it as it is.
+  if (!camera.props.time) copy.props.offset = clean(Math.max(0, start - zeroOf(camera)));
   return copy;
 }
 
@@ -89,7 +120,7 @@ export function makeMulticam(
     return { ops: [], problem: "Pick unlocked footage clips only" };
   }
   const clips = picked as Camera[];
-  if (clips.some((l) => l.props.speed !== 1 || l.props.loop)) {
+  if (clips.some((l) => l.props.speed !== 1 || l.props.loop || l.props.time)) {
     return { ops: [], problem: "Set every camera to 100% speed, without loop" };
   }
   const first = zeroOf(clips[0] as Camera);
@@ -97,7 +128,7 @@ export function makeMulticam(
   const early = Math.min(0, ...zeros);
   zeros = zeros.map((z) => z - early);
   const lengths = clips.map((l) => durationOf(doc, l));
-  const loudest = lengths.indexOf(Math.max(...lengths));
+  const loudest = longestHeard(doc, clips);
   const sources = clips.map((clip, i): Camera => {
     const zero = zeros[i] as number;
     const start = up(zero, comp.fps);
@@ -215,7 +246,10 @@ export function cutTo(
   }
   const ops: Operation[] = [];
   const same = (a: Camera, at: number) =>
-    a.props.angle === angle && Math.abs(a.props.offset - (at - zeroOf(camera))) < 0.5 / comp.fps;
+    a.props.angle === angle &&
+    [at, a.end - SAME_TIME].every(
+      (t) => Math.abs(sourceTime(a, t) - sourceTime(camera, t)) < 0.5 / comp.fps,
+    );
   const before = program.find(
     (c) => c !== old && Math.abs(c.end - from) < SAME_TIME && same(c, c.start),
   );
@@ -231,7 +265,7 @@ export function cutTo(
     if (rest && !after) {
       const [tail] = copyLayers([old], makeId) as [Camera];
       tail.start = clean(end);
-      tail.props.offset = clean(old.props.offset + (end - old.start));
+      if (!old.props.time) tail.props.offset = clean(old.props.offset + (end - old.start));
       ops.push({
         type: "layer.add",
         params: { compositionId: comp.id, layers: [tail] },
@@ -262,6 +296,22 @@ export function shiftCamera(
 ): MulticamResult {
   const camera = cameras(comp).find((c) => c.props.angle === angle);
   if (!camera || !seconds) return { ops: [] };
+  if (camera.props.time) {
+    // Its curve has composition time: only the moments it shows change.
+    const clips = [camera, ...cuts(comp).filter((c) => c.props.angle === angle && c.props.time)];
+    return {
+      ops: clips.map((c) => {
+        const later = (v: number) => clean(Math.max(0, v - seconds));
+        const { v, keys, ...rest } = c.props.time as NonNullable<Camera["props"]["time"]>;
+        const time = {
+          ...rest,
+          v: later(v),
+          ...(keys && { keys: keys.map((k) => ({ ...k, v: later(k.v) })) }),
+        };
+        return set(comp, c.id, "props.time", time);
+      }),
+    };
+  }
   const length = durationOf(doc, camera);
   const zero = zeroOf(camera) + seconds;
   const start = up(Math.max(0, zero), comp.fps);
@@ -277,6 +327,63 @@ export function shiftCamera(
   return { ops };
 }
 
+/**
+ * A cut got other speeds: `made` is how it is now and `by` how far what follows it moved. All cameras
+ * take the same way there, so that sound and later cuts stay together.
+ */
+export function camerasFollow(
+  comp: Composition,
+  old: Layer,
+  made: Camera,
+  by: number,
+): Operation[] {
+  if (old.type !== "video" || !cuts(comp).some((c) => c.id === old.id)) return [];
+  const own = cameras(comp).find((c) => c.props.angle === old.props.angle);
+  if (!own) return [];
+  return cameras(comp).flatMap((camera) => {
+    if (camera.locked || camera.start >= old.end - SAME_TIME || camera.end <= old.start) return [];
+    const between = sourceTime(camera, old.start) - sourceTime(own, old.start);
+    const at = (t: number, v: number) => ({ t: clean(t), v: clean(v) });
+    const had = camera.props.time?.keys ?? [
+      at(camera.start, sourceTime(camera, camera.start)),
+      at(camera.end, sourceTime(camera, camera.end)),
+    ];
+    const inside = (made.props.time?.keys ?? [])
+      .filter((k) => k.t > made.start + SAME_TIME && k.t < made.end - SAME_TIME)
+      .map((k) => ({ ...k, ...at(k.t, k.v + between) }));
+    const edge = (t: number) => made.props.time?.keys?.find((k) => Math.abs(k.t - t) < SAME_TIME);
+    const [first, last] = [edge(made.start), edge(made.end)];
+    const keys = fromZero([
+      ...had.filter((k) => k.t < old.start - SAME_TIME),
+      {
+        ...at(made.start, sourceTime(made, made.start) + between),
+        ...(first?.out && { out: first.out }),
+      },
+      ...inside,
+      { ...at(made.end, sourceTime(made, made.end) + between), ...(last?.in && { in: last.in }) },
+      // Then on from where the next cut begins.
+      at(made.end + 2 * SAME_TIME, sourceTime(camera, old.end + 2 * SAME_TIME)),
+      ...had.filter((k) => k.t > old.end + SAME_TIME).map((k) => ({ ...k, t: clean(k.t + by) })),
+    ]);
+    return [
+      ...(by === 0 ? [] : [set(comp, camera.id, "end", clean(camera.end + by))]),
+      set(comp, camera.id, "props.time", { v: (keys[0] as { v: number }).v, keys }),
+    ];
+  });
+}
+
+/** A camera that was switched on later has no picture yet at first: its curve begins where it does. */
+function fromZero<K extends { t: number; v: number }>(keys: K[]): K[] {
+  return keys.map((key, i) => {
+    if (key.v >= 0) return key;
+    const other = [keys[i + 1], keys[i - 1]].find((k) => k && k.v > 0);
+    const t = other ? key.t + ((other.t - key.t) * -key.v) / (other.v - key.v) : key.t;
+    return { ...key, t: clean(t), v: 0 };
+  });
+}
+
+export const isHeard = (camera: Camera) => !camera.hidden && !camera.props.muted;
+
 /** Which camera's sound is heard. */
 export function soundFrom(comp: Composition, angle: number): MulticamResult {
   const all = cameras(comp);
@@ -284,8 +391,9 @@ export function soundFrom(comp: Composition, angle: number): MulticamResult {
   return {
     ops: all.flatMap((c) => {
       const heard = c.props.angle === angle;
-      if (heard === !c.hidden) return [];
+      if (heard === isHeard(c)) return [];
       return [
+        ...(c.props.muted ? [set(comp, c.id, "props.muted", undefined)] : []),
         set(comp, c.id, "hidden", heard ? undefined : true),
         set(comp, c.id, "transform.opacity", { v: heard ? 0 : 1 }),
       ];

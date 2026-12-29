@@ -1,3 +1,4 @@
+export * from "./draw.ts";
 export * from "./frames.ts";
 export {
   type Animation,

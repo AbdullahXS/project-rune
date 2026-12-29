@@ -10,7 +10,11 @@ import {
   useRef,
   useState,
 } from "react";
+import type { At, Pinch } from "../touch/surface.ts";
+import { TouchBar } from "../touch/TouchBar.tsx";
+import { useTouchSurface } from "../touch/use-surface.ts";
 import { SafeAreas } from "../workspaces/SafeAreas.tsx";
+import { duplicate, remove } from "./actions.ts";
 import { useComposition, useSession, useStillTime, useView } from "./context.tsx";
 import { drag } from "./gesture.ts";
 import { linkStage } from "./mesh/stage-link.ts";
@@ -39,6 +43,9 @@ import { useRenderer } from "./use-renderer.ts";
 const ScopesPanel = lazy(() => import("./film/ScopesPanel.tsx"));
 const MeshLayer = lazy(async () => ({ default: (await import("./mesh/index.ts")).MeshLayer }));
 const MeshTools = lazy(async () => ({ default: (await import("./mesh/index.ts")).MeshTools }));
+/** What a finger takes hold of though it is drawn smaller. Arms of the 3D handles are wide enough. */
+const GRIPS =
+  ".ov-handle, .ov-knob, .ov-key, .ov-grab:not(.ov-anchor *), .ov-track-size, .ov-plane, .gh-end, .gh-stop, .gh-centre";
 const MIN_ZOOM = 0.02;
 const MAX_ZOOM = 16;
 
@@ -218,6 +225,56 @@ export function Stage() {
     return () => el.removeEventListener("wheel", onWheel);
   }, [session]);
 
+  // ── two fingers ───────────────────────────────────────────────────────────────
+  const pinched = useRef<((to: Pinch) => void) | null>(null);
+  const beginPinch = (from: At) => {
+    const view = session.view.getState();
+    const r = wrap.current?.getBoundingClientRect();
+    if (!r) return;
+    const at: Vec2 = [from.x - r.left, from.y - r.top];
+    const s = latest.current.screen;
+    const p: Vec2 = [(at[0] - s.origin[0]) / s.zoom, (at[1] - s.origin[1]) / s.zoom];
+    const orbit = view.pathEdit ? null : freeView(session);
+    if (orbit) {
+      hold();
+      view.set({ hover: null });
+      const { width } = session.comp();
+      const towards = placeUnder(p) ?? besideTarget(orbit, at, view.stage, width);
+      pinched.current = ({ k, at: to }) => {
+        const near = dollyOrbit(orbit, 1 / k, towards);
+        const units = unitsOf(near, view.stage, width);
+        view.set({ orbit: panOrbit(near, to.x - from.x, to.y - from.y, units) });
+      };
+      return;
+    }
+    pinched.current = ({ k, at: to }) => {
+      const { size: box } = latest.current;
+      const { width, height } = session.comp();
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, s.zoom * k));
+      view.set({
+        zoom: z,
+        pan: [
+          to.x - r.left - p[0] * z - box.width / 2 + (width * z) / 2,
+          to.y - r.top - p[1] * z - box.height / 2 + (height * z) / 2,
+        ],
+      });
+    };
+  };
+  useTouchSurface(wrap, {
+    view: {
+      start: beginPinch,
+      move: (to) => pinched.current?.(to),
+      end: () => {
+        pinched.current = null;
+      },
+    },
+    undo: () => session.editor.getState().undo(),
+    redo: () => session.editor.getState().redo(),
+    grips: GRIPS,
+    points: ".ov-key, .ov-knob, .ov-point .ov-grab",
+    through: ".ov-anchor",
+  });
+
   /** What a press picks: an object of a scene, or a layer. Empty parts of a scene let through. */
   const under = (p: Vec2): { layer: string; object?: string } | null => {
     if (!model) return null;
@@ -234,7 +291,7 @@ export function Stage() {
   };
 
   /** Turns, moves or approaches the view of a scene. */
-  const navigate = (e: ReactPointerEvent): boolean => {
+  const navigate = (e: ReactPointerEvent, onPress?: () => void): boolean => {
     const view = session.view.getState();
     const from = view.pathEdit ? null : freeView(session);
     if (!from) return false;
@@ -268,7 +325,7 @@ export function Stage() {
                   ? dollyOrbit(from, Math.exp((dy - dx) * 0.005))
                   : turnOrbit(from, dx, dy, pivot),
           }),
-        end: () => {},
+        end: (moved) => moved || onPress?.(),
         cancel: () => view.set({ orbit: view.orbit }),
       },
       1,
@@ -307,7 +364,11 @@ export function Stage() {
       if (next && !e.shiftKey && view.tool !== "select") dragObjects(next, e);
       return;
     }
-    if (now && (!hit || hit.layer === now.layer.id)) return frameObjects(e, now);
+    if (now && (!hit || hit.layer === now.layer.id)) {
+      // Without a middle button a finger turns the view where nothing is.
+      if (e.pointerType === "touch" && turnByFinger(e, now)) return;
+      return frameObjects(e, now);
+    }
     if (!hit) {
       if (!e.shiftKey) view.selectLayers([]);
       return;
@@ -319,6 +380,14 @@ export function Stage() {
     if (!session.view.getState().layers.includes(hit.layer)) return;
     e.preventDefault();
     moveDrag(e, session, model, doc, latest.current.screen.zoom, pointer, setGuides);
+  };
+
+  const turnByFinger = (e: ReactPointerEvent, at: SceneStage): boolean => {
+    const view = session.view.getState();
+    if (view.layers.at(-1) !== at.layer.id) view.selectLayers([at.layer.id]);
+    return navigate(e, () => {
+      if (!e.shiftKey) view.set({ objects: [], material: null, keys: [] });
+    });
   };
 
   /** From an empty spot: a frame around the objects to pick, or nothing picked for a plain press. */
@@ -464,6 +533,12 @@ export function Stage() {
           {live.text}
         </output>
       ) : null}
+      {meshEdit ? null : (
+        <TouchBar
+          duplicate={selected.length ? () => duplicate(session) : undefined}
+          remove={selected.length ? () => remove(session) : undefined}
+        />
+      )}
       <StageBar scale={free ? null : scale} zoomTo={steadyZoom} />
     </div>
   );

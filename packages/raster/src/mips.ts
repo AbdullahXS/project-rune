@@ -1,14 +1,10 @@
 /** Smaller copies of tiles for zoomed-out views, made when asked for and only where pixels changed. */
+import { nameAt } from "./shelf.ts";
 import { type Rect, readTiles, type Surface, TILE, type Tile, tileKey } from "./surface.ts";
 
-/** Tiles written to in place, during a brush stroke, count up here so that copies notice. */
-const versions = new WeakMap<Tile, number>();
-export const touch = (tile: Tile) => versions.set(tile, (versions.get(tile) ?? 0) + 1);
-export const versionOf = (tile: Tile | undefined) => (tile ? (versions.get(tile) ?? 0) : 0);
-
 interface Small {
-  kids: (Tile | undefined)[];
-  version: number;
+  /** Full tiles by name only: holding on to them would keep them from going to the disk. */
+  kids: (Tile | undefined | number)[];
   tile: Tile | undefined;
 }
 
@@ -23,15 +19,15 @@ export class Mips {
       held = new Map();
       this.owners.set(owner, held);
     }
-    const kids = [0, 1, 2, 3].map((i) =>
-      this.tile(owner, s, level - 1, tx * 2 + (i & 1), ty * 2 + (i >> 1)),
-    );
-    const version = kids.reduce((sum, k) => sum + versionOf(k), 0);
+    const each = <T>(read: (x: number, y: number) => T) =>
+      [0, 1, 2, 3].map((i) => read(tx * 2 + (i & 1), ty * 2 + (i >> 1)));
+    const tiles = () => each((x, y) => this.tile(owner, s, level - 1, x, y));
+    const kids = level === 1 ? each((x, y) => nameAt(s, tileKey(x, y))) : tiles();
     const key = `${level}:${tx}:${ty}`;
     const now = held.get(key);
-    if (now && now.version === version && now.kids.every((k, i) => k === kids[i])) return now.tile;
-    const tile = kids.some(Boolean) ? halve(kids, s) : undefined;
-    held.set(key, { kids, version, tile });
+    if (now?.kids.every((k, i) => k === kids[i])) return now.tile;
+    const tile = kids.some(Boolean) ? halve(tiles(), s) : undefined;
+    held.set(key, { kids, tile });
     return tile;
   }
 

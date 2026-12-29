@@ -4,14 +4,13 @@ import { Check, Upload } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Checkbox, Button as RacButton } from "react-aria-components";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
-import { importFile } from "../../features/assets/import.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 import { run } from "../commands.ts";
 import { componentOf } from "../quality/model.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { ArtPreview } from "../vector/Preview.tsx";
-import { ACCEPT, isMask } from "./asset-commands.ts";
+import { ACCEPT, isMask, readFile } from "./asset-commands.ts";
 import { PlaceThumb } from "./PlaceThumb.tsx";
 import { type Place, placesOf, swapOps } from "./uses.ts";
 import "./uses.css";
@@ -60,7 +59,7 @@ export function UsesDialog({ assetId, onClose }: { assetId: string; onClose: () 
   const upload = async () => {
     const file = await getPlatform().files.open(ACCEPT[asset.kind]);
     if (!file) return;
-    const result = await importFile(file);
+    const result = await readFile(file);
     if (!result.ok) return setError(result.message);
     if (result.asset.kind !== asset.kind) return setError(`${file.name} is another kind of file.`);
     setError(null);

@@ -2,10 +2,12 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Sheet } from "../create/CreatePanel.tsx";
 import { useEditor } from "../editor/store-context.tsx";
+import { useSession } from "../sync/hooks.ts";
 import { workspaceOf } from "../workspaces/registry.ts";
 import { stockKindsFor } from "../workspaces/setup.ts";
 import type { StockKind } from "./kinds.ts";
-import { hasOnline } from "./online/sources.ts";
+import { readPassedOn } from "./online/relay.ts";
+import { afterSignIn, hasOnline } from "./online/sources.ts";
 import { itemsFor, readLibrary, useLibrary } from "./packs/library.ts";
 import { SHELVES } from "./shelves.tsx";
 import "./stock.css";
@@ -24,6 +26,19 @@ export default function FindPanel({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState<"packs" | "link" | "credits" | null>(null);
   const { offered, installed } = useLibrary();
   useEffect(() => void readLibrary(), []);
+  const { status } = useSession();
+  // Drawn again once it is known which sources the server passes on.
+  const [, setAsked] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked anew after signing in or out
+  useEffect(() => {
+    let gone = false;
+    void readPassedOn().then(() => {
+      if (!gone) setAsked((n) => n + 1);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [status]);
   const [typed, setTyped] = useState("");
   // Words go to the sources only once they are submitted, and only for the kind on screen then.
   const [sent, setSent] = useState<{ kind: StockKind; query: string } | null>(null);
@@ -32,6 +47,7 @@ export default function FindPanel({ onClose }: { onClose: () => void }) {
   const filter = useDeferredValue(typed);
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const Shelf = SHELVES[kind];
+  const more = status === "signedOut" ? afterSignIn(kind).map((s) => s.name) : [];
   const fromPacks = useMemo(() => itemsFor(kind, installed), [kind, installed]);
 
   return (
@@ -161,7 +177,12 @@ export default function FindPanel({ onClose }: { onClose: () => void }) {
                 </section>
               </Suspense>
             ) : !Shelf && fromPacks.length === 0 ? (
-              <p className="hint">Search for a font by name</p>
+              <p className="hint">
+                {kind === "films" ? "Search for footage" : "Search for a font by name"}
+              </p>
+            ) : null}
+            {more.length > 0 ? (
+              <p className="hint">Sign in to search {new Intl.ListFormat("en").format(more)} too</p>
             ) : null}
           </div>
         </div>

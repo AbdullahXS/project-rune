@@ -23,9 +23,12 @@ import {
   exportSequence,
   exportSound,
   exportVideo,
+  MemoryOut,
   peaks,
   probeMedia,
+  writeVideo,
 } from "../src/index.ts";
+import { hdrOf } from "../src/media/probe.ts";
 import type { CompositionRenderer } from "../src/renderer.ts";
 import { followPoint } from "../src/track/footage.ts";
 import type { RenderAssets, VideoFormat } from "../src/types.ts";
@@ -261,6 +264,8 @@ const media = {
     return { missing, colours: points.map(([x, y]) => frame.at(x, y).map((v) => v * 255)) };
   },
 
+  hdr: (id: string) => hdrOf(files.get(id) as Blob),
+
   async film(doc: RuneDocument, compositionId: string, format: VideoFormat) {
     const started = performance.now();
     try {
@@ -338,20 +343,41 @@ const media = {
     }
     media.progress = 0;
     let back = false;
-    const blob = await exportVideo({
+    const out = new MemoryOut();
+    let restarts = 0;
+    const restart = out.restart.bind(out);
+    out.restart = async () => {
+      restarts++;
+      await restart();
+    };
+    // As if the film that was given up had been far longer: nothing of it may be left at the end.
+    if (change) await out.write(new Uint8Array(6_000_000).fill(7), 0);
+    const request = {
       doc,
       compositionId,
       assets,
       scale: 1,
-      format: "mp4-h264",
-      quality: "high",
-      onProgress(done) {
+      format: "mp4-h264" as const,
+      quality: "high" as const,
+      onProgress(done: number) {
         back ||= done < media.progress;
         media.progress = done;
       },
-    }).finally(() => {
+    };
+    const type = await writeVideo(request, out).finally(() => {
       window.VideoEncoder = Original;
     });
+    const blob = out.blob(type);
+    // Boxes, one after another, fill the whole file.
+    const view = new DataView(await blob.arrayBuffer());
+    const boxes: string[] = [];
+    let end = 0;
+    while (end + 8 <= view.byteLength) {
+      const size = view.getUint32(end);
+      boxes.push(String.fromCharCode(...new Uint8Array(view.buffer, end + 4, 4)));
+      end += size === 1 ? Number(view.getBigUint64(end + 8)) : Math.max(8, size);
+    }
+    const whole = end === view.byteLength;
     const track = await new Input({
       source: new BlobSource(blob),
       formats: ALL_FORMATS,
@@ -377,7 +403,16 @@ const media = {
       sample.close();
     }
     const heard = await hear(blob);
-    return { times, numbers, back, encoders, sound: heard ? heard.data.length / heard.rate : 0 };
+    return {
+      times,
+      numbers,
+      back,
+      encoders,
+      restarts,
+      boxes,
+      whole,
+      sound: heard ? heard.data.length / heard.rate : 0,
+    };
   },
 
   /** Exports the frames twice, the second time losing the graphics chip on the way. */
@@ -556,7 +591,31 @@ const media = {
       step = Math.max(step, Math.abs((data[i] as number) - (data[i - 1] as number)));
     }
     player.dispose();
-    return { time, elapsed, gaps, step, seconds: length / rate, clicks: onsets(data, rate) };
+    // The same stretch as a film gets it: the largest difference between any two samples.
+    let apart = 0;
+    let loudest = 0;
+    if (!loop) {
+      const film = await openSoundtrack(
+        doc,
+        compositionId,
+        assets,
+        from,
+        length / rate,
+        undefined,
+        rate,
+      );
+      for await (const chunk of film.chunks()) {
+        const [left] = chunk.data;
+        for (let i = 0; i < left.length; i++) {
+          const v = data[chunk.at + i] as number;
+          loudest = Math.max(loudest, Math.abs(v));
+          apart = Math.max(apart, Math.abs(v - (left[i] as number)));
+        }
+      }
+      film.close();
+    }
+    const clicks = onsets(data, rate);
+    return { time, elapsed, gaps, step, seconds: length / rate, clicks, apart, loudest };
   },
 
   /** The same player on the browser's own audio device. */

@@ -1,5 +1,6 @@
 /** The photo itself: whole, or a part at full size that is dragged about. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTouchSurface } from "../touch/use-surface.ts";
 import type { RawPixels } from "./protocol.ts";
 import type { Shown, View } from "./use-picture.ts";
 
@@ -25,6 +26,8 @@ export function Stage({
   picking,
   onView,
   onPick,
+  undo,
+  redo,
 }: {
   size: { width: number; height: number };
   small: RawPixels | null;
@@ -33,6 +36,8 @@ export function Stage({
   picking: boolean;
   onView: (change: Partial<View>) => void;
   onPick: (u: number, v: number) => void;
+  undo: () => void;
+  redo: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const whole = useRef<HTMLCanvasElement>(null);
@@ -78,6 +83,28 @@ export function Stage({
   };
   const go = (u: number, v: number) =>
     onView({ at: { u: bound(u, w, room.width), v: bound(v, h, room.height) } });
+
+  // There are two sizes, whole and full: fingers going apart or together choose between them.
+  const held = useRef<{ was: View["at"]; under: { u: number; v: number }; full: boolean }>(null);
+  useTouchSurface(box, {
+    view: {
+      start: ({ x, y }) => {
+        const under = place({ clientX: x, clientY: y });
+        held.current = { was: view.at, under, full: view.at !== null };
+      },
+      move: ({ k, from, at }) => {
+        const now = held.current;
+        if (!now) return;
+        if (now.full && now.was && k > 0.75) {
+          go(now.was.u - (at.x - from.x) / w, now.was.v - (at.y - from.y) / h);
+        } else if (now.full && k <= 0.75) onView({ at: null });
+        else if (!now.full && k > 1.25) onView({ at: now.under });
+        else if (!now.full) onView({ at: null });
+      },
+    },
+    undo,
+    redo,
+  });
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: a picture that answers to the pointer and to keys

@@ -64,6 +64,14 @@
             },
             "title": "Sessions",
             "type": "array"
+          },
+          "sign_ins": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Sign Ins",
+            "type": "array"
           }
         },
         "required": [
@@ -73,6 +81,7 @@
           "projects",
           "files",
           "sessions",
+          "sign_ins",
           "notifications"
         ],
         "title": "AccountExport",
@@ -766,9 +775,16 @@
             "title": "Billing",
             "type": "boolean"
           },
+          "deleted_keep_days": {
+            "title": "Deleted Keep Days",
+            "type": "integer"
+          },
           "email": {
             "title": "Email",
             "type": "boolean"
+          },
+          "legal": {
+            "$ref": "#/components/schemas/Legal"
           },
           "max_upload_bytes": {
             "title": "Max Upload Bytes",
@@ -777,6 +793,22 @@
           "publishing": {
             "title": "Publishing",
             "type": "boolean"
+          },
+          "sign_up_domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sign Up Domains",
+            "type": "array"
+          },
+          "sign_ups": {
+            "enum": [
+              "open",
+              "invited",
+              "domains"
+            ],
+            "title": "Sign Ups",
+            "type": "string"
           },
           "storage": {
             "title": "Storage",
@@ -788,7 +820,11 @@
           "billing",
           "storage",
           "max_upload_bytes",
+          "deleted_keep_days",
           "publishing",
+          "sign_ups",
+          "sign_up_domains",
+          "legal",
           "app_url"
         ],
         "title": "Capabilities",
@@ -848,6 +884,34 @@
           "new_password"
         ],
         "title": "ChangePasswordIn",
+        "type": "object"
+      },
+      "ChangeRecord": {
+        "description": "What was changed for a comment when it was resolved.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectChange"
+            },
+            "title": "Objects",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "objects",
+          "total",
+          "created_at"
+        ],
+        "title": "ChangeRecord",
         "type": "object"
       },
       "ChatIn": {
@@ -934,6 +998,19 @@
           "name"
         ],
         "title": "ClientCreate",
+        "type": "object"
+      },
+      "ClientLinks": {
+        "properties": {
+          "working": {
+            "title": "Working",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "working"
+        ],
+        "title": "ClientLinks",
         "type": "object"
       },
       "ClientOut": {
@@ -1243,6 +1320,31 @@
             "title": "Body",
             "type": "string"
           },
+          "composition_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Id"
+          },
+          "end_ms": {
+            "anyOf": [
+              {
+                "maximum": 86400000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ms"
+          },
           "internal": {
             "default": false,
             "title": "Internal",
@@ -1283,6 +1385,19 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "start_ms": {
+            "anyOf": [
+              {
+                "maximum": 86400000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms"
           },
           "x": {
             "anyOf": [
@@ -1343,6 +1458,27 @@
             "title": "Body",
             "type": "string"
           },
+          "changed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "composition_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1363,6 +1499,17 @@
               }
             ],
             "title": "Edited At"
+          },
+          "end_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ms"
           },
           "id": {
             "format": "uuid",
@@ -1411,6 +1558,17 @@
             "title": "Resolved",
             "type": "boolean"
           },
+          "start_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms"
+          },
           "verified": {
             "title": "Verified",
             "type": "boolean"
@@ -1445,6 +1603,9 @@
           "node_id",
           "x",
           "y",
+          "composition_id",
+          "start_ms",
+          "end_ms",
           "body",
           "internal",
           "author_id",
@@ -1664,6 +1825,154 @@
         "title": "DeclineIn",
         "type": "object"
       },
+      "DeletedItem": {
+        "properties": {
+          "deleted_at": {
+            "format": "date-time",
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "erase_on": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erase On"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "project",
+              "resource"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "workspace_id",
+          "deleted_at",
+          "erase_on"
+        ],
+        "title": "DeletedItem",
+        "type": "object"
+      },
+      "DeletedList": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeletedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "items"
+        ],
+        "title": "DeletedList",
+        "type": "object"
+      },
+      "DeletedOrganisation": {
+        "properties": {
+          "client_links": {
+            "title": "Client Links",
+            "type": "integer"
+          },
+          "deleted_at": {
+            "format": "date-time",
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "erase_on": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erase On"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "client_links",
+          "deleted_at",
+          "erase_on"
+        ],
+        "title": "DeletedOrganisation",
+        "type": "object"
+      },
+      "DeletedRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "project",
+              "resource"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "DeletedRef",
+        "type": "object"
+      },
       "Deliverable": {
         "additionalProperties": false,
         "properties": {
@@ -1874,6 +2183,13 @@
             "title": "Message",
             "type": "string"
           },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/MissingFile"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
           "naming_pattern": {
             "title": "Naming Pattern",
             "type": "string"
@@ -1949,6 +2265,7 @@
           "created_by",
           "created_at",
           "replaces_id",
+          "missing",
           "items",
           "events",
           "archive_ready",
@@ -2192,7 +2509,7 @@
         "type": "object"
       },
       "EarlierComment": {
-        "description": "A comment of an earlier round, and whether its part differs in this one.",
+        "description": "A comment of an earlier round, and what differs in this one about its part.",
         "properties": {
           "author_name": {
             "title": "Author Name",
@@ -2202,6 +2519,35 @@
             "title": "Body",
             "type": "string"
           },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "composition_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Id"
+          },
+          "end_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ms"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2210,6 +2556,28 @@
           "internal": {
             "title": "Internal",
             "type": "boolean"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id"
           },
           "part": {
             "title": "Part",
@@ -2228,6 +2596,17 @@
             "title": "Round",
             "type": "integer"
           },
+          "start_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms"
+          },
           "state": {
             "enum": [
               "changed",
@@ -2237,6 +2616,28 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
           }
         },
         "required": [
@@ -2248,9 +2649,58 @@
           "internal",
           "resolved",
           "part",
-          "state"
+          "state",
+          "page_id",
+          "node_id",
+          "x",
+          "y",
+          "composition_id",
+          "start_ms",
+          "end_ms",
+          "changes"
         ],
         "title": "EarlierComment",
+        "type": "object"
+      },
+      "EarlierOut": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EarlierComment"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "others": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectChange"
+            },
+            "title": "Others",
+            "type": "array"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since",
+          "entries",
+          "others",
+          "total"
+        ],
+        "title": "EarlierOut",
         "type": "object"
       },
       "EmailQueued": {
@@ -2450,6 +2900,153 @@
         "title": "Features",
         "type": "object"
       },
+      "FilmAdded": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "FilmAdded",
+        "type": "object"
+      },
+      "FilmCreate": {
+        "description": "What the uploaded file shows. The film itself arrived in pieces (`/uploads`).",
+        "properties": {
+          "composition_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Composition Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "maximum": 86400000.0,
+            "minimum": 1.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "fps": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 240.0,
+            "title": "Fps",
+            "type": "number"
+          },
+          "height": {
+            "maximum": 16384.0,
+            "minimum": 1.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "subtitles": {
+            "default": "",
+            "maxLength": 1000000,
+            "title": "Subtitles",
+            "type": "string"
+          },
+          "upload_id": {
+            "format": "uuid",
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "width": {
+            "maximum": 16384.0,
+            "minimum": 1.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "upload_id",
+          "project_id",
+          "composition_id",
+          "name",
+          "width",
+          "height",
+          "fps",
+          "duration_ms"
+        ],
+        "title": "FilmCreate",
+        "type": "object"
+      },
+      "FilmOut": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "composition_id": {
+            "title": "Composition Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "fps": {
+            "title": "Fps",
+            "type": "number"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mime": {
+            "title": "Mime",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "subtitles": {
+            "title": "Subtitles",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "composition_id",
+          "name",
+          "width",
+          "height",
+          "fps",
+          "duration_ms",
+          "subtitles",
+          "bytes",
+          "mime",
+          "round"
+        ],
+        "title": "FilmOut",
+        "type": "object"
+      },
       "FolderCreate": {
         "properties": {
           "name": {
@@ -2621,6 +3218,10 @@
       },
       "FormMessages": {
         "properties": {
+          "full": {
+            "title": "Full",
+            "type": "boolean"
+          },
           "keep_days": {
             "title": "Keep Days",
             "type": "integer"
@@ -2639,10 +3240,200 @@
         },
         "required": [
           "total",
+          "full",
           "keep_days",
           "messages"
         ],
         "title": "FormMessages",
+        "type": "object"
+      },
+      "FoundContent": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ],
+        "title": "FoundContent",
+        "type": "object"
+      },
+      "FoundDelivered": {
+        "properties": {
+          "client": {
+            "title": "Client",
+            "type": "string"
+          },
+          "delivery_id": {
+            "format": "uuid",
+            "title": "Delivery Id",
+            "type": "string"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "found": {
+            "items": {
+              "$ref": "#/components/schemas/FoundContent"
+            },
+            "title": "Found",
+            "type": "array"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "intended": {
+            "title": "Intended",
+            "type": "boolean"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "recipients": {
+            "items": {
+              "$ref": "#/components/schemas/SentTo"
+            },
+            "title": "Recipients",
+            "type": "array"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "current",
+                  "changed",
+                  "replaced"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery_id",
+          "title",
+          "sent_at",
+          "workspace_id",
+          "client",
+          "recipients",
+          "item_id",
+          "name",
+          "path",
+          "format",
+          "width",
+          "height",
+          "project_id",
+          "project_name",
+          "intended",
+          "state",
+          "found"
+        ],
+        "title": "FoundDelivered",
+        "type": "object"
+      },
+      "FoundDeliveredPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FoundDelivered"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "FoundDeliveredPage",
         "type": "object"
       },
       "FoundFile": {
@@ -2846,6 +3637,16 @@
             "maxLength": 64,
             "title": "Page Id",
             "type": "string"
+          },
+          "selected": {
+            "default": [],
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Selected",
+            "type": "array"
           },
           "tab_id": {
             "pattern": "^[A-Za-z0-9_-]{8,40}$",
@@ -3293,6 +4094,194 @@
         "title": "IssuedLink",
         "type": "object"
       },
+      "ItemFromUpload": {
+        "properties": {
+          "composition_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Id"
+          },
+          "export": {
+            "anyOf": [
+              {
+                "enum": [
+                  "png",
+                  "jpeg",
+                  "webp",
+                  "avif",
+                  "tiff",
+                  "bmp",
+                  "svg",
+                  "pdf",
+                  "print",
+                  "pptx",
+                  "contact",
+                  "icons",
+                  "email",
+                  "sprite",
+                  "website",
+                  "react",
+                  "tokens",
+                  "rune",
+                  "film",
+                  "film-gif",
+                  "film-sound",
+                  "lottie"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export"
+          },
+          "from_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Item Id"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Name",
+            "type": "string"
+          },
+          "page_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id"
+          },
+          "page_ids": {
+            "default": [],
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Page Ids",
+            "type": "array"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "renews_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renews Item Id"
+          },
+          "review_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale"
+          },
+          "upload_id": {
+            "format": "uuid",
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "upload_id"
+        ],
+        "title": "ItemFromUpload",
+        "type": "object"
+      },
       "ItemOut": {
         "properties": {
           "approval_status": {
@@ -3310,6 +4299,10 @@
             "title": "Bytes",
             "type": "integer"
           },
+          "carried": {
+            "title": "Carried",
+            "type": "boolean"
+          },
           "changes": {
             "items": {
               "$ref": "#/components/schemas/ContentChange"
@@ -3320,6 +4313,10 @@
           "format": {
             "title": "Format",
             "type": "string"
+          },
+          "has_preview": {
+            "title": "Has Preview",
+            "type": "boolean"
           },
           "height": {
             "anyOf": [
@@ -3340,6 +4337,13 @@
           "intended": {
             "title": "Intended",
             "type": "boolean"
+          },
+          "licences": {
+            "items": {
+              "$ref": "#/components/schemas/LicenceFinding"
+            },
+            "title": "Licences",
+            "type": "array"
           },
           "materials": {
             "anyOf": [
@@ -3382,6 +4386,18 @@
           "remakable": {
             "title": "Remakable",
             "type": "boolean"
+          },
+          "renews_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renews Id"
           },
           "review_id": {
             "anyOf": [
@@ -3444,7 +4460,11 @@
           "changes",
           "intended",
           "materials",
-          "remakable"
+          "renews_id",
+          "carried",
+          "remakable",
+          "has_preview",
+          "licences"
         ],
         "title": "ItemOut",
         "type": "object"
@@ -3944,6 +4964,67 @@
           "version"
         ],
         "title": "JobUpdate",
+        "type": "object"
+      },
+      "Legal": {
+        "description": "Where to read and ask. Empty: whoever runs this server has not said.",
+        "properties": {
+          "contact": {
+            "title": "Contact",
+            "type": "string"
+          },
+          "privacy": {
+            "title": "Privacy",
+            "type": "string"
+          },
+          "terms": {
+            "title": "Terms",
+            "type": "string"
+          }
+        },
+        "required": [
+          "privacy",
+          "terms",
+          "contact"
+        ],
+        "title": "Legal",
+        "type": "object"
+      },
+      "LicenceFinding": {
+        "description": "`ending`: within 30 days. As the credits in the design are now.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "ended",
+              "ending",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "until"
+        ],
+        "title": "LicenceFinding",
         "type": "object"
       },
       "LinkCreate": {
@@ -4477,6 +5558,17 @@
               }
             ],
             "title": "Source"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
           }
         },
         "required": [
@@ -4699,6 +5791,30 @@
         "title": "MfaVerifyIn",
         "type": "object"
       },
+      "MissingFile": {
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "name",
+          "path"
+        ],
+        "title": "MissingFile",
+        "type": "object"
+      },
       "NewerVersion": {
         "properties": {
           "id": {
@@ -4835,6 +5951,111 @@
           "items"
         ],
         "title": "NotificationPage",
+        "type": "object"
+      },
+      "ObjectChange": {
+        "description": "One element, page or film layer that differs between two versions.",
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "string"
+          },
+          "before": {
+            "title": "Before",
+            "type": "string"
+          },
+          "change": {
+            "enum": [
+              "changed",
+              "added",
+              "removed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "composition_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Id"
+          },
+          "end_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ms"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id"
+          },
+          "start_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms"
+          },
+          "what": {
+            "items": {
+              "type": "string"
+            },
+            "title": "What",
+            "type": "array"
+          }
+        },
+        "required": [
+          "page_id",
+          "composition_id",
+          "node_id",
+          "label",
+          "change",
+          "what",
+          "before",
+          "after"
+        ],
+        "title": "ObjectChange",
         "type": "object"
       },
       "OidcIn": {
@@ -5034,6 +6255,13 @@
             "title": "Industry",
             "type": "string"
           },
+          "privacy_url": {
+            "default": "",
+            "maxLength": 500,
+            "pattern": "^(https://[^\\s\\\"'<>]+)?$",
+            "title": "Privacy Url",
+            "type": "string"
+          },
           "timezone": {
             "default": "",
             "maxLength": 64,
@@ -5096,6 +6324,194 @@
         "title": "OrgUpdate",
         "type": "object"
       },
+      "Outdated": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OutdatedFile"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unchecked": {
+            "title": "Unchecked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "unchecked"
+        ],
+        "title": "Outdated",
+        "type": "object"
+      },
+      "OutdatedFile": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ContentChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "client": {
+            "title": "Client",
+            "type": "string"
+          },
+          "delivery_id": {
+            "format": "uuid",
+            "title": "Delivery Id",
+            "type": "string"
+          },
+          "draft_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "intended": {
+            "title": "Intended",
+            "type": "boolean"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "recipients": {
+            "items": {
+              "$ref": "#/components/schemas/SentTo"
+            },
+            "title": "Recipients",
+            "type": "array"
+          },
+          "remakable": {
+            "title": "Remakable",
+            "type": "boolean"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "current",
+                  "changed",
+                  "replaced"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery_id",
+          "title",
+          "sent_at",
+          "workspace_id",
+          "client",
+          "recipients",
+          "item_id",
+          "name",
+          "path",
+          "format",
+          "width",
+          "height",
+          "project_id",
+          "project_name",
+          "intended",
+          "state",
+          "changes",
+          "remakable",
+          "draft_id"
+        ],
+        "title": "OutdatedFile",
+        "type": "object"
+      },
       "PackageOut": {
         "properties": {
           "html": {
@@ -5123,11 +6539,19 @@
           "page_id": {
             "title": "Page Id",
             "type": "string"
+          },
+          "selected": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected",
+            "type": "array"
           }
         },
         "required": [
           "page_id",
-          "can_edit"
+          "can_edit",
+          "selected"
         ],
         "title": "PageHere",
         "type": "object"
@@ -5719,6 +7143,17 @@
             "title": "Revision",
             "type": "integer"
           },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
           "schema_version": {
             "title": "Schema Version",
             "type": "integer"
@@ -6096,6 +7531,10 @@
       },
       "PublishedVersion": {
         "properties": {
+          "before_repair": {
+            "title": "Before Repair",
+            "type": "boolean"
+          },
           "bytes": {
             "title": "Bytes",
             "type": "integer"
@@ -6123,7 +7562,8 @@
           "created_at",
           "created_by",
           "bytes",
-          "live"
+          "live",
+          "before_repair"
         ],
         "title": "PublishedVersion",
         "type": "object"
@@ -6231,6 +7671,18 @@
             "title": "Email",
             "type": "string"
           },
+          "invitation": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation"
+          },
           "password": {
             "maxLength": 128,
             "minLength": 10,
@@ -6243,6 +7695,78 @@
           "password"
         ],
         "title": "RegisterIn",
+        "type": "object"
+      },
+      "ReissueIn": {
+        "properties": {
+          "item_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Item Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item_ids"
+        ],
+        "title": "ReissueIn",
+        "type": "object"
+      },
+      "RelayIn": {
+        "additionalProperties": false,
+        "description": "In a body, never in the address of the request: addresses are logged, bodies are not.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "json",
+              "file"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "nasa",
+              "cleveland",
+              "ambientcg",
+              "polyhaven"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 2048,
+            "minLength": 9,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "url",
+          "kind"
+        ],
+        "title": "RelayIn",
+        "type": "object"
+      },
+      "RelaySources": {
+        "properties": {
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "RelaySources",
         "type": "object"
       },
       "RequestCreate": {
@@ -6620,7 +8144,15 @@
               "vector",
               "font",
               "document",
-              "other"
+              "other",
+              "video",
+              "audio",
+              "model",
+              "light",
+              "look",
+              "template",
+              "part",
+              "kit"
             ],
             "title": "Kind",
             "type": "string"
@@ -6648,6 +8180,17 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
           },
           "sha256": {
             "title": "Sha256",
@@ -6709,12 +8252,115 @@
           "bytes",
           "width",
           "height",
+          "seconds",
           "has_thumbnail",
           "created_at",
           "updated_at",
           "duplicate_of"
         ],
         "title": "ResourceCreated",
+        "type": "object"
+      },
+      "ResourceFromUpload": {
+        "description": "`tags` may also be a list here.",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "Description",
+            "type": "string"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "template",
+                  "part",
+                  "kit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "license": {
+            "default": "",
+            "maxLength": 200,
+            "title": "License",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 86400.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "source_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Source Url",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Tags",
+            "type": "array"
+          },
+          "upload_id": {
+            "format": "uuid",
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "required": [
+          "upload_id"
+        ],
+        "title": "ResourceFromUpload",
         "type": "object"
       },
       "ResourceOut": {
@@ -6777,7 +8423,15 @@
               "vector",
               "font",
               "document",
-              "other"
+              "other",
+              "video",
+              "audio",
+              "model",
+              "light",
+              "look",
+              "template",
+              "part",
+              "kit"
             ],
             "title": "Kind",
             "type": "string"
@@ -6805,6 +8459,17 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
           },
           "sha256": {
             "title": "Sha256",
@@ -6866,6 +8531,7 @@
           "bytes",
           "width",
           "height",
+          "seconds",
           "has_thumbnail",
           "created_at",
           "updated_at"
@@ -7019,6 +8685,15 @@
             "title": "External",
             "type": "array"
           },
+          "film_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Film Ids",
+            "type": "array"
+          },
           "job_id": {
             "anyOf": [
               {
@@ -7066,6 +8741,18 @@
             "minLength": 1,
             "title": "Title",
             "type": "string"
+          },
+          "view_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View Id"
           }
         },
         "required": [
@@ -7242,6 +8929,13 @@
             ],
             "title": "Due Date"
           },
+          "films": {
+            "items": {
+              "$ref": "#/components/schemas/FilmOut"
+            },
+            "title": "Films",
+            "type": "array"
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/DecisionOut"
@@ -7298,6 +8992,20 @@
             "title": "Round",
             "type": "integer"
           },
+          "shown_pages": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown Pages"
+          },
           "snapshot_id": {
             "format": "uuid",
             "title": "Snapshot Id",
@@ -7340,7 +9048,9 @@
           "created_at",
           "decided_at",
           "reviewers",
-          "history"
+          "history",
+          "films",
+          "shown_pages"
         ],
         "title": "ReviewDetail",
         "type": "object"
@@ -7613,6 +9323,17 @@
             "title": "Revision",
             "type": "integer"
           },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -7640,12 +9361,33 @@
             ],
             "title": "Due Date"
           },
+          "film_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Film Ids",
+            "type": "array"
+          },
           "link_expires_in_days": {
             "default": 14,
             "maximum": 365.0,
             "minimum": 1.0,
             "title": "Link Expires In Days",
             "type": "integer"
+          },
+          "view_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View Id"
           }
         },
         "title": "RoundCreate",
@@ -7774,6 +9516,117 @@
         "title": "SearchHit",
         "type": "object"
       },
+      "SecurityEntry": {
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "title": "Meta",
+            "type": "object"
+          },
+          "object_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
+          },
+          "object_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Name"
+          },
+          "object_type": {
+            "title": "Object Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "actor_id",
+          "object_type",
+          "object_id",
+          "meta",
+          "created_at"
+        ],
+        "title": "SecurityEntry",
+        "type": "object"
+      },
+      "SecurityPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SecurityPage",
+        "type": "object"
+      },
       "SendIn": {
         "properties": {
           "link_expires_in_days": {
@@ -7804,6 +9657,48 @@
           }
         },
         "title": "SendIn",
+        "type": "object"
+      },
+      "SendTogetherIn": {
+        "properties": {
+          "delivery_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Delivery Ids",
+            "type": "array"
+          },
+          "link_expires_in_days": {
+            "default": 30,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Link Expires In Days",
+            "type": "integer"
+          },
+          "old_links": {
+            "default": true,
+            "title": "Old Links",
+            "type": "boolean"
+          },
+          "override_reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Override Reason",
+            "type": "string"
+          },
+          "same_recipients": {
+            "default": true,
+            "title": "Same Recipients",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "delivery_ids"
+        ],
+        "title": "SendTogetherIn",
         "type": "object"
       },
       "SentOut": {
@@ -7989,6 +9884,18 @@
             "title": "Body",
             "type": "string"
           },
+          "composition_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Id"
+          },
           "email": {
             "anyOf": [
               {
@@ -8000,6 +9907,19 @@
               }
             ],
             "title": "Email"
+          },
+          "end_ms": {
+            "anyOf": [
+              {
+                "maximum": 86400000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ms"
           },
           "name": {
             "anyOf": [
@@ -8050,6 +9970,19 @@
             ],
             "title": "Parent Id"
           },
+          "start_ms": {
+            "anyOf": [
+              {
+                "maximum": 86400000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms"
+          },
           "x": {
             "anyOf": [
               {
@@ -8093,6 +10026,17 @@
             "title": "Body",
             "type": "string"
           },
+          "composition_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -8109,6 +10053,17 @@
               }
             ],
             "title": "Edited At"
+          },
+          "end_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ms"
           },
           "id": {
             "format": "uuid",
@@ -8157,6 +10112,17 @@
             "title": "Resolved",
             "type": "boolean"
           },
+          "start_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms"
+          },
           "verified": {
             "title": "Verified",
             "type": "boolean"
@@ -8191,6 +10157,9 @@
           "node_id",
           "x",
           "y",
+          "composition_id",
+          "start_ms",
+          "end_ms",
           "body",
           "author_name",
           "verified",
@@ -8343,6 +10312,27 @@
         "title": "SharedDocument",
         "type": "object"
       },
+      "SharedFont": {
+        "properties": {
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "weights": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Weights",
+            "type": "array"
+          }
+        },
+        "required": [
+          "family",
+          "weights"
+        ],
+        "title": "SharedFont",
+        "type": "object"
+      },
       "SharedItem": {
         "properties": {
           "approval_status": {
@@ -8356,6 +10346,10 @@
           "format": {
             "title": "Format",
             "type": "string"
+          },
+          "has_preview": {
+            "title": "Has Preview",
+            "type": "boolean"
           },
           "height": {
             "anyOf": [
@@ -8376,6 +10370,18 @@
           "path": {
             "title": "Path",
             "type": "string"
+          },
+          "renewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewed At"
           },
           "sha256": {
             "title": "Sha256",
@@ -8401,13 +10407,19 @@
           "height",
           "bytes",
           "sha256",
-          "approval_status"
+          "has_preview",
+          "approval_status",
+          "renewed_at"
         ],
         "title": "SharedItem",
         "type": "object"
       },
       "SharedOut": {
         "properties": {
+          "contact_email": {
+            "title": "Contact Email",
+            "type": "string"
+          },
           "delivery": {
             "anyOf": [
               {
@@ -8448,6 +10460,10 @@
             "title": "Permissions",
             "type": "array"
           },
+          "privacy_url": {
+            "title": "Privacy Url",
+            "type": "string"
+          },
           "recipient_name": {
             "title": "Recipient Name",
             "type": "string"
@@ -8473,9 +10489,93 @@
           "permissions",
           "expires_at",
           "recipient_name",
+          "contact_email",
+          "privacy_url",
           "show_platform_badge"
         ],
         "title": "SharedOut",
+        "type": "object"
+      },
+      "SharedPage": {
+        "properties": {
+          "css": {
+            "title": "Css",
+            "type": "string"
+          },
+          "dir": {
+            "enum": [
+              "",
+              "ltr",
+              "rtl"
+            ],
+            "title": "Dir",
+            "type": "string"
+          },
+          "fixed": {
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "fonts": {
+            "items": {
+              "$ref": "#/components/schemas/SharedFont"
+            },
+            "title": "Fonts",
+            "type": "array"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "html": {
+            "title": "Html",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "root": {
+            "title": "Root",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "width",
+          "height",
+          "fixed",
+          "dir",
+          "root",
+          "fonts",
+          "css",
+          "html"
+        ],
+        "title": "SharedPage",
+        "type": "object"
+      },
+      "SharedPages": {
+        "properties": {
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/SharedPage"
+            },
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pages"
+        ],
+        "title": "SharedPages",
         "type": "object"
       },
       "SharedReview": {
@@ -8491,6 +10591,13 @@
               }
             ],
             "title": "Due Date"
+          },
+          "films": {
+            "items": {
+              "$ref": "#/components/schemas/FilmOut"
+            },
+            "title": "Films",
+            "type": "array"
           },
           "project_name": {
             "title": "Project Name",
@@ -8521,9 +10628,57 @@
           "project_name",
           "round",
           "status",
-          "due_date"
+          "due_date",
+          "films"
         ],
         "title": "SharedReview",
+        "type": "object"
+      },
+      "SignInOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "network": {
+            "title": "Network",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent"
+          }
+        },
+        "required": [
+          "id",
+          "ok",
+          "method",
+          "user_agent",
+          "network",
+          "created_at"
+        ],
+        "title": "SignInOut",
         "type": "object"
       },
       "SignedUrl": {
@@ -8599,6 +10754,17 @@
       },
       "SnapshotOut": {
         "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -8652,6 +10818,17 @@
       },
       "SnapshotSummary": {
         "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -8700,6 +10877,17 @@
       "SourceOut": {
         "description": "The stored design a delivered file was made from, and how.",
         "properties": {
+          "composition_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Id"
+          },
           "document": {
             "additionalProperties": true,
             "title": "Document",
@@ -8710,10 +10898,25 @@
               "png",
               "jpeg",
               "webp",
+              "avif",
+              "tiff",
+              "bmp",
               "svg",
               "pdf",
+              "print",
+              "pptx",
+              "contact",
+              "icons",
+              "email",
+              "sprite",
               "website",
-              "react"
+              "react",
+              "tokens",
+              "rune",
+              "film",
+              "film-gif",
+              "film-sound",
+              "lottie"
             ],
             "title": "Export",
             "type": "string"
@@ -8744,10 +10947,21 @@
             ],
             "title": "Page Id"
           },
+          "page_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Page Ids",
+            "type": "array"
+          },
           "project_id": {
             "format": "uuid",
             "title": "Project Id",
             "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
           },
           "scale": {
             "title": "Scale",
@@ -8767,9 +10981,12 @@
         },
         "required": [
           "document",
+          "revision",
           "project_id",
           "export",
           "page_id",
+          "page_ids",
+          "composition_id",
           "scale",
           "name",
           "width",
@@ -8812,6 +11029,67 @@
           "files"
         ],
         "title": "StorageUsageOut",
+        "type": "object"
+      },
+      "TakeoutOut": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "bytes",
+          "created_at",
+          "finished_at",
+          "expires_at"
+        ],
+        "title": "TakeoutOut",
         "type": "object"
       },
       "TaskCreate": {
@@ -9161,6 +11439,43 @@
         "title": "TestOut",
         "type": "object"
       },
+      "TicketIn": {
+        "description": "The ticket the player has now. It goes on if it is still good.",
+        "properties": {
+          "ticket": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket"
+          }
+        },
+        "title": "TicketIn",
+        "type": "object"
+      },
+      "TicketOut": {
+        "properties": {
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "seconds"
+        ],
+        "title": "TicketOut",
+        "type": "object"
+      },
       "TokenIn": {
         "properties": {
           "token": {
@@ -9208,6 +11523,71 @@
           "to"
         ],
         "title": "TransitionIn",
+        "type": "object"
+      },
+      "UploadBegin": {
+        "properties": {
+          "bytes": {
+            "minimum": 1.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "bytes",
+          "sha256"
+        ],
+        "title": "UploadBegin",
+        "type": "object"
+      },
+      "UploadOut": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "part_bytes": {
+            "title": "Part Bytes",
+            "type": "integer"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          },
+          "received": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Received",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "part_bytes",
+          "parts",
+          "received",
+          "expires_at"
+        ],
+        "title": "UploadOut",
         "type": "object"
       },
       "UrlOut": {
@@ -10592,6 +12972,70 @@
           "items"
         ],
         "title": "V1WorkspaceList",
+        "type": "object"
+      },
+      "ViewAdded": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ViewAdded",
+        "type": "object"
+      },
+      "ViewCreate": {
+        "description": "`project_id` and its `revision` for a review about to be opened, or an open `review_id`.",
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "review_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "upload_id": {
+            "format": "uuid",
+            "title": "Upload Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "upload_id"
+        ],
+        "title": "ViewCreate",
         "type": "object"
       },
       "VisitRow": {
@@ -12548,6 +14992,62 @@
         ]
       }
     },
+    "/auth/sign-ins": {
+      "get": {
+        "description": "The last fifty tries at this account, failed ones included. Kept for 90 days.",
+        "operationId": "security_my_sign_ins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SignInOut"
+                  },
+                  "title": "Response Security My Sign Ins",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "My Sign Ins",
+        "tags": [
+          "security"
+        ]
+      }
+    },
     "/billing/webhook": {
       "post": {
         "description": "Called by the payment provider; the signature is the authentication.",
@@ -12626,6 +15126,369 @@
         ]
       }
     },
+    "/deleted": {
+      "get": {
+        "description": "Personal projects, or with `org_id` the projects and library items of an organisation.",
+        "operationId": "deleted_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "org_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "List Deleted",
+        "tags": [
+          "deleted"
+        ]
+      }
+    },
+    "/deleted/erase": {
+      "post": {
+        "description": "For good. Delivered files stay in the record of their delivery.",
+        "operationId": "deleted_erase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletedRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Erase Deleted",
+        "tags": [
+          "deleted"
+        ]
+      }
+    },
+    "/deleted/organisations": {
+      "get": {
+        "operationId": "deleted_list_organisations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeletedOrganisation"
+                  },
+                  "title": "Response Deleted List Organisations",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "List Deleted Organisations",
+        "tags": [
+          "deleted"
+        ]
+      }
+    },
+    "/deleted/organisations/{org_id}/erase": {
+      "post": {
+        "description": "With everything in it, files included. Cannot be undone.",
+        "operationId": "deleted_erase_organisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Erase Organisation",
+        "tags": [
+          "deleted"
+        ]
+      }
+    },
+    "/deleted/organisations/{org_id}/restore": {
+      "post": {
+        "operationId": "deleted_restore_organisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Restore Organisation",
+        "tags": [
+          "deleted"
+        ]
+      }
+    },
+    "/deleted/restore": {
+      "post": {
+        "operationId": "deleted_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletedRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Restore Deleted",
+        "tags": [
+          "deleted"
+        ]
+      }
+    },
     "/files/{key}": {
       "get": {
         "operationId": "files_download",
@@ -12682,6 +15545,23 @@
             "schema": {
               "title": "Sig",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Range",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range"
             }
           }
         ],
@@ -14388,6 +17268,70 @@
         ]
       }
     },
+    "/orgs/{org_id}/client-links": {
+      "get": {
+        "description": "How many links stop working when the organisation is deleted. For its owners.",
+        "operationId": "deleted_count_client_links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientLinks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Count Client Links",
+        "tags": [
+          "deleted"
+        ]
+      }
+    },
     "/orgs/{org_id}/clients": {
       "get": {
         "operationId": "clients_list",
@@ -15435,6 +18379,517 @@
         ]
       }
     },
+    "/orgs/{org_id}/deliveries/files": {
+      "get": {
+        "description": "Every file ever sent that fits all of what is given. `picture` is the hash of a picture\nused in it; `colour` also finds colours nobody could tell from it.",
+        "operationId": "deliveries_find_delivered",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "colour",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 9,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Colour"
+            }
+          },
+          {
+            "in": "query",
+            "name": "font",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Font"
+            }
+          },
+          {
+            "in": "query",
+            "name": "picture",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Picture"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recipient",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 320,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Recipient"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundDeliveredPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Find Delivered",
+        "tags": [
+          "deliveries"
+        ]
+      }
+    },
+    "/orgs/{org_id}/deliveries/outdated": {
+      "get": {
+        "description": "Sent files that show something their design no longer does.",
+        "operationId": "deliveries_outdated_files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outdated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Outdated Files",
+        "tags": [
+          "deliveries"
+        ]
+      }
+    },
+    "/orgs/{org_id}/deliveries/reissue": {
+      "post": {
+        "description": "One draft for each delivery the files were sent with. Upload each new file with\n`renews_item_id`; the other files are carried over.",
+        "operationId": "deliveries_reissue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReissueIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeliveryDetail"
+                  },
+                  "title": "Response Deliveries Reissue",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Reissue",
+        "tags": [
+          "deliveries"
+        ]
+      }
+    },
+    "/orgs/{org_id}/deliveries/send-together": {
+      "post": {
+        "description": "Several deliveries in one go: all of them are sent, or none.",
+        "operationId": "deliveries_send_together",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendTogetherIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SentOut"
+                  },
+                  "title": "Response Deliveries Send Together",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Send Together",
+        "tags": [
+          "deliveries"
+        ]
+      }
+    },
     "/orgs/{org_id}/deliveries/{delivery_id}": {
       "delete": {
         "operationId": "deliveries_delete_delivery",
@@ -15749,6 +19204,9 @@
             "multipart/form-data": {
               "schema": {
                 "properties": {
+                  "composition_id": {
+                    "type": "string"
+                  },
                   "export": {
                     "type": "string"
                   },
@@ -15768,10 +19226,19 @@
                   "page_id": {
                     "type": "string"
                   },
+                  "page_ids": {
+                    "type": "string"
+                  },
                   "project_id": {
                     "type": "string"
                   },
+                  "renews_item_id": {
+                    "type": "string"
+                  },
                   "review_id": {
+                    "type": "string"
+                  },
+                  "revision": {
                     "type": "string"
                   },
                   "scale": {
@@ -15833,6 +19300,90 @@
           }
         },
         "summary": "Add Item",
+        "tags": [
+          "deliveries"
+        ]
+      }
+    },
+    "/orgs/{org_id}/deliveries/{delivery_id}/items/from-upload": {
+      "post": {
+        "description": "For a film, a print file or any other file that arrived in pieces (`/uploads`).",
+        "operationId": "deliveries_add_item_from_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Delivery Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemFromUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Add Item From Upload",
         "tags": [
           "deliveries"
         ]
@@ -16076,8 +19627,179 @@
         ]
       }
     },
+    "/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}/preview": {
+      "get": {
+        "operationId": "deliveries_item_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Delivery Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Item Preview",
+        "tags": [
+          "deliveries"
+        ]
+      },
+      "put": {
+        "description": "A picture of a file the server cannot draw: a PDF, a film, slides.",
+        "operationId": "deliveries_set_item_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Delivery Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Set Item Preview",
+        "tags": [
+          "deliveries"
+        ]
+      }
+    },
     "/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}/source": {
       "get": {
+        "description": "With `today`, the design as it is now instead of as it was sent.",
         "operationId": "deliveries_item_source",
         "parameters": [
           {
@@ -16108,6 +19830,16 @@
               "format": "uuid",
               "title": "Item Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Today",
+              "type": "boolean"
             }
           }
         ],
@@ -16385,6 +20117,90 @@
           }
         },
         "summary": "Mark Ready",
+        "tags": [
+          "deliveries"
+        ]
+      }
+    },
+    "/orgs/{org_id}/deliveries/{delivery_id}/renewals/{item_id}": {
+      "delete": {
+        "description": "The new version goes without this file of the earlier one after all.",
+        "operationId": "deliveries_leave_out",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Delivery Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Leave Out",
         "tags": [
           "deliveries"
         ]
@@ -21861,7 +25677,15 @@
                     "vector",
                     "font",
                     "document",
-                    "other"
+                    "other",
+                    "video",
+                    "audio",
+                    "model",
+                    "light",
+                    "look",
+                    "template",
+                    "part",
+                    "kit"
                   ],
                   "type": "string"
                 },
@@ -22048,10 +25872,16 @@
                   "folder_id": {
                     "type": "string"
                   },
+                  "kind": {
+                    "type": "string"
+                  },
                   "license": {
                     "type": "string"
                   },
                   "name": {
+                    "type": "string"
+                  },
+                  "seconds": {
                     "type": "string"
                   },
                   "source_url": {
@@ -22183,6 +26013,80 @@
           }
         },
         "summary": "List Duplicates",
+        "tags": [
+          "resources"
+        ]
+      }
+    },
+    "/orgs/{org_id}/resources/from-upload": {
+      "post": {
+        "description": "For a file that arrived in pieces (`/uploads`).",
+        "operationId": "resources_create_from_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResourceFromUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Create From Upload",
         "tags": [
           "resources"
         ]
@@ -22545,6 +26449,99 @@
         ]
       }
     },
+    "/orgs/{org_id}/resources/{resource_id}/preview": {
+      "put": {
+        "description": "A picture of what only the Studio can draw: a film, a sound, a model, a template.",
+        "operationId": "resources_set_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Set Preview",
+        "tags": [
+          "resources"
+        ]
+      }
+    },
     "/orgs/{org_id}/resources/{resource_id}/thumbnail": {
       "get": {
         "operationId": "resources_thumbnail",
@@ -22902,6 +26899,222 @@
           }
         },
         "summary": "Create Review",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/orgs/{org_id}/reviews/films": {
+      "post": {
+        "description": "A rendered film for a review that is about to be opened (`film_ids`). Unused after two\ndays, it is removed.",
+        "operationId": "reviews_add_film",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilmCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmAdded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Add Film",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/orgs/{org_id}/reviews/views": {
+      "post": {
+        "description": "The pages a link shows, drawn by the Studio: a ZIP file with `view.json` and the files its\npages name. Unused after two days, it is removed.",
+        "operationId": "reviews_add_view",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewAdded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Add View",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/orgs/{org_id}/reviews/waiting": {
+      "get": {
+        "description": "Reviews whose links show nothing until their view is added: at most 50.",
+        "operationId": "reviews_waiting",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewOut"
+                  },
+                  "title": "Response Reviews Waiting",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Waiting Reviews",
         "tags": [
           "reviews"
         ]
@@ -23630,7 +27843,7 @@
     },
     "/orgs/{org_id}/reviews/{review_id}/earlier-comments": {
       "get": {
-        "description": "Comments of earlier rounds, and whether the parts they are on have changed since.",
+        "description": "Comments of earlier rounds, what changed about their parts since, and what else did.",
         "operationId": "reviews_earlier_comments",
         "parameters": [
           {
@@ -23659,11 +27872,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/EarlierComment"
-                  },
-                  "title": "Response Reviews Earlier Comments",
-                  "type": "array"
+                  "$ref": "#/components/schemas/EarlierOut"
                 }
               }
             },
@@ -23701,6 +27910,100 @@
           }
         },
         "summary": "Earlier Comments",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/orgs/{org_id}/reviews/{review_id}/films/{film_id}/ticket": {
+      "post": {
+        "description": "For playing a film of this round or of an earlier one, for 15 minutes; ask again in time.",
+        "operationId": "reviews_film_ticket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "film_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Film Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Film Ticket",
         "tags": [
           "reviews"
         ]
@@ -24057,6 +28360,117 @@
         ]
       }
     },
+    "/orgs/{org_id}/security-log": {
+      "get": {
+        "operationId": "security_read_log",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 40,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Read Security Log",
+        "tags": [
+          "security"
+        ]
+      }
+    },
     "/orgs/{org_id}/share-links/{link_id}": {
       "delete": {
         "operationId": "share links_revoke_link",
@@ -24247,6 +28661,272 @@
         "summary": "Storage Usage",
         "tags": [
           "organisations"
+        ]
+      }
+    },
+    "/orgs/{org_id}/takeouts": {
+      "get": {
+        "operationId": "deleted_list_takeouts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TakeoutOut"
+                  },
+                  "title": "Response Deleted List Takeouts",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "List Takeouts",
+        "tags": [
+          "deleted"
+        ]
+      },
+      "post": {
+        "description": "An archive of everything the organisation has here, made in the background.",
+        "operationId": "deleted_ask_for_takeout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Ask For Takeout",
+        "tags": [
+          "deleted"
+        ]
+      }
+    },
+    "/orgs/{org_id}/takeouts/{takeout_id}": {
+      "delete": {
+        "operationId": "deleted_remove_takeout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "takeout_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Takeout Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Remove Takeout",
+        "tags": [
+          "deleted"
+        ]
+      }
+    },
+    "/orgs/{org_id}/takeouts/{takeout_id}/file": {
+      "get": {
+        "operationId": "deleted_download_takeout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "takeout_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Takeout Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Download Takeout",
+        "tags": [
+          "deleted"
         ]
       }
     },
@@ -24759,6 +29439,311 @@
         "summary": "Remove Team Member",
         "tags": [
           "teams"
+        ]
+      }
+    },
+    "/orgs/{org_id}/uploads": {
+      "post": {
+        "description": "Then PUT each piece, and name the upload where the file is wanted.",
+        "operationId": "uploads_begin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadBegin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Begin Upload",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/orgs/{org_id}/uploads/{upload_id}": {
+      "delete": {
+        "operationId": "uploads_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Upload Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Cancel Upload",
+        "tags": [
+          "uploads"
+        ]
+      },
+      "get": {
+        "operationId": "uploads_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Upload Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Upload Status",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/orgs/{org_id}/uploads/{upload_id}/parts/{number}": {
+      "put": {
+        "operationId": "uploads_part",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Upload Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 99999,
+              "minimum": 0,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Upload Part",
+        "tags": [
+          "uploads"
         ]
       }
     },
@@ -26047,6 +31032,71 @@
         ]
       }
     },
+    "/play/{ticket}": {
+      "get": {
+        "description": "A part of the film, at most 4 MB at a time. Players ask for the next one themselves.",
+        "operationId": "play",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 20,
+              "title": "Ticket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Range",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Play",
+        "tags": [
+          "play"
+        ]
+      }
+    },
     "/projects": {
       "get": {
         "operationId": "projects_list",
@@ -26510,6 +31560,70 @@
         "summary": "Get Asset",
         "tags": [
           "assets"
+        ]
+      }
+    },
+    "/projects/{project_id}/client-links": {
+      "get": {
+        "description": "How many review links stop working when the project is deleted.",
+        "operationId": "deleted_count_review_links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientLinks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Count Review Links",
+        "tags": [
+          "deleted"
         ]
       }
     },
@@ -27003,7 +32117,7 @@
         ]
       },
       "post": {
-        "description": "`file` is the ZIP of a website export and `home` the name of its first page.",
+        "description": "`file` is the ZIP of a website export and `home` the name of its first page. `exporter` says\nwhich exporter made it; without it the site counts as made by an old one.",
         "operationId": "publishing_publish",
         "parameters": [
           {
@@ -27022,6 +32136,9 @@
             "multipart/form-data": {
               "schema": {
                 "properties": {
+                  "exporter": {
+                    "type": "string"
+                  },
                   "file": {
                     "format": "binary",
                     "type": "string"
@@ -27411,6 +32528,78 @@
         ]
       }
     },
+    "/projects/{project_id}/publication/versions/{number}": {
+      "delete": {
+        "operationId": "publishing_delete_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Delete Version",
+        "tags": [
+          "publishing"
+        ]
+      }
+    },
     "/projects/{project_id}/publication/versions/{number}/restore": {
       "post": {
         "operationId": "publishing_restore",
@@ -27781,6 +32970,114 @@
         ]
       }
     },
+    "/relay": {
+      "get": {
+        "description": "Which sources this server passes on.",
+        "operationId": "relay_sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelaySources"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Relay Sources",
+        "tags": [
+          "relay"
+        ]
+      },
+      "post": {
+        "operationId": "relay_fetch_through",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {},
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Fetch Through Relay",
+        "tags": [
+          "relay"
+        ]
+      }
+    },
     "/share/{token}": {
       "get": {
         "description": "`latest` shows the newest version of a delivery that was replaced.",
@@ -27928,77 +33225,6 @@
           }
         },
         "summary": "Download Archive",
-        "tags": [
-          "share"
-        ]
-      }
-    },
-    "/share/{token}/assets/{sha256}": {
-      "get": {
-        "operationId": "share_asset",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "token",
-            "required": true,
-            "schema": {
-              "title": "Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "sha256",
-            "required": true,
-            "schema": {
-              "title": "Sha256",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Share-Passcode",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 128,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Share-Passcode"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Validation error"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Rate limited"
-          }
-        },
-        "summary": "Asset",
         "tags": [
           "share"
         ]
@@ -28233,9 +33459,10 @@
         ]
       }
     },
-    "/share/{token}/document": {
+    "/share/{token}/earlier": {
       "get": {
-        "operationId": "share_document",
+        "description": "The recipient's own comments of earlier rounds, and what changed since.",
+        "operationId": "share_earlier",
         "parameters": [
           {
             "in": "path",
@@ -28269,7 +33496,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SharedDocument"
+                  "$ref": "#/components/schemas/EarlierOut"
                 }
               }
             },
@@ -28296,7 +33523,169 @@
             "description": "Rate limited"
           }
         },
-        "summary": "Document",
+        "summary": "Earlier",
+        "tags": [
+          "share"
+        ]
+      }
+    },
+    "/share/{token}/files/{name}": {
+      "get": {
+        "description": "A picture or font of those pages, by the name they use.",
+        "operationId": "share_page_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Share-Passcode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Share-Passcode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Page File",
+        "tags": [
+          "share"
+        ]
+      }
+    },
+    "/share/{token}/films/{film_id}/ticket": {
+      "post": {
+        "description": "For playing the film of this round, or of an earlier one the recipient was asked in.",
+        "operationId": "share_film_ticket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "film_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Film Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Share-Passcode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Share-Passcode"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Film Ticket",
         "tags": [
           "share"
         ]
@@ -28379,6 +33768,158 @@
           }
         },
         "summary": "Download Item",
+        "tags": [
+          "share"
+        ]
+      }
+    },
+    "/share/{token}/items/{item_id}/preview": {
+      "get": {
+        "operationId": "share_item_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "latest",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Latest",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Share-Passcode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Share-Passcode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Item Preview",
+        "tags": [
+          "share"
+        ]
+      }
+    },
+    "/share/{token}/pages": {
+      "get": {
+        "description": "The pages under review as they are to be seen. The project itself is never sent.",
+        "operationId": "share_pages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Share-Passcode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Share-Passcode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedPages"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Pages",
         "tags": [
           "share"
         ]
@@ -28469,6 +34010,167 @@
           }
         },
         "summary": "Receipt",
+        "tags": [
+          "share"
+        ]
+      }
+    },
+    "/share/{token}/rounds/{review_id}/files/{name}": {
+      "get": {
+        "operationId": "share_earlier_page_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Share-Passcode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Share-Passcode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Earlier Page File",
+        "tags": [
+          "share"
+        ]
+      }
+    },
+    "/share/{token}/rounds/{review_id}/pages": {
+      "get": {
+        "description": "The pages of an earlier round the recipient was asked in.",
+        "operationId": "share_earlier_pages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Share-Passcode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Share-Passcode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedPages"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Earlier Pages",
         "tags": [
           "share"
         ]

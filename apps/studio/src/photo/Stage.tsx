@@ -1,16 +1,17 @@
 /** The picture on the screen: drawn by the worker, with the marks of the tools above it. */
 import type { Sample } from "@rune/raster/settings";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTouchSurface } from "../touch/use-surface.ts";
 import { Marks } from "./Marks.tsx";
 import { Pointer, type Press } from "./pointer.ts";
 import { ShapeHandles } from "./ShapeHandles.tsx";
-import { usePhotoSession, useView } from "./session.ts";
+import { MAX_ZOOM, MIN_ZOOM, usePhotoSession, useView } from "./session.ts";
 import { isBrushTool } from "./tools.ts";
 
 const editable = (t: EventTarget | null) =>
   t instanceof HTMLElement && Boolean(t.closest("input, textarea, select, [contenteditable]"));
 
-export function Stage() {
+export function Stage({ undo, redo }: { undo(): void; redo(): void }) {
   const session = usePhotoSession();
   const box = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -100,6 +101,30 @@ export function Stage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: another tool ends what this one began
   useEffect(() => () => void pointer.cancel(), [pointer, tool]);
 
+  const held = useRef(session.view.getState().view);
+  useTouchSurface(box, {
+    view: {
+      start: () => {
+        held.current = session.view.getState().view;
+        setNear(null);
+      },
+      move: ({ k, from, at }) => {
+        const r = (box.current as HTMLDivElement).getBoundingClientRect();
+        const { zoom, x, y } = held.current;
+        const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * k));
+        session.setView({
+          zoom: next,
+          x: at.x - r.left - ((from.x - r.left - x) * next) / zoom,
+          y: at.y - r.top - ((from.y - r.top - y) * next) / zoom,
+        });
+      },
+    },
+    undo,
+    redo,
+    draws: () => isBrushTool(session.view.getState().tool),
+    grips: ".ph-handle",
+  });
+
   const press = (e: React.PointerEvent): Press => {
     const el = box.current as HTMLDivElement;
     const r = el.getBoundingClientRect();
@@ -161,6 +186,7 @@ export function Stage() {
 
 const CURSORS: Partial<Record<string, string>> = {
   move: "move",
+  text: "text",
   zoom: "zoom-in",
   transform: "default",
   crop: "default",

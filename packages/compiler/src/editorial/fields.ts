@@ -21,6 +21,26 @@ export interface Replacement {
 /** Answers with null for what is not a field; it then stays as typed. */
 export type Lookup = (name: string) => string | Replacement | null;
 
+/** What a text asks for, in the order it is written. */
+export const fieldsIn = (text: string): string[] =>
+  text.includes("{{") ? Array.from(text.matchAll(FIELD), (m) => m[1]!.trim()) : [];
+
+/** Finds the project's picture that a cell names: by file name, with or without its ending. */
+export function pictureFinder(doc: RuneDocument): (name: string) => string | undefined {
+  const named = new Map<string, string>();
+  const bare = (name: string) => name.replace(/\.[a-z0-9]{2,5}$/, "");
+  for (const asset of Object.values(doc.assets)) {
+    if (asset.kind !== "image") continue;
+    const name = asset.name.trim().toLowerCase();
+    named.set(name, asset.id);
+    named.set(bare(name), asset.id);
+  }
+  return (raw) => {
+    const file = raw.trim().toLowerCase().split(/[\\/]/).at(-1) ?? "";
+    return file ? (named.get(file) ?? named.get(bare(file))) : undefined;
+  };
+}
+
 /** Where each part of the text shown came from, as offsets into the text typed. */
 export interface OffsetMap {
   toRaw(at: number): number;
@@ -81,6 +101,49 @@ export function fillFields(
       },
     },
   };
+}
+
+const VALUE = /^(date|number|price):\s*(.+?)(?:\s*,\s*(short))?$/;
+
+/**
+ * `{{date: 2027-03-14}}`, `{{number: 1200.5}}` and `{{price: 1200 EUR}}` as they are written in the
+ * language of the design. The value may be the name of a column. A language with a currency of its
+ * own uses that one. Anything that is no date or number stays as typed.
+ */
+export function formatValue(
+  name: string,
+  lang: string,
+  currency: string | undefined,
+  column: (name: string) => string | null,
+): string | null {
+  const [, kind, typed = "", short] = VALUE.exec(name) ?? [];
+  if (!kind) return null;
+  const [, amount = typed, code] = (kind === "price" && /^(.*\S)\s+([A-Z]{3})$/.exec(typed)) || [];
+  const raw = (column(amount) ?? amount).trim();
+  try {
+    if (kind === "date") {
+      const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(raw) ?? [];
+      if (!y) return null;
+      const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+      if (date.getUTCDate() !== Number(d)) return null;
+      return new Intl.DateTimeFormat(lang, {
+        dateStyle: short ? "short" : "long",
+        timeZone: "UTC",
+      }).format(date);
+    }
+    if (!/^-?\d+(?:\.\d+)?$/.test(raw)) return null;
+    const value = Number(raw);
+    const money = kind === "price" && (currency ?? code);
+    if (!money) return new Intl.NumberFormat(lang, { maximumFractionDigits: 6 }).format(value);
+    return new Intl.NumberFormat(lang, {
+      style: "currency",
+      currency: money,
+      // Whole amounts are written without cents, as on a price list.
+      ...(Number.isInteger(value) && { minimumFractionDigits: 0 }),
+    }).format(value);
+  } catch {
+    return null; // a currency or language the browser does not know
+  }
 }
 
 export const noteOf = (name: string): string | null => NOTE.exec(name)?.[1]?.trim() || null;

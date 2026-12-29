@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     desc,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -23,6 +24,11 @@ class Project(Base):
     __table_args__ = (
         Index("ix_projects_owner_updated", "owner_id", desc("updated_at")),
         Index("ix_projects_org_updated", "org_id", desc("updated_at")),
+        Index(
+            "ix_projects_erase_after",
+            "erase_after",
+            postgresql_where=text("erase_after IS NOT NULL"),
+        ),
         CheckConstraint("(org_id IS NULL) = (workspace_id IS NULL)", name="org_workspace"),
     )
 
@@ -47,3 +53,4 @@ class Project(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    erase_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

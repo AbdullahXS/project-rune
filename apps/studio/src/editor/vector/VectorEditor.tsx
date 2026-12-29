@@ -59,6 +59,10 @@ import {
   Ungroup,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { hold } from "../../touch/state.ts";
+import { TouchBar } from "../../touch/TouchBar.tsx";
+import { useTouchSurface } from "../../touch/use-surface.ts";
+import { writtenKeys } from "../../ui/keys.ts";
 import { Button, IconButton } from "../../ui/primitives.tsx";
 import { assetOps } from "../canvas/shape-ops.ts";
 import { run } from "../commands.ts";
@@ -363,6 +367,33 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
     moved.current = true;
     setCamera({ zoom, x: p.x + (view.x - p.x) * k, y: p.y + (view.y - p.y) * k });
   };
+
+  const heldView = useRef(view);
+  useTouchSurface(stageRef, {
+    view: {
+      start: () => {
+        heldView.current = view;
+        moved.current = true;
+        setCursor(null);
+      },
+      move: ({ k, from, at }) => {
+        const was = heldView.current;
+        const r = svgRef.current!.getBoundingClientRect();
+        const zoom = Math.max(0.05, Math.min(was.zoom * k, 64));
+        const middle = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        setCamera({
+          zoom,
+          x: was.x + (from.x - middle.x) / was.zoom - (at.x - middle.x) / zoom,
+          y: was.y + (from.y - middle.y) / was.zoom - (at.y - middle.y) / zoom,
+        });
+      },
+    },
+    undo: () => store.getState().undo(),
+    redo: () => store.getState().redo(),
+    draws: () => tool === "pencil",
+    grips: "[data-handle], [data-point], .wt-knob",
+    points: "[data-point], .wt-knob",
+  });
 
   // Wheel must be a non-passive listener to keep the page from scrolling.
   const zoomRef = useRef(zoomBy);
@@ -712,7 +743,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
 
   const begin = (e: React.PointerEvent, next: Gesture) => {
     gesture.current = next;
-    svgRef.current?.setPointerCapture(e.pointerId);
+    if (svgRef.current) hold(svgRef.current, e.pointerId);
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -1552,7 +1583,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
           {SHORTCUTS.map(([keys, what]) => (
             <div key={keys}>
               <dt>
-                <kbd className="ve-kbd">{keys}</kbd>
+                <kbd className="ve-kbd">{writtenKeys(keys)}</kbd>
               </dt>
               <dd>{what}</dd>
             </div>
@@ -1834,6 +1865,7 @@ export default function VectorEditor({ assetId, onDone }: { assetId: string; onD
               </div>
             </div>
           ) : null}
+          <TouchBar />
         </div>
         <SidePanel
           lead={

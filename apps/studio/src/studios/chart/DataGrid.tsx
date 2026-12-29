@@ -2,6 +2,7 @@
 import { readCsv, readNumber } from "@rune/charts";
 import { CHART_LIMITS, type ChartTable } from "@rune/document";
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { numberKeys } from "../../touch/media.ts";
 
 /** Row and column of a cell; row -1 is the line of names, column 0 the names of the rows. */
 type Spot = { row: number; column: number };
@@ -92,7 +93,7 @@ function Cell({
     <input
       aria-label={label}
       data-cell={`${spot.row}:${spot.column}`}
-      inputMode={number ? "decimal" : "text"}
+      inputMode={number ? numberKeys(() => true) : "text"}
       value={text}
       maxLength={number ? 40 : 80}
       aria-invalid={number && text.trim() !== "" && readNumber(text) === null}

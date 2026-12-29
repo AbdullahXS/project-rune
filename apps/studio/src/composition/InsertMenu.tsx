@@ -300,10 +300,13 @@ function Picker({ kind, onClose }: { kind: Exclude<Picking, null>; onClose: () =
       const current = session.editor.getState().doc;
       const measured = await measurePage(current, pageId);
       const now = session.comp();
-      const { layers, dropped } = pageLayers(current, now, measured, measured.elements);
+      const { layers, dropped } = pageLayers(measured.doc, now, measured, measured.elements);
       if (!layers.length) throw new Error("This page has nothing to show.");
       const error = session.run(
-        [{ type: "layer.add", params: { compositionId: now.id, layers } }],
+        [
+          ...measured.added.map((asset) => ({ type: "asset.add" as const, params: { asset } })),
+          { type: "layer.add", params: { compositionId: now.id, layers } },
+        ],
         "Add page as layers",
       );
       if (error) return setProblem(error);

@@ -35,3 +35,4 @@ infrastructure/backups/
 
 # Built by apps/desktop/scripts/build-service.mjs
 apps/desktop/src-tauri/service/
+backend/.mypy_cache/

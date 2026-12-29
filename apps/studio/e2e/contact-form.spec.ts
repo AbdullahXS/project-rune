@@ -1,6 +1,6 @@
 /** A contact form looks in the editor as visitors will see it. */
 import { expect, test } from "./fixtures.ts";
-import { canvas, createProject } from "./helpers.ts";
+import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
 
 test("a new contact form stands ready: named, one field under the other, wide enough to write in", async ({
   page,
@@ -23,4 +23,24 @@ test("a new contact form stands ready: named, one field under the other, wide en
     expect(box.height).toBeGreaterThan(30);
   }
   await expect(page.getByText("Contact form", { exact: true }).first()).toBeVisible();
+});
+
+test("what is pasted on a form stands after it, and the project opens again", async ({ page }) => {
+  await createProject(page, "Contact");
+  await insertSection(page, PATTERNS.hero);
+  const words = canvas(page).locator("p").first();
+  const text = (await words.textContent()) ?? "";
+  await words.click();
+  await page.keyboard.press("Control+c");
+  await page.getByRole("menuitem", { name: "Insert", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Contact form" }).click();
+  const form = canvas(page).locator(".rfm");
+  await expect(form).toHaveCount(1);
+  await page.keyboard.press("Control+v");
+  const after = canvas(page).locator("[data-rune-id]:has(.rfm) + p, .rfm[data-rune-id] + p");
+  await expect(after).toHaveText(text);
+  await waitSaved(page);
+  await page.reload();
+  await expect(form).toHaveCount(1);
+  await expect(after).toHaveText(text);
 });

@@ -147,6 +147,66 @@ describe("canvas markup matches the compiler's renderer", () => {
     compare(doc, new Map([[image.id, "blob:photo"]]));
   });
 
+  it("slots, also where the component that fills them is filled itself", () => {
+    const base = createDocument({ name: "T", ids: sequentialIds() });
+    const parentId = base.pages[base.pageOrder[0]!]!.rootId;
+    const words = (id: string, text: string, fills?: string) => ({
+      id,
+      type: "text",
+      props: { text },
+      ...(fills && { fills }),
+    });
+    const frame = (id: string, ...children: object[]) => ({ id, type: "frame", children });
+    const copy = (id: string, componentId: string, ...children: object[]) => ({
+      id,
+      type: "instance",
+      props: { componentId },
+      children,
+    });
+    const slot = (setId: string, componentId: string, part: string) => [
+      { type: "componentSet.create", params: { setId, componentIds: [componentId] } },
+      {
+        type: "componentSet.addProperty",
+        params: { setId, name: "Content", kind: "slot", parts: [part] },
+      },
+    ];
+    const component = (nodeId: string, componentId: string) => ({
+      type: "component.create",
+      params: { nodeId, componentId, name: componentId },
+    });
+    const insert = (into: string, node: object) => ({
+      type: "node.insert",
+      params: { parentId: into, node },
+    });
+    const card = frame("n_card00001", frame("n_slot00001", words("n_usual0001", "Usual")));
+    const r = commit(
+      base,
+      [
+        insert(parentId, { id: "n_section01", type: "section", children: [card] }),
+        component("n_card00001", "c_card00001"),
+        ...slot("t_card00001", "c_card00001", "n_slot00001"),
+        insert("n_section01", {
+          ...frame(
+            "n_panel0001",
+            copy("n_incard001", "c_card00001", {
+              ...frame("n_inner0001", words("n_inwords01", "Panel")),
+              fills: "n_slot00001",
+            }),
+          ),
+        }),
+        component("n_panel0001", "c_panel0001"),
+        ...slot("t_panel0001", "c_panel0001", "n_inner0001"),
+        insert(
+          "n_section01",
+          copy("n_filled001", "c_panel0001", words("n_mine00001", "Mine", "n_inner0001")),
+        ),
+      ],
+      { actor: "user" },
+    );
+    if (!r.ok) throw new Error(r.error.message);
+    compare(r.doc);
+  });
+
   it("formatted ranges, typed lines and lists", () => {
     const ids = sequentialIds();
     const base = createDocument({ name: "T", ids });

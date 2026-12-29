@@ -4,6 +4,7 @@ import { createEndpoints } from "../api/endpoints.ts";
 import type { ApiError, ApiResult } from "../api/errors.ts";
 import { errorMessage } from "../api/messages.ts";
 import type { components } from "../api/schema";
+import { EXPORTER } from "./build.ts";
 
 export type Status = components["schemas"]["PublicationStatus"];
 export type Site = components["schemas"]["PublishedSite"];
@@ -40,6 +41,7 @@ export const publishing = {
     if (site.name) form.set("name", site.name);
     if (site.password) form.set("password", site.password);
     form.set("indexable", String(site.indexable));
+    form.set("exporter", String(EXPORTER));
     return upload(`/projects/${id}/publication`, form);
   },
   change: (id: string, body: Change): Promise<ApiResult<Status>> =>
@@ -48,6 +50,12 @@ export const publishing = {
   restore: (id: string, number: number): Promise<ApiResult<Status>> =>
     call(() =>
       client.POST(`${PATH}/versions/{number}/restore`, {
+        params: { path: { project_id: id, number } },
+      }),
+    ),
+  removeVersion: (id: string, number: number): Promise<ApiResult<Status>> =>
+    call(() =>
+      client.DELETE(`${PATH}/versions/{number}`, {
         params: { path: { project_id: id, number } },
       }),
     ),
@@ -86,6 +94,7 @@ const OWN = new Set([
   "reserved_name",
   "weak_password",
   "publication_blocked",
+  "version_on_show",
   "publishing_not_configured",
   "site_too_large",
   "unsafe_site",

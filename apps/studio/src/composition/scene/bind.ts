@@ -1,4 +1,5 @@
 import type { Composition, Layer, LayerOf, RuneDocument, Scene } from "@rune/document";
+import { sourceTime } from "@rune/motion";
 
 /**
  * Lets a scene layer be asked for its scene, so that objects, materials and lights are properties
@@ -47,7 +48,25 @@ export const sceneOf = (layer: Layer | undefined): Scene | undefined =>
 type SceneLayer = LayerOf<"scene">;
 const tidy = (t: number) => Math.round(t * 1e6) / 1e6;
 /** Time of the scene shown at composition time `t`, and back. */
-export const toSceneTime = ({ start, props }: SceneLayer, t: number) =>
-  tidy(props.offset + (t - start) * props.speed);
-export const fromSceneTime = ({ start, props }: SceneLayer, t: number) =>
-  tidy(start + (t - props.offset) / props.speed);
+export const toSceneTime = (layer: SceneLayer, t: number) => tidy(sourceTime(layer, t));
+/** Along a curve the first moment of the layer that shows it, or the one that comes nearest. */
+export function fromSceneTime(layer: SceneLayer, t: number): number {
+  const { start, end, props } = layer;
+  if (!props.time) return tidy(start + (t - props.offset) / props.speed);
+  const steps = 600;
+  const at = (i: number) => start + ((end - start) * i) / steps;
+  let best = start;
+  for (let i = 0; i <= steps; i++) {
+    const [a, b] = [sourceTime(layer, at(i)) - t, sourceTime(layer, at(i + 1)) - t];
+    if (Math.abs(a) < Math.abs(sourceTime(layer, best) - t)) best = at(i);
+    if (i === steps || a * b > 0) continue;
+    let [lo, hi] = [at(i), at(i + 1)];
+    for (let k = 0; k < 30; k++) {
+      const mid = (lo + hi) / 2;
+      if ((sourceTime(layer, mid) - t) * a > 0) lo = mid;
+      else hi = mid;
+    }
+    return tidy(a === 0 ? at(i) : hi);
+  }
+  return tidy(best);
+}

@@ -1,8 +1,12 @@
 import type { RuneDocument, VisualDNA } from "@rune/document";
+import { googleFamily } from "./font-axes.ts";
 import { safeCssUrl } from "./style-css.ts";
 
-/** One Google Fonts CSS2 URL covering every `source: "google"` font, or null when none. */
-export function googleFontsHref(dna: VisualDNA): string | null {
+/**
+ * One Google Fonts CSS2 URL covering every `source: "google"` font, or null when none. `axes` are
+ * those of `usedAxes`.
+ */
+export function googleFontsHref(dna: VisualDNA, axes = ""): string | null {
   const families = new Map<string, Set<number>>();
   for (const font of Object.values(dna.font)) {
     if (font.source !== "google") continue;
@@ -11,10 +15,9 @@ export function googleFontsHref(dna: VisualDNA): string | null {
     families.set(font.family, weights);
   }
   if (families.size === 0) return null;
-  const parts = [...families.keys()].sort().map((family) => {
-    const weights = [...(families.get(family) as Set<number>)].sort((a, b) => a - b);
-    return `family=${family.replaceAll(" ", "+")}:wght@${weights.join(";")}`;
-  });
+  const parts = [...families.keys()]
+    .sort()
+    .map((family) => googleFamily(family, [...(families.get(family) as Set<number>)], axes));
   return `https://fonts.googleapis.com/css2?${parts.join("&")}&display=swap`;
 }
 

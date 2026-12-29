@@ -145,7 +145,9 @@ function hierarchy(m: Measured): Finding {
   const sizes = texts.map((b) => b.text!.size).sort((a, b) => a - b);
   const levels: number[] = [];
   for (const s of sizes) if (!levels.length || s > levels.at(-1)! * 1.12) levels.push(s);
-  const ratio = sizes.at(-1)! / sizes[Math.floor(sizes.length / 2)]!;
+  // Of two texts neither is the middle one: they are held against each other.
+  const middle = sizes.length === 2 ? sizes[0]! : sizes[Math.floor(sizes.length / 2)]!;
+  const ratio = sizes.at(-1)! / middle;
   const contrast = clamp(0.3 + ((ratio - 1) / 0.8) * 0.7);
   const tidy = clamp(1 - Math.max(0, levels.length - 6) * 0.12);
   const headings = texts.filter((b) => b.node.type === "heading");

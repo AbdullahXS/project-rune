@@ -13,11 +13,16 @@
     "check:setup": "node scripts/check-setup.mjs",
     "build:service": "node scripts/build-service.mjs",
     "check:app": "node scripts/check-app.mjs",
+    "check:studios": "node scripts/check-studios.mjs",
+    "check:project-file": "node scripts/check-project-file.mjs",
+    "check:films": "node scripts/check-films.mjs",
     "check:packs": "node scripts/check-packs.mjs",
+    "check:models": "node scripts/check-models.mjs",
     "check:small-update": "node scripts/check-small-update.mjs",
     "check:update": "node scripts/check-update.mjs",
     "check:sign-in": "node scripts/check-sign-in.mjs",
-    "check:extensions": "node scripts/check-extension-frame.mjs"
+    "check:extensions": "node scripts/check-extension-frame.mjs",
+    "check:device": "node scripts/check-device.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

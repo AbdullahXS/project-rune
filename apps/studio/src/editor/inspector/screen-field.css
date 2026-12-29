@@ -1,0 +1,35 @@
+.sf {
+  flex: 1;
+  min-width: 0;
+}
+.sf-button {
+  justify-content: space-between;
+  width: 100%;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.sf-button > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.sf-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sf-value[data-placeholder] {
+  color: var(--text-muted);
+}
+.sf-list {
+  max-height: min(420px, 60vh);
+  overflow: auto;
+}
+.sf-screen {
+  padding-block: 4px;
+}
+.sf-list .menu-item[data-selected]:not([data-focused]) {
+  background: var(--accent-bg);
+}

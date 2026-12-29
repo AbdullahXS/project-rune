@@ -3,6 +3,7 @@ import { compose } from "@rune/compiler";
 import { flowOf, type RuneDocument } from "@rune/document";
 import { ArrowRight, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { shownDoc } from "../../store/editor-store.ts";
 import { elementRect, nodeElement } from "../canvas/dom.ts";
 import { type Rect, rectFromPoints } from "../geometry/rect.ts";
 import { pageOf } from "../quality/model.ts";
@@ -27,7 +28,7 @@ const spills = (el: HTMLElement, doc: RuneDocument, id: string) => {
 
 export function FlowLayer({ pageId, scale, frame }: LayerProps) {
   const store = useEditorStore();
-  const doc = useEditor((s) => s.doc);
+  const doc = useEditor(shownDoc);
   const selected = useEditor((s) => s.selected);
   const linking = useEditorial((s) => s.linking);
   const ports =
@@ -156,6 +157,10 @@ function Cover({
           const rect = rectFromPoints(start.current, p);
           setDraft(rect.w * scale > 6 && rect.h * scale > 6 ? rect : null);
         } else setTarget(under(p));
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        setDraft(null);
       }}
       onPointerUp={(e) => {
         if (!start.current) return;

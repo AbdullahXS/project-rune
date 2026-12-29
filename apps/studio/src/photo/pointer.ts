@@ -9,6 +9,7 @@ import {
 } from "@rune/raster/settings";
 import type { PhotoClient } from "./client.ts";
 import { gestureKey, type Session } from "./session.ts";
+import { paletteColour } from "./space.ts";
 import { isBrushTool, toolInfo } from "./tools.ts";
 
 export interface Press {
@@ -209,6 +210,9 @@ export class Pointer {
           cancel: () => this.draft(null),
         };
       }
+      case "text":
+        this.session.write(p.at);
+        return nothing;
       case "move":
         return this.moving(p);
       default:
@@ -234,7 +238,7 @@ export class Pointer {
         .call("colourAt", q.at.x, q.at.y)
         .then(([r = 0, g = 0, b = 0, a = 0]) => {
           if (!a) return;
-          const hex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+          const hex = paletteColour(this.now.photo?.space ?? "srgb", [r, g, b]);
           this.session.view.setState(p.alt ? { back: hex } : { front: hex });
         })
         .catch(() => {});

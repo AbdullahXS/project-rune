@@ -17,6 +17,7 @@ import {
 } from "../src/index.ts";
 import { apply, assets, HOSTILE, richDocument } from "./fixture.ts";
 import { interactiveDocument } from "./interactive-fixture.ts";
+import { slotDocument } from "./slots-fixture.ts";
 
 const template = (id: string) =>
   createFromTemplate(id, {
@@ -168,6 +169,7 @@ describe("exportReact", () => {
       template: exportReact(template("local-business")).files,
       formatted: exportReact(formatted, { assets }).files,
       interactive: exportReact(interactiveDocument()).files,
+      slots: exportReact(slotDocument()).files,
     });
   }, 120_000);
 });
@@ -177,7 +179,11 @@ describe("other exports", () => {
     const { css, json } = exportTokens(createDocument({ name: "t" }).dna);
     expect(css).toContain("--color-accent:#3D5AFE;");
     const tokens = JSON.parse(json);
-    expect(tokens.color.accent.$value).toBe("#3D5AFE");
+    expect(tokens.color.accent.$value).toEqual({
+      colorSpace: "srgb",
+      components: [0.2392, 0.3529, 0.9961],
+      hex: "#3d5afe",
+    });
     expect(tokens.space.md.$value).toEqual({ value: 16, unit: "px" });
     expect(tokens.text.h1.$value.fontFamily).toBe("{font.display}");
   });

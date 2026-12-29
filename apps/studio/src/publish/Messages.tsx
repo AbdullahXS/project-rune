@@ -65,6 +65,11 @@ export function Messages({
           ))}
         </select>
       </label>
+      {inbox.full ? (
+        <p className="field-error" role="status">
+          Full: new messages are refused until you delete some
+        </p>
+      ) : null}
       {inbox.total === 0 ? <p className="publish-muted">No messages</p> : null}
       <ul className="publish-messages" aria-label="Messages">
         {inbox.messages.map((m) => (

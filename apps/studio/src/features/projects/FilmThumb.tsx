@@ -1,11 +1,12 @@
 import type { RuneDocument } from "@rune/document";
 import { Clapperboard } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { storeBundled } from "../../create/pictures.ts";
 import { reportError } from "../../engine/errors.ts";
 import { useSeen } from "./use-seen.ts";
 
-/** A film as a still from the real engine, in the shape of its frame. */
-export function FilmThumb({ doc }: { doc: RuneDocument }) {
+/** A film as a still from the real engine, in the shape of its frame; `at` is the second to show. */
+export function FilmThumb({ doc, at }: { doc: RuneDocument; at?: number | undefined }) {
   const [ref, seen] = useSeen<HTMLSpanElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"waiting" | "drawn" | "failed">("waiting");
@@ -15,8 +16,9 @@ export function FilmThumb({ doc }: { doc: RuneDocument }) {
     if (!seen || !target) return;
     let live = true;
     const width = Math.max(160, target.clientWidth) * Math.min(2, window.devicePixelRatio || 1);
-    import("./film-stills.ts")
-      .then(({ drawStill }) => drawStill(doc, target, width, () => live))
+    storeBundled(doc)
+      .then(() => import("./film-stills.ts"))
+      .then(({ drawStill }) => drawStill(doc, target, width, () => live, at))
       .then(() => live && setState("drawn"))
       .catch((error) => {
         // Without a graphics card there is no still; the film itself says so when it opens.
@@ -26,7 +28,7 @@ export function FilmThumb({ doc }: { doc: RuneDocument }) {
     return () => {
       live = false;
     };
-  }, [seen, doc]);
+  }, [seen, doc, at]);
   if (!comp) return null;
   return (
     <span ref={ref} className="thumb" aria-hidden>

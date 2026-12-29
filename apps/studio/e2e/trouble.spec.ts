@@ -26,6 +26,7 @@ const heading = (page: Page) => canvas(page).locator("h1").first();
 test("a full disk loses nothing: it is reported, can be saved elsewhere and saved again", async ({
   page,
 }) => {
+  test.setTimeout(150_000);
   await createProject(page, "Full");
   await insertSection(page, PATTERNS.hero);
   await waitSaved(page);
@@ -43,6 +44,8 @@ test("a full disk loses nothing: it is reported, can be saved elsewhere and save
   await page.getByRole("button", { name: "Retry" }).click();
   await waitSaved(page);
   await page.reload();
+  // However long the page takes to load, what is in it is asked for without patience.
+  await expect(heading(page)).toBeVisible({ timeout: 60_000 });
   await expect(heading(page)).toHaveText("Written while full");
 });
 

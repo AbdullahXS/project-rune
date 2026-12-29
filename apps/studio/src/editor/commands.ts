@@ -1,4 +1,4 @@
-import { createId, type Operation, type RuneDocument } from "@rune/document";
+import { createId, type Operation, type RuneDocument, type RuneNode } from "@rune/document";
 import { reportError } from "../engine/errors.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { getBridge, type LayoutBox } from "./bridge.ts";
@@ -310,10 +310,15 @@ export function group(store: EditorStore): void {
   if (run(store, ops, "Group")) store.getState().select(groupId);
 }
 
+/** A frame with elements in it. A form or a table has none, and would only be deleted. */
+export function canUngroup(node: RuneNode | undefined): boolean {
+  return node?.type === "frame" && node.parentId !== null && node.children.length > 0;
+}
+
 export function ungroup(store: EditorStore): void {
   const { doc, selection } = store.getState();
   const frame = selection ? doc.nodes[selection] : undefined;
-  if (frame?.type !== "frame" || !frame.parentId) return;
+  if (!frame?.parentId || !canUngroup(frame)) return;
   const parent = doc.nodes[frame.parentId]!;
   const index = parent.children.indexOf(frame.id);
   const bridge = getBridge(store);

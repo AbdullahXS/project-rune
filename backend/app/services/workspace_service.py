@@ -10,7 +10,7 @@ from app.models import Client, Workspace, WorkspaceGrant
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import workspaces as workspace_repo
-from app.services import access
+from app.services import access, security_events
 from app.services.activity_service import notify, record_activity
 
 Seen = tuple[Workspace, str]  # workspace and the caller's level
@@ -106,6 +106,10 @@ async def set_grant(
     if member_id not in await org_repo.active_member_ids(session, org_id):
         raise access.not_found("Member not found")
     grant = await workspace_repo.get_grant(session, org_id, workspace_id, member_id)
+    await security_events.record(
+        session, org_id, user_id, "access.granted", "user", member_id,
+        {"workspace_id": str(workspace_id), "level": level},
+    )  # fmt: skip
     if grant is not None:
         return await repo.update(session, grant, {"level": level})
     grant = await repo.add(
@@ -136,6 +140,10 @@ async def remove_grant(
     if grant is None:
         raise access.not_found("Grant not found")
     await repo.delete(session, grant)
+    await security_events.record(
+        session, org_id, user_id, "access.removed", "user", member_id,
+        {"workspace_id": str(workspace_id)},
+    )  # fmt: skip
 
 
 async def client_refs(

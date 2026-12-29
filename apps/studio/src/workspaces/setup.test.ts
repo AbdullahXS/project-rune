@@ -1,6 +1,9 @@
 /** Each kind of work shows what it needs first, and nothing is out of reach. */
+
+import { BLOCKS } from "@rune/patterns/blocks";
 import { describe, expect, it } from "vitest";
-import { editorExtensions } from "../editor/extensions.ts";
+import { allPanels } from "../editor/extensions.ts";
+import { visibleEntries } from "../features/projects/new-project-state.ts";
 import { STOCK_KINDS } from "../stock/kinds.ts";
 import { WORKSPACES } from "./registry.ts";
 import { foldedSections, panelsFor, SETUPS, stockKindsFor } from "./setup.ts";
@@ -25,7 +28,7 @@ describe("set-up of the kinds of work", () => {
     expect(same((id) => SETUPS[id].find, ids)).toEqual([]);
   });
   it("offers every panel, its own first and the rest under More", () => {
-    const all = editorExtensions.panels;
+    const all = allPanels();
     for (const id of ids) {
       const { shown, more } = panelsFor(id, all);
       expect([...shown, ...more].map((p) => p.id).sort(), id).toEqual(all.map((p) => p.id).sort());
@@ -45,6 +48,13 @@ describe("set-up of the kinds of work", () => {
     expect(shows("code")).toEqual(["website", "app"]);
     expect(shows("sprites")).toEqual(["illustration"]);
   });
+  it("has at least twelve templates for each, and a full first tab in Insert", () => {
+    for (const id of ids) {
+      expect(visibleEntries(id, "", "").length, id).toBeGreaterThanOrEqual(12);
+      if (SETUPS[id].insert[0] !== "work") continue;
+      expect(BLOCKS.filter((b) => b.suits.includes(id)).length, id).toBeGreaterThanOrEqual(10);
+    }
+  });
   it("lists every kind of material, its own first", () => {
     for (const id of ids) {
       const { first, more } = stockKindsFor(id);
@@ -53,7 +63,7 @@ describe("set-up of the kinds of work", () => {
         STOCK_KINDS.map((k) => k.id).sort(),
       );
     }
-    expect(stockKindsFor("video").first[0]?.id).toBe("sounds");
+    expect(stockKindsFor("video").first[0]?.id).toBe("music");
     expect(stockKindsFor("three-d").first[0]?.id).toBe("scene");
   });
   it("folds what belongs to other work, and never what the work is about", () => {

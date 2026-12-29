@@ -68,6 +68,7 @@ export const SIZE_GROUPS: readonly SizeGroup[] = [
       size("x-post", "X post", 1600, 900),
       size("youtube", "YouTube thumbnail", 1280, 720),
       size("pinterest", "Pinterest pin", 1000, 1500),
+      size("store-phone", "App store, phone", 1290, 2796),
     ],
   },
   {

@@ -19,6 +19,7 @@ export const RULE_LABEL: Record<RuleId, string> = {
   "icon-button-name": "Icon button without a name",
   "placeholder-link": "Link goes nowhere yet",
   "broken-link": "Broken link",
+  "dead-end": "No way out",
   "page-title": "Page title",
   "duplicate-title": "Two pages share a title",
   "page-description": "Search description",

@@ -2,7 +2,13 @@ import { createDocument, type NodeSpec, sequentialIds } from "@rune/document";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEditorStore, type EditorStore } from "../store/editor-store.ts";
 import { moveAmongSiblings, moveNode } from "./commands.ts";
-import { computeMove, firstChild, selectableParent, siblingMove } from "./structure.ts";
+import {
+  computeMove,
+  firstChild,
+  placeInSlot,
+  selectableParent,
+  siblingMove,
+} from "./structure.ts";
 
 function setup(sections: NodeSpec[]) {
   const doc = createDocument({ name: "T", ids: sequentialIds() });
@@ -20,6 +26,79 @@ function setup(sections: NodeSpec[]) {
 }
 const kids = (store: EditorStore, id: string) => store.getState().doc.nodes[id]?.children ?? [];
 const txt = (text: string): NodeSpec => ({ type: "text", props: { text } });
+
+describe("slots of an instance", () => {
+  /** A card with a slot, a copy of it that fills the slot with two texts, and a text outside. */
+  function cards() {
+    const slot: NodeSpec = { type: "frame", id: "n_slot00001", children: [txt("usual")] };
+    const card: NodeSpec = { type: "frame", id: "n_card00001", children: [slot] };
+    const { store } = setup([
+      {
+        type: "section",
+        id: "n_section01",
+        children: [card, { ...txt("out"), id: "n_out000001" }],
+      },
+    ]);
+    const own = (id: string) => ({ ...txt(id), id, fills: "n_slot00001" });
+    const r = store.getState().dispatch(
+      [
+        {
+          type: "component.create",
+          params: {
+            nodeId: "n_card00001",
+            name: "Card",
+            componentId: "c_card00001",
+            instanceId: "n_copy00001",
+          },
+        },
+        {
+          type: "componentSet.create",
+          params: { setId: "t_card00001", componentIds: ["c_card00001"] },
+        },
+        {
+          type: "componentSet.addProperty",
+          params: { setId: "t_card00001", name: "Content", kind: "slot", parts: ["n_slot00001"] },
+        },
+        { type: "node.insert", params: { parentId: "n_copy00001", node: own("n_own000001") } },
+        { type: "node.insert", params: { parentId: "n_copy00001", node: own("n_own000002") } },
+      ],
+      { label: "card" },
+    );
+    if (!r.ok) throw new Error(r.error.message);
+    return store;
+  }
+
+  it("take what is dropped on the instance or beside an element in it", () => {
+    const store = cards();
+    const { doc } = store.getState();
+    const fills = "n_slot00001";
+    const into = { nodeId: "n_out000001", parentId: "n_copy00001", fills };
+    expect(computeMove(doc, "n_out000001", "n_own000002", "before")).toMatchObject({
+      params: { ...into, index: 1 },
+    });
+    const on = computeMove(doc, "n_out000001", "n_copy00001", "on");
+    expect(on).toMatchObject({ params: { ...into, index: 2 } });
+    if (!on.ok) return;
+    expect(moveNode(store, on.params)).toBe(true);
+    expect(store.getState().doc.nodes.n_out000001).toMatchObject({ fills });
+    // And out again.
+    const out = computeMove(store.getState().doc, "n_out000001", "n_copy00001", "after");
+    expect(out.ok && moveNode(store, out.params)).toBe(true);
+    expect(store.getState().doc.nodes.n_out000001?.fills).toBeUndefined();
+  });
+
+  it("take new things next to the selected element", () => {
+    const store = cards();
+    store.getState().select("n_own000001");
+    expect(placeInSlot(store.getState())).toEqual({
+      parentId: "n_copy00001",
+      index: 1,
+      fills: "n_slot00001",
+    });
+    store.getState().select("n_out000001");
+    expect(placeInSlot(store.getState())).toBeNull();
+  });
+});
 
 describe("computeMove", () => {
   // root > [A, B, C]; each section holds some text; B also holds a frame F with one text.

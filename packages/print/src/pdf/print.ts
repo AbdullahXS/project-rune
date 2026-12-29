@@ -1,11 +1,15 @@
 /**
  * A PDF for paper: every page is a drawing of its own that sheets then place, with trim and bleed
- * boxes, printer's marks and, when asked, four-colour inks. It does not claim PDF/X conformance.
+ * boxes, printer's marks and, when asked, four-colour inks. For the press it keeps to the rules of
+ * PDF/X-4 as far as we know them, but does not claim to: nobody outside has checked a file yet.
  */
 import { extendToBleed } from "./bleed.ts";
-import { Assembly, type Ink } from "./content.ts";
+import { Assembly, type Ink, pathData, type Spots } from "./content.ts";
+import { writeFacts } from "./facts.ts";
 import { impose, type Layout, type Sheet } from "./impose.ts";
 import type { FontProgram, Item, ScenePage } from "./scene.ts";
+import { goal, Structure } from "./structure.ts";
+import { trimPictures } from "./trim.ts";
 import { n, PdfWriter, pdfAscii, pdfText } from "./writer.ts";
 
 export interface Marks {
@@ -24,14 +28,22 @@ export interface PrintOptions {
   marks?: Marks;
   layout?: Layout;
   ink?: Ink | null;
+  /** Inks of their own. The colours of the pages name them. */
+  spots?: Spots | undefined;
   title?: string;
+  /** The language of the words, for those who hear them. */
+  lang?: string | undefined;
   metadata?: boolean;
+  /** When the file is made. */
+  date?: Date | undefined;
   /** A line for the slug, already set in a font: y is measured from its baseline at 0. */
   info?: ((sheet: number, of: number) => Item[]) | undefined;
 }
 
 /** Room that marks need outside the bleed, and how far from the cut they stay. */
 const MARK_ROOM = 24;
+/** Cosine and sine of the turns a copy on a sheet can have, to the right. */
+const QUARTERS = { 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] } as const;
 const MARK_LENGTH = 18;
 /** Readers stop at 200 inches; larger pages declare a larger unit instead. */
 const MAX_POINTS = 14_400;
@@ -117,6 +129,44 @@ function marks(
   return out.join("\n");
 }
 
+/** What the size of a sheet depends on. Of the inks it only matters whether there are any. */
+type Room = Omit<PrintOptions, "ink"> & { ink?: unknown };
+
+/** Points for each pixel, and the room that marks and notes take outside the bleed. */
+function roomOf({ ppi = 96, bleed = 0, slug = 0, marks = {}, ink }: Room) {
+  const anyMarks = Boolean(marks.crop || marks.registration || (marks.colourBars && ink));
+  return {
+    scale: 72 / ppi,
+    anyMarks,
+    margin: (anyMarks ? MARK_ROOM + Math.max(0, 3 - bleed) : 0) + slug,
+  };
+}
+
+/** The sheets a file will have, as they are asked for by whoever numbers them. */
+export function sheetsOf(
+  pages: readonly { width: number; height: number }[],
+  options: Room,
+): Sheet[] {
+  const { bleed = 0, layout = { type: "pages" } } = options;
+  const { scale, margin } = roomOf(options);
+  const first = pages[0];
+  if (!first) return [];
+  const size = (p: { width: number; height: number }) => ({
+    width: p.width * scale,
+    height: p.height * scale,
+  });
+  if (pages.every((p) => p.width === first.width && p.height === first.height)) {
+    return impose(pages.length, size(first), bleed, margin, layout);
+  }
+  if (layout.type !== "pages") {
+    throw new Error("Spreads, booklets and copies on a sheet need pages of one size.");
+  }
+  return pages.map((page, i) => {
+    const [alone] = impose(1, size(page), bleed, margin, layout) as [Sheet];
+    return { ...alone, placements: [{ ...alone.placements[0]!, page: i }] };
+  });
+}
+
 export function writePrintPdf(
   pages: readonly ScenePage[],
   fonts: ReadonlyMap<string, FontProgram>,
@@ -131,60 +181,88 @@ export function writePrintPdf(
     marks: set = {},
     layout = { type: "pages" },
     ink = null,
+    spots = {},
     title = "",
+    lang,
     metadata = true,
+    date = new Date(),
     info,
   } = options;
-  const scale = 72 / ppi;
-  const anyMarks = Boolean(set.crop || set.registration || (set.colourBars && ink));
-  const margin = Math.max(anyMarks ? MARK_ROOM + Math.max(0, 3 - bleed) : 0, 0) + slug;
+  const { scale, anyMarks, margin } = roomOf(options);
   const size = (p: ScenePage) => ({ width: p.width * scale, height: p.height * scale });
-  const same = pages.every((p) => p.width === first.width && p.height === first.height);
-  if (!same && layout.type !== "pages") {
-    throw new Error("Spreads, booklets and copies on a sheet need pages of one size.");
-  }
+  const sheets = sheetsOf(pages, options);
 
   const pdf = new PdfWriter();
   const catalog = pdf.reserve();
   const tree = pdf.reserve();
-  const assembly = new Assembly(pdf, ink, fonts);
+  const assembly = new Assembly(pdf, ink, fonts, spots);
 
+  // Pages that say what they mean are written straight into their sheet: one for each.
+  const structure =
+    layout.type === "pages" && !anyMarks && !info && pages.some((p) => p.tags)
+      ? new Structure(pdf)
+      : null;
   // Each page once, in its own pixel coordinates, bleed included.
-  const forms = pages.map((page) => {
+  const ready = (page: ScenePage) => {
     const extra = bleed / scale;
-    const items = extendToBleed(page.items, page.width, page.height, extra);
-    return assembly.form(
-      assembly.draw(items),
-      `${n(-extra)} ${n(-extra)} ${n(page.width + extra)} ${n(page.height + extra)}`,
-    );
-  });
-
-  const sheets = same
-    ? impose(pages.length, size(first), bleed, margin, layout)
-    : pages.map((page, i) => ({
-        ...impose(1, size(page), bleed, margin, layout)[0]!,
-        placements: [
-          { ...impose(1, size(page), bleed, margin, layout)[0]!.placements[0]!, page: i },
-        ],
-      }));
+    const items = trimPictures(extendToBleed(page.items, page.width, page.height, extra), {
+      x0: -extra,
+      y0: -extra,
+      x1: page.width + extra,
+      y1: page.height + extra,
+    });
+    return { items, extra };
+  };
+  const forms = structure
+    ? []
+    : pages.map((page) => {
+        const { items, extra } = ready(page);
+        return assembly.form(
+          assembly.draw(items),
+          `${n(-extra)} ${n(-extra)} ${n(page.width + extra)} ${n(page.height + extra)}`,
+        );
+      });
 
   const sheetIds = sheets.map(() => pdf.reserve());
   sheets.forEach((sheet, index) => {
     const content: string[] = [];
     const links: string[] = [];
+    let marked = "";
     const unit = Math.max(1, Math.max(sheet.width, sheet.height) / MAX_POINTS);
     for (const place of sheet.placements) {
       const page = pages[place.page]!;
       const { width, height } = size(page);
       const b = place.bleed;
+      if (layout.type === "placed") {
+        // Boxes that slide into one another are cut to their own outline, not to a rectangle.
+        const [cos, sin] = QUARTERS[place.turn ?? 0];
+        const s = scale;
+        const matrix = [cos * s, -sin * s, -sin * s, -cos * s, place.x, sheet.height - place.y];
+        content.push(
+          "q",
+          `${matrix.map(n).join(" ")} cm`,
+          ...(layout.clip ? [pathData(layout.clip), "W* n"] : []),
+          `/${forms[place.page]!.name} Do`,
+          "Q",
+        );
+        continue;
+      }
       content.push(
         "q",
         `${n(place.x - b.left)} ${n(place.y - b.bottom)} ${n(width + b.left + b.right)} ${n(height + b.top + b.bottom)} re W n`,
         `${n(scale)} 0 0 ${n(-scale)} ${n(place.x)} ${n(place.y + height)} cm`,
-        `/${forms[place.page]!.name} Do`,
-        "Q",
+        structure ? "" : `/${forms[place.page]!.name} Do`,
       );
-      for (const link of page.links ?? []) {
+      if (structure) {
+        marked = ` /StructParents ${structure.page(sheetIds[index]!, page)} /Tabs /S`;
+        assembly.structure = structure;
+        content.push(assembly.draw(ready(page).items));
+        assembly.structure = null;
+        structure.end();
+      }
+      content.push("Q");
+      // Nothing but the design itself may lie on a page for the press.
+      for (const link of ink ? [] : (page.links ?? [])) {
         const rect = [
           place.x + link.x * scale,
           place.y + height - (link.y + link.height) * scale,
@@ -197,8 +275,10 @@ export function writePrintPdf(
           if (target < 0) continue;
           action = `/Dest [${sheetIds[target]} 0 R /Fit]`;
         } else action = `/A << /S /URI /URI ${pdfAscii(link.to)} >>`;
+        const id = pdf.reserve();
+        const says = structure?.link(id, link.tag, link.label) ?? "";
         links.push(
-          `${pdf.add(`<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${rect.map((v) => n(v / unit)).join(" ")}] ${action} >>`)} 0 R`,
+          `${pdf.set(id, `<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${rect.map((v) => n(v / unit)).join(" ")}] ${action}${says} >>`)} 0 R`,
         );
       }
     }
@@ -219,7 +299,7 @@ export function writePrintPdf(
       unit > 1 ? `q ${n(1 / unit)} 0 0 ${n(1 / unit)} 0 0 cm\n${all}\nQ` : all,
     );
 
-    const boxes = sheet.placements.map((p) => {
+    const boxes = (layout.type === "placed" ? [] : sheet.placements).map((p) => {
       const s = size(pages[p.page]!);
       return [p.x, p.y, p.x + s.width, p.y + s.height] as const;
     });
@@ -235,21 +315,42 @@ export function writePrintPdf(
     const box = (values: number[]) => `[${values.map((v) => n(v / unit)).join(" ")}]`;
     pdf.set(
       sheetIds[index]!,
-      `<< /Type /Page /Parent ${tree} 0 R /MediaBox ${box([0, 0, sheet.width, sheet.height])} /TrimBox ${box(trimBox)} /BleedBox ${box(bleedBox)}${unit > 1 ? ` /UserUnit ${n(unit)}` : ""} /Resources ${assembly.resources} 0 R /Contents ${stream} 0 R${links.length ? ` /Annots [${links.join(" ")}]` : ""} >>`,
+      `<< /Type /Page /Parent ${tree} 0 R /MediaBox ${box([0, 0, sheet.width, sheet.height])} /TrimBox ${box(trimBox)} /BleedBox ${box(bleedBox)}${unit > 1 ? ` /UserUnit ${n(unit)}` : ""} /Resources ${assembly.resources} 0 R${ink ? " /Group << /S /Transparency /CS /DeviceCMYK >>" : ""} /Contents ${stream} 0 R${marked}${links.length ? ` /Annots [${links.join(" ")}]` : ""} >>`,
     );
   });
 
   assembly.finish();
+  const meaning = structure
+    ? structure.finish({
+        lang,
+        pages: sheets.map((sheet, i) => {
+          const page = pages[sheet.placements[0]!.page]!;
+          return { id: sheetIds[i]!, name: page.name };
+        }),
+        place: (id, x, y) => {
+          const sheet = sheets[sheetIds.indexOf(id)]!;
+          const [place] = sheet.placements;
+          const unit = Math.max(1, Math.max(sheet.width, sheet.height) / MAX_POINTS);
+          const top = place!.y + pages[place!.page]!.height * scale;
+          return goal(id, (place!.x + x * scale) / unit, (top - y * scale) / unit);
+        },
+      })
+    : lang
+      ? ` /Lang ${pdfAscii(lang)}`
+      : "";
+  // How the inks look on the paper they are meant for.
+  const intent = ink?.profile
+    ? ` /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (Custom) /Info ${pdfText(ink.name || "Printer profile")} /DestOutputProfile ${pdf.stream("/N 4 /Alternate /DeviceCMYK", ink.profile)} 0 R >>]`
+    : "";
+  const id = pdf.fingerprint();
+  const facts = metadata ? writeFacts(pdf, { title, lang, date, id }) : null;
   pdf.set(
     catalog,
-    `<< /Type /Catalog /Pages ${tree} 0 R /ViewerPreferences << /DisplayDocTitle true >> >>`,
+    `<< /Type /Catalog /Pages ${tree} 0 R /ViewerPreferences << /DisplayDocTitle true >>${meaning}${intent}${facts ? ` /Metadata ${facts.metadata} 0 R` : ""} >>`,
   );
   pdf.set(
     tree,
     `<< /Type /Pages /Count ${sheets.length} /Kids [${sheetIds.map((id) => `${id} 0 R`).join(" ")}] >>`,
   );
-  const details = metadata
-    ? pdf.add(`<< /Title ${pdfText(title)} /Producer (Rune) /Trapped /False >>`)
-    : null;
-  return pdf.finish(catalog, details);
+  return pdf.finish(catalog, facts?.info ?? null, id, ink ? "1.6" : "1.7");
 }

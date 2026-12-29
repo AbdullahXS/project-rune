@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { variableKind, variablesOf } from "../interactions.ts";
+import { actionsOf, mapRules, variableKind, variablesOf } from "../interactions.ts";
 import type { RuneDocument } from "../schema/document.ts";
 import {
   type Action,
@@ -26,13 +26,14 @@ import { variesElsewhere } from "./mode-ops.ts";
 
 /** Takes the actions for which `gone` holds off a node; a rule left with nothing goes too. */
 function dropActions(node: RuneNode, gone: (action: Action) => boolean): void {
-  const rules = plainCopy(node.interactions)?.click;
-  if (!rules?.some((rule) => rule.actions.some(gone))) return;
-  const left = rules.flatMap((rule) => {
-    const actions = rule.actions.filter((a) => !gone(a));
-    return actions.length > 0 || rule.actions.length === 0 ? [{ ...rule, actions }] : [];
-  });
-  if (left.length > 0) node.interactions = { click: left };
+  if (!node.interactions || !actionsOf(node).some(gone)) return;
+  const left = mapRules(plainCopy(node.interactions), (rules) =>
+    rules.flatMap((rule) => {
+      const actions = rule.actions.filter((a) => !gone(a));
+      return actions.length > 0 || rule.actions.length === 0 ? [{ ...rule, actions }] : [];
+    }),
+  );
+  if (left) node.interactions = left;
   else delete node.interactions;
 }
 
@@ -63,9 +64,7 @@ export function bringVariables(
     }
     const wanted = new Set([
       ...Object.keys(node.modes ?? {}),
-      ...(node.interactions?.click ?? []).flatMap((r) =>
-        r.actions.flatMap((a) => (a.do === "mode" ? a.groupId : [])),
-      ),
+      ...actionsOf(node).flatMap((a) => (a.do === "mode" ? a.groupId : [])),
     ]);
     for (const groupId of wanted) {
       const then = from.modeGroups?.[groupId];
@@ -108,13 +107,14 @@ export function bringVariables(
 export const nodeSetInteractions = defineOp({
   type: "node.setInteractions",
   summary:
-    "Set what happens when an element is clicked: rules with an optional condition on variables, and actions (go to a link, open, swap or close an overlay, set a variable, change a mode); null removes them.",
+    "Set what happens when an element is clicked, when the pointer comes over it, or some time after its screen appears: rules with an optional condition on variables, and actions (go to a link, open, swap or close an overlay, set a variable, change a mode); null removes them.",
   params: z.strictObject({ nodeId: NodeIdSchema, interactions: InteractionsSchema.nullable() }),
   actors: ALL_ACTORS,
   apply(draft, p, ctx) {
     const node = getNode(draft, p.nodeId);
     assertEditable(draft, node.id, ctx);
-    if (p.interactions?.click) node.interactions = structuredClone(p.interactions);
+    const next = p.interactions && mapRules(p.interactions, (rules) => rules);
+    if (next) node.interactions = structuredClone(next);
     else delete node.interactions;
     assertValidNode(draft, node);
   },

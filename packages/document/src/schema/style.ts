@@ -231,6 +231,12 @@ export const FontFeaturesSchema = z.strictObject({
   /** Stylistic sets 1 to 20. */
   sets: z.array(z.number().int().min(1).max(20)).min(1).max(20).optional(),
 });
+/** Axes of a variable font by their four letters, such as `wght`, `opsz` or `GRAD`. */
+export const FontAxesSchema = z
+  .record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{3}$/), z.number().min(-10000).max(10000))
+  .refine((axes) => Object.keys(axes).length <= 32, { message: "At most 32 axes" });
+export type FontAxes = z.infer<typeof FontAxesSchema>;
+
 export type FontFeatures = z.infer<typeof FontFeaturesSchema>;
 
 /**
@@ -293,6 +299,11 @@ export const StylePropsSchema = z
     left: LengthSchema,
     pin: PinSchema,
     zIndex: z.number().int().min(-100).max(1000),
+    /** Text beside this element runs around it, at this distance in pixels. */
+    flowAround: z.union([
+      z.strictObject({ distance: z.number().min(0).max(500) }),
+      z.literal("none"),
+    ]),
     overflow: z.enum(["visible", "hidden", "auto", "clip"]),
     // background
     backgroundColor: ColorValueSchema,
@@ -330,6 +341,7 @@ export const StylePropsSchema = z
     decorationOffset: z.number().min(-0.5).max(1),
     decorationColor: ColorValueSchema,
     fontFeatures: FontFeaturesSchema,
+    fontAxes: FontAxesSchema,
     /** Space between the lines a person ended with Enter, in em. */
     paragraphSpacing: z.number().min(0).max(5),
     /** Newspaper columns of one text; the distance between them is `columnGap`. */

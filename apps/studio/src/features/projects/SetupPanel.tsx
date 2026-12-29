@@ -3,12 +3,13 @@ import type { RuneDocument } from "@rune/document";
 import { getSize, SIZE_GROUPS, type SizePreset, UNITS, type Unit } from "@rune/patterns/sizes";
 import type { Theme } from "@rune/patterns/theme";
 import { PALETTES, TYPE_PAIRINGS } from "@rune/presets";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FRAME_RATES } from "../../composition/composition-commands.ts";
 import type { BrandKit } from "../../platform/index.ts";
 import { Segmented, TextField } from "../../ui/primitives.tsx";
 import { workspaceInfo } from "../../workspaces/registry.ts";
 import { setupOf } from "../../workspaces/setup.ts";
+import { useAssetUrls } from "../assets/asset-urls.ts";
 import { frameSize } from "./doc-html.ts";
 import { FilmThumb } from "./FilmThumb.tsx";
 import { FrameThumb } from "./FrameThumb.tsx";
@@ -27,6 +28,7 @@ import {
 } from "./new-project-state.ts";
 
 const FEW = 7;
+const NO_ASSETS: RuneDocument["assets"] = {};
 const PRINT = new Set(
   SIZE_GROUPS.filter((g) => g.id === "print" || g.id === "packaging").flatMap((g) =>
     g.presets.map((p) => p.id),
@@ -89,6 +91,9 @@ export function SetupPanel({
   theme: Theme;
   kits: readonly BrandKit[];
 }) {
+  // An own template brings pictures that are on this device.
+  const urls = useAssetUrls(preview?.assets ?? NO_ASSETS);
+  const assetUrl = useCallback((id: string) => urls.get(id), [urls]);
   const entry = entryOf(state);
   const size = sizeOf(state);
   const [shown, setShown] = useState(0);
@@ -122,9 +127,9 @@ export function SetupPanel({
     <section className="np-setup" aria-label="Preview and options">
       <div className="np-stage" data-testid="template-stage">
         {preview && filmShown ? (
-          <FilmThumb key={preview.id} doc={preview} />
+          <FilmThumb key={preview.id} doc={preview} at={entry?.still} />
         ) : preview && current ? (
-          <FrameThumb doc={preview} pageId={current} title="Template preview" />
+          <FrameThumb doc={preview} pageId={current} assetUrl={assetUrl} title="Template preview" />
         ) : null}
       </div>
       <p className="np-caption" aria-live="polite">
@@ -154,7 +159,9 @@ export function SetupPanel({
                   disabled={!on}
                   onClick={() => setShown(index)}
                 >
-                  {preview && pageId ? <FrameThumb doc={preview} pageId={pageId} /> : null}
+                  {preview && pageId ? (
+                    <FrameThumb doc={preview} pageId={pageId} assetUrl={assetUrl} />
+                  ) : null}
                 </button>
                 <label className="np-include">
                   <input

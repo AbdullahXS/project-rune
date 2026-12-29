@@ -2,12 +2,14 @@ import {
   commit,
   createLayer,
   type Layer,
+  type LayerOf,
   type Operation,
   type RuneDocument,
   sequentialIds,
   type VideoAsset,
 } from "@rune/document";
 import { describe, expect, it } from "vitest";
+import { setOp } from "../edits.ts";
 import { sample } from "../testing.ts";
 import {
   cameras,
@@ -15,6 +17,7 @@ import {
   cuts,
   cutTo,
   makeMulticam,
+  placeBySound,
   shiftCamera,
   soundFrom,
   zeroOf,
@@ -150,6 +153,61 @@ describe("cameras cut together", () => {
     inSync(f);
     f.run(soundFrom(f.comp(), 1).ops);
     expect(cameras(f.comp()).map((c) => Boolean(c.hidden))).toEqual([false, true, true]);
+  });
+
+  it("keeps a camera whose sound is switched off, and cuts as before", () => {
+    const f = made();
+    f.run(cutTo(f.comp(), 5, 1, false, f.makeId).ops);
+    f.run(cutTo(f.comp(), 15, 3, false, f.makeId).ops);
+    const before = plan(f);
+    const heard = cameras(f.comp()).find((c) => !c.hidden)?.id as string;
+    f.run([setOp(f.comp(), heard, "props.muted", true)]);
+    expect(cameras(f.comp()).map((c) => c.props.angle)).toEqual([1, 2, 3]);
+    expect(plan(f)).toEqual(before);
+    f.run(cutTo(f.comp(), 10, 2, false, f.makeId).ops);
+    expect(plan(f).slice(0, 4)).toEqual([
+      [2, 0, 5],
+      [1, 5, 10],
+      [2, 10, 15],
+      [3, 15, 21],
+    ]);
+    const source = f.comp().layers[heard];
+    expect([source?.start, source?.end]).toEqual([0, 30]);
+    // Its loudspeaker brings the sound back.
+    f.run(soundFrom(f.comp(), 2).ops);
+    expect((f.comp().layers[heard] as LayerOf<"video">).props.muted).toBeUndefined();
+  });
+
+  it("has one source for each camera, also when a clip of the cut is hidden or unmuted", () => {
+    const f = made();
+    const id = cuts(f.comp())[0]?.id as string;
+    f.run([setOp(f.comp(), id, "props.muted", undefined)]);
+    expect(cameras(f.comp()).map((c) => c.props.angle)).toEqual([1, 2, 3]);
+    expect(plan(f)).toEqual([[2, 0, 30]]);
+    f.run([setOp(f.comp(), id, "hidden", true)]);
+    expect(cameras(f.comp()).map((c) => c.props.angle)).toEqual([1, 2, 3]);
+    expect(plan(f)).toEqual([]);
+  });
+
+  it("takes the sound from the longest clip that has any", () => {
+    const f = film();
+    const [first, second] = f.ids as [string, string];
+    const doc = structuredClone(f.doc());
+    const silent = doc.assets[(f.comp().layers[second] as LayerOf<"video">).props.assetId];
+    if (silent?.kind === "video") silent.storage.hasAudio = false;
+    f.run(makeMulticam(doc, f.comp(), f.ids, [0, 0, 0], f.makeId).ops);
+    expect(cameras(f.comp()).map((c) => Boolean(c.hidden))).toEqual([false, true, true]);
+    expect(f.comp().layers[first]).toBeDefined();
+  });
+
+  it("lines up those that share a sound, and leaves a silent one where it lies", () => {
+    const f = film();
+    f.run([setOp(f.comp(), f.ids[1] as string, "props.offset", 1)]);
+    const clips = f.ids.map((id) => f.comp().layers[id] as LayerOf<"video">);
+    // Found against the last one; the first is silent.
+    expect(placeBySound(clips, [null, 2.5, 0])).toEqual([0, -1, -3.5]);
+    expect(placeBySound(clips, [1, 4, 0])).toEqual([0, 3, -1]);
+    expect(placeBySound(clips, [null, null, null])).toEqual([0, -1, 0]);
   });
 
   it("wants two clips at their own speed", () => {

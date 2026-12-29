@@ -7,8 +7,8 @@ import {
   drawChart,
   isBar,
   isRound,
-  readCsv,
   shapesOf,
+  sourceLine,
   suggestChart,
   tableOf,
 } from "@rune/charts";
@@ -26,8 +26,10 @@ import { svgUrl } from "../../create/svg.ts";
 import { run } from "../../editor/commands.ts";
 import { SliderField } from "../../editor/controls/index.tsx";
 import "../../editor/controls/controls.css";
+import { useTableFile } from "../../editor/editorial/SheetDialog.tsx";
 import { centrePlacement, insertNode } from "../../editor/insert.ts";
 import { useEditor, useEditorStore } from "../../editor/store-context.tsx";
+import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { Check, Choice, Notes, NumberInput, Pair, TextInput } from "../fields.tsx";
@@ -35,16 +37,18 @@ import { type Letters, loadLetters } from "../lettering.ts";
 import { takeAsked } from "../open.ts";
 import { DataGrid, lessColumn, lessRow, withColumn, withRow } from "./DataGrid.tsx";
 import {
+  changedCells,
   colourNames,
   freshChart,
   mended,
   projectLook,
   resolver,
   setColour,
+  sourceOf,
+  today,
   updateOps,
 } from "./model.ts";
 
-const MAX_FILE = 5 * 1024 * 1024;
 const LEGENDS = [
   ["top", "Above"],
   ["right", "Right"],
@@ -68,6 +72,12 @@ export default function ChartPanel({ onClose }: { onClose: () => void }) {
   const [letters, setLetters] = useState<Letters | null>(null);
   const [spot, setSpot] = useState({ row: 0, column: 1 });
   const [message, setMessage] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [typed, setTyped] = useState({
+    name: chart.source?.name ?? "",
+    url: chart.source?.url ?? "",
+    date: chart.source?.date ?? "",
+  });
   const set = (next: Partial<Chart>) => setChart((old) => ({ ...old, ...next }));
   /** An empty value takes the field away: absent means automatic. */
   const optional = <K extends keyof Chart>(key: K, value: Chart[K] | undefined | "") =>
@@ -79,7 +89,8 @@ export default function ChartPanel({ onClose }: { onClose: () => void }) {
   // Web typefaces come in parts, so the characters in use decide what is loaded.
   const characters = useMemo(() => {
     const { table, title, xTitle, yTitle, prefix, suffix } = chart;
-    const words = [table.columns, table.rows.map((r) => r.label), title, xTitle, yTitle];
+    const rows = table.rows.map((r) => r.label);
+    const words = [table.columns, rows, title, xTitle, yTitle, sourceLine(chart)];
     const text = `${words.flat().join("")}${prefix ?? ""}${suffix ?? ""}Other0123456789.,−%KMB…\u202F`;
     return [...new Set(text)].sort().join("");
   }, [chart]);
@@ -143,7 +154,15 @@ export default function ChartPanel({ onClose }: { onClose: () => void }) {
   );
   const round = isRound(chart);
   const bars = isBar(chart);
+  const file = useTableFile((cells) => {
+    const read = tableOf(cells);
+    if (!read) return setMessage(["The file holds no table."]);
+    setMessage(read.notes);
+    // A new table gets the chart that fits it; the kind stays one click away.
+    set({ table: read.table, ...(editing ? {} : suggestChart(read.table).set) });
+  });
   const notes = [
+    ...(file.problem ? [file.problem] : []),
     ...message,
     ...checkChart(shown, resolve),
     ...(letters && !letters.own
@@ -157,15 +176,35 @@ export default function ChartPanel({ onClose }: { onClose: () => void }) {
       : []),
   ];
 
-  const open = async () => {
-    const file = await getPlatform().files.open([".csv", ".tsv", ".txt", "text/csv", "text/plain"]);
-    if (!file) return;
-    if (file.size > MAX_FILE) return setMessage(["Choose a table smaller than 5 MB."]);
-    const read = tableOf(readCsv(await file.text()));
-    if (!read) return setMessage(["The file holds no table."]);
-    setMessage(read.notes);
-    // A new table gets the chart that fits it; the kind stays one click away.
-    set({ table: read.table, ...(editing ? {} : suggestChart(read.table).set) });
+  const typeSource = (change: Partial<typeof typed>) => {
+    const next = { ...typed, ...change };
+    setTyped(next);
+    optional("source", sourceOf(next).source);
+  };
+  /** Only ever on this button: a chart never changes by itself. */
+  const refresh = async () => {
+    const url = chart.source?.url;
+    if (!url) return;
+    setBusy(true);
+    setMessage([]);
+    try {
+      const { addressOf, tableFrom } = await import("../../stock/link/link.ts");
+      const read = tableOf(await tableFrom(addressOf(url)));
+      if (!read) return setMessage(["The address holds no table."]);
+      const changed = changedCells(chart.table, read.table);
+      set({ table: read.table });
+      typeSource({ date: today() });
+      setMessage([
+        ...read.notes,
+        changed
+          ? `${changed} ${changed === 1 ? "cell" : "cells"} changed.`
+          : "Nothing has changed.",
+      ]);
+    } catch (error) {
+      setMessage([reportError(error, "chart source").message]);
+    } finally {
+      setBusy(false);
+    }
   };
   const save = () =>
     getPlatform().files.save(
@@ -249,9 +288,40 @@ export default function ChartPanel({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
           <div className="st-row">
-            <Button onPress={() => void open()}>Open CSV</Button>
+            <Button onPress={() => void file.open()}>Open table</Button>
             <Button onPress={() => void save()}>Save CSV</Button>
           </div>
+          {file.dialog}
+          <h3>Source</h3>
+          <TextInput
+            label="Written under the chart"
+            value={typed.name}
+            onChange={(name) => typeSource({ name })}
+          />
+          <TextInput
+            label="Address of the table"
+            value={typed.url}
+            onChange={(url) => typeSource({ url })}
+          />
+          {sourceOf(typed).wrong ? (
+            <p className="field-error" role="alert">
+              Use an address that starts with https.
+            </p>
+          ) : null}
+          <label className="st-field">
+            <span className="st-label">Date of the numbers</span>
+            <input
+              className="input"
+              type="date"
+              value={typed.date}
+              onChange={(e) => typeSource({ date: e.target.value })}
+            />
+          </label>
+          {chart.source?.url ? (
+            <Button isDisabled={busy} onPress={() => void refresh()}>
+              {busy ? "Fetching" : "Get the numbers again"}
+            </Button>
+          ) : null}
         </section>
 
         <div className="st-stage">

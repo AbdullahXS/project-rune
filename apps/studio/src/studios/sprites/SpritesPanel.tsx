@@ -2,21 +2,26 @@
 import type { ImageAsset } from "@rune/document";
 import {
   animations,
+  blank,
   cut,
   describeSheet,
   type Frame,
   findSprites,
+  fromHex,
   gridCells,
   guessGrid,
   LIMITS,
+  limitTo,
+  PALETTES,
   type Pixels,
   readSheet,
   SHEET,
   type SheetOptions,
   type SheetStyle,
   takeFrames,
+  toHex,
 } from "@rune/sprites";
-import { ArrowDown, ArrowUp, Pause, Play, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Pause, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Sheet } from "../../create/CreatePanel.tsx";
 import { imageAsset } from "../../create/place.ts";
@@ -30,10 +35,13 @@ import { getPlatform } from "../../platform/index.ts";
 import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
 import { Check, Choice, Notes, NumberInput, Pair, TextInput } from "../fields.tsx";
 import { takeAsked } from "../open.ts";
+import { DrawSettings, type Palette } from "./DrawSettings.tsx";
+import { type Drawing, DrawView } from "./DrawView.tsx";
 import { FrameView } from "./FrameView.tsx";
 import { ACCEPT, framesFrom, pixelsOf } from "./files.ts";
 import { animationOps, MAX_LAYERS, sheetOf, sheetOps } from "./model.ts";
 import { type Made, makeAside } from "./sheet.ts";
+import { paintOn } from "./view.ts";
 import "./sprites.css";
 
 type Slicing = "grid" | "shapes" | "whole";
@@ -41,6 +49,12 @@ interface Uncut {
   name: string;
   pixels: Pixels;
 }
+interface Step {
+  frames: Frame[];
+  index: number;
+}
+const TOOL_KEYS = { b: "pencil", e: "eraser", g: "fill", i: "pick" } as const;
+const MOST_STEPS = 200;
 const SKIN = { before: 2, after: 1 };
 const bare = (name: string) => name.replace(/\.[a-z0-9]+$/i, "");
 
@@ -68,6 +82,20 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
   const [made, setMade] = useState<(Made & { url: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [drawOn, setDrawOn] = useState(false);
+  const [drawing, setDrawing] = useState<Drawing>({
+    tool: "pencil",
+    colour: fromHex("#111318"),
+    size: 1,
+    mirror: false,
+  });
+  const [palette, setPalette] = useState<Palette>({
+    id: "sixteen",
+    colours: PALETTES.find((p) => p.id === "sixteen")?.colours ?? [],
+    only: false,
+  });
+  /** Steps of drawing. Frames that stayed the same are shared, so they cost little. */
+  const [steps, setSteps] = useState<{ past: Step[]; future: Step[] }>({ past: [], future: [] });
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
 
@@ -219,6 +247,53 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(next);
   }, [playing, index, from, to, current]);
 
+  /** Every change made while drawing can be taken back. */
+  const step = (next: Frame[], at = index) => {
+    setSteps(({ past }) => ({
+      past: [...past, { frames, index }].slice(-MOST_STEPS),
+      future: [],
+    }));
+    setFrames(next);
+    setIndex(at);
+  };
+  const travel = (from: "past" | "future", to: "past" | "future") => {
+    const goal = steps[from].at(-1);
+    if (!goal) return null;
+    return () => {
+      setSteps({
+        ...steps,
+        [from]: steps[from].slice(0, -1),
+        [to]: [...steps[to], { frames, index }],
+      } as typeof steps);
+      setFrames(goal.frames);
+      setIndex(goal.index);
+    };
+  };
+  const undoStep = travel("past", "future");
+  const redoStep = travel("future", "past");
+  /** After the current one: empty, or the same again. */
+  const addFrame = (same: boolean) => {
+    if (frames.length >= LIMITS.frames) {
+      return setMessage(`A sheet can have ${LIMITS.frames} frames at most.`);
+    }
+    const from = current?.pixels ?? { width: cell.w, height: cell.h };
+    if (used + from.width * from.height > LIMITS.pixels) {
+      return setMessage("The frames are too large together.");
+    }
+    const base = animations([current?.name ?? "frame"])[0]?.name ?? "frame";
+    const names = new Set(frames.map((f) => f.name));
+    let n = frames.length + 1;
+    while (names.has(`${base} ${n}`)) n++;
+    const made: Frame = {
+      name: `${base} ${n}`,
+      duration: current?.duration ?? 100,
+      pixels: same && current ? current.pixels : blank(from.width, from.height),
+    };
+    const at = frames.length === 0 ? 0 : index + 1;
+    step([...frames.slice(0, at), made, ...frames.slice(at)], at);
+    setPlaying(false);
+    setShown("frames");
+  };
   const setFrame = (i: number, change: Partial<Frame>) =>
     setFrames(frames.map((f, k) => (k === i ? { ...f, ...change } : f)));
   const move = (by: 1 | -1) => {
@@ -226,12 +301,13 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
     const [f] = list.splice(index, 1);
     if (!f) return;
     list.splice(index + by, 0, f);
-    setFrames(list);
-    setIndex(index + by);
+    step(list, index + by);
   };
   const remove = () => {
-    setFrames(frames.filter((_, i) => i !== index));
-    setIndex(Math.max(0, Math.min(index, frames.length - 2)));
+    step(
+      frames.filter((_, i) => i !== index),
+      Math.max(0, Math.min(index, frames.length - 2)),
+    );
   };
 
   const file = name.replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "sprites";
@@ -305,7 +381,24 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
   const ready = made && !uncut && !busy;
   return (
     <Sheet title="Sprites" onClose={onClose}>
-      <div className="studio">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only listens to the keys of its fields */}
+      <div
+        className="studio"
+        onKeyDown={(e) => {
+          const typing = (e.target as HTMLElement).matches("input:not([type=radio]), textarea");
+          if (!drawOn || typing) return;
+          const key = e.key.toLowerCase();
+          if (e.ctrlKey || e.metaKey) {
+            const back = key === "z" && !e.shiftKey;
+            if (!back && key !== "y" && key !== "z") return;
+            (back ? undoStep : redoStep)?.();
+          } else if (!e.altKey && key in TOOL_KEYS) {
+            setDrawing({ ...drawing, tool: TOOL_KEYS[key as keyof typeof TOOL_KEYS] });
+          } else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
         <section className="st-side sp-side" aria-label="Frames">
           <input
             ref={input}
@@ -335,6 +428,32 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
             <p className="sp-hint">
               Frames as single pictures, a sheet to cut, or a sheet with its JSON file.
             </p>
+          ) : null}
+          {frames.length === 0 && !uncut ? (
+            <div className="st-side sp-new">
+              <h3>Or draw them</h3>
+              <Pair>
+                {(["w", "h"] as const).map((key) => (
+                  <NumberInput
+                    key={key}
+                    label={key === "w" ? "Width" : "Height"}
+                    unit="px"
+                    min={1}
+                    max={512}
+                    value={cell[key]}
+                    onChange={(v) => v !== undefined && setCell({ ...cell, [key]: Math.round(v) })}
+                  />
+                ))}
+              </Pair>
+              <Button
+                onPress={() => {
+                  addFrame(false);
+                  setDrawOn(true);
+                }}
+              >
+                <Pencil size={16} strokeWidth={1.5} aria-hidden /> New frame
+              </Button>
+            </div>
           ) : null}
           <ol className="sp-list" aria-label="Frames">
             {frames.map((f, i) => (
@@ -371,7 +490,7 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             <>
-              <div className="st-row">
+              <div className="st-row sp-view">
                 <Segmented
                   label="View"
                   value={shown}
@@ -391,10 +510,40 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
                     />
                     <Check label="Onion skin" value={skin} onChange={setSkin} />
                     <Check label="Pixel grid" value={grid} onChange={setGrid} />
+                    {current ? (
+                      <Button
+                        aria-pressed={drawOn}
+                        variant={drawOn ? "primary" : "default"}
+                        onPress={() => {
+                          setPlaying(false);
+                          setDrawOn(!drawOn);
+                        }}
+                      >
+                        <Pencil size={16} strokeWidth={1.5} aria-hidden />
+                        {drawOn ? "Done" : "Edit frame"}
+                      </Button>
+                    ) : null}
                   </>
                 ) : null}
               </div>
-              {shown === "frames" ? (
+              {shown === "frames" && drawOn && current && !playing ? (
+                <DrawView
+                  key={`${current.pixels.width}x${current.pixels.height}`}
+                  frames={frames}
+                  index={index}
+                  skin={skin ? SKIN : null}
+                  grid={grid}
+                  drawing={drawing}
+                  onDraw={(pixels) =>
+                    step(frames.map((f, i) => (i === index ? { ...f, pixels } : f)))
+                  }
+                  onPick={(colour) => {
+                    const known = palette.colours.includes(toHex(colour));
+                    if (!palette.only || known) setDrawing({ ...drawing, colour, tool: "pencil" });
+                  }}
+                  label={`Frame ${index + 1}, ${current.name}`}
+                />
+              ) : shown === "frames" ? (
                 <FrameView
                   frames={frames}
                   index={index}
@@ -465,7 +614,24 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
               </>
             ) : (
               <>
-                <TextInput label="Name" value={name} max={80} onChange={setName} />
+                {drawOn && current ? (
+                  <DrawSettings
+                    drawing={drawing}
+                    onChange={setDrawing}
+                    palette={palette}
+                    onPalette={setPalette}
+                    frames={frames}
+                    onMatch={() =>
+                      step(
+                        frames.map((f) => ({ ...f, pixels: limitTo(f.pixels, palette.colours) })),
+                      )
+                    }
+                    undo={undoStep}
+                    redo={redoStep}
+                  />
+                ) : (
+                  <TextInput label="Name" value={name} max={80} onChange={setName} />
+                )}
                 {current ? (
                   <>
                     <h3>Frame {index + 1}</h3>
@@ -495,6 +661,16 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
                         label="Later"
                         isDisabled={index >= frames.length - 1}
                         onPress={() => move(1)}
+                      />
+                      <IconButton
+                        icon={Plus}
+                        label="New empty frame"
+                        onPress={() => addFrame(false)}
+                      />
+                      <IconButton
+                        icon={Copy}
+                        label="Duplicate frame"
+                        onPress={() => addFrame(true)}
                       />
                       <IconButton icon={Trash2} label="Delete frame" onPress={remove} />
                       <Button
@@ -622,15 +798,7 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
 
 function Thumb({ pixels }: { pixels: Pixels }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const context = canvas.current?.getContext("2d");
-    if (!context || !canvas.current) return;
-    canvas.current.width = pixels.width;
-    canvas.current.height = pixels.height;
-    const image = context.createImageData(pixels.width, pixels.height);
-    image.data.set(pixels.data);
-    context.putImageData(image, 0, 0);
-  }, [pixels]);
+  useEffect(() => paintOn(canvas.current, pixels), [pixels]);
   return <canvas ref={canvas} aria-hidden />;
 }
 

@@ -1,4 +1,6 @@
 /** Scales and encodes a picture away from the interface, which a large photo would freeze. */
+import { pack } from "../../platform/web-canvas.ts";
+
 export interface EncodeJob {
   bitmap: ImageBitmap;
   width: number;
@@ -15,7 +17,7 @@ self.onmessage = async ({ data }: MessageEvent<EncodeJob>) => {
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(data.bitmap, 0, 0, data.width, data.height);
     data.bitmap.close();
-    self.postMessage(await canvas.convertToBlob({ type: data.type, quality: 0.9 }));
+    self.postMessage(await pack(canvas, data.type, 0.9, data.colorSpace));
   } catch {
     self.postMessage(null);
   }

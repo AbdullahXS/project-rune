@@ -2,8 +2,11 @@
 import type { FrameMaterial, Rgba } from "@rune/motion";
 import {
   Color,
+  DataTexture,
   DoubleSide,
   FrontSide,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   type Material,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -13,6 +16,7 @@ import {
 } from "three";
 import { patchFragment } from "./shader.ts";
 import { depthMaterial, type SharedUniforms } from "./shadows.ts";
+import type { Wash } from "./solids/wash.ts";
 
 export type Surface = "opaque" | "glass" | "blend";
 
@@ -39,6 +43,7 @@ const GLASS_SHADOW = 0.85;
 
 export class Materials {
   private readonly entries = new Map<string, Entry>();
+  private readonly washes = new Map<string, { texture: Texture; used: number }>();
   private frame = 0;
 
   private readonly shared: SharedUniforms;
@@ -55,6 +60,26 @@ export class Materials {
     }
     entry.used = this.frame;
     return entry;
+  }
+
+  /** The changing colours of a drawing as a texture. */
+  wash(wash: Wash): { key: string; texture: Texture } {
+    let kept = this.washes.get(wash.key);
+    if (!kept) {
+      const { width, height, data, u, v } = wash;
+      const texture = new DataTexture(data, width, height);
+      texture.colorSpace = SRGBColorSpace;
+      texture.magFilter = LinearFilter;
+      texture.minFilter = LinearMipmapLinearFilter;
+      texture.generateMipmaps = true;
+      texture.matrixAutoUpdate = false;
+      texture.matrix.set(...u, ...v, 0, 0, 1);
+      texture.needsUpdate = true;
+      kept = { texture, used: this.frame };
+      this.washes.set(wash.key, kept);
+    }
+    kept.used = this.frame;
+    return { key: wash.key, texture: kept.texture };
   }
 
   /** A material of the scene. `color` replaces its own; `opacity` multiplies it. */
@@ -179,6 +204,11 @@ export class Materials {
       entry.depth.dispose();
       this.entries.delete(key);
     }
+    for (const [key, { texture, used }] of this.washes) {
+      if (this.frame - used < 3) continue;
+      texture.dispose();
+      this.washes.delete(key);
+    }
     this.frame++;
   }
 
@@ -188,5 +218,7 @@ export class Materials {
       depth.dispose();
     }
     this.entries.clear();
+    for (const { texture } of this.washes.values()) texture.dispose();
+    this.washes.clear();
   }
 }

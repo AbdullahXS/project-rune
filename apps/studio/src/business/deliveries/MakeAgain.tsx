@@ -8,6 +8,8 @@ import { Button, Dialog } from "../../ui/primitives.tsx";
 import { keys, production } from "../query.ts";
 import { go } from "../route.ts";
 import { Notice } from "../ui.tsx";
+import { jobOfSource } from "./formats.ts";
+import { sendFile } from "./send.ts";
 
 export function MakeAgain({ org, delivery }: { org: Org; delivery: DeliveryDetail }) {
   const client = useQueryClient();
@@ -38,18 +40,15 @@ export function MakeAgain({ org, delivery }: { org: Org; delivery: DeliveryDetai
         if (!got.ok) throw new Error(errorMessage(got.error));
         const source = got.data;
         const doc = await withFiles(source.project_id, source.document);
-        const pageId = source.page_id ?? "";
-        const made = await renderFile(
-          doc,
-          { format: source.export, pageIds: pageId ? [pageId] : [], scales: [source.scale] },
-          { pageId, scale: source.scale },
+        const made = await renderFile(doc, jobOfSource(source));
+        const fields = { width: source.width, height: source.height, from_item_id: item.id };
+        const added = await sendFile(
+          org.id,
+          created.data.id,
+          made.file,
+          { name: source.name, ...fields },
+          made.preview,
         );
-        const added = await production.deliveries.addItem(org.id, created.data.id, made.file, {
-          name: source.name,
-          width: source.width,
-          height: source.height,
-          from_item_id: item.id,
-        });
         if (!added.ok) throw new Error(errorMessage(added.error));
       } catch (e) {
         failed.push(`${item.name}: ${e instanceof Error ? e.message : "couldn't be made"}`);

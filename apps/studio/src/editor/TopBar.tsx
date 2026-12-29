@@ -13,12 +13,12 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { Tooltip, TooltipTrigger } from "react-aria-components";
+import { useStore } from "zustand";
 import { navigate } from "../app/router.ts";
 import { Region } from "../engine/Region.tsx";
 import { useEnabled } from "../engine/settings.ts";
 import { AccountMenu } from "../features/auth/AccountMenu.tsx";
 import { useAuthDialog } from "../features/auth/auth-dialog-store.ts";
-import { exportProject } from "../features/project-files.ts";
 import { EditorSyncStatus } from "../features/sync/EditorSyncStatus.tsx";
 import { HelpHost } from "../help/HelpHost.tsx";
 import {
@@ -35,12 +35,13 @@ import { ArrangeMenu } from "../workspaces/ArrangeMenu.tsx";
 import { workspaceOf } from "../workspaces/registry.ts";
 import { panelsFor } from "../workspaces/setup.ts";
 import { WorkspaceSwitcher } from "../workspaces/WorkspaceSwitcher.tsx";
-import { editorExtensions } from "./extensions.ts";
+import { allPanels, editorExtensions } from "./extensions.ts";
 import { InsertPicker } from "./InsertPicker.tsx";
 import { MenuBar } from "./menubar/MenuBar.tsx";
 import { MoreMenu } from "./menubar/MoreMenu.tsx";
 import type { MenuHost } from "./menubar/menus.ts";
 import { useFold } from "./menubar/use-fold.ts";
+import { copyProblem, saveCopy } from "./project-keys.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
 import "./topbar.css";
 
@@ -74,7 +75,7 @@ export function TopBar() {
   const canUndo = useEditor(selectCanUndo);
   const canRedo = useEditor(selectCanRedo);
   const get = store.getState;
-  const panels = useEnabled(editorExtensions.panels);
+  const panels = useEnabled(allPanels()).filter((p) => !p.quiet);
   const workspace = useEditor((s) => workspaceOf(s.doc).id);
   const signedIn = useSession().status === "signedIn";
   const signIn = useAuthDialog((s) => s.show);
@@ -88,25 +89,13 @@ export function TopBar() {
   // The composition workspace brings its own insert, sizes and export.
   const composing = useEditor((s) => Boolean(s.compositionId));
   const vector = useEditor((s) => Boolean(s.vectorAssetId));
-  // A film takes material from Find; the other panels work on pages.
-  const offered = panelsFor(workspace, composing ? panels.filter((p) => p.id === "find") : panels);
+  const offered = panelsFor(workspace, composing ? panels.filter((p) => p.film) : panels);
   const pageTools = useEditor(
     (s) => !s.componentId && !s.compositionId && !s.doc.pages[s.activePageId]?.artboard,
   );
 
-  const [problem, setProblem] = useState<string | null>(null);
-  const exportRune = async () => {
-    setProblem(null);
-    try {
-      await get().flush();
-      const { missing } = await exportProject(get().doc);
-      if (missing > 0) {
-        setProblem(`Exported, but ${missing} image or font file(s) are not stored on this device.`);
-      }
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : "Export failed.");
-    }
-  };
+  const problem = useStore(copyProblem, (c) => c.text);
+  const exportRune = () => saveCopy(store);
 
   const bar = useRef<HTMLDivElement>(null);
   useFold(bar);
@@ -179,7 +168,7 @@ export function TopBar() {
               unsaved={saveState !== "saved"}
               flush={() => get().flush()}
             />
-            <PresenceStatus projectId={projectId} unsaved={saveState !== "saved"} />
+            <PresenceStatus projectId={projectId} />
           </div>
           <WorkspaceSwitcher />
         </div>
@@ -223,13 +212,15 @@ export function TopBar() {
             </span>
           ) : null}
           <div className="tb-group">
-            <IconButton
-              icon={Undo2}
-              label="Undo"
-              shortcut="Ctrl+Z"
-              isDisabled={!canUndo}
-              onPress={() => get().undo()}
-            />
+            <span className="tb-undo">
+              <IconButton
+                icon={Undo2}
+                label="Undo"
+                shortcut="Ctrl+Z"
+                isDisabled={!canUndo}
+                onPress={() => get().undo()}
+              />
+            </span>
             <div className="topbar-wide">
               <IconButton
                 icon={Redo2}
@@ -280,6 +271,7 @@ export function TopBar() {
                 <IconButton
                   icon={Download}
                   label="Export .rune"
+                  shortcut="Ctrl+Shift+S"
                   onPress={() => void exportRune()}
                 />
               </span>

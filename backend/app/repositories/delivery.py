@@ -1,6 +1,6 @@
 import uuid
 from collections.abc import Collection
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +13,7 @@ from app.models import (
     DeliveryEvent,
     DeliveryItem,
     Project,
+    ShareLink,
     Workspace,
 )
 
@@ -25,6 +26,28 @@ async def items(session: AsyncSession, delivery_id: uuid.UUID) -> list[tuple[Del
         .order_by(DeliveryItem.created_at, DeliveryItem.id)
     )
     return [(i, b) for i, b in (await session.execute(stmt)).all()]
+
+
+async def by_id(session: AsyncSession, delivery_id: uuid.UUID) -> Delivery | None:
+    return await session.get(Delivery, delivery_id)
+
+
+async def licences_due(session: AsyncSession, until: date, limit: int) -> list[DeliveryItem]:
+    """Files clients have, with a licence that ends by then and that nobody was told about."""
+    stmt = (
+        select(DeliveryItem)
+        .join(Delivery, Delivery.id == DeliveryItem.delivery_id)
+        .where(
+            Delivery.status == "sent",
+            DeliveryItem.licence_until <= until,
+            DeliveryItem.licence_told.is_distinct_from(DeliveryItem.licence_until),
+            DeliveryItem.replaced_by.is_(None),
+        )
+        .order_by(DeliveryItem.licence_until, DeliveryItem.id)
+        .limit(limit)
+        .with_for_update(of=DeliveryItem, skip_locked=True)
+    )
+    return list((await session.scalars(stmt)).all())
 
 
 async def events(session: AsyncSession, delivery_id: uuid.UUID) -> list[DeliveryEvent]:
@@ -132,3 +155,21 @@ async def contents(session: AsyncSession, item_ids: list[uuid.UUID]) -> dict[uui
         entry |= {"label": row.label, "text": row.text}
         out.setdefault(row.item_id, []).append(entry)
     return out
+
+
+async def still_reached(
+    session: AsyncSession, org_id: uuid.UUID, delivery_id: uuid.UUID
+) -> list[dict[str, str]]:
+    """Whoever was sent this delivery by email and was not shut out since."""
+    stmt = (
+        select(ShareLink.recipient_name, ShareLink.recipient_email)
+        .where(
+            ShareLink.org_id == org_id,
+            ShareLink.delivery_id == delivery_id,
+            ShareLink.recipient_email != "",
+            ShareLink.revoked_at.is_(None),
+        )
+        .order_by(ShareLink.created_at, ShareLink.id)
+    )
+    people = {email: name for name, email in (await session.execute(stmt)).all()}
+    return [{"name": name, "email": email} for email, name in people.items()]

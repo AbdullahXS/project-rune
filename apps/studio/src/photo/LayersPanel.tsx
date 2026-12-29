@@ -8,8 +8,10 @@ import {
   EyeOff,
   Folder,
   FolderPlus,
+  Layers,
   Plus,
   Trash2,
+  Type,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { IconAction, PanelSection } from "../editor/controls/index.tsx";
@@ -176,7 +178,8 @@ export function LayersPanel() {
                 aria-expanded={l.kind === "group" ? !closed.has(l.id) : undefined}
                 onClick={() => client.send("choose", l.id, "pixels")}
                 onDoubleClick={() => {
-                  if (l.kind !== "group") setNaming(l.id);
+                  if (l.nested) void session.attempt(client.job("enter", l.id));
+                  else if (l.kind !== "group") setNaming(l.id);
                   else {
                     const next = new Set(closed);
                     if (!next.delete(l.id)) next.add(l.id);
@@ -204,6 +207,11 @@ export function LayersPanel() {
                   )}
                 </span>
                 {naming === l.id ? null : <span className="ph-layer-name">{l.name}</span>}
+                {l.words ? (
+                  <Type size={12} strokeWidth={1.5} aria-label="Text" />
+                ) : l.nested ? (
+                  <Layers size={12} strokeWidth={1.5} aria-label="Has a picture inside" />
+                ) : null}
                 {l.filters?.some((f) => f.on) ? (
                   <Blend size={12} strokeWidth={1.5} aria-label="Has filters" />
                 ) : null}

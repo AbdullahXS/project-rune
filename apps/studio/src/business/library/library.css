@@ -1,0 +1,88 @@
+/* What the shared library adds to business.css: selecting, tags and the picker. */
+.lib-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lib-tools > input {
+  flex: 1 1 200px;
+}
+.lib-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lib-tags button {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.lib-tags button:hover {
+  background: var(--bg-hover);
+}
+.lib-tags button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.lib-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--border);
+}
+.lib-bar > span {
+  margin-right: auto;
+}
+.bz-file {
+  position: relative;
+}
+.bz-file-name svg {
+  margin-left: 4px;
+  color: var(--text-muted);
+  vertical-align: -1px;
+}
+.lib-check {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  left: 10px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 5px;
+  background: var(--bg-raised);
+  color: transparent;
+  opacity: 0;
+}
+.bz-file:is([data-hovered], [data-focus-visible], [data-selected]) .lib-check,
+.bz-files:has([data-selected]) .lib-check {
+  opacity: 1;
+}
+.lib-check[data-selected] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text, #fff);
+}
+.bz-files[data-view="list"] .bz-file:has(.lib-check) {
+  padding-left: 32px;
+}
+.bz-files[data-view="list"] .lib-check {
+  top: 50%;
+  left: 6px;
+  translate: 0 -50%;
+}
+@media (pointer: coarse) {
+  .lib-check {
+    opacity: 1;
+  }
+}

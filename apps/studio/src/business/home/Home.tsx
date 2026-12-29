@@ -16,6 +16,7 @@ import {
 import { href } from "../route.ts";
 import { Empty, Load, Page, Section } from "../ui.tsx";
 import { ActivityList } from "./activity.tsx";
+import { OutOfDate } from "./OutOfDate.tsx";
 import { Setup } from "./Setup.tsx";
 import { Work } from "./Work.tsx";
 
@@ -107,6 +108,7 @@ export default function Home({ org, id }: SectionProps) {
             </ul>
           </Section>
         ) : null}
+        <OutOfDate org={org} />
         <Work org={org} />
         <Section title="Recent projects">
           <Load query={projects}>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Added to the manifest of the app when it is built. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Recording a voice in a composition. Android asks the person at that moment. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+</manifest>

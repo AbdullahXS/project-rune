@@ -27,6 +27,7 @@ from app.api.routes import (
     clients,
     collections,
     commercial,
+    deleted,
     deliveries,
     extensions,
     folders,
@@ -41,20 +42,24 @@ from app.api.routes import (
     mfa,
     org_projects,
     organisations,
+    play,
     presets,
     procedures,
     projects,
     publications,
+    relay,
     requests,
     resources,
     reviews,
     search,
+    security,
     share,
     share_links,
     signed_files,
     snapshots,
     sso,
     teams,
+    uploads,
     webhooks,
     workspaces,
 )
@@ -68,6 +73,7 @@ from app.core.openapi import AUTHED_ERRORS, COMMON_ERRORS, unique_id
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import CSRF_HEADER
 from app.db.session import create_engine, create_rate_engine, create_session_factory
+from app.services import upload_service
 from app.services.live import Hub
 from app.storage import create_storage
 
@@ -77,8 +83,9 @@ _UPLOAD_PATH_RE = re.compile(
     r"^/(projects/[^/]+/(assets|publication)|orgs/[^/]+/(resources|requests/[^/]+/attachments"
     r"|deliveries/[^/]+/items)|v1/resources)$"
 )
-# A share token is a credential: it must never reach the logs.
-_SHARE_TOKEN_RE = re.compile(r"^/share/[^/]+")
+_PART_PATH_RE = re.compile(r"^/orgs/[^/]+/uploads/[^/]+/parts/\d{1,5}$")
+# A share token and a play ticket are credentials: they must never reach the logs.
+_SECRET_PATH_RE = re.compile(r"^/(share|play)/[^/]+")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -121,6 +128,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def body_limit(method: str, path: str) -> int:
         if method == "POST" and _UPLOAD_PATH_RE.match(path):
             return settings.max_upload_bytes + MULTIPART_OVERHEAD
+        if method == "PUT" and _PART_PATH_RE.match(path):
+            return upload_service.PART_BYTES
         return settings.max_document_bytes + 1_048_576
 
     @app.middleware("http")
@@ -132,8 +141,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(request_id=request_id)
         start = time.perf_counter()
-        shared = request.url.path.startswith("/share/")
-        safe_path = _SHARE_TOKEN_RE.sub("/share/[token]", request.url.path)
+        shared = request.url.path.startswith(("/share/", "/play/"))
+        safe_path = _SECRET_PATH_RE.sub(r"/\1/[token]", request.url.path)
         try:
             declared = request.headers.get("content-length", "")
             if request.headers.get("host", "").lower() == settings.publish_host:
@@ -217,6 +226,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         clients,
         collections,
         commercial,
+        deleted,
         deliveries,
         extensions,
         folders,
@@ -232,19 +242,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         presets,
         procedures,
         publications,
+        relay,
         requests,
         resources,
         reviews,
         search,
+        security,
         share_links,
         sso,
         teams,
+        uploads,
         webhooks,
         workspaces,
     ):
         app.include_router(module.router, responses=AUTHED_ERRORS)
     app.include_router(v1_routes.router, responses=AUTHED_ERRORS)
     app.include_router(share.router, responses=COMMON_ERRORS)
+    app.include_router(play.router, responses=COMMON_ERRORS)
     app.include_router(signed_files.router, responses=COMMON_ERRORS)
     app.include_router(capabilities.router)
     app.include_router(metrics.router)

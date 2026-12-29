@@ -43,13 +43,23 @@ export type IssuedLink = S["IssuedLink"];
 export type ShareLink = S["LinkOut"];
 export type LinkCreate = Body<S["LinkCreate"], "permissions">;
 export type LinkCreated = S["LinkCreated"];
+export type SecurityEntry = S["SecurityEntry"];
+export type Takeout = S["TakeoutOut"];
 export type Delivery = S["DeliveryOut"];
 export type DeliveryDetail = S["DeliveryDetail"];
 export type DeliveryItem = S["ItemOut"];
 export type Material = S["Material"];
 export type FoundFile = S["FoundFile"];
 export type DeliverySource = S["SourceOut"];
-export type EarlierComment = S["EarlierComment"];
+export type DeletedItem = S["DeletedItem"];
+export type DeletedOrganisation = S["DeletedOrganisation"];
+export type ContentChange = S["ContentChange"];
+export type FoundContent = S["FoundContent"];
+export type FoundDelivered = S["FoundDelivered"];
+export type OutdatedFile = S["OutdatedFile"];
+export type DeliveredQuery = NonNullable<
+  operations["deliveries_find_delivered"]["parameters"]["query"]
+>;
 export type DeliveryCreate = Body<S["DeliveryCreate"], "title" | "workspace_id">;
 export type Recipient = Body<S["Recipient"], "email">;
 export type Preset = S["PresetOut"];
@@ -67,11 +77,18 @@ export interface ItemFields {
   height?: number | null;
   /** Of the project, when the file shows one page. */
   page_id?: string | null;
+  /** When it shows several pages. */
+  page_ids?: string[];
+  /** When it is made from a film. */
+  composition_id?: string | null;
   scale?: number | null;
   /** The Studio exporter, so that the file can be made again. */
   export?: DeliverySource["export"];
   /** Made again from the stored design of this delivered file. */
   from_item_id?: string;
+  /** The sent file this one takes the place of, and the revision of the design it was made from. */
+  renews_item_id?: string;
+  revision?: number;
 }
 
 export function createProductionEndpoints(api: Api) {
@@ -84,6 +101,58 @@ export function createProductionEndpoints(api: Api) {
   const blob = "blob" as const;
 
   return {
+    deleted: {
+      /** Personal projects, or the projects and library files of an organisation. */
+      list: (org_id?: string) =>
+        call(() =>
+          client.GET("/deleted", { params: { query: org_id === undefined ? {} : { org_id } } }),
+        ),
+      restore: (body: S["DeletedRef"]) => call(() => client.POST("/deleted/restore", { body })),
+      erase: (body: S["DeletedRef"]) => call(() => client.POST("/deleted/erase", { body })),
+      organisations: () => call(() => client.GET("/deleted/organisations")),
+      restoreOrganisation: (org_id: string) =>
+        call(() => client.POST("/deleted/organisations/{org_id}/restore", { params: org(org_id) })),
+      eraseOrganisation: (org_id: string, password: string) =>
+        call(() =>
+          client.POST("/deleted/organisations/{org_id}/erase", {
+            params: org(org_id),
+            body: { password },
+          }),
+        ),
+    },
+    securityLog: (org_id: string, kind: string[], cursor?: string) =>
+      call(() =>
+        client.GET("/orgs/{org_id}/security-log", {
+          params: { path: { org_id }, query: { kind, ...(cursor && { cursor }) } },
+        }),
+      ),
+    /** The last tries at this account. */
+    signIns: () => call(() => client.GET("/auth/sign-ins")),
+    takeouts: {
+      list: (o: string) => call(() => client.GET("/orgs/{org_id}/takeouts", { params: org(o) })),
+      ask: (o: string) => call(() => client.POST("/orgs/{org_id}/takeouts", { params: org(o) })),
+      file: (org_id: string, takeout_id: string) =>
+        call(() =>
+          client.GET("/orgs/{org_id}/takeouts/{takeout_id}/file", {
+            params: { path: { org_id, takeout_id } },
+            parseAs: blob,
+          }),
+        ),
+      remove: (org_id: string, takeout_id: string) =>
+        call(() =>
+          client.DELETE("/orgs/{org_id}/takeouts/{takeout_id}", {
+            params: { path: { org_id, takeout_id } },
+          }),
+        ),
+      /** Links of clients that stop working when the organisation goes. */
+      clientLinks: (o: string) =>
+        call(() => client.GET("/orgs/{org_id}/client-links", { params: org(o) })),
+      /** Review links that stop working when the project goes. */
+      reviewLinks: (project_id: string) =>
+        call(() =>
+          client.GET("/projects/{project_id}/client-links", { params: { path: { project_id } } }),
+        ),
+    },
     templates: {
       list: (o: string) =>
         call(() => client.GET("/orgs/{org_id}/brief-templates", { params: org(o) })),
@@ -303,6 +372,28 @@ export function createProductionEndpoints(api: Api) {
             body: body as S["ReviewCreate"],
           }),
         ),
+      /** A rendered film that arrived in pieces, for the review that is opened next. */
+      addFilm: (o: string, body: S["FilmCreate"]) =>
+        call(() => client.POST("/orgs/{org_id}/reviews/films", { params: org(o), body })),
+      /** What clients see of a review, drawn by `reviews/view`. */
+      addView: (
+        o: string,
+        body: { upload_id: string } & (
+          | { project_id: string; revision: number }
+          | { review_id: string }
+        ),
+      ) => call(() => client.POST("/orgs/{org_id}/reviews/views", { params: org(o), body })),
+      /** Reviews whose links show nothing until that is done. */
+      waiting: (o: string) =>
+        call(() => client.GET("/orgs/{org_id}/reviews/waiting", { params: org(o) })),
+      /** An address for the player, good for a short time. `ticket`: the one it has. */
+      film: (org_id: string, review_id: string, film_id: string, ticket: string | null) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/reviews/{review_id}/films/{film_id}/ticket", {
+            params: { path: { org_id, review_id, film_id } },
+            body: { ticket },
+          }),
+        ),
       document: (o: string, id: string) =>
         call(() =>
           client.GET("/orgs/{org_id}/reviews/{review_id}/document", { params: inReview(o, id) }),
@@ -415,16 +506,72 @@ export function createProductionEndpoints(api: Api) {
         form.append("file", file);
         return upload<DeliveryItem>(`/orgs/${o}/deliveries/${id}/items`, form, options);
       },
+      /** A file that was sent in pieces before. */
+      addUploaded: (o: string, id: string, upload_id: string, f: ItemFields) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/deliveries/{delivery_id}/items/from-upload", {
+            params: inDelivery(o, id),
+            body: { page_ids: [], ...f, upload_id } as S["ItemFromUpload"],
+          }),
+        ),
+      /** What the server cannot draw itself: a page of a PDF, a still of a film. */
+      setPreview: (o: string, id: string, item: string, picture: Blob) => {
+        const form = new FormData();
+        form.append("file", new File([picture], "preview.png", { type: picture.type }));
+        return call(() =>
+          client.PUT("/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}/preview", {
+            params: { path: { org_id: o, delivery_id: id, item_id: item } },
+            body: form as unknown as { file: string },
+            bodySerializer: (body: unknown) => body as FormData,
+          }),
+        );
+      },
+      preview: (org_id: string, delivery_id: string, item_id: string) =>
+        call(() =>
+          client.GET("/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}/preview", {
+            params: { path: { org_id, delivery_id, item_id } },
+            parseAs: blob,
+          }),
+        ),
       find: (org_id: string, sha256: string) =>
         call(() =>
           client.GET("/orgs/{org_id}/deliveries/by-hash/{sha256}", {
             params: { path: { org_id, sha256 } },
           }),
         ),
-      source: (org_id: string, delivery_id: string, item_id: string) =>
+      files: (o: string, query: DeliveredQuery, signal?: AbortSignal) =>
+        call(() =>
+          client.GET("/orgs/{org_id}/deliveries/files", {
+            params: { ...org(o), query },
+            ...(signal && { signal }),
+          }),
+        ),
+      outdated: (o: string, query: { project_id?: string } = {}) =>
+        call(() =>
+          client.GET("/orgs/{org_id}/deliveries/outdated", { params: { ...org(o), query } }),
+        ),
+      reissue: (o: string, item_ids: string[]) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/deliveries/reissue", { params: org(o), body: { item_ids } }),
+        ),
+      sendTogether: (o: string, body: Body<S["SendTogetherIn"], "delivery_ids">) =>
+        call(() =>
+          client.POST("/orgs/{org_id}/deliveries/send-together", {
+            params: org(o),
+            body: body as S["SendTogetherIn"],
+          }),
+        ),
+      leaveOut: (org_id: string, delivery_id: string, item_id: string) =>
+        call(() =>
+          client.DELETE("/orgs/{org_id}/deliveries/{delivery_id}/renewals/{item_id}", {
+            params: { path: { org_id, delivery_id, item_id } },
+          }),
+        ),
+      /** The design a file was made from; with `today`, that design as it is now. */
+      source: (org_id: string, delivery_id: string, item_id: string, today = false) =>
         call(() =>
           client.GET("/orgs/{org_id}/deliveries/{delivery_id}/items/{item_id}/source", {
-            params: { path: { org_id, delivery_id, item_id } },
+            params: { path: { org_id, delivery_id, item_id }, query: { today } },
           }),
         ),
       intended: (org_id: string, delivery_id: string, item_id: string, intended: boolean) =>

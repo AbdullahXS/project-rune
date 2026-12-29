@@ -14,7 +14,7 @@ Works offline. Runs in the browser and on Windows. Needs no AI service.
 
 </div>
 
-> **Rune is in alpha.** Expect faults and changes, and keep copies of work that matters.
+> **Rune is in beta.** Expect faults and changes, and keep copies of work that matters.
 
 ## What it does
 
@@ -99,6 +99,8 @@ Tests, the Windows build and everything else are in the [development guide](docs
 ## Documentation
 
 - [Windows guide](docs/guides/windows-app.md)
+- [Keep your work safe: backup, project files, offline](docs/guides/keeping-work.md)
+- [Record a voice-over](docs/guides/voice-over.md)
 - [Development guide](docs/guides/development.md)
 - [Run your own server](docs/guides/deployment.md)
 - [API, webhooks and extensions](docs/developers/getting-started.md)

@@ -3,7 +3,14 @@
  * that range, otherwise on every selected element.
  */
 import { fontFaceCss } from "@rune/compiler";
-import type { Operation, RuneNode, StyleKey, TextFormat, TextFormatPatch } from "@rune/document";
+import type {
+  Operation,
+  RuneNode,
+  StyleKey,
+  StyleProps,
+  TextFormat,
+  TextFormatPatch,
+} from "@rune/document";
 import { createElement, type ReactNode, useMemo } from "react";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { getBridge } from "../bridge.ts";
@@ -85,6 +92,17 @@ const SEEN: ReadonlySet<StyleKey> = new Set([
   "color",
 ]);
 
+/** A named weight takes the place of an exact one, also of one that lies close to it. */
+export function withoutExactWeight(change: StyleChange, axes: StyleProps["fontAxes"]): StyleChange {
+  const { set, unset } = change;
+  if (axes?.wght === undefined || set?.fontWeight === undefined) return change;
+  if (set.fontAxes || unset?.includes("fontAxes")) return change;
+  const { wght: _, ...rest } = axes;
+  return Object.keys(rest).length > 0
+    ? { ...change, set: { ...set, fontAxes: rest } }
+    : { ...change, unset: [...(unset ?? []), "fontAxes"] };
+}
+
 const isRanged = (key: string) => key === "textDecoration" || key in RANGED;
 
 export type TypeCtx = StyleCtx & {
@@ -114,15 +132,18 @@ export function useTypeCtx(outer: StyleCtx): TypeCtx {
   };
 
   const write = (ops: Operation[], change: StyleChange, label: string, group: string) => {
-    const nodeOps: Operation[] = outer.nodes.map((n) => ({
-      type: "node.updateStyle",
-      params: {
-        nodeId: n.id,
-        target: outer.target,
-        ...(change.set && { set: change.set }),
-        ...(change.unset && { unset: change.unset }),
-      },
-    }));
+    const nodeOps: Operation[] = outer.nodes.map((n) => {
+      const { set, unset } = withoutExactWeight(change, n.style[outer.target]?.fontAxes);
+      return {
+        type: "node.updateStyle",
+        params: {
+          nodeId: n.id,
+          target: outer.target,
+          ...(set && { set }),
+          ...(unset && { unset }),
+        },
+      };
+    });
     const past = store.getState().history.past;
     const r = store.getState().dispatch([...ops, ...nodeOps], {
       label,

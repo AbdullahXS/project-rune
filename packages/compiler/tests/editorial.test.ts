@@ -467,6 +467,22 @@ describe("right to left", () => {
     expect(shown(html(doc, pages[1]!))).toBe(1);
   });
 
+  it("leaves the next linked box to the direction of its page", () => {
+    // Arabic that begins with a Latin word, on a page that is set to right to left.
+    const { doc, pages } = flow(`Rune ${long}`);
+    const next = apply(
+      doc,
+      pages.map((id) =>
+        op("node.updateStyle", {
+          nodeId: doc.pages[id]!.rootId,
+          target: "base",
+          set: { direction: "rtl" },
+        }),
+      ),
+    );
+    for (const id of pages) expect(html(next, id)).not.toMatch(/<p [^>]*dir=/);
+  });
+
   it("sets footnotes in their own direction", () => {
     const { doc, pages } = flow(`${long}{{note: הערה ראשונה}}`, { height: "600px" }, 1);
     expect(html(doc, pages[0]!)).toContain("הערה ראשונה");

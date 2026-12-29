@@ -1,6 +1,7 @@
 import type { RuneDocument } from "@rune/document";
 import {
   type FrameContent,
+  type FrameLayer,
   type FramePaint,
   invert,
   type Matrix,
@@ -109,6 +110,11 @@ export class Sources {
     this.assets = assets;
     this.footage = footage;
     this.budget = gpu.limits.maxSize ** 2;
+  }
+
+  /** Which decoded frames a picture of these layers shows. */
+  arrived(layers: readonly FrameLayer[]): string {
+    return this.footage.arrived(layers);
   }
 
   /** Draw the parts before asking for others: the cache may drop them then. */

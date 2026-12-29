@@ -70,7 +70,7 @@ export function WhichFile({ org, onClose }: { org: Org; onClose: () => void }) {
     <Dialog title="Which file?" isOpen onOpenChange={(o) => !o && onClose()}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: dropping is a second way; the input inside is the first */}
       <div
-        className="bz-drop"
+        className="bz-dropzone"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-opened-read"
+description = "Enables the opened_read command without any pre-configured scope."
+commands.allow = ["opened_read"]
+
+[[permission]]
+identifier = "deny-opened-read"
+description = "Denies the opened_read command without any pre-configured scope."
+commands.deny = ["opened_read"]

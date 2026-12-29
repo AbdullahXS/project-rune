@@ -6,7 +6,7 @@
 .ws-menu {
   columns: 2;
   column-gap: 8px;
-  max-height: min(80vh, 640px);
+  max-height: min(80dvh, 640px);
   overflow: auto;
 }
 .ws-menu > section {

@@ -1,14 +1,17 @@
 /** Before exporting: what the chosen format loses, where it is, and what keeps it. */
 
+import { assetUses } from "@rune/document";
 import { useEffect, useMemo, useState } from "react";
 import { Button as RacButton } from "react-aria-components";
+import { dayOf } from "../../licences/check.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { UsesDialog } from "../assets/UsesDialog.tsx";
 import { LayoutExport } from "../layout-check/LayoutExport.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
-import { exportLosses, type Loss, type MissingFile, missingFiles } from "./check.ts";
+import { exportLosses, type Loss, licencesOf, type MissingFile, missingFiles } from "./check.ts";
 import { type ExportSettings, FORMATS } from "./formats.ts";
+import { LicenceList } from "./LicenceList.tsx";
 import { PreflightList, showElements } from "./PreflightList.tsx";
 
 const labelOf = (id: string) => FORMATS.find((f) => f.id === id)?.label ?? id;
@@ -49,8 +52,25 @@ export function ExportCheck({
     onLeave();
   };
 
+  const licences = useMemo(
+    () => licencesOf(doc, settings, dayOf(new Date()), selection),
+    [doc, settings, selection],
+  );
+  const showAsset = (assetId: string) => {
+    const nodeIds = assetUses(doc, assetId).flatMap((use) => (use.at === "node" ? use.nodeId : []));
+    // Only a corrected copy of it may be placed: that is where it is seen.
+    const copies = Object.values(doc.assets).filter(
+      (a) => a.kind === "image" && a.edit?.source === assetId,
+    );
+    const more = copies.flatMap((a) =>
+      assetUses(doc, a.id).flatMap((use) => (use.at === "node" ? use.nodeId : [])),
+    );
+    show([...new Set([...nodeIds, ...more])]);
+  };
+
   const preflight = (
     <>
+      <LicenceList findings={licences} onShow={showAsset} />
       <PreflightList settings={settings} profile={profile} onChange={onChange} onShow={show} />
       <LayoutExport settings={settings} onShow={show} />
     </>

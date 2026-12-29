@@ -71,6 +71,10 @@ export function newChart(set: Partial<Chart> = {}): Chart {
   };
 }
 
+/** Where the numbers come from, as it stands under the chart: only what somebody typed. */
+export const sourceLine = ({ source }: Pick<Chart, "source">): string =>
+  source ? [source.name, source.date].filter(Boolean).join(", ") : "";
+
 export function drawChart(
   chart: Chart,
   letters: Lettering,
@@ -88,7 +92,14 @@ export function drawChart(
     ctx.write(chart.title, pad, top + size * 0.8, { size, weight: 600, max: width - pad * 2 });
     top += size * 1.75;
   }
-  const area = { x: pad, y: top, w: width - pad * 2, h: height - top - pad };
+  let below = pad;
+  const from = sourceLine(chart);
+  if (from) {
+    const size = s * 0.85;
+    ctx.write(from, pad, height - pad, { size, max: width - pad * 2 });
+    below += size * 1.9;
+  }
+  const area = { x: pad, y: top, w: width - pad * 2, h: height - top - below };
   if (chart.table.rows.length > 0) (isRound(chart) ? drawRound : drawPlot)(ctx, area);
   return {
     id: ids("a"),
@@ -154,7 +165,11 @@ export function describeChart(chart: Chart): string {
   }
   // The first column says what the rows are.
   const by = columns[0] && !isRound(chart) ? ` By ${columns[0]}.` : "";
-  return text.length + by.length <= MAX_WORDS ? text + by : text;
+  const from = sourceLine(chart);
+  for (const more of [by, from && ` ${from}.`]) {
+    if (text.length + more.length <= MAX_WORDS) text += more;
+  }
+  return text;
 }
 
 /** Things a reader could be misled by or would not see, in words for the maker. */

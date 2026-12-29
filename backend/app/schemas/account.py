@@ -82,4 +82,5 @@ class AccountExport(BaseModel):
     projects: list[dict[str, Any]]
     files: list[dict[str, Any]]
     sessions: list[dict[str, Any]]
+    sign_ins: list[dict[str, Any]]
     notifications: list[dict[str, Any]]

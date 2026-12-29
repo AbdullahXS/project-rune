@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Curated, non-AI Visual DNA presets (palettes, type, spacing, radius), contrast tools and brand-kit diffing. Pure TypeScript.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./widths": "./src/widths.ts"
   },
   "scripts": {
     "test": "vitest run",

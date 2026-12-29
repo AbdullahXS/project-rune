@@ -6,7 +6,7 @@ import {
   type Operation,
   sequentialIds,
 } from "@rune/document";
-import { modelById } from "@rune/local-ai";
+import { MODELS, modelById } from "@rune/local-ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { paste, serialize } from "../editor/clipboard.ts";
 import { showOps } from "../editor/picture/develop.ts";
@@ -17,6 +17,8 @@ import {
   createDownloadShelf,
   createStore,
   type Downloads,
+  joinShelves,
+  linkTo,
   MODEL_RELEASE,
   type Root,
 } from "./shelf.ts";
@@ -180,4 +182,62 @@ it("downloads through the content packs' store: only what is missing, and counts
   expect(await shelf.has(speech)).toBe(true);
   await shelf.remove(speech);
   expect(kept.size).toBe(0);
+});
+
+it("keeps what was chosen by hand once Rune can download, and fetches only what is in neither place", async () => {
+  const click = modelById("click");
+  const people = modelById("people");
+  const [encoder, decoder] = click.files;
+  const files = new Map<string, number>();
+  let listening = 0;
+  const place = (kept: Map<string, number>) => ({
+    get: async (f: { sha256: string }) =>
+      kept.has(f.sha256) ? ({ size: kept.get(f.sha256) } as Blob) : null,
+    has: async (m: typeof click) => m.files.every((f) => kept.has(f.sha256)),
+    add: async () => ({ ready: [], unknown: ["by hand"] }),
+    remove: async (m: typeof click) => {
+      for (const f of m.files) kept.delete(f.sha256);
+    },
+    onChange: () => {
+      listening++;
+      return () => void listening--;
+    },
+  });
+  const chosen = new Map([[encoder!.sha256, encoder!.bytes]]);
+  const fetched: string[] = [];
+  const both = joinShelves(
+    {
+      ...place(files),
+      fetch: async (m) => {
+        fetched.push(m.id);
+        for (const f of m.files) files.set(f.sha256, f.bytes);
+      },
+    },
+    place(chosen),
+  );
+  expect(await both.has(click)).toBe(false);
+  // One half here, the other there.
+  files.set(decoder!.sha256, decoder!.bytes);
+  expect(await both.has(click)).toBe(true);
+  const watch = { signal: new AbortController().signal, onProgress: () => {} };
+  await both.fetch?.(click, watch);
+  await both.fetch?.(people, watch);
+  expect(fetched).toEqual(["people"]);
+  expect((await both.add([])).unknown).toEqual(["by hand"]);
+  await both.remove(click);
+  expect([await both.has(click), chosen.size, await both.has(people)]).toEqual([false, 0, true]);
+  const off = both.onChange(() => {});
+  expect(listening).toBe(2);
+  off();
+  expect(listening).toBe(0);
+});
+
+it("links each file to Rune's release, or before that to its makers where they have the same file", () => {
+  for (const file of MODELS.flatMap((m): readonly (typeof m.files)[number][] => m.files)) {
+    expect(linkTo(file, true)).toBe(MODEL_RELEASE + file.name);
+    const before = linkTo(file, false);
+    if (file.name.startsWith("realesr")) expect(before).toBeNull();
+    // A fixed version, so that the content stays what the list says.
+    else expect(before).toMatch(/^https:\/\/huggingface\.co\/[\w./-]+\/resolve\/[0-9a-f]{40}\//);
+  }
 });

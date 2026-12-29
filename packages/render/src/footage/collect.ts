@@ -1,16 +1,16 @@
 /** Pure walking of evaluated frames: which footage they need, and at what moment. */
-import type { Frame, FrameContent, FrameLayer } from "@rune/motion";
+import type { Frame, FrameContent, FrameLayer, Steady } from "@rune/motion";
 
 export interface VideoUse {
   assetId: string;
   /** Seconds inside the file. */
   time: number;
   /** The same moment stabilised differently is another picture. */
-  steady?: readonly number[] | undefined;
+  steady?: Pick<Steady, "key"> | undefined;
 }
 
 export const useKey = ({ assetId, time, steady }: VideoUse) =>
-  `${assetId}@${time.toFixed(6)}${steady ? `~${steady.join()}` : ""}`;
+  `${assetId}@${time.toFixed(6)}${steady ? `~${steady.key}` : ""}`;
 
 /** The compositions a scene shows on its surfaces. */
 const surfaceFrames = ({ scene }: Extract<FrameContent, { type: "scene" }>): Frame[] =>
@@ -18,15 +18,12 @@ const surfaceFrames = ({ scene }: Extract<FrameContent, { type: "scene" }>): Fra
     Object.values(m.maps).flatMap((map) => (map.source.kind === "comp" ? [map.source.frame] : [])),
   );
 
-/** Every moment of footage a frame shows: mattes and nested compositions included, each once. */
-export function videoUses(layers: readonly FrameLayer[]): VideoUse[] {
-  const found = new Map<string, VideoUse>();
+/** Everything a frame shows: mattes, nested compositions and the pictures on surfaces included. */
+function walk(layers: readonly FrameLayer[], see: (content: FrameContent) => void) {
   const visit = (layer: FrameLayer) => {
     const { content } = layer;
-    if (content.type === "video") {
-      const { assetId, time, steady } = content;
-      found.set(useKey(content), { assetId, time, steady });
-    } else if (content.type === "comp") content.frame.layers.forEach(visit);
+    see(content);
+    if (content.type === "comp") content.frame.layers.forEach(visit);
     else if (content.type === "scene")
       surfaceFrames(content).forEach((f) => {
         f.layers.forEach(visit);
@@ -39,7 +36,25 @@ export function videoUses(layers: readonly FrameLayer[]): VideoUse[] {
     if (layer.matte) visit(layer.matte.layer);
   };
   layers.forEach(visit);
+}
+
+/** Every moment of footage a frame shows, each once. */
+export function videoUses(layers: readonly FrameLayer[]): VideoUse[] {
+  const found = new Map<string, VideoUse>();
+  walk(layers, (content) => {
+    if (content.type !== "video") return;
+    const { assetId, time, steady } = content;
+    found.set(useKey(content), { assetId, time, steady });
+  });
   return [...found.values()];
+}
+
+export function hasScene(layers: readonly FrameLayer[]): boolean {
+  let found = false;
+  walk(layers, (content) => {
+    found ||= content.type === "scene";
+  });
+  return found;
 }
 
 function held(middle: FrameContent, at: FrameContent): FrameContent {

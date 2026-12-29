@@ -11,16 +11,25 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.models import Delivery, DeliveryEvent, ReviewComment, Reviewer
+from app.models import (
+    Delivery,
+    DeliveryEvent,
+    ReviewComment,
+    Reviewer,
+    ReviewView,
+    ShareLink,
+)
 from app.repositories import base as repo
 from app.repositories import delivery as delivery_repo
 from app.repositories import review as review_repo
 from app.services import (
     access,
-    asset_service,
+    client_view,
     delivery_service,
     entitlements,
+    film_service,
     review_service,
+    rounds,
 )
 from app.services.access import ShareContext
 from app.services.activity_service import notify, record_activity
@@ -51,6 +60,9 @@ async def describe(
         "permissions": link.permissions,
         "expires_at": link.expires_at,
         "recipient_name": link.recipient_name,
+        # Whoever sent this answers for it, not whoever runs the server.
+        "contact_email": share.org.profile.get("contact_email") or "",
+        "privacy_url": share.org.profile.get("privacy_url") or "",
         # Plans without their own branding show "made with" on what they send out.
         "show_platform_badge": not (
             await entitlements.plan_for(session, share.org.id)
@@ -65,9 +77,12 @@ async def describe(
             "round": review.round,
             "status": review.status,
             "due_date": review.due_date,
+            "films": await film_service.of_review(session, review, seen_by=asked(link)),
         }
         return out
     delivery, replaced_at = await _delivery(session, share, latest)
+    rows = await delivery_repo.items(session, delivery.id)
+    renewed = await delivery_service.renewed_at(session, delivery, rows)
     out["delivery"] = {
         "replaced_at": replaced_at,
         "title": delivery.title,
@@ -84,39 +99,51 @@ async def describe(
                 "bytes": blob.bytes,
                 "sha256": blob.sha256,
                 "approval_status": item.approval_status,
+                "has_preview": item.preview_blob_id is not None,
+                "renewed_at": renewed.get(item.id),
             }
-            for item, blob in await delivery_repo.items(session, delivery.id)
+            for item, blob in rows
         ],
     }
     return out
 
 
-async def _document_of(session: AsyncSession, share: ShareContext) -> dict[str, Any]:
-    return (await review_repo.snapshot(session, share.review.snapshot_id)).document
+def asked(link: ShareLink) -> str:
+    """Whose earlier rounds this link may show: nobody's when it was made without a name."""
+    return (link.recipient_email or "-").lower()
 
 
-async def document(session: AsyncSession, token: str, passcode: str | None) -> dict[str, Any]:
+async def _shown(
+    session: AsyncSession, share: ShareContext, review_id: uuid.UUID | None
+) -> ReviewView:
+    """The view of this round, or of an earlier one this person was asked in."""
+    if review_id is None:
+        return await client_view.shown(session, share.review)
+    for earlier in await rounds.earlier(session, share.review, seen_by=asked(share.link)):
+        if earlier.id == review_id:
+            return await client_view.shown(session, earlier)
+    raise access.not_found("Round not found")
+
+
+async def pages(
+    session: AsyncSession, token: str, passcode: str | None, review_id: uuid.UUID | None = None
+) -> list[dict[str, Any]]:
     share = await access.authorize_share(session, token, passcode)
-    return await _document_of(session, share)
+    return (await _shown(session, share, review_id)).pages
 
 
-async def asset(
+async def page_file(
     session: AsyncSession,
     storage: Storage,
     token: str,
     passcode: str | None,
-    sha256: str,
+    name: str,
+    review_id: uuid.UUID | None = None,
 ) -> tuple[bytes, str]:
-    """By hash, and only when the reviewed snapshot refers to it."""
+    """Only what stands in the list of that view, by the name its pages use."""
     share = await access.authorize_share(session, token, passcode)
-    referenced = asset_service.document_shas(await _document_of(session, share))
-    blob = (
-        await review_repo.frozen_blob(session, share.review.id, sha256)
-        if sha256 in referenced
-        else None
-    )
-    if blob is None:
-        raise access.not_found("Asset not found")
+    view = await _shown(session, share, review_id)
+    blob = await client_view.file(session, view, name)
     return await storage.get(blob.storage_key), blob.mime
 
 
@@ -154,6 +181,7 @@ async def add_comment(
     name, email = _identity(share, data.pop("name"), data.pop("email"))
     if data["parent_id"] is not None:
         await review_service.comment_in(session, review, data["parent_id"], internal=False)
+    await film_service.check_time(session, review, data)
     comment = await repo.add(
         session,
         ReviewComment(
@@ -276,17 +304,30 @@ async def _downloaded(
 
 async def download_item(
     session: AsyncSession,
+    token: str,
+    passcode: str | None,
+    item_id: uuid.UUID,
+    latest: bool = False,
+) -> tuple[Any, str]:
+    share = await access.authorize_share(session, token, passcode, "download")
+    delivery, _ = await _delivery(session, share, latest)
+    file = await delivery_service.item_file(session, delivery, item_id)
+    await _downloaded(session, share, delivery, item_id)
+    return file
+
+
+async def item_preview(
+    session: AsyncSession,
     storage: Storage,
     token: str,
     passcode: str | None,
     item_id: uuid.UUID,
     latest: bool = False,
-) -> tuple[bytes, str, str]:
-    share = await access.authorize_share(session, token, passcode, "download")
+) -> bytes:
+    """Smaller than the file, so it is also shown where downloading is not allowed."""
+    share = await access.authorize_share(session, token, passcode)
     delivery, _ = await _delivery(session, share, latest)
-    file = await delivery_service.item_file(session, storage, delivery, item_id)
-    await _downloaded(session, share, delivery, item_id)
-    return file
+    return await delivery_service.preview_file(session, storage, delivery, item_id)
 
 
 async def download_archive(

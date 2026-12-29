@@ -5,6 +5,7 @@ import { Glide, Segmented } from "../ui/primitives.tsx";
 import { workspaceOf } from "../workspaces/registry.ts";
 import { type LeftTab, setupOf } from "../workspaces/setup.ts";
 import { useWorkspaceView, workspaceView } from "../workspaces/view-state.ts";
+import { FilesNotice } from "./assets/FilesNotice.tsx";
 import { startRename } from "./controls/NameTitle.tsx";
 import { LayerTree } from "./layers/LayerTree.tsx";
 import { SectionOutline } from "./layers/SectionOutline.tsx";
@@ -37,59 +38,62 @@ export function LeftPanel() {
   const dnaOpen = useWorkspaceView((v) => v.swatches);
   const setDnaOpen = (swatches: boolean) => workspaceView.setState({ swatches });
   const workspace = useEditor((s) => workspaceOf(s.doc).id);
-  const { tabs } = setupOf(workspace);
-  // A composition lists its layers in its timeline and adds pictures from "Add".
+  // A composition lists its layers in its timeline; its files stay at hand here.
   const composing = useEditor((s) => Boolean(s.compositionId));
+  const tabs: readonly LeftTab[] = composing ? ["assets"] : setupOf(workspace).tabs;
   // A page of sections is easier to read as pictures; free artboards have no sections.
   const outline = mode === "guided" && !artboard;
   return (
-    <aside className="panel panel-left" aria-label="Pages and layers">
+    <aside
+      className="panel panel-left"
+      aria-label="Pages and layers"
+      data-composing={composing || undefined}
+    >
       <PagesPanel />
       <Suspense fallback={null}>
         <Region name="Compositions">
           <CompositionsPanel />
         </Region>
       </Suspense>
-      {composing ? null : (
-        <Tabs key={workspace} defaultSelectedKey={tabs[0]} className="panel-tabs">
-          <TabList aria-label="Library" className="tab-list">
-            {tabs.map((id) => (
-              <Tab key={id} id={id} className="tab">
-                <Glide />
-                {TAB[id]}
-              </Tab>
-            ))}
-          </TabList>
-          <TabPanel id="layers" className="tab-panel">
-            {outline ? (
-              <Segmented
-                label="Layers shown"
-                value={allLayers ? "all" : "sections"}
-                onChange={(v) => setAllLayers(v === "all")}
-                options={[
-                  { id: "sections", label: "Sections" },
-                  { id: "all", label: "Everything" },
-                ]}
-              />
-            ) : null}
-            {outline && !allLayers ? <SectionOutline onRename={startRename} /> : <LayerTree />}
-          </TabPanel>
-          <TabPanel id="assets" className="tab-panel">
-            <Suspense fallback={<p className="hint">Loading…</p>}>
-              <Region name="Assets">
-                <AssetsPanel />
-              </Region>
-            </Suspense>
-          </TabPanel>
-          <TabPanel id="components" className="tab-panel">
-            <Suspense fallback={<p className="hint">Loading…</p>}>
-              <Region name="Components">
-                <ComponentsPanel />
-              </Region>
-            </Suspense>
-          </TabPanel>
-        </Tabs>
-      )}
+      <Tabs key={`${workspace} ${composing}`} defaultSelectedKey={tabs[0]} className="panel-tabs">
+        <TabList aria-label="Library" className="tab-list">
+          {tabs.map((id) => (
+            <Tab key={id} id={id} className="tab">
+              <Glide />
+              {TAB[id]}
+            </Tab>
+          ))}
+        </TabList>
+        <TabPanel id="layers" className="tab-panel">
+          {outline ? (
+            <Segmented
+              label="Layers shown"
+              value={allLayers ? "all" : "sections"}
+              onChange={(v) => setAllLayers(v === "all")}
+              options={[
+                { id: "sections", label: "Sections" },
+                { id: "all", label: "Everything" },
+              ]}
+            />
+          ) : null}
+          {outline && !allLayers ? <SectionOutline onRename={startRename} /> : <LayerTree />}
+        </TabPanel>
+        <TabPanel id="assets" className="tab-panel">
+          <Suspense fallback={<p className="hint">Loading…</p>}>
+            <Region name="Assets">
+              <AssetsPanel />
+            </Region>
+          </Suspense>
+        </TabPanel>
+        <TabPanel id="components" className="tab-panel">
+          <Suspense fallback={<p className="hint">Loading…</p>}>
+            <Region name="Components">
+              <ComponentsPanel />
+            </Region>
+          </Suspense>
+        </TabPanel>
+      </Tabs>
+      <FilesNotice />
       <SystemBar open={dnaOpen} onToggle={() => setDnaOpen(!dnaOpen)} />
       {dnaOpen ? (
         <Suspense fallback={null}>

@@ -28,7 +28,7 @@ describe("blob store", () => {
     const unused = await p.blobs.put(bytes(3), "image/png");
     const doc = createDocument({ name: "x" });
     await p.projects.put({ ...doc, meta: { ...doc.meta, name: used.sha256 } });
-    expect(await p.blobs.collectGarbage([kept.sha256])).toBe(1);
+    expect((await p.blobs.collectGarbage([kept.sha256])).removed).toBe(1);
     expect(await p.blobs.has(used.sha256)).toBe(true);
     expect(await p.blobs.has(kept.sha256)).toBe(true);
     expect(await p.blobs.has(unused.sha256)).toBe(false);
@@ -42,19 +42,19 @@ describe("blob store", () => {
     await p.backups.put(earlier);
     await p.projects.put(doc);
     expect(await p.backups.get(doc.id)).toEqual(earlier);
-    expect(await p.blobs.collectGarbage()).toBe(0);
+    expect((await p.blobs.collectGarbage()).removed).toBe(0);
     await p.projects.remove(doc.id);
     expect(await p.backups.get(doc.id)).toBeUndefined();
-    expect(await p.blobs.collectGarbage()).toBe(1);
+    expect((await p.blobs.collectGarbage()).removed).toBe(1);
   });
 
   it("collects nothing while an editor is open", async () => {
     const p = createWebPlatform(fresh());
     const blob = await p.blobs.put(bytes(9), "image/png");
     const release = p.blobs.holdForEditor();
-    expect(await p.blobs.collectGarbage()).toBe(0);
+    expect((await p.blobs.collectGarbage()).removed).toBe(0);
     release();
-    expect(await p.blobs.collectGarbage()).toBe(1);
+    expect((await p.blobs.collectGarbage()).removed).toBe(1);
     expect(await p.blobs.has(blob.sha256)).toBe(false);
   });
 

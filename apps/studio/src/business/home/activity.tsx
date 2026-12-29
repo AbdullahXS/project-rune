@@ -6,48 +6,72 @@ import { atLeast } from "../permissions.ts";
 import { useActivity, useMembers } from "../query.ts";
 import { Load } from "../ui.tsx";
 
-const PHRASES: Record<string, string> = {
+/** What stands in brackets is said only when a name follows. */
+export const PHRASES: Record<string, string> = {
   "organisation.created": "created the organisation",
   "invitation.created": "sent an invitation",
-  "invitation.accepted": "accepted an invitation",
-  "member.joined": "joined",
+  "member.joined": "joined the organisation",
   "member.updated": "changed a member",
   "member.removed": "removed a member",
   "member.left": "left the organisation",
   "workspace.created": "created a workspace",
   "project.created": "created a project",
-  "project.moved_in": "moved a project in",
+  "project.moved_in": "moved in a project",
   "project.deleted": "deleted a project",
+  "project.restored": "brought back a project",
+  "project.published": "published a project",
+  "project.unpublished": "took a site offline",
+  "project.version_deleted": "deleted a published version",
+  "resource.restored": "brought back a file",
   "resource.created": "added a file",
   "resource.updated": "updated a file",
   "resource.deleted": "deleted a file",
-  "request.created": "raised a request",
+  "request.submitted": "sent a request",
   "request.accepted": "accepted a request",
   "request.declined": "declined a request",
   "request.withdrawn": "withdrew a request",
   "job.created": "created a job",
   "job.updated": "updated a job",
   "job.moved": "moved a job",
-  "job.status_changed": "moved a job",
   "job.commented": "commented on a job",
   "review.opened": "asked for a review",
   "review.commented": "commented on a review",
-  "review.decided": "responded to a review",
+  "review.new_round": "started a new round of a review",
+  "review.decision": "answered a review",
   "review.approved": "approved a review",
-  "review.changes_requested": "asked for changes",
+  "review.changes_requested": "asked for changes( to)",
   "review.cancelled": "cancelled a review",
   "delivery.created": "started a delivery",
   "delivery.sent": "sent a delivery",
-  "delivery.received": "confirmed receipt",
+  "delivery.received": "confirmed receipt( of)",
   "delivery.downloaded": "downloaded a delivery",
-  "delivery.updated": "kept a sent file as it is",
+  "delivery.updated": "changed a delivery",
   "delivery.replaced": "replaced a delivery",
+  "share_link.created": "created a share link",
+  "share_link.revoked": "ended a share link",
+  "api_key.created": "made an API key",
+  "api_key.revoked": "ended an API key",
+  "integration.configured": "set up a connection",
+  "integration.removed": "removed a connection",
+  "extension.installed": "installed an extension",
+  "extension.updated": "updated an extension",
+  "extension.enabled": "turned on an extension",
+  "extension.disabled": "turned off an extension",
+  "extension.uninstalled": "removed an extension",
+  "extension.configured": "set up an extension",
+  "webhook.created": "added a webhook",
+  "webhook.updated": "changed a webhook",
+  "webhook.deleted": "removed a webhook",
+  "webhook.secret_rotated": "renewed the secret of a webhook",
 };
 
 export function describeActivity(a: Activity): { verb: string; subject: string } {
-  const verb = PHRASES[a.verb] ?? a.verb.replace(/[._]/g, " ");
   const named = a.meta.name ?? a.meta.title;
   const subject = typeof named === "string" ? named : "";
+  const verb = (PHRASES[a.verb] ?? a.verb.replace(/[._]/g, " ")).replace(
+    /\((.*)\)/,
+    subject ? "$1" : "",
+  );
   return { verb, subject };
 }
 

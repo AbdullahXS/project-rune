@@ -1,4 +1,14 @@
-import { bauhaus, burst, concentric, house, poly, produce, stripes } from "../art.ts";
+import {
+  type Art,
+  bauhaus,
+  concentric,
+  house,
+  type Ink,
+  type Part,
+  poly,
+  produce,
+  stripes,
+} from "../art.ts";
 import { padding, token } from "../scene.ts";
 import type { Design, Gfx } from "./kit.ts";
 
@@ -34,7 +44,7 @@ export const show: Design = {
                 { flexGrow: 1 },
               ),
               s.col("Where", 2, [
-                g.text("Museum of Making", { size: u * 3, weight: 700, align: "right" }),
+                g.text("Museum of Useful Forms", { size: u * 3, weight: 700, align: "right" }),
                 g.text("Quay 3, free under 18", { size: u * 2.4, ink: "muted", align: "right" }),
               ]),
             ],
@@ -120,7 +130,7 @@ export const gym: Design = {
       g.stack(
         { x: m, y: m, w: W - m * 2 },
         [
-          g.text("Ironworks Gym", { size: u * 3.6, weight: 700, upper: true, ls: 0.2 }),
+          g.text("Millstone Row Gym", { size: u * 3.6, weight: 700, upper: true, ls: 0.2 }),
           g.title("Start strong", {
             size: g.fit("strong", W - m * 2, u * 26, 0.82),
             upper: true,
@@ -146,7 +156,7 @@ export const gym: Design = {
         { x: m, y: H - u * 20, w: W - m * 2, h: u * 14 },
         [
           g.text("Open 06:00 – 23:00 · coached classes daily", { size: u * 3, weight: 700 }),
-          g.text("41 Foundry Road · ironworks.example", { size: u * 3, ink: "muted" }),
+          g.text("41 Foundry Road · millstonerow.example", { size: u * 3, ink: "muted" }),
         ],
         { justify: "flex-end", gap: u * 1.5, name: "Contact" },
       ),
@@ -185,7 +195,7 @@ export const openHouse: Design = {
             { alignSelf: "stretch" },
           ),
           g.text("Sunday 12 January, 11:00 – 14:00", { size: u * 3.8, weight: 700 }),
-          g.text("Juniper Homes · 020 555 0142 · €465,000", { size: u * 2.8, ink: "muted" }),
+          g.text("Medlar Homes · 030 23125 142 · €465,000", { size: u * 2.8, ink: "muted" }),
         ],
         { justify: "space-between", name: "Listing" },
       ),
@@ -209,7 +219,7 @@ export const cardStudio: Design = {
       g.stack(
         { x: 0, y: 0, w: W, h: H },
         [
-          cardText(g, "Studio Norr", 13, { weight: 700, font: "display", ink: on }),
+          cardText(g, "Studio Vesterlo", 13, { weight: 700, font: "display", ink: on }),
           cardText(g, "Identity and wayfinding", 6, { ink: on }),
         ],
         {
@@ -229,7 +239,7 @@ export const cardStudio: Design = {
   back: (g) => {
     const { W, H, u, s } = g;
     const contact: [string, string][] = [
-      ["mail", "ingrid@studionorr.example"],
+      ["mail", "ingrid@studiovesterlo.example"],
       ["phone", "+47 55 55 01 90"],
       ["map-pin", "Strandgaten 8, Bergen"],
     ];
@@ -259,42 +269,84 @@ export const cardStudio: Design = {
   },
 };
 
+/** The engine-turned rosette of old deeds: one oval, turned step by step. */
+const rosette = (ink: Ink): Art => ({
+  name: "Rosette",
+  width: 200,
+  height: 200,
+  parts: [
+    ...Array.from(
+      { length: 24 },
+      (_, i): Part => ({
+        oval: [0, 0, 96, 40],
+        stroke: ink,
+        sw: 0.7,
+        at: { x: 100, y: 100, rotate: i * 7.5 },
+      }),
+    ),
+    { oval: [100, 100, 98, 98], stroke: ink, sw: 1.2 },
+    { oval: [100, 100, 34, 34], stroke: ink, sw: 1.2 },
+  ],
+});
+
+/** A notary's card is the last line of a deed: the name stands where one signs. */
 export const cardClassic: Design = {
   front: (g) => {
     const { W, H, u, s } = g;
+    const m = u * 9;
+    const line = H * 0.66;
+    const size = Math.min(
+      u * 15,
+      g.fill("Elias Vantongeren", W - m * 2, { weight: 500, ls: -0.01 }),
+    );
     return [
-      g.stack(
-        { x: u * 8, y: u * 8, w: W - u * 16, h: H - u * 16 },
-        [
-          cardText(g, "Elias Vantongeren", 12, { font: "display", weight: 500 }),
-          g.rule(u * 14, Math.max(1, u * 0.6)),
-          cardText(g, "Notary and legal adviser", 5.6, { upper: true, ls: 0.18, ink: "muted" }),
-        ],
-        { align: "center", justify: "center", gap: u * 4, name: "Name" },
+      g.put(
+        "Signed in the presence of",
+        { x: m, y: m, w: W - m * 2 },
+        { size: u * 5.6, ink: "muted", nowrap: true },
+      ),
+      g.put(
+        "Elias Vantongeren",
+        { x: m, y: line - size * 1.16, w: W - m },
+        { size, font: "display", weight: 500, lh: 1.1, ls: -0.01, nowrap: true },
+      ),
+      s.box("Line to sign on", {
+        ...g.place({ x: m, y: line, w: W - m * 2, h: Math.max(1, u * 0.5) }),
+        backgroundColor: token("text"),
+      }),
+      g.put(
+        "Notary, Ghent",
+        { x: m, y: H - m - u * 7, w: W - m * 2 },
+        { size: u * 5.6, nowrap: true },
       ),
     ];
   },
   back: (g) => {
     const { W, H, u, s } = g;
+    const on = s.readable("accent", "onAccent");
+    const m = u * 9;
+    const r = H * 1.12;
     return [
-      g.stack(
-        { x: u * 10, y: u * 10, w: W - u * 20, h: H - u * 20 },
+      s.box(
+        "Back",
+        {
+          ...g.place({ x: 0, y: 0, w: W, h: H }),
+          backgroundColor: token("accent"),
+          overflow: "hidden",
+        },
         [
-          cardText(g, "Vantongeren & Co", 9, {
-            font: "display",
-            weight: 600,
-            ink: s.readable("bg", "accent"),
-          }),
-          s.col(
-            "Contact",
-            2,
-            ["12 Court Lane, Ghent", "+32 9 555 01 27", "elias@vantongeren.example"].map((line) =>
-              cardText(g, line, 6),
-            ),
-            { alignItems: "center" },
+          g.art(rosette(on), { x: W - r * 0.66, y: (H - r) / 2, w: r, h: r }, { opacity: 0.55 }),
+          g.put(
+            "Vantongeren & Co",
+            { x: m, y: m, w: W * 0.6 },
+            { size: u * 8, font: "display", weight: 500, lh: 1.1, ink: on, nowrap: true },
+          ),
+          g.put(
+            "12 Court Lane, Ghent\n+32 9 555 01 27\nelias@vantongeren.example",
+            { x: m, y: H - m - u * 5.6 * 1.45 * 3, w: W * 0.6 },
+            { size: u * 5.6, lh: 1.45, ink: on },
           ),
         ],
-        { align: "center", justify: "space-between", name: "Office" },
       ),
     ];
   },

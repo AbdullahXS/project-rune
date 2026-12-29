@@ -4,6 +4,7 @@ import { LocalAiError } from "@rune/local-ai";
 import { PanelSection } from "../editor/controls/index.tsx";
 import { develop, keep, showOps, sourceOf } from "../editor/picture/develop.ts";
 import { useEditor, useEditorStore } from "../editor/store-context.tsx";
+import { canCompile } from "../platform/compiled.ts";
 import { Button } from "../ui/primitives.tsx";
 import { localAi, useJob } from "./ai.ts";
 import { fileOf, maskAsset, matteCanvas } from "./cut.ts";
@@ -25,7 +26,7 @@ export default function SeveralPictures() {
     if (node?.type !== "image" || !asset || asset.kind !== "image") return [];
     return asset.storage.mime === "image/gif" ? [] : [{ node, asset }];
   });
-  if (pictures.length < 2) return null;
+  if (pictures.length < 2 || !canCompile()) return null;
   const kind = here?.has("people") && !here.has("anything") ? "people" : "anything";
 
   const remove = async () => {

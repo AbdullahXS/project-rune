@@ -4,9 +4,9 @@
  * steps with the same `key`, one for all of them.
  */
 import { ADJUST_NAMES, type Adjust } from "./adjust.ts";
-import { dirty, LayerReader, renderCpu } from "./compose.ts";
+import { dirty, LayerReader, masksItself, renderCpu, renderFine } from "./compose.ts";
 import { type Filter, reach } from "./filters/index.ts";
-import { versionOf } from "./mips.ts";
+import type { Space } from "./icc.ts";
 import {
   type AdjustLayer,
   adjustLayer,
@@ -26,9 +26,11 @@ import {
   pixelLayer,
   removeLayer,
   siblings,
+  surfacesOf,
   ungroupLayer,
   weigh,
   within,
+  withLayer,
 } from "./model.ts";
 import type { Brush, Sample } from "./paint/brush.ts";
 import {
@@ -58,18 +60,37 @@ import {
 import { ellipse, polygon, rectangle } from "./select/shapes.ts";
 import { findSubject } from "./select/subject.ts";
 import { colourRange, type ReadTile, wand, wire } from "./select/wand.ts";
+import { copyTiles, inMemory, nameAt, type Shelf } from "./shelf.ts";
+import {
+  after,
+  filled,
+  type LayerSource,
+  type Matrix,
+  matrixOfPlacing,
+  moved,
+  nestedIn,
+  STAYS,
+  sourceOf,
+  type TextSpec,
+  TextSpecSchema,
+  wholeMatrix,
+} from "./source.ts";
 import {
   blank,
   changed,
   contentBounds,
+  fineOf,
   fromPixels,
+  fromPixels16,
   grow,
   intersect,
   isEmpty,
+  isFine,
   type Rect,
   readRect,
   type Surface,
   shift,
+  type Tile,
   tileRect,
   union,
 } from "./surface.ts";
@@ -124,11 +145,23 @@ export class Editor {
   onProgress: (share: number) => void = () => {};
   /** Bytes the history may hold on to. */
   budget: number;
+  /** Bytes the picture itself may have in memory, where there is a disk for the rest. */
+  room = 768 * 1024 * 1024;
+  /** Where tiles go that memory has no room for. Without it the oldest steps are let go. */
+  shelf: Shelf | null = null;
+  /** Surfaces somebody else holds on to, such as the original's. */
+  also: () => Iterable<Surface> = () => [];
 
-  constructor(picture: Picture, active?: string, label = "Open", budget = 384 * 1024 * 1024) {
+  constructor(
+    picture: Picture,
+    active?: string,
+    label = "Open",
+    budget = 384 * 1024 * 1024,
+    space: Space = "srgb",
+  ) {
     this.steps = [{ label, picture, active: active ?? picture.root.at(-1) ?? "" }];
     this.budget = budget;
-    this.reader = new LayerReader(() => this.shown);
+    this.reader = new LayerReader(() => this.shown, space);
   }
 
   // ── state ──────────────────────────────────────────────────────────────────
@@ -187,7 +220,13 @@ export class Editor {
             const [a, b] = [x.mask, y.mask];
             if (a.x !== b.x || a.y !== b.y || a.on !== b.on || a.surface.fill !== b.surface.fill)
               return null;
-            for (const r of changed(a.surface, b.surface)) rects.push(shift(r, b.x, b.y));
+            const size = { scale: 1, fullWidth: after.width, fullHeight: after.height };
+            const pad =
+              y.kind === "pixels" && masksItself(y)
+                ? y.filters.reduce((sum, f) => sum + reach(f, size), 0)
+                : 0;
+            for (const r of changed(a.surface, b.surface))
+              rects.push(grow(shift(r, b.x, b.y), pad));
           } else return null;
         }
         return rects;
@@ -222,8 +261,71 @@ export class Editor {
     this.tell(before, picture);
   }
 
+  /** Puts on the disk what memory has no room for: first old steps, then what is not in sight. */
+  private store(shelf: Shelf): void {
+    const size = (t: Tile) => t.byteLength + (fineOf(t)?.byteLength ?? 0);
+    const now = new Set<Tile>();
+    let current = 0;
+    for (const s of surfacesOf(this.picture))
+      for (const t of inMemory(s)) {
+        if (now.has(t)) continue;
+        now.add(t);
+        current += size(t);
+      }
+    // The steps from the nearest to the farthest, then what others hold.
+    const near = this.steps
+      .map((s, i) => ({ p: s.picture, far: Math.abs(i - this.at) }))
+      .sort((a, b) => a.far - b.far);
+    const seen = new Set(now);
+    const old: Tile[] = [];
+    let past = 0;
+    let kept = 0;
+    const count = (s: Surface) => {
+      for (const t of inMemory(s)) {
+        if (seen.has(t)) continue;
+        seen.add(t);
+        past += size(t);
+        // Down to the half, so that not every step has something to put away.
+        if (past > this.budget / 2) old.push(t);
+        else kept += size(t);
+      }
+    };
+    for (const { p } of near) for (const s of surfacesOf(p)) count(s);
+    const others = [...this.also()];
+    for (const s of others) count(s);
+    const away = new Set<Tile>(kept < past && past > this.budget ? old : []);
+
+    if (current > this.room) {
+      const layers: { l: Layer; seen: boolean }[] = [];
+      const walk = (ids: readonly string[], shown: boolean) => {
+        for (const id of ids) {
+          const l = this.picture.layers[id];
+          if (!l) continue;
+          layers.push({ l, seen: shown && l.visible });
+          if (l.kind === "group") walk(l.children, shown && l.visible);
+        }
+      };
+      walk(this.picture.root, true);
+      layers.sort((a, b) => Number(a.seen) - Number(b.seen));
+      for (const { l } of layers) {
+        if (l.id === this.active || current <= this.room * 0.75) continue;
+        for (const s of surfacesOf({ ...this.picture, selection: null, layers: { [l.id]: l } }))
+          for (const t of inMemory(s)) {
+            if (away.has(t)) continue;
+            away.add(t);
+            current -= size(t);
+          }
+      }
+    }
+    if (away.size === 0) return;
+    const all = new Set<Surface>(others);
+    for (const { p } of near) for (const s of surfacesOf(p)) all.add(s);
+    shelf.putAway(away, all);
+  }
+
   /** Lets go of the oldest steps when together they hold too much. */
   private trim(): void {
+    if (this.shelf && !this.shelf.full) this.store(this.shelf);
     let from = this.steps.length - 1;
     const seen = new Set<object>();
     let sum = 0;
@@ -310,6 +412,123 @@ export class Editor {
       active: layer.id,
     });
   }
+  /** A picture that keeps its own size and layers, wherever it is put. */
+  addNested(name: string, inner: Picture, x: number, y: number): void {
+    const layer = nestedIn(
+      pixelLayer(name.slice(0, 120) || "Picture"),
+      inner,
+      inner.root.at(-1) ?? "",
+      moved(STAYS, x, y),
+      this.reader.space,
+    );
+    this.commit("Place picture", insertLayer(this.picture, layer, this.above()), {
+      active: layer.id,
+    });
+  }
+  /** Puts a layer, or a group with all in it, into a picture of its own. */
+  nest(id: string): void {
+    const p = this.picture;
+    const l = p.layers[id];
+    if (!l || l.kind === "adjust") throw new Refusal("Choose a picture layer or a group.");
+    if (depthOf(p) >= NESTED_DEEP) throw new Refusal(`Pictures nest up to ${NESTED_DEEP} deep.`);
+    const ids = within(p, id);
+    const box = filled(p, ids);
+    if (!box) throw new Refusal("This layer is empty.");
+    // Effects and soft edges reach past the pixels.
+    const size = { scale: 1, fullWidth: p.width, fullHeight: p.height };
+    const pad = Math.max(
+      0,
+      ...ids.map((one) => {
+        const c = p.layers[one];
+        return c?.kind === "pixels" ? c.filters.reduce((sum, f) => sum + reach(f, size), 0) : 0;
+      }),
+    );
+    const { x, y, width, height } = pad ? grow(box, pad) : box;
+    checkSize(width, height);
+    const layers: Record<string, Layer> = {};
+    for (const one of ids) {
+      const c = p.layers[one] as Layer;
+      layers[one] = {
+        ...c,
+        ...(c.kind === "pixels" && { x: c.x - x, y: c.y - y }),
+        ...(c.mask && { mask: { ...c.mask, x: c.mask.x - x, y: c.mask.y - y } }),
+        // How it lies on the others stays outside.
+        ...(one === id && { visible: true, opacity: 1, blend: "normal", clipped: false }),
+      } as Layer;
+    }
+    const inner: Picture = { width, height, layers, root: [id], selection: null };
+    const outer: PixelLayer = {
+      ...nestedIn(pixelLayer(l.name), inner, id, moved(STAYS, x, y), this.reader.space),
+      visible: l.visible,
+      opacity: l.opacity,
+      clipped: l.clipped,
+      blend: l.blend === "pass-through" ? "normal" : l.blend,
+    };
+    this.commit("Nest", removeLayer(insertLayer(p, outer, id), id), { active: outer.id });
+  }
+  /** The picture inside a layer, to be opened by itself. */
+  nested(id: string): { picture: Picture; active: string } | null {
+    const s = sourceOf(this.picture.layers[id]);
+    return s?.kind === "picture" ? { picture: s.picture, active: s.active } : null;
+  }
+  setNested(id: string, inner: Picture, active: string): void {
+    const l = this.picture.layers[id] as PixelLayer | undefined;
+    const s = sourceOf(l);
+    if (!l || s?.kind !== "picture") return;
+    const { selection: _, ...rest } = inner;
+    const made = nestedIn(
+      l,
+      { ...rest, selection: null },
+      active,
+      wholeMatrix(l, s),
+      this.reader.space,
+    );
+    this.commit("Edit contents", withLayer(this.picture, made));
+  }
+
+  // ── words ──────────────────────────────────────────────────────────────────
+  /**
+   * Words, drawn by whoever has the fonts. `matrix` goes from the text to the picture. Without `id`
+   * they become a new layer.
+   */
+  setText(id: string | null, text: TextSpec, drawn: DrawnText, key?: string): void {
+    const spec = TextSpecSchema.parse(text);
+    const now = id ? (this.picture.layers[id] as PixelLayer | undefined) : undefined;
+    const was = sourceOf(now);
+    const surface = fromPixels(drawn.data, drawn.at, 4);
+    const source: LayerSource = { kind: "text", text: spec, matrix: drawn.matrix, drawn: surface };
+    if (!now || was?.kind !== "text") {
+      if (id) return;
+      const layer = { ...pixelLayer(textName(spec), surface), source };
+      this.commit("Text", insertLayer(this.picture, layer, this.above()), {
+        active: layer.id,
+        key,
+      });
+      return;
+    }
+    const name = now.name === textName(was.text) ? textName(spec) : now.name;
+    this.commit("Text", withLayer(this.picture, { ...now, name, surface, x: 0, y: 0, source }), {
+      key,
+    });
+  }
+  /** Words drawn anew after they were stretched: the same step, only sharper. */
+  sharpenText(id: string, drawn: DrawnText): void {
+    if (this.busy) return;
+    const l = this.picture.layers[id] as PixelLayer | undefined;
+    const s = sourceOf(l);
+    if (!l || s?.kind !== "text" || !s.rough) return;
+    const surface = fromPixels(drawn.data, drawn.at, 4);
+    const source: LayerSource = {
+      kind: "text",
+      text: s.text,
+      matrix: drawn.matrix,
+      drawn: surface,
+    };
+    const before = this.shown;
+    this.step.picture = withLayer(this.picture, { ...l, surface, x: 0, y: 0, source });
+    this.settle();
+    this.tell(before, this.shown);
+  }
   addAdjust(adjust: Adjust): void {
     const layer: AdjustLayer = {
       ...adjustLayer(ADJUST_NAMES[adjust.type], adjust),
@@ -337,16 +556,38 @@ export class Editor {
   applyFilters(id: string): void {
     const l = this.picture.layers[id];
     if (l?.kind !== "pixels" || !l.filters.some((f) => f.on)) return;
-    const px = this.bakeRects((rect) => this.reader.pixels(l, 0, rect));
+    const px = this.bakeRects((rect) => {
+      if (!isFine(l.surface)) return this.reader.pixels(l, 0, rect);
+      return Uint16Array.from(this.reader.floats(l, 0, rect), (v) =>
+        Math.max(0, Math.min(65535, v * 65535 + 0.5)),
+      );
+    });
     this.commit(
       "Apply filters",
-      patchLayer(this.picture, id, { surface: px, x: 0, y: 0, filters: [] } as Partial<Layer>),
+      patchLayer(this.picture, id, {
+        surface: px,
+        x: 0,
+        y: 0,
+        filters: [],
+        // Effects follow the mask, so it is in the pixels now.
+        ...(masksItself(l) && { mask: null }),
+      } as Partial<Layer>),
     );
   }
+  /** All layers in one, with 16 bits where a layer has them. */
+  private joined(p: Picture, reader: LayerReader) {
+    return (r: Rect) => (hasFine(p) ? renderFine(p, reader, r) : renderCpu(p, reader, r, 0));
+  }
+  renderFine(rect: Rect): Uint16Array {
+    return renderFine(this.shown, this.reader, rect);
+  }
   /** The frame, tile by tile, as a new surface. */
-  private bakeRects(read: (rect: Rect) => Uint8ClampedArray, area = this.frame): Surface {
+  private bakeRects(
+    read: (rect: Rect) => Uint8ClampedArray | Uint16Array,
+    area = this.frame,
+  ): Surface {
     let out: Surface = blank(4);
-    const tiles = new Map(out.tiles);
+    const tiles = copyTiles(out);
     const side = 1024;
     for (let y = 0; y < area.height; y += side) {
       for (let x = 0; x < area.width; x += side) {
@@ -356,7 +597,9 @@ export class Editor {
           width: Math.min(side, area.width - x),
           height: Math.min(side, area.height - y),
         };
-        for (const [key, tile] of fromPixels(read(rect), rect, 4).tiles) tiles.set(key, tile);
+        const px = read(rect);
+        const made = px instanceof Uint16Array ? fromPixels16(px, rect) : fromPixels(px, rect, 4);
+        for (const [key, tile] of made.tiles) tiles.set(key, tile);
       }
       this.onProgress(Math.min(1, (y + side) / area.height));
     }
@@ -424,7 +667,7 @@ export class Editor {
         [below.id]: { ...below, blend: "normal", clipped: false, visible: true } as Layer,
       },
     };
-    const surface = this.bakeRects((r) => renderCpu(alone, this.reader, r, 0));
+    const surface = this.bakeRects(this.joined(alone, this.reader));
     const merged: PixelLayer = {
       ...pixelLayer(below.name, surface),
       blend: below.blend === "pass-through" ? "normal" : below.blend,
@@ -435,7 +678,7 @@ export class Editor {
     this.commit("Merge down", out, { active: merged.id });
   }
   flatten(): void {
-    const surface = this.bakeRects((r) => this.render(r, 0));
+    const surface = this.bakeRects(this.joined(this.shown, this.reader));
     const layer = pixelLayer("Picture", surface);
     this.commit(
       "Flatten",
@@ -987,7 +1230,8 @@ export class Editor {
           [piece.id]: piece,
         },
       };
-      const surface = this.bakeRects((r) => renderCpu(pair, new LayerReader(() => pair), r, 0));
+      const reader = new LayerReader(() => pair, this.reader.space);
+      const surface = this.bakeRects(this.joined(pair, reader));
       p = patchLayer(removeLayer(p, piece.id), rest.id, { surface, x: 0, y: 0 } as Partial<Layer>);
     }
     this.commit(m.label, p);
@@ -1005,12 +1249,25 @@ export class Editor {
       };
     }
     const { mips } = this.reader;
-    const surface = bake(
-      (at, area) => mips.read(id, l.surface, l.x, l.y, at, area),
-      l.surface,
-      placing,
-      (done, all) => this.onProgress(done / all),
-    );
+    const source = sourceOf(l);
+    const by = source && matrixOfPlacing(placing);
+    const matrix = by && after(by, wholeMatrix(l, source));
+    let pixels: Pick<PixelLayer, "surface" | "x" | "y" | "source">;
+    if (source?.kind === "picture" && matrix) {
+      // Always from the picture itself, so it can get small and large again.
+      pixels = nestedIn(l, source.picture, source.active, matrix, this.reader.space);
+    } else {
+      const surface = bake(
+        (at, area) => mips.read(id, l.surface, l.x, l.y, at, area),
+        l.surface,
+        placing,
+        (done, all) => this.onProgress(done / all),
+      );
+      pixels = { surface, x: 0, y: 0 };
+      if (source?.kind === "text" && matrix)
+        pixels.source = { ...source, matrix, drawn: surface, rough: true };
+    }
+    const { source: _source, ...rest } = l;
     const m = l.mask;
     const mask =
       m && m.surface.tiles.size
@@ -1025,7 +1282,7 @@ export class Editor {
             ),
           }
         : m;
-    return { ...p, layers: { ...p.layers, [id]: { ...l, surface, x: 0, y: 0, mask } } };
+    return { ...p, layers: { ...p.layers, [id]: { ...rest, ...pixels, mask } } };
   }
   nudge(dx: number, dy: number, key?: string): void {
     if (this.busy) return;
@@ -1064,7 +1321,7 @@ export class Editor {
         const x = l.x - rect.x;
         const y = l.y - rect.y;
         next =
-          drop && !insideOf(shift(contentBounds(l.surface), x, y), frame)
+          drop && !sourceOf(l) && !insideOf(shift(contentBounds(l.surface), x, y), frame)
             ? {
                 ...l,
                 surface: this.bakeRects((r) => readRect(l.surface, shift(r, -x, -y)), frame),
@@ -1169,15 +1426,37 @@ export class Editor {
   revision(id: string): string {
     const l = this.shown.layers[id];
     if (!l) return "";
-    let sum = 0;
     const s = l.kind === "pixels" ? l.surface : l.mask?.surface;
-    for (const tile of s?.tiles.values() ?? []) sum += versionOf(tile);
+    let sum = 0;
+    if (s) for (const key of s.tiles.keys()) sum = (sum * 31 + nameAt(s, key)) % 1e12;
     return `${s?.tiles.size ?? 0}:${sum}`;
   }
   parent(id: string): string | null {
     return parentOf(this.shown, id)?.id ?? null;
   }
 }
+
+/** Pixels of words, and where in the picture they lie. */
+export interface DrawnText {
+  data: Uint8ClampedArray;
+  at: Rect;
+  matrix: Matrix;
+}
+const textName = (t: TextSpec) => t.text.replace(/\s+/g, " ").trim().slice(0, 60) || "Text";
+export const NESTED_DEEP = 5;
+/** How many pictures lie in one another. */
+export function depthOf(p: Picture): number {
+  let deep = 0;
+  for (const l of Object.values(p.layers)) {
+    const s = sourceOf(l);
+    if (s?.kind === "picture") deep = Math.max(deep, 1 + depthOf(s.picture));
+  }
+  return deep;
+}
+
+/** Whether any layer has more than 8 bits a channel. */
+export const hasFine = (p: Picture): boolean =>
+  Object.values(p.layers).some((l) => l.kind === "pixels" && isFine(l.surface));
 
 export interface FillOptions {
   mode?: BlendMode;

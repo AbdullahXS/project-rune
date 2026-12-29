@@ -3,7 +3,9 @@ import {
   type Adjust,
   checkSize,
   Editor,
+  hasFine,
   histogram,
+  type Layer,
   LayerReader,
   openLayers,
   outline,
@@ -13,14 +15,23 @@ import {
   type Rect,
   Refusal,
   renderCpu,
+  Shelf,
+  type Space,
   type Surface,
   saveLayers,
+  sourceOf,
+  spaceOf,
   type Target,
   TILE,
   tileKey,
   tilesIn,
+  wholeMatrix,
+  writePng16,
 } from "@rune/raster";
-import { decode, encode } from "./decode.ts";
+import type { PsdChange, Waiting } from "@rune/raster/psd";
+import { isWideFile } from "../raw/wide.ts";
+import { decode, encode, refine } from "./decode.ts";
+import { openStore } from "./disk.ts";
 import {
   COMMANDS,
   type Command,
@@ -31,6 +42,7 @@ import {
   type ToWorker,
 } from "./protocol.ts";
 import { Screen } from "./screen.ts";
+import { inSpace, workSpace } from "./space.ts";
 
 const scope = self as unknown as {
   postMessage(message: FromWorker, transfer?: Transferable[]): void;
@@ -41,8 +53,17 @@ const say = (message: FromWorker, transfer: Transferable[] = []) =>
 
 let editor: Editor | null = null;
 /** The untouched picture, to compare with and to go back to. */
-let first: { picture: Picture; reader: LayerReader; surface: Surface; type: string } | null = null;
+interface First {
+  picture: Picture;
+  reader: LayerReader;
+  surface: Surface;
+  type: string;
+}
+let first: First | null = null;
+/** Pictures that wait while one inside them is open. */
+const outer: { editor: Editor; id: string; first: First | null }[] = [];
 let comparing = false;
+let space: Space = "srgb";
 
 const screen = new Screen(
   () => {
@@ -79,6 +100,7 @@ function describe(e: Editor): PhotoState {
         ...(l.kind === "adjust" && { adjust: light(l.adjust) }),
         ...(l.kind === "pixels" && { filters: l.filters }),
         ...(l.kind === "group" && { children: l.children.length }),
+        ...madeFrom(l),
       });
       if (l.kind === "group") list(l.children, id, depth + 1);
     }
@@ -95,7 +117,16 @@ function describe(e: Editor): PhotoState {
     busy: e.busy,
     bytes: e.bytes,
     drawnBy: screen.drawnBy,
+    space,
+    fine: hasFine(p),
+    inside: outer.map((o) => o.editor.picture.layers[o.id]?.name ?? ""),
   };
+}
+function madeFrom(l: Layer): Pick<LayerInfo, "words" | "nested"> {
+  const s = sourceOf(l);
+  if (!s || l.kind !== "pixels") return {};
+  if (s.kind === "picture") return { nested: { width: s.picture.width, height: s.picture.height } };
+  return { words: { text: s.text, matrix: wholeMatrix(l, s), rough: Boolean(s.rough) } };
 }
 /** A lookup table is megabytes; the screen only needs its name and strength. */
 const light = (a: Adjust): Adjust => (a.type === "lut" ? { ...a, table: "" } : a);
@@ -152,13 +183,13 @@ function thumbs(e: Editor): void {
       }
     }
     const canvas = new OffscreenCanvas(rect.width, rect.height);
-    canvas
-      .getContext("2d")
-      ?.putImageData(
-        new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, rect.width, rect.height),
-        0,
-        0,
-      );
+    canvas.getContext("2d", { colorSpace: space })?.putImageData(
+      new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, rect.width, rect.height, {
+        colorSpace: space,
+      }),
+      0,
+      0,
+    );
     const bitmap = canvas.transferToImageBitmap();
     say({ type: "thumb", id, of, picture: bitmap }, [bitmap]);
   };
@@ -218,6 +249,15 @@ function start(next: Editor): void {
   next.onProgress = progress;
   screen.changed(null);
 }
+/** One for all pictures of this visit; null: none here, or not asked for yet. */
+let shelf: Shelf | null = null;
+function edited(p: Picture, active?: string): Editor {
+  const e = new Editor(p, active, undefined, undefined, space);
+  e.shelf = shelf;
+  const original = first?.surface;
+  if (original) e.also = () => [original];
+  return e;
+}
 function open(): Editor {
   if (!editor) throw new Refusal("No picture is open.");
   return editor;
@@ -270,30 +310,49 @@ const isClear = (p: Picture, reader: LayerReader): boolean => {
 };
 const LIMIT = 50 * 1024 * 1024;
 const written = (e: Editor, type: string, quality: number) =>
-  encode(e.picture.width, e.picture.height, (r) => e.render(r, 0), type, quality, progress);
+  encode(e.picture.width, e.picture.height, (r) => e.render(r, 0), type, quality, space, progress);
 
 const jobs: { [K in keyof Jobs]: (...args: Parameters<Jobs[K]>) => Promise<ReturnType<Jobs[K]>> } =
   {
     async open(original, layers, name) {
-      const { surface, width, height } = await decode(original);
+      const store = shelf ? null : await openStore();
+      if (store) shelf = new Shelf(store);
+      space = await workSpace(original, layers && { file: layers, space: await spaceOf(layers) });
+      screen.holds(space);
+      const { surface, width, height } = await decode(original, space);
       const base = pixelLayer(name.slice(0, 120) || "Picture", surface);
       const plain = picture(width, height, [base]);
       first = {
         picture: plain,
-        reader: new LayerReader(() => plain),
+        reader: new LayerReader(() => plain, space),
         surface,
         type: original.type,
       };
       const kept = layers && (await openLayers(layers, surface));
-      start(kept?.ok ? new Editor(kept.picture, kept.active) : new Editor(plain));
+      start(kept?.ok ? edited(kept.picture, kept.active) : edited(plain));
       return { message: kept && !kept.ok ? kept.message : null };
+    },
+    async refine(tiff) {
+      const base = outer[0]?.first ?? first;
+      if (!base) return false;
+      const { width, height } = base.picture;
+      const done = await refine(base.surface, tiff, { width, height });
+      if (done) {
+        for (const e of [editor, ...outer.map((o) => o.editor)]) {
+          for (const id of Object.keys(e?.shown.layers ?? {})) e?.reader.stale(id);
+        }
+        told = [];
+        screen.changed(null);
+      }
+      return done;
     },
     async placeFile(file, name) {
       const e = open();
-      const { surface, width, height } = await decode(file);
-      e.addPixels(
+      const { surface, width, height } = await decode(file, space);
+      // It keeps its own pixels, so it can be made small and large again.
+      e.addNested(
         name,
-        surface,
+        picture(width, height, [pixelLayer(name.slice(0, 120) || "Picture", surface)]),
         Math.round((e.shown.width - width) / 2),
         Math.round((e.shown.height - height) / 2),
       );
@@ -302,12 +361,44 @@ const jobs: { [K in keyof Jobs]: (...args: Parameters<Jobs[K]>) => Promise<Retur
     async openPsd(file) {
       const { readPsd } = await import("@rune/raster/psd");
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const { picture: made, active, changes, kept } = readPsd(bytes);
+      const { picture: made, active, changes, kept, waiting } = readPsd(bytes, space);
       checkSize(made.width, made.height);
+      await unpackInside(made, waiting, changes);
+      await nameFonts(made);
       open().replace("Open PSD", made, active);
       return { changes, kept };
     },
+    async enter(id) {
+      const e = open();
+      const inner = e.nested(id);
+      if (!inner) throw new Refusal("There is no picture inside this layer.");
+      if (e.busy) throw new Refusal("Finish the transform first.");
+      outer.push({ editor: e, id, first });
+      const reader = new LayerReader(() => inner.picture, space);
+      const [root] = inner.picture.root.map((r) => inner.picture.layers[r]);
+      first = {
+        picture: inner.picture,
+        reader,
+        surface:
+          root?.kind === "pixels" ? root.surface : { channels: 4, fill: 0, tiles: new Map() },
+        type: "",
+      };
+      start(edited(inner.picture, inner.active));
+      return undefined;
+    },
+    async leave(keep) {
+      const around = outer.pop();
+      if (!around) return undefined;
+      const inner = open();
+      if (inner.busy) inner.undo();
+      first = around.first;
+      start(around.editor);
+      if (keep && inner.history.at !== 0)
+        around.editor.setNested(around.id, inner.picture, inner.active);
+      return undefined;
+    },
     async finish() {
+      while (outer.length > 0) await jobs.leave(true);
       const e = open();
       const p = e.picture;
       if (untouched(p)) {
@@ -317,6 +408,7 @@ const jobs: { [K in keyof Jobs]: (...args: Parameters<Jobs[K]>) => Promise<Retur
           layers: new Blob(),
           width: p.width,
           height: p.height,
+          wide: space !== "srgb",
         };
       }
       const from = first?.type;
@@ -325,19 +417,40 @@ const jobs: { [K in keyof Jobs]: (...args: Parameters<Jobs[K]>) => Promise<Retur
       if (from === "image/jpeg" && !isClear(p, e.reader))
         file = await written(e, "image/jpeg", 0.95);
       else {
-        file = await written(e, from === "image/webp" ? "image/webp" : "image/png", 0.95);
-        if (file.size > LIMIT / 2) file = await written(e, "image/webp", 0.95);
+        const packed = () => written(e, "image/webp", 0.95).catch(() => null);
+        // Where the browser cannot write WebP, PNG loses nothing either; it is only larger.
+        file = (from === "image/webp" && (await packed())) || (await written(e, "image/png", 0.95));
+        if (file.size > LIMIT / 2) file = (await packed()) ?? file;
       }
       if (file.size > LIMIT)
         throw new Refusal("The finished picture is larger than 50 MB. Make it smaller first.");
-      const layers = await saveLayers(p, e.active, first?.surface ?? null);
-      return { untouched: false, file, layers, width: p.width, height: p.height };
+      const layers = await saveLayers(p, e.active, first?.surface ?? null, space);
+      return {
+        untouched: false,
+        file,
+        layers,
+        width: p.width,
+        height: p.height,
+        // As the file says itself, because that is what every other place goes by.
+        wide: await isWideFile(file),
+      };
     },
     async save(kind) {
       const e = open();
+      if (kind === "png16") {
+        const { width, height } = e.picture;
+        const icc = space === "srgb" ? undefined : (await import("@rune/raw")).profile(space);
+        const file = await writePng16(width, height, (r) => e.renderFine(r), icc, progress);
+        return { file, notes: [] };
+      }
       if (kind !== "psd") return { file: await written(e, kind, 0.95), notes: [] };
       const { writePsd } = await import("@rune/raster/psd");
-      const { bytes, notes } = writePsd(e.picture, e.reader, progress);
+      const { bytes, notes } = writePsd(
+        e.picture,
+        e.reader,
+        progress,
+        space === "srgb" ? undefined : (await import("@rune/raw")).profile(space),
+      );
       return {
         file: new Blob([bytes as BlobPart], { type: "image/vnd.adobe.photoshop" }),
         notes,
@@ -349,9 +462,66 @@ const jobs: { [K in keyof Jobs]: (...args: Parameters<Jobs[K]>) => Promise<Retur
     },
   };
 
+/** Photographs inside smart objects. One that cannot be read leaves its layer as pixels. */
+async function unpackInside(
+  made: Picture,
+  waiting: readonly Waiting[],
+  changes: PsdChange[],
+): Promise<void> {
+  if (waiting.length === 0) return;
+  const { attach } = await import("@rune/raster/psd");
+  const known = new Map<Uint8Array, Picture | null>();
+  const failed: string[] = [];
+  let pixels = 0;
+  for (const { layerId, placed, file } of waiting) {
+    const layer = made.layers[layerId];
+    if (layer?.kind !== "pixels") continue;
+    let inner = known.get(file);
+    if (inner === undefined) {
+      inner = null;
+      try {
+        if (pixels > 200_000_000) throw new Refusal("Too much");
+        const { surface, width, height } = await decode(new Blob([file as BlobPart]), space);
+        pixels += width * height;
+        inner = picture(width, height, [pixelLayer(layer.name, surface)]);
+      } catch {
+        // The layer has its pixels anyway.
+      }
+      known.set(file, inner);
+    }
+    if (!inner || !attach(layer, placed, inner, inner.root[0] as string)) failed.push(layerId);
+  }
+  if (failed.length > 0)
+    changes.push({
+      kind: "changed",
+      text: `Smart objects became pixels: ${failed.map((id) => made.layers[id]?.name).join(", ")}.`,
+      layerIds: failed,
+    });
+}
+/** Files name a font with its style; here they are apart. */
+async function nameFonts(made: Picture): Promise<void> {
+  const { readFontName } = await import("@rune/import");
+  const walk = (p: Picture): void => {
+    for (const l of Object.values(p.layers)) {
+      const s = sourceOf(l);
+      if (s?.kind === "picture") walk(s.picture);
+      if (s?.kind !== "text") continue;
+      const { family, weight, italic } = readFontName(s.text.family);
+      s.text = {
+        ...s.text,
+        family: family.slice(0, 200),
+        weight: Math.max(weight, s.text.weight),
+        italic: italic || s.text.italic,
+      };
+    }
+  };
+  walk(made);
+}
+
 // ── messages ─────────────────────────────────────────────────────────────────
 const commands: ReadonlySet<string> = new Set(COMMANDS);
-function command(e: Editor, name: Command, args: unknown[]): unknown {
+function command(e: Editor, name: Command, given: unknown[]): unknown {
+  const args = inSpace(space, name, given);
   if (name === "setAdjust") {
     const [id, adjust] = args as [string, Adjust];
     const now = e.picture.layers[id];

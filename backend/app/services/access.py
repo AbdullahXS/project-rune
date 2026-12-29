@@ -309,17 +309,12 @@ async def _check_passcode(session: AsyncSession, link: ShareLink, passcode: str 
     raise AppError(401, "wrong_passcode", "That passcode is not correct")
 
 
-async def authorize_share(
-    session: AsyncSession, token: str, passcode: str | None, permission: str = "view"
-) -> ShareContext:
-    """Unknown, expired and revoked all answer the same 404. Drops to the tenant's RLS role."""
+async def open_link(
+    session: AsyncSession, link: ShareLink
+) -> tuple[Organisation, Review | Delivery]:
+    """What the link leads to, if it still works. Says nothing about a passcode."""
     missing = not_found("Link not found")
-    digest = security.hash_token(token)
-    link = await review_repo.link_by_hash(session, digest)
-    if link is not None and link.passcode_hash:
-        link = await review_repo.link_by_hash(session, digest, for_update=True)
-    now = datetime.now(UTC)
-    if link is None or link.revoked_at is not None or link.expires_at <= now:
+    if link.revoked_at is not None or link.expires_at <= datetime.now(UTC):
         raise missing
     org = await org_repo.get_org(session, link.org_id)
     target = await review_repo.link_target(session, link) if org else None
@@ -329,11 +324,25 @@ async def authorize_share(
         project = await review_repo.project(session, target.project_id)
         if project is None or project.deleted_at is not None:
             raise missing  # deleting the project withdraws what was shared from it
+    return org, target
+
+
+async def authorize_share(
+    session: AsyncSession, token: str, passcode: str | None, permission: str = "view"
+) -> ShareContext:
+    """Unknown, expired and revoked all answer the same 404. Drops to the tenant's RLS role."""
+    digest = security.hash_token(token)
+    link = await review_repo.link_by_hash(session, digest)
+    if link is not None and link.passcode_hash:
+        link = await review_repo.link_by_hash(session, digest, for_update=True)
+    if link is None:
+        raise not_found("Link not found")
+    org, target = await open_link(session, link)
     if link.passcode_hash:
         await _check_passcode(session, link, passcode)
     if permission not in link.permissions:
         raise forbidden("This link does not allow that")
-    link.last_used_at = now
+    link.last_used_at = datetime.now(UTC)
     await session.flush()
     await set_tenant(session, link.org_id)
     return ShareContext(link, org, target)

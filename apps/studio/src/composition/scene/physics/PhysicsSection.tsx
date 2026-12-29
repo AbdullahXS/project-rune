@@ -1,6 +1,7 @@
 import { isSolid, type Physics, type SceneObject, type SceneObjectOf } from "@rune/document";
 import { useEffect, useRef, useState } from "react";
 import { reportError } from "../../../engine/errors.ts";
+import { canCompile } from "../../../platform/compiled.ts";
 import { Button } from "../../../ui/primitives.tsx";
 import { useSession, useView } from "../../context.tsx";
 import { setOp } from "../../edits.ts";
@@ -121,7 +122,7 @@ export function PhysicsSection({ comp, layer, scene, object }: SceneContext & { 
           {field("friction", { min: 0, max: 2, scale: 100, unit: "%" })}
         </>
       ) : null}
-      {any && bodies.length ? (
+      {any && bodies.length && canCompile() ? (
         done === null ? (
           <Button isDisabled={Boolean(layer.locked)} onPress={() => void start()}>
             Simulate from playhead

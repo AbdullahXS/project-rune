@@ -5,6 +5,7 @@ what their contact forms send and counts page views where that is switched on (A
 answers only for the host in PUBLISH_URL and keeps no access log.
 """
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from html import escape
@@ -27,6 +28,7 @@ from app.storage import create_storage
 FORM_BYTES = 16 * 1024
 # A form of a published page: 12 fields, up to 5000 characters each, percent-encoded.
 MESSAGE_BYTES = 128 * 1024
+BODY_SECONDS = 10
 SENDS_A_MINUTE = 5
 SITE_SENDS_A_MINUTE = 30
 COOKIE = "rune_site"
@@ -122,8 +124,17 @@ def _site_name(value: str) -> str:
     return parts[0].lower() if parts else ""
 
 
-async def _form(request: Request) -> dict[str, str]:
-    return site_forms.parse_body(await request.body())
+class SlowBody(Exception):
+    """What a visitor sends did not arrive in time."""
+
+
+async def _form(request: Request, session: SessionDep) -> dict[str, str]:
+    await session.commit()  # no connection is held while the visitor sends
+    try:
+        async with asyncio.timeout(BODY_SECONDS):
+            return site_forms.parse_body(await request.body())
+    except TimeoutError as exc:
+        raise SlowBody from exc
 
 
 async def _limited(request: Request, key: str, limit: int) -> int:
@@ -206,6 +217,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         limit_for=lambda method, path: MESSAGE_BYTES if path.endswith("/_send") else FORM_BYTES,
     )
 
+    @app.exception_handler(SlowBody)
+    async def slow(_request: Request, _exc: Exception) -> Response:
+        text = "<p>It took too long to arrive. Go back and send it again</p>"
+        return _page("Not sent", text, 408, {"Connection": "close"})
+
     @app.get("/_health")
     async def health() -> Response:
         return PlainTextResponse("ok")
@@ -224,7 +240,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         who = published_service.address_key(settings, client_ip(request))
         if retry := await _limited(request, f"pubreport:{who}", 3):
             return _too_many(retry)
-        fields = await _form(request)
+        fields = await _form(request, session)
         site = await _find(session, _site_name(fields.get("site", "")))
         if site is None:
             return _report_page(fields.get("site", "")[:200], "No page at that address", 404)
@@ -245,7 +261,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if retry:
             return _too_many(retry)
-        fields = await _form(request)
+        fields = await _form(request, session)
         value = published_service.grant(settings, site, fields.get("password", "")[:128])
         if value is None:
             return _password_page(name, wrong=True)
@@ -274,7 +290,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ) or await _limited(request, f"pubform:{site.id}", SITE_SENDS_A_MINUTE)
         if retry:
             return _too_many(retry)
-        fields = await _form(request)
+        fields = await _form(request, session)
+        # Meanwhile the site may have been changed, locked or taken off.
+        site = await _find(session, name)
+        if site is None:
+            return _not_found()
+        if not published_service.has_access(settings, site, request.cookies.get(COOKIE)):
+            return _password_page(name)
         found = await published_service.form(session, site, fields.get("_form", ""))
         if found is None:
             return _page("Not sent", "<p>This form is not here any more</p>", 404)
@@ -324,7 +346,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not published_service.has_access(settings, site, request.cookies.get(COOKIE)):
             return _password_page(name)
         try:
-            page = await published_service.read(session, storage, site, path)
+            page = await published_service.read(
+                session, storage, site, path, settings.publish_origin or ""
+            )
         except AppError:
             return _not_found()
         is_page = page.mime.startswith("text/html")

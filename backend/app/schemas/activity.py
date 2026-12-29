@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -41,11 +41,24 @@ class NotificationPage(BaseModel):
     next_cursor: str | None = None
 
 
+class Legal(BaseModel):
+    """Where to read and ask. Empty: whoever runs this server has not said."""
+
+    privacy: str
+    terms: str
+    contact: str  # an address of a page, or of a mailbox
+
+
 class Capabilities(BaseModel):
     email: bool  # real delivery is configured
     billing: bool
     storage: str
     max_upload_bytes: int
+    deleted_keep_days: int  # 0: deleted things are kept until somebody erases them
     # A publishing address is configured (ADR-0029).
     publishing: bool
+    # Who may make an account here; with "domains" the listed ones only.
+    sign_ups: Literal["open", "invited", "domains"]
+    sign_up_domains: list[str]
+    legal: Legal
     app_url: str  # where people open the app; links made in the Windows app need it

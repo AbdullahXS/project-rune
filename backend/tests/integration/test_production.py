@@ -10,7 +10,14 @@ from sqlalchemy import text
 
 from app.services import periodic
 from tests.integration.biz import file_part, ok, png, run_jobs
-from tests.integration.prod import edit_project, make_delivery, make_job, make_review, studio
+from tests.integration.prod import (
+    add_view,
+    edit_project,
+    make_delivery,
+    make_job,
+    make_review,
+    studio,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -64,21 +71,21 @@ async def test_request_to_client_receipt(people, app):
         job_id=jid,
         member_ids=[s.maker.id],
         external=[{"name": "Cleo", "email": "cleo@client.example.com"}],
+        view_id=await add_view(s, {"f1.png": png((1, 2, 3))}),
     )
     assert ok(await s.owner.get(f"{base}/jobs/{jid}"))["status"] == "in_review"
     token = review["links"][0]["token"]
     public = people.client()
     shared = ok(await public.get(f"/share/{token}"))
     assert shared["review"]["status"] == "open"
-    document = ok(await public.get(f"/share/{token}/document"))["document"]
-    sha = s.asset["sha256"]
-    assert (await public.get(f"/share/{token}/assets/{sha}")).status_code == 200
+    pages = ok(await public.get(f"/share/{token}/pages"))["pages"]
+    assert (await public.get(f"/share/{token}/files/f1.png")).status_code == 200
     comment = ok(
         await public.post(
             f"/share/{token}/comments",
             json={
                 "body": "Bigger logo",
-                "page_id": next(iter(document["pages"])),
+                "page_id": pages[0]["id"],
                 "x": 10,
                 "y": 20,
             },
@@ -118,7 +125,7 @@ async def test_request_to_client_receipt(people, app):
     assert ok(await s.owner.get(f"{base}/reviews/{review['id']}"))["status"] == "superseded"
     token2 = second["links"][0]["token"]
     # The first round's link still shows what was reviewed then.
-    assert ok(await public.get(f"/share/{token}/document"))["document"] == document
+    assert ok(await public.get(f"/share/{token}/pages"))["pages"] == pages
     ok(await public.post(f"/share/{token2}/decision", json={"decision": "approved"}))
     assert ok(await s.owner.get(f"{base}/reviews/{second['id']}"))["status"] == "open"
     done = ok(
@@ -207,7 +214,7 @@ async def test_approval_status_tells_the_truth(people, app):
 
 async def test_share_permissions_passcodes_and_revocation(people):
     s = await studio(people)
-    review = await make_review(s, member_ids=[s.maker.id])
+    review = await make_review(s, member_ids=[s.maker.id], view_id=await add_view(s))
     links = f"{s.base}/reviews/{review['id']}/links"
     public = people.client()
 
@@ -219,7 +226,7 @@ async def test_share_permissions_passcodes_and_revocation(people):
     body = {"decision": "approved", "name": "n", "email": "n@example.com"}
     assert (await public.post(f"/share/{token}/decision", json=body)).status_code == 403
     assert (await public.get(f"/share/{token}/archive")).status_code == 403
-    assert (await public.get(f"/share/{token}/assets/{'0' * 64}")).status_code == 404
+    assert (await public.get(f"/share/{token}/files/f1.png")).status_code == 404
     listed = ok(await s.owner.get(links))
     assert "token" not in listed[0] and "token_hash" not in listed[0]
     for bad in (["comment"], ["view", "download"]):
@@ -553,12 +560,12 @@ async def test_delivery_formats_and_safe_names(people):
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as archive:
             for name in names:
-                archive.writestr(name, "{}")
+                archive.writestr(name, '{"format": "rune-package", "version": 1}')
         return out.getvalue()
 
     for data, filename, expected in [
         (zipped("a"), "a.zip", "zip"),
-        (zipped("document.json"), "site.rune", "rune"),
+        (zipped("manifest.json", "document.json"), "site.rune", "rune"),
         (b"<!doctype html><svg></svg>", "p.html", "html"),
         (png(), "../../evil.png", "png"),
     ]:

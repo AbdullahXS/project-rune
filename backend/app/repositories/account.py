@@ -15,6 +15,7 @@ from app.models import (
     Organisation,
     Project,
     RecoveryCode,
+    SignIn,
     Task,
     TeamMember,
     UserMfa,
@@ -119,6 +120,7 @@ async def erase_personal_data(session: AsyncSession, user_id: uuid.UUID, email: 
         EmailToken,
         JobPerson,
         NotificationPreference,
+        SignIn,
     ):
         await session.execute(delete(model).where(model.user_id == user_id))
     await delete_mfa(session, user_id)

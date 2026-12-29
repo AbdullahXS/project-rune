@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { applyOverride, instanceComponents, PLACEMENT_KEYS } from "../components.ts";
 import { releaseBoxes } from "../editorial/flows.ts";
+import type { Languages } from "../schema/languages.ts";
+import { LibraryOriginSchema } from "../schema/origin.ts";
 import { ComponentIdSchema, NodeIdSchema } from "../schema/primitives.ts";
 import { STYLE_TARGETS, type StyleSet } from "../schema/style.ts";
 import { cloneSubtree } from "./clone.ts";
@@ -8,6 +10,7 @@ import { leaveSet } from "./component-set-ops.ts";
 import {
   ALL_ACTORS,
   assertEditable,
+  assertFlowsEditable,
   assertInstancesFit,
   assertValidNode,
   type DocDraft,
@@ -17,6 +20,7 @@ import {
   plainCopy,
   subtreeIds,
 } from "./core.ts";
+import { detachWords } from "./language-ops.ts";
 
 const NameSchema = z.string().min(1).max(120);
 
@@ -61,7 +65,9 @@ export const componentCreate = defineOp({
       throw new OpError("INVALID_TARGET", "This is already an instance of a component");
     }
     assertEditable(draft, node.id, ctx, "subtree");
-    releaseBoxes(draft, subtreeIds(draft, node.id));
+    const inside = subtreeIds(draft, node.id);
+    assertFlowsEditable(draft, inside, ctx);
+    releaseBoxes(draft, inside);
     const componentId = p.componentId ?? ctx.ids("c");
     const instanceId = p.instanceId ?? ctx.ids("n");
     draft.components ??= {};
@@ -102,6 +108,18 @@ export const componentRename = defineOp({
   },
 });
 
+export const componentSetOrigin = defineOp({
+  type: "component.setOrigin",
+  summary: "Note which entry of a library a component is a copy of; null forgets it.",
+  params: z.strictObject({ componentId: ComponentIdSchema, from: LibraryOriginSchema.nullable() }),
+  actors: ["user", "system"],
+  apply(draft, p) {
+    const component = getComponent(draft, p.componentId);
+    if (p.from) component.from = { ...p.from };
+    else delete component.from;
+  },
+});
+
 export const componentDelete = defineOp({
   type: "component.delete",
   summary: "Delete a component that has no instances left.",
@@ -121,6 +139,32 @@ export const componentDelete = defineOp({
   },
 });
 
+/** Puts what an instance held into the frames it filled, in place of what the component has there. */
+function fillSlots(
+  draft: DocDraft,
+  children: readonly string[],
+  copies: ReadonlyMap<string, string>,
+): void {
+  const emptied = new Set<string>();
+  for (const id of children) {
+    const child = getNode(draft, id);
+    const slot = draft.nodes[copies.get(child.fills ?? "") ?? ""];
+    if (slot?.type !== "frame") {
+      // It was kept aside for another variant and showed nowhere.
+      for (const gone of subtreeIds(draft, id)) delete draft.nodes[gone];
+      continue;
+    }
+    if (!emptied.has(slot.id)) {
+      emptied.add(slot.id);
+      for (const old of slot.children.flatMap((c) => subtreeIds(draft, c))) delete draft.nodes[old];
+      slot.children = [];
+    }
+    slot.children.push(id);
+    child.parentId = slot.id;
+    delete child.fills;
+  }
+}
+
 export const componentDetach = defineOp({
   type: "component.detach",
   summary: "Replace an instance with an independent copy of its component, keeping its overrides.",
@@ -134,13 +178,15 @@ export const componentDetach = defineOp({
     if (instance.parentId === null) {
       throw new OpError("INVALID_TARGET", "A component root cannot be detached");
     }
-    assertEditable(draft, instance.id, ctx);
+    assertEditable(draft, instance.id, ctx, "subtree");
     const component = getComponent(draft, instance.props.componentId);
     const overrides = plainCopy(instance.props.overrides ?? {});
     const parent = getNode(draft, instance.parentId);
+    const copies = new Map<string, string>();
     const copyId = cloneSubtree(draft, component.rootId, parent.id, ctx, {
       rootId: p.newId,
       edit(copy, originalId) {
+        copies.set(originalId, copy.id);
         const next = applyOverride(copy, overrides[originalId]);
         copy.props = next.props;
         if (next.hidden) copy.hidden = true;
@@ -152,6 +198,10 @@ export const componentDetach = defineOp({
     if (instance.name) copy.name = instance.name;
     if (instance.hidden) copy.hidden = true;
     parent.children[parent.children.indexOf(instance.id)] = copyId;
+    const said = Object.entries(overrides).filter(([, o]) => o.text !== undefined);
+    const words = (l: Languages, lang: string) => l.texts?.[lang]?.[instance.id]?.parts;
+    detachWords(draft, words, copies, new Set(said.map(([id]) => id)));
+    fillSlots(draft, [...instance.children], copies);
     delete draft.nodes[instance.id];
     for (const id of subtreeIds(draft, copyId)) assertValidNode(draft, getNode(draft, id));
   },
@@ -160,6 +210,7 @@ export const componentDetach = defineOp({
 export const COMPONENT_OPS = [
   componentCreate,
   componentRename,
+  componentSetOrigin,
   componentDelete,
   componentDetach,
 ] as const;

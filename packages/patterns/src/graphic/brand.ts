@@ -69,7 +69,7 @@ const centred = (g: Gfx, art: Art, size: number) =>
   });
 
 export const logoGeometric: Design = {
-  logo: (g) => lockup(g, petalMark(), "Marlow", "Garden studio", "text", g.W * 0.72),
+  logo: (g) => lockup(g, petalMark(), "Sorrelby", "Garden studio", "text", g.W * 0.72),
   "on-colour": (g) => {
     const on = g.s.readable("accent", "onAccent");
     return [
@@ -77,7 +77,7 @@ export const logoGeometric: Design = {
       g.s.box(
         "On colour",
         { ...g.place({ x: 0, y: 0, w: g.W, h: g.H }), backgroundColor: token("accent") },
-        lockup(g, petalMark([on, on, on]), "Marlow", "Garden studio", on, g.W * 0.72),
+        lockup(g, petalMark([on, on, on]), "Sorrelby", "Garden studio", on, g.W * 0.72),
       ),
     ];
   },

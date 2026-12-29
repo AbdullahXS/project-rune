@@ -12,9 +12,10 @@ export {
   MAX_ANIMATION_FRAMES,
 } from "./export/animation.ts";
 export { exportLottie, type LottieExport } from "./export/lottie.ts";
-export { exportPicture, exportSequence, type StillType } from "./export/picture.ts";
-export { exportSound } from "./export/sound.ts";
-export { exportVideo, videoFormats } from "./export/video.ts";
+export { type FileOut, MemoryOut } from "./export/out.ts";
+export { exportPicture, exportSequence, type StillType, writeSequence } from "./export/picture.ts";
+export { exportSound, type FilmSound, writeSound } from "./export/sound.ts";
+export { bitrate, exportVideo, soundIn, videoFormats, writeVideo } from "./export/video.ts";
 export { LookError, type Lut, lookAt, readCube } from "./look/cube.ts";
 export { MediaError, type MediaProbe, probeMedia } from "./media/probe.ts";
 export * from "./types.ts";

@@ -1,5 +1,10 @@
 """A studio with a client workspace, a client guest and a project, for the E3 tests."""
 
+import hashlib
+import html
+import io
+import json
+import zipfile
 from dataclasses import dataclass
 
 from tests.integration.biz import (
@@ -47,6 +52,67 @@ async def studio(people, name: str = "acme", colour=(10, 120, 200)) -> Studio:
 async def make_job(s: Studio, **extra) -> dict:
     body = {"workspace_id": s.ws, "title": "Banner set", **extra}
     return ok(await s.owner.post(f"{s.base}/jobs", json=body), 201)
+
+
+def view_zip(document: dict, files: dict | None = None, **page) -> bytes:
+    """What the Studio draws for a client, in short: the words of every element on a page."""
+    files = files or {}
+    pages = []
+    for page_id in document["pageOrder"]:
+        found, waiting = [], [document["pages"][page_id]["rootId"]]
+        while waiting:
+            node = document["nodes"][waiting.pop()]
+            found.append(node)
+            waiting += reversed(node["children"])
+        body = "".join(
+            f'<p data-rune-id="{n["id"]}">{html.escape(str(n["props"].get("text", "")))}</p>'
+            for n in found
+        )
+        pages.append(
+            {
+                "id": page_id,
+                "name": document["pages"][page_id]["name"],
+                "width": 1280,
+                "height": 800,
+                "fixed": False,
+                "css": "p{color:#102030;}",
+                "html": body + "".join(f'<img src="rune:{name}">' for name in files),
+                **page,
+            }
+        )
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("view.json", json.dumps({"pages": pages}))
+        for name, data in files.items():
+            archive.writestr(name, data)
+    return out.getvalue()
+
+
+async def upload_file(s: Studio, data: bytes, who: Actor | None = None) -> str:
+    who = who or s.owner
+    body = {"name": "file", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    upload = ok(await who.post(f"{s.base}/uploads", json=body), 201)
+    size = upload["part_bytes"]
+    for n in range(upload["parts"]):
+        url = f"{s.base}/uploads/{upload['id']}/parts/{n}"
+        piece = data[n * size : (n + 1) * size]
+        ok(await who.client.put(url, content=piece, headers={"X-Rune-CSRF": "1"}))
+    return upload["id"]
+
+
+async def send_view(s: Studio, data: bytes, who: Actor | None = None, **what):
+    who = who or s.owner
+    if not what:
+        now = ok(await s.owner.get(f"/projects/{s.project['id']}"))
+        what = {"project_id": now["id"], "revision": now["revision"]}
+    body = {"upload_id": await upload_file(s, data, who), **what}
+    return await who.post(f"{s.base}/reviews/views", json=body)
+
+
+async def add_view(s: Studio, files: dict | None = None, **page) -> str:
+    """For `view_id`: the project as it is now."""
+    document = ok(await s.owner.get(f"/projects/{s.project['id']}"))["document"]
+    return ok(await send_view(s, view_zip(document, files, **page)), 201)["id"]
 
 
 async def make_review(s: Studio, **extra) -> dict:

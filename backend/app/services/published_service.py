@@ -59,7 +59,9 @@ async def find(session: AsyncSession, name: str) -> Publication:
     return await access.authorize_published(session, name)
 
 
-async def read(session: AsyncSession, storage: Storage, site: Publication, path: str) -> Page:
+async def read(
+    session: AsyncSession, storage: Storage, site: Publication, path: str, origin: str
+) -> Page:
     """A file of the version on show. The path is only ever looked up, never a place on disk."""
     version = await publication_repo.version(session, site.id, site.live_number or 0)
     if version is None:
@@ -70,7 +72,14 @@ async def read(session: AsyncSession, storage: Storage, site: Publication, path:
         raise access.not_found("Page not found")
     blob, _ = found
     mime = site_files.TYPES[path.rsplit(".", 1)[-1]]
-    return Page(await storage.get(blob.storage_key), mime, f'"{blob.sha256[:32]}"', path)
+    data = await storage.get(blob.storage_key)
+    etag = blob.sha256[:32]
+    if mime.startswith("text/html"):
+        full = site_files.with_address(data, f"{origin}/{site.name}/")
+        if full != data:
+            # The page changes with its address.
+            data, etag = full, f"{etag}-{site.name}"
+    return Page(data, mime, f'"{etag}"', path)
 
 
 async def form(

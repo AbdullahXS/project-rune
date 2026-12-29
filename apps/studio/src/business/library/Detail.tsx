@@ -5,8 +5,9 @@ import { Form } from "react-aria-components";
 import type { Collection, Folder, Org, Resource, Workspace } from "../../api/endpoints.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { Button, IconButton, TextField } from "../../ui/primitives.tsx";
+import { keptFor } from "../deleted/kept.ts";
 import { atLeast, canEditLibrary, editableWorkspaces } from "../permissions.ts";
-import { endpoints, keys, unwrap, useAction } from "../query.ts";
+import { endpoints, keys, unwrap, useAction, useCapabilities } from "../query.ts";
 import { ConfirmDialog, Load, Notice, Select } from "../ui.tsx";
 import { describeResource } from "./ResourceGrid.tsx";
 import { Thumb, useObjectUrl } from "./thumbs.tsx";
@@ -77,6 +78,7 @@ export function Detail({
 }) {
   const editable = canEditLibrary(org.role, resource.workspace_id, workspaces);
   const changed = useAction(keys.of(org.id, "resources"), keys.of(org.id, "duplicates"));
+  const capabilities = useCapabilities();
   const [form, setForm] = useState(() => ({
     name: resource.name,
     description: resource.description,
@@ -295,7 +297,12 @@ export function Detail({
       {deleting ? (
         <ConfirmDialog
           title={`Delete ${resource.name}?`}
-          body={<p>It leaves the library. Projects that already use it keep working.</p>}
+          body={
+            <p>
+              It leaves the library. Projects that already use it keep working.{" "}
+              {keptFor(capabilities.data?.deleted_keep_days)}
+            </p>
+          }
           confirmLabel="Delete file"
           onConfirm={async () => {
             const done = await changed.run(() => endpoints.resources.remove(org.id, resource.id));

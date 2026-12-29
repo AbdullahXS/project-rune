@@ -127,7 +127,7 @@ export const sale: Design = {
       g.stack(
         { x: m, y: m, w: W - m * 2 },
         [
-          g.text("Aster & Oak", { size: u * 3.4, weight: 700, upper: true, ls: 0.2 }),
+          g.text("Teasel & Ash", { size: u * 3.4, weight: 700, upper: true, ls: 0.2 }),
           g.title("End of season", {
             size: g.fit("season", W - m * 2 - u * 20, u * 13, 0.8),
             weight: 800,

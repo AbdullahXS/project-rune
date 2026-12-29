@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { releaseSources } from "../composition.ts";
 import { compositionIssues } from "../integrity.ts";
+import { sceneCompositions } from "../scene.ts";
 import {
   type Composition,
   CompositionIdSchema,
@@ -10,10 +11,13 @@ import {
   LayerIdSchema,
   LayerSchema,
 } from "../schema/composition.ts";
+import type { Scene } from "../schema/scene.ts";
 import { asDoc, type DocDraft, defineOp, formatZodError, OpError, plainCopy } from "./core.ts";
 import { PropertyPathSchema, setAtPath } from "./set-path.ts";
 
 const ACTORS = ["user", "system"] as const;
+/** As many as the schema of a composition allows. */
+const MAX_LAYERS = 5000;
 
 function getComposition(draft: DocDraft, id: string): Composition {
   const all = draft.compositions;
@@ -86,6 +90,11 @@ export const compositionRemove = defineOp({
         }
       }
     }
+    for (const scene of Object.values(draft.scenes ?? {})) {
+      if (sceneCompositions(scene as Scene).includes(p.compositionId)) {
+        throw new OpError("IN_USE", `It is used in "${scene.name}"`);
+      }
+    }
     delete all[p.compositionId];
     if (Object.keys(all).length === 0) delete draft.compositions;
   },
@@ -104,6 +113,9 @@ export const layerAdd = defineOp({
   actors: ACTORS,
   apply(draft, p) {
     const comp = getComposition(draft, p.compositionId);
+    if (comp.layerOrder.length + p.layers.length > MAX_LAYERS) {
+      throw new OpError("LIMIT", `A composition can have ${MAX_LAYERS} layers`);
+    }
     let at = Math.min(p.index ?? comp.layerOrder.length, comp.layerOrder.length);
     for (const layer of p.layers) {
       if (Object.hasOwn(comp.layers, layer.id)) {

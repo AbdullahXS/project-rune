@@ -80,13 +80,18 @@ export async function packRune(
   doc: RuneDocument,
   files: ReadonlyMap<string, Uint8Array | Blob> = new Map(),
 ): Promise<Blob> {
+  const document = strToU8(JSON.stringify(doc));
+  // A file that could not be opened again would pass for a copy of the work.
+  if (document.byteLength > MAX_DOCUMENT_BYTES) {
+    throw new Error("The project is too large to save as a file");
+  }
   const inputs: ZipInput[] = [
     {
       name: "manifest.json",
       data: strToU8(JSON.stringify({ format: "rune-package", version: RUNE_FORMAT_VERSION })),
       compress: true,
     },
-    { name: "document.json", data: strToU8(JSON.stringify(doc)), compress: true },
+    { name: "document.json", data: document, compress: true },
   ];
   const media = documentMedia(doc);
   let total = 0;

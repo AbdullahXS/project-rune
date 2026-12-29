@@ -1,0 +1,14 @@
+[package]
+name = "tauri-plugin-rune-android"
+version = "0.1.0"
+description = "What the Rune app needs in Kotlin on Android"
+edition = "2021"
+publish = false
+links = "tauri-plugin-rune-android"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", default-features = false }

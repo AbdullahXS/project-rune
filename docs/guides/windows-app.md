@@ -22,7 +22,7 @@ Versions before 0.1.0-alpha.3 cannot do this yet: install that one once by hand,
 
 ## Design
 
-Projects are kept on this computer and saved while you work. **Export** makes websites, React projects, and PDF, PNG, JPEG, WebP and SVG files; a `.rune` file holds a whole project for another computer.
+Projects are kept on this computer and saved while you work. [Keep your work safe](keeping-work.md) shows how to back them up, keep one in a file of its own, and work without the internet. **Export** makes websites, React projects, and PDF, PNG, JPEG, WebP and SVG files; a `.rune` file holds a whole project for another computer.
 
 **History** shows earlier versions beside the design of today. Rune keeps one when a project opens and about every ten minutes while you work; give one a name to keep it for good. Bring back everything, one page, or a single deleted element. Restoring can be undone.
 
@@ -38,7 +38,7 @@ Each request sends your words and the elements, texts or pictures it is about, n
 
 **Sign in**, then **Use on this computer**. Rune starts a private workspace of its own: no account, no password, no server. It runs only while Rune is open and is reachable only from this computer. Its database has a random password of its own, so other programs and Windows accounts cannot read it.
 
-Links for clients need a Rune server they can reach. To work with others, choose **Sign in** and enter the server's address; see [Deployment](deployment.md). Email, card payments and company sign-in also need a server.
+Links for clients need a Rune server they can reach. To work with others, choose **Sign in** and enter the server's address; see [Deployment](deployment.md). Email, card payments and company sign-in also need a server. If your organisation signs in through its own provider, use Rune in the browser: the app cannot do that yet.
 
 ## Where things are
 
@@ -48,7 +48,7 @@ Links for clients need a Rune server they can reach. To work with others, choose
 | The key for online AI | Windows Credential Manager, `online-ai.dev.rune.desktop` |
 | The workspace on this computer | `%LOCALAPPDATA%\dev.rune.desktop\service` |
 
-To back up, close Rune and copy the whole folder. Removing Rune leaves it in place unless you tick **Delete my projects too**.
+**Backup…** saves your projects in one file, see [Keep your work safe](keeping-work.md). It leaves out the workspace on this computer, with its clients, jobs and deliveries. To save that too, close Rune and copy the folder `service`. Removing Rune leaves it in place unless you tick **Delete my projects too**.
 
 ## When something is wrong
 

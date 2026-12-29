@@ -92,6 +92,10 @@ async def test_cleanup_removes_only_unreferenced_files(people, app):
             text("UPDATE resources SET deleted_at = now() WHERE id IN (:a, :b)"),
             {"a": orphan["id"], "b": named["id"]},
         )
+    # Deleted things can be brought back, so their files stay until they are erased.
+    assert (await _collect(app, dry_run=True))["blobs"] == 0
+    async with app.state.engine.begin() as conn:
+        await conn.execute(text("DELETE FROM resources WHERE deleted_at IS NOT NULL"))
     # Named by a document without being linked to the project.
     document = ok(await s.owner.get(f"/projects/{s.project['id']}"))["document"]
     ok(await save(s.owner, s.project, with_image(document, named)))

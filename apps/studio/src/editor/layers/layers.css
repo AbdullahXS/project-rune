@@ -55,3 +55,9 @@
   width: 1px;
   opacity: 0;
 }
+/* As high as a row, to read that height from. */
+.tree-probe {
+  position: absolute;
+  height: var(--row);
+  visibility: hidden;
+}

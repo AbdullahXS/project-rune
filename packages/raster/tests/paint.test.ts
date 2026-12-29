@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BRUSHES,
   type Brush,
+  BrushSchema,
   blank,
   Editor,
   picture,
@@ -102,10 +103,18 @@ describe("brush", () => {
     draw(m, hard, { kind: "paint", color: [1, 1, 1] });
     expect(at(m, 200, 100)[3]).toBe(255);
   });
+  it("there are thirty presets with names of their own", () => {
+    expect(BRUSHES.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(BRUSHES.map((b) => b.name)).size).toBe(BRUSHES.length);
+    for (const b of BRUSHES) expect(BrushSchema.safeParse(b).error, b.name).toBeUndefined();
+  });
   it("every preset leaves a mark", () => {
     for (const b of BRUSHES) {
-      const e = white();
-      draw(e, { ...b, size: Math.max(b.size, 12) }, { kind: "paint", color: [0, 0, 0] });
+      // What only lightens shows on black alone.
+      const light = b.blend === "screen";
+      const e = light ? new Editor(pictureOf(600, 400, () => [0, 0, 0])) : white();
+      const color = light ? ([1, 1, 1] as const) : ([0, 0, 0] as const);
+      draw(e, { ...b, size: Math.max(b.size, 12) }, { kind: "paint", color });
       const px = readRect((e.layer as { surface: Surface }).surface, {
         x: 60,
         y: 60,
@@ -113,7 +122,7 @@ describe("brush", () => {
         height: 80,
       });
       expect(
-        px.some((v, i) => i % 4 === 0 && v < 235),
+        px.some((v, i) => i % 4 === 0 && (light ? v > 20 : v < 235)),
         b.name,
       ).toBe(true);
     }

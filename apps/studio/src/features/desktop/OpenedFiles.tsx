@@ -7,7 +7,7 @@ import { takeOpenedFile } from "../../platform/desktop.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 import { importProject } from "../project-files.ts";
 
-/** Desktop only: opens `.rune` files the user double-clicked in Windows. Renders nothing on web. */
+/** In the app only: opens `.rune` files the system hands over. Renders nothing on web. */
 export function OpenedFiles() {
   const [error, setError] = useState<string | null>(null);
 
@@ -16,6 +16,10 @@ export function OpenedFiles() {
     let running: Promise<void> = Promise.resolve();
     const drain = async () => {
       for (let file = await takeOpenedFile(); file; file = await takeOpenedFile()) {
+        if ("project" in file) {
+          navigate({ name: "editor", id: file.project });
+          continue;
+        }
         const result = await importProject(file);
         if (result.ok) navigate({ name: "editor", id: result.id });
         else setError(`Could not open "${file.name}". ${result.message}`);

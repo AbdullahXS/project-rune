@@ -67,6 +67,7 @@ export const KeyTrack = memo(function KeyTrack({
             key={k.t}
             type="button"
             className="tl-key"
+            data-canvas=""
             data-shape={keyShape(k)}
             data-t={k.t}
             aria-pressed={on}

@@ -64,7 +64,7 @@ export const SOCIAL_PARTS = [
       t.row(
         "Tag",
         12,
-        [t.vector(avatar(1), 44), t.strong("@juniper.studio", 18, "text", { flexGrow: 1 })],
+        [t.vector(avatar(1), 44), t.strong("@sorrelby.studio", 18, "text", { flexGrow: 1 })],
         {
           ...t.pad(8, 10),
           ...t.line(),
@@ -214,7 +214,7 @@ export const SOCIAL_PARTS = [
       ),
       t.row("Profile", 10, [
         t.vector(avatar(2), 40),
-        t.strong("juniper.studio", 16, "text", { flexGrow: 1 }),
+        t.strong("sorrelby.studio", 16, "text", { flexGrow: 1 }),
         t.text("2 h", 14, "muted"),
       ]),
     ]),

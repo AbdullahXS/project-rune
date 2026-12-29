@@ -21,6 +21,8 @@ import {
   type GestureEnv,
   type Modifiers,
   NO_LINES,
+  slotAt,
+  slotPlace,
 } from "./gestures.ts";
 import { isLiveKind, isStroke, type LiveShape, shapeAsset } from "./live-shape.ts";
 import { cssPaint, lookOf, toolState } from "./tool-state.ts";
@@ -96,6 +98,11 @@ export function placeAt(env: GestureEnv, kind: InsertKind, point: Point) {
   const containerId = containerAt(env, point, [nodeTypeOf(kind)]);
   if (kind === "section") {
     return { containerId: root, index: flowPlace(env, root, point).index };
+  }
+  const slot = slotAt(env, point, [nodeTypeOf(kind)]);
+  if (slot) {
+    const { index } = slotPlace(env, slot, point);
+    return { containerId: slot.instanceId, index, fills: slot.slot };
   }
   // The page itself is not an element: new content goes into one of its sections.
   const inside = containerId === root && state.componentId === null ? null : containerId;

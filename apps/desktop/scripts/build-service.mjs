@@ -93,6 +93,14 @@ for (const part of ["app", "migrations", "alembic.ini"]) {
   });
 }
 
+// Read by service_current.py, so that no installer is made with older packages than the lock file names.
+writeFileSync(
+  join(out, "backend/uv.lock.sha256"),
+  `${createHash("sha256")
+    .update(readFileSync(join(backend, "uv.lock")))
+    .digest("hex")}\n`,
+);
+
 // PostgreSQL and some packages need Microsoft's C++ runtime, which a new computer may not have.
 const postgres = join(site, "pgserver/pginstall/bin");
 for (const dll of ["vcruntime140.dll", "vcruntime140_1.dll"])

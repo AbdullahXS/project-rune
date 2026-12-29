@@ -1,34 +1,9 @@
 /** Photo layouts, illustrations and tiles that repeat without a seam. */
-import type { NodeSpec, StyleProps } from "@rune/document";
-import {
-  type Art,
-  arches,
-  bowl,
-  type Ink,
-  mountains,
-  type Part,
-  plant,
-  skyline,
-  sunWaves,
-} from "../art.ts";
+import { type Art, arches, type Ink, type Part } from "../art.ts";
+import type { PictureKey } from "../pictures.ts";
 import { token } from "../scene.ts";
-import type { Design, Frame, Gfx } from "./kit.ts";
-
-/** An empty place for a photo. */
-const photo = (
-  g: Gfx,
-  name: string,
-  f: Frame & { h: number },
-  style: StyleProps = {},
-): NodeSpec => ({
-  type: "image",
-  name,
-  a11y: { label: name },
-  props: { assetId: null },
-  style: {
-    base: { ...g.place(f), objectFit: "cover", backgroundColor: token("surface"), ...style },
-  },
-});
+import { mountains, quay, tableByWindow } from "../scenery.ts";
+import type { Design, Gfx } from "./kit.ts";
 
 export const photoPrint: Design = {
   photo: (g) => {
@@ -36,11 +11,11 @@ export const photoPrint: Design = {
     const m = u * 6;
     const strip = u * 14;
     return [
-      photo(g, "Photo", { x: m, y: m, w: W - m * 2, h: H - m - strip }),
+      g.photo("coast", { x: m, y: m, w: W - m * 2, h: H - m - strip }, { x: 60, y: 70 }),
       g.strip(
         { x: m, y: H - strip, w: W - m * 2, h: strip },
         [
-          g.text("Low tide, Skomer", {
+          g.text("Low tide, no wind", {
             size: u * 3.4,
             font: "display",
             weight: 600,
@@ -70,13 +45,22 @@ export const photoPair: Design = {
     const label = (text: string, x: number, y: number) =>
       s.row("Label", 0, [g.tag(text, u * 2.4, "text", "bg")], g.place({ x, y, w: u * 26 }));
     return [
-      photo(g, "Before", { x: 0, y: 0, w: w - (wide ? gap / 2 : 0), h: h - (wide ? 0 : gap / 2) }),
-      photo(g, "After", {
-        x: wide ? w + gap / 2 : 0,
-        y: wide ? 0 : h + gap / 2,
-        w: w - (wide ? gap / 2 : 0),
-        h: h - (wide ? 0 : gap / 2),
-      }),
+      // The same negative twice: as it came from the camera, and developed.
+      g.photo(
+        "road",
+        { x: 0, y: 0, w: w - (wide ? gap / 2 : 0), h: h - (wide ? 0 : gap / 2) },
+        { style: { filter: { brightness: 1.08, contrast: 0.62, saturate: 0.25 } } },
+      ),
+      g.photo(
+        "road",
+        {
+          x: wide ? w + gap / 2 : 0,
+          y: wide ? 0 : h + gap / 2,
+          w: w - (wide ? gap / 2 : 0),
+          h: h - (wide ? 0 : gap / 2),
+        },
+        { style: { filter: { contrast: 1.12, saturate: 1.2 } } },
+      ),
       label("Before", u * 4, u * 4),
       label("After", (wide ? w : 0) + u * 4, (wide ? 0 : h) + u * 4),
     ];
@@ -91,6 +75,20 @@ export const contactSheet: Design = {
     const head = u * 10;
     const cols = W >= H ? 4 : 3;
     const rows = W >= H ? 3 : 4;
+    const roll: PictureKey[] = [
+      "bay",
+      "jetty",
+      "kayak",
+      "surf",
+      "parasols",
+      "shutters",
+      "bicycle",
+      "pinkwall",
+      "dunes",
+      "melon",
+      "palms",
+      "ridges",
+    ];
     const w = (W - m * 2 - gap * (cols - 1)) / cols;
     const h = (H - m * 2 - head - gap * (rows - 1)) / rows;
     return [
@@ -102,8 +100,8 @@ export const contactSheet: Design = {
         ],
         { name: "Heading" },
       ),
-      ...Array.from({ length: cols * rows }, (_, i) =>
-        photo(g, `Photo ${i + 1}`, {
+      ...roll.map((key, i) =>
+        g.photo(key, {
           x: m + (i % cols) * (w + gap),
           y: m + head + Math.floor(i / cols) * (h + gap),
           w,
@@ -122,34 +120,11 @@ export const landscape: Design = {
 };
 
 export const stillLife: Design = {
-  drawing: (g) => {
-    const { W, H, u } = g;
-    const table = H * 0.72;
-    const pot = H * 0.52;
-    const dish = u * 52;
-    return [
-      g.block("surface", { x: 0, y: 0, w: W, h: H }),
-      g.block("text", { x: W * 0.12 - u, y: H * 0.08 - u, w: u * 34, h: u * 34 }),
-      g.art(sunWaves(600, 600), { x: W * 0.12, y: H * 0.08, w: u * 32, h: u * 32 }),
-      g.block("pop", { x: 0, y: table, w: W, h: H - table }),
-      g.art(plant(), { x: W * 0.94 - pot * 0.727, y: table + u * 8 - pot, w: pot * 0.727, h: pot }),
-      g.art(bowl(), { x: W * 0.1, y: table + u * 14 - dish * 0.808, w: dish, h: dish * 0.808 }),
-    ];
-  },
+  drawing: (g) => [g.art(tableByWindow(g.W, g.H), { x: 0, y: 0, w: g.W, h: g.H })],
 };
 
 export const nightCity: Design = {
-  drawing: (g) => {
-    const { W, H, u } = g;
-    const h = H * 0.62;
-    return [
-      g.art(skyline(Math.round((W / h) * 420), 420, 11), { x: 0, y: H - h, w: W, h }),
-      g.art(
-        { name: "Moon", width: 100, height: 100, parts: [{ oval: [50, 50, 50, 50], fill: "pop" }] },
-        { x: W * 0.7, y: H * 0.1, w: u * 18, h: u * 18 },
-      ),
-    ];
-  },
+  drawing: (g) => [g.art(quay(g.W, g.H), { x: 0, y: 0, w: g.W, h: g.H })],
 };
 
 // ── tiles ─────────────────────────────────────────────────────────────────────

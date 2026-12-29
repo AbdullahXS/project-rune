@@ -1,36 +1,61 @@
-/** Choose a project, what was approved and which formats; make the files and upload them. */
+/** Add files to a delivery: made here from a project, or taken from this computer. */
 import { outputPages, type RuneDocument } from "@rune/document";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { DeliveryDetail } from "../../api/production.ts";
-import { Button, TextField } from "../../ui/primitives.tsx";
+import { isRaster, usesPages } from "../../editor/export/settings.ts";
+import { Button, Segmented, TextField } from "../../ui/primitives.tsx";
 import { keys, production, unwrap, useAction, useOrgProjects } from "../query.ts";
+import { FilmPicker } from "../reviews/FilmPicker.tsx";
+import { filmsOf } from "../reviews/films.ts";
 import { Check, Notice, Select } from "../ui.tsx";
-
-const FORMATS = [
-  { value: "png", label: "PNG images" },
-  { value: "jpeg", label: "JPEG images" },
-  { value: "webp", label: "WebP images" },
-  { value: "svg", label: "SVG vectors" },
-  { value: "pdf", label: "PDF" },
-  { value: "website", label: "Website (.zip)" },
-  { value: "react", label: "React source (.zip)" },
-] as const;
-type Format = (typeof FORMATS)[number]["value"];
+import { type DeliveryFormat, formatGroups, isFilm, jobsOf, recipeOf } from "./formats.ts";
+import { OwnFiles } from "./OwnFiles.tsx";
+import { sendFile } from "./send.ts";
 
 export default function AddFiles({ org, delivery }: { org: Org; delivery: DeliveryDetail }) {
+  const [from, setFrom] = useState<"project" | "computer">("project");
+  return (
+    <div className="bz-form bz-wideform">
+      <Segmented
+        label="Where the files come from"
+        value={from}
+        onChange={setFrom}
+        options={[
+          { id: "project", label: "From a project" },
+          { id: "computer", label: "From this computer" },
+        ]}
+      />
+      {from === "project" ? (
+        <FromProject org={org} delivery={delivery} />
+      ) : (
+        <OwnFiles org={org} delivery={delivery} />
+      )}
+    </div>
+  );
+}
+
+interface Progress {
+  words: string;
+  done: number;
+}
+
+function FromProject({ org, delivery }: { org: Org; delivery: DeliveryDetail }) {
   const client = useQueryClient();
   const projects = useOrgProjects(org.id);
   const options = (projects.data ?? []).filter((p) => p.workspace_id === delivery.workspace_id);
   const [projectId, setProjectId] = useState("");
-  const [format, setFormat] = useState<Format>("png");
+  const [format, setFormat] = useState<DeliveryFormat>("png");
   const [scales, setScales] = useState([1]);
   const [left, setLeft] = useState<string[]>([]);
+  const [filmIds, setFilmIds] = useState<string[]>([]);
   const [doc, setDoc] = useState<RuneDocument | null>(null);
-  const [progress, setProgress] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const control = useRef<AbortController | null>(null);
+  useEffect(() => () => control.current?.abort(), []);
   const [presetName, setPresetName] = useState("");
   const presetAction = useAction(keys.of(org.id, "presets"));
   const presets = useQuery({
@@ -45,8 +70,10 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
   });
   const review = approved.data?.items.toSorted((a, b) => b.round - a.round)[0];
   const exportPresets = (presets.data ?? []).filter((p) => p.kind === "export");
-  const raster = format === "png" || format === "jpeg" || format === "webp";
-  const paged = raster || format === "svg" || format === "pdf";
+  const film = isFilm(format);
+  const raster = !film && isRaster(format);
+  const paged = !film && usesPages(format);
+  const films = doc ? filmsOf(doc) : [];
 
   const choose = async (id: string) => {
     setProjectId(id);
@@ -54,10 +81,14 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
     setError(null);
     setLeft([]);
     if (!id) return;
-    setProgress("Reading the project…");
+    setProgress({ words: "Reading the project", done: 0 });
     try {
       const { loadProject } = await import("./render.ts");
-      setDoc(await loadProject(id));
+      const found = await loadProject(id);
+      const all = filmsOf(found);
+      setFilmIds(all.filter((f) => !f.inside).map((f) => f.id));
+      if (!all.length && isFilm(format)) setFormat("png");
+      setDoc(found);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The project couldn't be read.");
     }
@@ -65,51 +96,56 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
   };
 
   const pageIds = doc ? outputPages(doc).filter((id) => !left.includes(id)) : [];
+  const jobs = jobsOf({ format, pageIds, scales, filmIds });
 
   const add = async () => {
     if (!doc) return;
     setError(null);
+    const running = new AbortController();
+    control.current = running;
+    const { signal } = running;
     try {
-      const { jobsOf, renderFile } = await import("./render.ts");
-      const plan = { format, pageIds, scales };
-      const jobs = jobsOf(plan);
+      const { renderFile } = await import("./render.ts");
       for (const [index, job] of jobs.entries()) {
         const label = `File ${index + 1} of ${jobs.length}`;
-        setProgress(`${label}: drawing…`);
-        const made = await renderFile(doc, plan, job);
-        const r = await production.deliveries.addItem(
+        const step = (words: string) => (done: number) =>
+          signal.aborted || setProgress({ words: `${label}: ${words}`, done });
+        step("making")(0);
+        const made = await renderFile(doc, job, { signal, onProgress: step("making") });
+        signal.throwIfAborted();
+        step("uploading")(0);
+        const r = await sendFile(
           org.id,
           delivery.id,
           made.file,
           {
-            name: made.name,
+            name: made.name.slice(0, 120),
             project_id: projectId,
             review_id: review?.id ?? null,
             width: made.width,
             height: made.height,
-            page_id: job.pageId || null,
-            scale: job.pageId ? job.scale : null,
-            export: format,
+            ...recipeOf(job),
           },
-          {
-            onProgress: (part) => setProgress(`${label}: uploading ${Math.round(part * 100)}%`),
-          },
+          made.preview,
+          { signal, onProgress: step("uploading") },
         );
         if (!r.ok) throw new Error(`${made.name}: ${errorMessage(r.error)}`);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The files couldn't be made.");
+      if (!signal.aborted) setError(e instanceof Error ? e.message : "The files couldn't be made.");
     }
+    control.current = null;
     setProgress(null);
     await client.invalidateQueries({ queryKey: keys.org(org.id) });
   };
 
   return (
-    <div className="bz-form bz-wideform">
+    <>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Select
         label="Project"
         value={projectId}
+        isDisabled={progress !== null}
         onChange={(id) => void choose(id)}
         options={[
           { value: "", label: "Choose a project…" },
@@ -135,9 +171,10 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
               value=""
               onChange={(id) => {
                 const config = exportPresets.find((p) => p.id === id)?.config as
-                  | { format?: Format; scales?: number[] }
+                  | { format?: DeliveryFormat; scales?: number[] }
                   | undefined;
-                if (config?.format) setFormat(config.format);
+                if (config?.format && (films.length || !isFilm(config.format)))
+                  setFormat(config.format);
                 if (config?.scales?.length) setScales(config.scales);
               }}
               options={[
@@ -149,8 +186,10 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
           <Select
             label="Format"
             value={format}
-            onChange={(v) => setFormat(v as Format)}
-            options={[...FORMATS]}
+            onChange={(v) => setFormat(v as DeliveryFormat)}
+            options={formatGroups(films.length > 0).flatMap((g) =>
+              g.formats.map((f) => ({ ...f, group: g.label })),
+            )}
           />
           {raster ? (
             <fieldset className="bz-fieldset bz-row">
@@ -182,19 +221,20 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
               </div>
             </fieldset>
           ) : null}
-          <div className="bz-row">
-            <Button
-              variant="primary"
-              isDisabled={
-                progress !== null ||
-                (paged && pageIds.length === 0) ||
-                (raster && scales.length === 0)
-              }
-              onPress={() => void add()}
-            >
-              Add
-            </Button>
-          </div>
+          {format === "rune" ? (
+            <Notice>
+              The project itself: every page, hidden layers, notes and the original pictures.
+            </Notice>
+          ) : null}
+          {film ? <FilmPicker films={films} chosen={filmIds} onChange={setFilmIds} /> : null}
+          {progress ? null : (
+            <div className="bz-row">
+              <Button variant="primary" isDisabled={!jobs.length} onPress={() => void add()}>
+                Add
+              </Button>
+              <span className="hint">{jobs.length === 1 ? "1 file" : `${jobs.length} files`}</span>
+            </div>
+          )}
           <details className="bz-details">
             <summary>Save preset</summary>
             <div className="bz-inline">
@@ -220,10 +260,16 @@ export default function AddFiles({ org, delivery }: { org: Org; delivery: Delive
         </>
       ) : null}
       {progress ? (
-        <p className="hint" role="status">
-          {progress}
-        </p>
+        <div className="bz-progress" role="status">
+          <span>{progress.words}</span>
+          <progress aria-label={progress.words} value={progress.done} max={1} />
+          {control.current ? (
+            <div className="bz-row">
+              <Button onPress={() => control.current?.abort()}>Stop</Button>
+            </div>
+          ) : null}
+        </div>
       ) : null}
-    </div>
+    </>
   );
 }

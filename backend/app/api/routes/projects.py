@@ -67,9 +67,8 @@ async def create_project(
 
 @router.get("/{project_id}")
 async def get_project(project_id: uuid.UUID, user: CurrentUser, session: SessionDep) -> ProjectOut:
-    return ProjectOut.model_validate(
-        await project_service.get_project(session, user.id, project_id)
-    )
+    project, role = await project_service.get_project(session, user.id, project_id)
+    return ProjectOut.model_validate(project).model_copy(update={"role": role})
 
 
 @router.patch("/{project_id}")
@@ -102,10 +101,10 @@ async def put_document(
     raw: RawBody,
 ) -> RevisionOut:
     body = _parse(DocumentPut, raw)
-    revision, updated_at = await project_service.put_document(
+    saved = await project_service.put_document(
         session, user.id, project_id, body.base_revision, body.document, settings.max_document_bytes
     )
-    return RevisionOut(revision=revision, updated_at=updated_at)
+    return RevisionOut.model_validate(saved._asdict())
 
 
 @router.delete("/{project_id}", status_code=204)

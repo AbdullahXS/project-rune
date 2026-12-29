@@ -2,10 +2,13 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
-import { unzipSync, unzlibSync } from "fflate";
-import { expect, test } from "./fixtures.ts";
+import type { Page, TestInfo } from "@playwright/test";
+import { unzipSync } from "fflate";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { BUILT, expect, NEEDS_SOURCES, test } from "./fixtures.ts";
 import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
+import { LETTERS } from "./pdf-designs.ts";
+import { exported } from "./pdf-tools.ts";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -50,7 +53,9 @@ function difference(page: Page, a: Buffer, b: Buffer) {
   return page.evaluate(
     async ([x, y]) => {
       const load = async (data: string) =>
-        createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        createImageBitmap(
+          new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: "image/png" }),
+        );
       const [one, two] = await Promise.all([load(x!), load(y!)]);
       const pixels = (image: ImageBitmap) => {
         const c = new OffscreenCanvas(one.width, one.height);
@@ -248,7 +253,7 @@ test("picture adjustments stay editable and show in the exported image", async (
   // The red picture must come out grey somewhere, and no red may be left.
   const counts = await page.evaluate(async (data) => {
     const image = await createImageBitmap(
-      await (await fetch(`data:image/png;base64,${data}`)).blob(),
+      new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: "image/png" }),
     );
     const c = new OffscreenCanvas(image.width, image.height);
     const ctx = c.getContext("2d")!;
@@ -279,6 +284,7 @@ const TEMPLATE_CASES = {
 };
 
 test("templates: PNG and SVG match the exported pages", async ({ page, baseURL }, testInfo) => {
+  test.skip(BUILT, NEEDS_SOURCES);
   test.setTimeout(480_000);
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..").replaceAll("\\", "/");
   await page.goto("/");
@@ -377,6 +383,7 @@ test("cropped, flipped and turned pictures: PNG, SVG and website agree", async (
   page,
   baseURL,
 }, testInfo) => {
+  test.skip(BUILT, NEEDS_SOURCES);
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..").replaceAll("\\", "/");
   // Not the start page: its clean-up of unused files could take the picture stored below.
   await page.goto("/#/none");
@@ -486,10 +493,22 @@ test("cropped, flipped and turned pictures: PNG, SVG and website agree", async (
     };
   }, root);
 
+  await agree(page, origin, "pictures", built, built.size, testInfo);
+});
+
+/** The website of a frame drawn by the browser, beside its PNG and its SVG. */
+async function agree(
+  page: Page,
+  origin: string,
+  name: string,
+  built: Record<"png" | "svg" | "site", { data: string; warnings: string[] }>,
+  size: { width: number; height: number },
+  testInfo: TestInfo,
+) {
   const files = unzipSync(Buffer.from(built.site.data, "base64"));
   await serve(page, origin, { ...files, "page.svg": Buffer.from(built.svg.data, "base64") });
   const viewer = await page.context().newPage();
-  await viewer.setViewportSize({ width: built.size.width, height: built.size.height });
+  await viewer.setViewportSize({ width: size.width, height: size.height });
   const shoot = async (path: string) => {
     await viewer.goto(`${origin}/__site/${path}`);
     await viewer.evaluate(() => {
@@ -502,16 +521,35 @@ test("cropped, flipped and turned pictures: PNG, SVG and website agree", async (
   const png = Buffer.from(built.png.data, "base64");
   const vectorShot = await shoot("page.svg");
   const { writeFile } = await import("node:fs/promises");
-  await writeFile(testInfo.outputPath("pictures-site.png"), shot);
-  await writeFile(testInfo.outputPath("pictures-png.png"), png);
-  await writeFile(testInfo.outputPath("pictures-svg.png"), vectorShot);
-  await writeFile("test-results/compare-pictures.png", shot);
+  await writeFile(testInfo.outputPath(`${name}-site.png`), shot);
+  await writeFile(testInfo.outputPath(`${name}-png.png`), png);
+  await writeFile(testInfo.outputPath(`${name}-svg.png`), vectorShot);
+  await writeFile(`test-results/compare-${name}.png`, shot);
   const raster = await difference(page, shot, png);
   const vector = await difference(page, shot, vectorShot);
-  console.log("pictures", JSON.stringify({ raster, vector }));
+  console.log(name, JSON.stringify({ raster, vector }));
   expect([...built.png.warnings, ...built.svg.warnings]).toEqual([]);
   expect(raster.differing).toBeLessThan(0.01);
   expect(vector.differing).toBeLessThan(0.01);
+}
+
+test("columns, outlined and gradient letters: PNG, SVG and website agree", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  test.skip(BUILT, NEEDS_SOURCES);
+  test.setTimeout(180_000);
+  const make = async (format: string) => {
+    const { pdf, warnings } = await exported(page, LETTERS, { format });
+    return { data: pdf, warnings };
+  };
+  const built = { png: await make("png"), svg: await make("svg"), site: await make("website") };
+  const size = { width: 1080, height: 720 };
+  await agree(page, new URL(baseURL!).origin, "letters", built, size, testInfo);
+  // Still words in the vector file, not a picture of them.
+  const svg = Buffer.from(built.svg.data, "base64").toString();
+  for (const word of ["Harbour", "Outlined", "Gradient"]) expect(svg).toContain(word);
+  expect(svg).not.toContain("<image");
 });
 
 test("a PDF holds the pages as drawn, with words and links that work", async ({ page }) => {
@@ -525,34 +563,33 @@ test("a PDF holds the pages as drawn, with words and links that work", async ({ 
   const pdf = await exportFile(page);
   expect(pdf.name).toBe("menu-more.pdf");
 
-  // Read the text back the way a PDF reader does: numbers in the page, letters in the font's table.
-  const raw = pdf.bytes.toString("latin1");
-  const streams = [...raw.matchAll(/FlateDecode \/Length (\d+) >>\nstream\n/g)].map((m) => {
-    const from = m.index + m[0].length;
-    return Buffer.from(unzlibSync(pdf.bytes.subarray(from, from + Number(m[1])))).toString(
-      "latin1",
-    );
-  });
-  const all = streams.join("\n");
-  const letters = new Map(
-    [...all.matchAll(/^<(\w{4})> <(\w+)>$/gm)].map((m) => [
-      m[1]!,
-      String.fromCharCode(...m[2]!.match(/.{4}/g)!.map((h) => Number.parseInt(h, 16))),
-    ]),
-  );
-  const text = [...all.matchAll(/<(\w+)> Tj/g)]
-    .flatMap((m) => m[1]!.match(/.{4}/g)!.map((id) => letters.get(id)))
-    .join("");
-  expect(text).toContain(heading.split(/\s+/).join(" "));
-  expect(raw).toContain("/MediaBox [0 0 1080 ");
+  const file = await getDocument({ data: new Uint8Array(pdf.bytes), useSystemFonts: false })
+    .promise;
+  const first = await file.getPage(1);
+  const { items } = await first.getTextContent();
+  const text = items.map((i) => ("str" in i ? i.str : " ")).join("");
+  expect(text.replace(/\s+/g, " ")).toContain(heading.replace(/\s+/g, " "));
+  // The window of 1440 pixels, 96 to the inch.
+  expect(first.view[2]).toBe(1080);
 });
+
+/** The number of pictures a file says it holds, where the browser cannot count them. */
+function framesOf(bytes: Buffer, type: string): number {
+  if (type === "image/webp") return bytes.toString("latin1").split("ANMF").length - 1 || 1;
+  const at = type === "image/png" ? bytes.indexOf("acTL") : -1;
+  return at < 0 ? 1 : bytes.readUInt32BE(at + 4);
+}
 
 /** Opens the picture with the browser's own decoder, which had no part in writing it. */
 const decode = (page: Page, bytes: Buffer, type: string) =>
   page.evaluate(
-    async ([data, type]) => {
-      const buffer = await (await fetch(`data:${type};base64,${data}`)).arrayBuffer();
-      const Decoder = (window as unknown as { ImageDecoder: new (o: object) => any }).ImageDecoder;
+    async ([data, type, frames]) => {
+      const buffer = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer;
+      const Decoder = (window as unknown as { ImageDecoder?: new (o: object) => any }).ImageDecoder;
+      if (!Decoder) {
+        const image = await createImageBitmap(new Blob([buffer], { type }));
+        return { size: [image.width, image.height], frames };
+      }
       const decoder = new Decoder({ data: buffer, type });
       await decoder.completed;
       const { image } = await decoder.decode();
@@ -560,7 +597,7 @@ const decode = (page: Page, bytes: Buffer, type: string) =>
       image.close();
       return { size, frames: decoder.tracks.selectedTrack.frameCount as number };
     },
-    [bytes.toString("base64"), type!] as const,
+    [bytes.toString("base64"), type!, framesOf(bytes, type)] as const,
   );
 
 test("every other format of the dialog opens as what it says it is", async ({ page }) => {
@@ -596,7 +633,9 @@ test("every other format of the dialog opens as what it says it is", async ({ pa
   );
   expect(
     await page.evaluate(async (data) => {
-      const blob = await (await fetch(`data:image/x-icon;base64,${data}`)).blob();
+      const blob = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], {
+        type: "image/x-icon",
+      });
       return (await createImageBitmap(blob)).width;
     }, Buffer.from(icons["favicon.ico"]!).toString("base64")),
   ).toBeGreaterThan(0);
@@ -683,7 +722,10 @@ test("a composition as GIF, animated PNG, animated WebP and Lottie", async ({ pa
 
   // Played by the reference player.
   const player = createRequire(import.meta.url).resolve("lottie-web/build/player/lottie.min.js");
-  await page.addScriptTag({ path: player });
+  await page.route("**/__lottie.js", (route) =>
+    route.fulfill({ path: player, contentType: "text/javascript" }),
+  );
+  await page.addScriptTag({ url: "/__lottie.js" });
   const drawn = await page.evaluate(async (json) => {
     const host = document.createElement("div");
     document.body.append(host);

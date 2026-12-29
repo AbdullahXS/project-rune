@@ -12,8 +12,9 @@ export function getSyncEngine() {
   // Any local write of a linked project is pushed, not only the editor's: renames included.
   const put = platform.projects.put.bind(platform.projects);
   platform.projects.put = async (doc, options) => {
-    await put(doc, options);
-    if (options?.cloud === undefined) void created.notifyLocalChange(doc.id);
+    const stored = await put(doc, options);
+    if (stored && options?.cloud === undefined) void created.notifyLocalChange(doc.id);
+    return stored;
   };
   engine = created;
   return engine;

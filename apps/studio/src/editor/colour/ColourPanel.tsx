@@ -12,8 +12,10 @@ import {
   SliderTrack,
 } from "react-aria-components";
 import { Segmented } from "../../ui/primitives.tsx";
+import { workspaceInfo, workspaceOf } from "../../workspaces/registry.ts";
 import { IconAction, IconToggle } from "../controls/index.tsx";
 import { uniqueKey } from "../dna/dna-model.ts";
+import { CLEARLY, useLook, usePrintLook } from "../export/print-look.ts";
 import { designColours } from "../inspector/colour-value.ts";
 import { DraftInput } from "../inspector/DraftInput.tsx";
 import { listTokens } from "../inspector/tokens-list.ts";
@@ -324,6 +326,28 @@ function Unreadable({ hue, alpha, against }: { hue: number; alpha: number; again
   );
 }
 
+// ── print ─────────────────────────────────────────────────────────────────────
+
+/** The nearest colour that inks can reach, for work that is printed. */
+function InPrint({ colour, onPick }: { colour: Rgba; onPick: (c: Rgba) => void }) {
+  const forPrint = useEditor((s) => workspaceInfo(workspaceOf(s.doc).id)?.group === "print");
+  const { picker } = usePrintLook();
+  const look = useLook(picker ?? forPrint);
+  const printed = look?.(colour.r, colour.g, colour.b);
+  if (!printed || printed.away < CLEARLY || colour.a === 0) return null;
+  const [r, g, b] = printed.rgb.map(Math.round) as [number, number, number];
+  const nearest = { r, g, b, a: colour.a };
+  return (
+    <fieldset className="cp-contrast" aria-label="In print">
+      <span className="cp-print">Cannot be printed</span>
+      <button type="button" className="cp-fix" onClick={() => onPick(nearest)}>
+        <Swatch colour={hexOf(nearest)} />
+        Nearest
+      </button>
+    </fieldset>
+  );
+}
+
 // ── the panel ─────────────────────────────────────────────────────────────────
 
 type EyeDropperApi = { open(): Promise<{ sRGBHex: string }> };
@@ -517,6 +541,7 @@ export function ColourPanel({
           onPick={pick}
         />
       ) : null}
+      <InPrint colour={now} onPick={pick} />
       {wide && ["accent", "bg"].includes(dna.color[key]?.role ?? "") ? (
         <label className="cp-keep">
           <input

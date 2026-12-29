@@ -1,97 +1,94 @@
-/** In the editor's top bar: who else is here, and whether the cloud copy has moved on. */
-import { useCallback, useEffect, useState } from "react";
-import { useReopenEditor } from "../editor/reopen-context.tsx";
+/** In the editor's top bar: who else is here. What they change comes in by itself (ADR-0036). */
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useEditor } from "../editor/store-context.tsx";
 import { getPlatform } from "../platform/index.ts";
-import { Button } from "../ui/primitives.tsx";
 import { useSession, useSyncStatus } from "./hooks.ts";
 import { getSyncEngine } from "./instance.ts";
 import { live } from "./live.ts";
 import { alsoOn, listNames, usePresence } from "./presence.ts";
 import "./presence.css";
 
-function useCloudCopy(projectId: string) {
+/** How long it says what two people changed at once. */
+const SAID_MS = 20_000;
+
+function useRemoteId(projectId: string): string | null {
   const status = useSyncStatus(projectId);
-  const [copy, setCopy] = useState<{ remoteId: string; revision: number; clean: boolean }>();
-  const read = useCallback(
-    () =>
-      getPlatform()
-        .projects.getSummary(projectId)
-        .then((s) =>
-          setCopy(
-            s?.cloud && {
-              remoteId: s.cloud.remoteId,
-              revision: s.cloud.baseRevision,
-              clean: !s.cloud.dirtySinceSync && !s.cloud.conflict,
-            },
-          ),
-        ),
-    [projectId],
-  );
+  const [remoteId, setRemoteId] = useState<string | null>(null);
   // Each change of the sync state may have changed the link.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `status` is that change
-  useEffect(() => void read(), [read, status]);
-  return { copy, read };
+  useEffect(() => {
+    let gone = false;
+    void getPlatform()
+      .projects.getSummary(projectId)
+      .then((s) => !gone && setRemoteId(s?.cloud?.remoteId ?? null));
+    return () => {
+      gone = true;
+    };
+  }, [projectId, status]);
+  return remoteId;
 }
 
-export function PresenceStatus({ projectId, unsaved }: { projectId: string; unsaved: boolean }) {
+/** What two people changed at the same time, for a while after it came in. */
+function useClashes(projectId: string) {
+  const sync = getSyncEngine();
+  const taken = useSyncExternalStore(sync.subscribe, () => sync.takenIn(projectId));
+  const [over, setOver] = useState<number>();
+  useEffect(() => {
+    if (!taken?.clashes.length) return;
+    const timer = setTimeout(() => setOver(taken.at), SAID_MS);
+    return () => clearTimeout(timer);
+  }, [taken]);
+  return taken && taken.at !== over ? taken.clashes : [];
+}
+
+export function PresenceStatus({ projectId }: { projectId: string }) {
   const signedIn = useSession().status === "signedIn";
   const pageId = useEditor((s) => s.activePageId);
-  const { copy, read } = useCloudCopy(projectId);
-  const remoteId = signedIn ? (copy?.remoteId ?? null) : null;
-  const people = usePresence(remoteId, pageId);
-  const [newest, setNewest] = useState(0);
-  const reopen = useReopenEditor();
+  const selected = useEditor((s) => s.selected);
+  const linked = useRemoteId(projectId);
+  const remoteId = signedIn ? linked : null;
+  const people = usePresence(remoteId, pageId, selected);
+  const clashes = useClashes(projectId);
 
   useEffect(() => {
     if (!remoteId) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = live.subscribe((e) => {
-      if (e.topic !== "project" || e.object_id !== remoteId || !e.revision) return;
-      const revision = e.revision;
-      // My own save is announced too, and may be heard before its answer.
-      clearTimeout(timer);
-      timer = setTimeout(() => void read().then(() => setNewest(revision)), 3000);
+    const sync = getSyncEngine();
+    // Whatever was missed while nobody listened.
+    void sync.news(projectId, Number.POSITIVE_INFINITY);
+    return live.subscribe((e) => {
+      if (e.topic === "resync") void sync.news(projectId, Number.POSITIVE_INFINITY);
+      if (e.topic === "project" && e.object_id === remoteId && e.revision)
+        void sync.news(projectId, e.revision);
     });
-    return () => {
-      clearTimeout(timer);
-      stop();
-    };
-  }, [remoteId, read]);
+  }, [projectId, remoteId]);
 
   if (!remoteId) return null;
-  const clash = alsoOn(people, pageId);
+  const here = alsoOn(people, pageId);
   const names = people.map((p) => p.name);
-  const moved = copy && newest > copy.revision;
   return (
     <>
-      {clash.length ? (
-        <span className="presence" data-state="warning" role="status" title={clash.join(", ")}>
-          {listNames(clash)} {clash.length === 1 ? "is" : "are"} on this page
-        </span>
-      ) : names.length ? (
+      {names.length ? (
         <span className="presence" role="status" title={names.join(", ")}>
-          {listNames(names)} here
+          {here.length
+            ? `${listNames(here)} ${here.length === 1 ? "is" : "are"} on this page`
+            : `${listNames(names)} here`}
         </span>
       ) : null}
-      {moved ? (
-        <>
-          <span className="presence" data-state="warning" role="status">
-            Changed in the cloud
-          </span>
-          {copy.clean && !unsaved ? (
-            <Button
-              variant="ghost"
-              onPress={() =>
-                void getSyncEngine()
-                  .adoptCloudVersion(projectId)
-                  .then((r) => r.ok && reopen())
-              }
-            >
-              Update
-            </Button>
-          ) : null}
-        </>
+      {clashes.length ? (
+        <span
+          className="presence"
+          data-state="warning"
+          role="status"
+          title={clashes
+            .map((c) =>
+              c.kind === "mine"
+                ? `${c.name}: you both changed it. Yours stays, theirs is in the history.`
+                : `${c.name}: deleted by one and changed by the other. It stays.`,
+            )
+            .join("\n")}
+        >
+          Changed by two: {listNames([...new Set(clashes.map((c) => c.name))])}
+        </span>
       ) : null}
     </>
   );

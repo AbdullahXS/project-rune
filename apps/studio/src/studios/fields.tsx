@@ -1,5 +1,6 @@
 /** Fields of the studio panels: the name in words above, the unit inside. */
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { numberKeys } from "../touch/media.ts";
 import "./studio.css";
 
 export function NumberInput({
@@ -42,7 +43,7 @@ export function NumberInput({
       <span className="st-input" data-wrong={wrong || undefined}>
         <input
           id={id}
-          inputMode="decimal"
+          inputMode={numberKeys(() => min < 0)}
           value={draft}
           placeholder={placeholder}
           aria-invalid={wrong}

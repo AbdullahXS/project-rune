@@ -1,3 +1,5 @@
+import { hold } from "../../touch/state.ts";
+
 /** A drag in the editor window: screen deltas, Escape cancels. */
 export function drag(
   e: React.PointerEvent,
@@ -11,7 +13,7 @@ export function drag(
 ): void {
   const start = { x: e.screenX, y: e.screenY };
   const target = e.currentTarget;
-  target.setPointerCapture?.(e.pointerId);
+  hold(target, e.pointerId);
   let moved = false;
   const move = (event: PointerEvent) => {
     const dx = event.screenX - start.x;

@@ -261,6 +261,7 @@ export function FormDialog({
   children,
   danger,
   canSubmit = true,
+  stoppable = false,
 }: {
   title: string;
   submitLabel: string;
@@ -269,6 +270,8 @@ export function FormDialog({
   children: ReactNode;
   danger?: boolean;
   canSubmit?: boolean;
+  /** Closing the dialog ends the work, so it can be closed while that is under way. */
+  stoppable?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -283,7 +286,11 @@ export function FormDialog({
     else if (message !== "") onClose();
   };
   return (
-    <Dialog title={title} isOpen onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog
+      title={title}
+      isOpen
+      onOpenChange={(open) => !open && (stoppable || !busy) && onClose()}
+    >
       <Form
         className="bz-form"
         validationBehavior="aria"
@@ -295,7 +302,7 @@ export function FormDialog({
         {error ? <Notice tone="error">{error}</Notice> : null}
         {children}
         <div className="dialog-actions">
-          <Button onPress={onClose} isDisabled={busy}>
+          <Button onPress={onClose} isDisabled={busy && !stoppable}>
             Cancel
           </Button>
           <Button

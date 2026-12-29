@@ -32,6 +32,15 @@ describe("api client", () => {
     expect(api.session.getState()).toEqual({ status: "signedIn", user: USER });
   });
 
+  it("registers with the invitation that brought somebody here, and without one", async () => {
+    const { api, calls } = setup(() => json(201, { user: USER, expires_in: 900 }));
+    await api.register("a@b.co", "correct horse", "A", "token");
+    await api.register("a@b.co", "correct horse", "A");
+    const plain = { email: "a@b.co", password: "correct horse", display_name: "A" };
+    expect(await calls[0]?.json()).toEqual({ ...plain, invitation: "token" });
+    expect(await calls[1]?.json()).toEqual(plain);
+  });
+
   it("on 401 refreshes once and retries the original request", async () => {
     let refreshed = false;
     const { api, calls } = setup((req) => {

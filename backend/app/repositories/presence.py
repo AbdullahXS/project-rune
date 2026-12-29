@@ -33,6 +33,7 @@ async def upsert(session: AsyncSession, **values: object) -> None:
             index_elements=["project_id", "user_id", "tab_id"],
             set_={
                 "page_id": statement.excluded.page_id,
+                "selected": statement.excluded.selected,
                 "can_edit": statement.excluded.can_edit,
                 "seen_at": func.clock_timestamp(),
             },

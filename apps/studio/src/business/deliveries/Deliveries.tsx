@@ -6,7 +6,7 @@ import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { DeliveryDetail } from "../../api/production.ts";
 import { useLive } from "../../sync/presence.ts";
-import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
+import { Button, Dialog, MenuItem, Segmented, TextField } from "../../ui/primitives.tsx";
 import { FirstWorkspace } from "../clients/Workspaces.tsx";
 import { useIntegrations } from "../integrations/Connections.tsx";
 import type { SectionProps } from "../nav.ts";
@@ -42,9 +42,13 @@ import {
 import { canEdit, memberName, parsePeople } from "../work.ts";
 import AddFiles from "./AddFiles.tsx";
 import { Contains } from "./Contains.tsx";
+import { DeliveredFiles } from "./Files.tsx";
+import { LicenceNote, openLicences, SendingAnyway } from "./Licences.tsx";
 import { MakeAgain } from "./MakeAgain.tsx";
 import NewDelivery from "./NewDelivery.tsx";
+import { OutOfDate } from "./OutOfDate.tsx";
 import { Sharing } from "./Sharing.tsx";
+import { Thumb } from "./Thumb.tsx";
 import { WhichFile } from "./WhichFile.tsx";
 
 export const STATUS = { draft: "Draft", ready: "Ready to send", sent: "Sent" } as const;
@@ -152,6 +156,7 @@ function SendDialog({
   const action = useAction(keys.org(org.id));
   const unapproved = delivery.items.filter((i) => i.approval_status !== "approved");
   const manager = atLeast(org.role, "manager");
+  const asks = unapproved.length > 0 || openLicences(delivery.items).length > 0;
   const { people, bad } = parsePeople(who);
   if (unapproved.length && !manager)
     return (
@@ -168,10 +173,10 @@ function SendDialog({
   return (
     <FormDialog
       title="Send delivery"
-      submitLabel={unapproved.length ? "Send unapproved work" : "Send"}
-      danger={unapproved.length > 0}
+      submitLabel={unapproved.length ? "Send unapproved work" : asks ? "Send anyway" : "Send"}
+      danger={asks}
       onClose={onClose}
-      canSubmit={bad.length === 0 && (unapproved.length === 0 || reason.trim().length > 0)}
+      canSubmit={bad.length === 0 && (!asks || reason.trim().length > 0)}
       onSubmit={async () => {
         const r = await production.deliveries.send(org.id, delivery.id, {
           recipients: people,
@@ -191,23 +196,13 @@ function SendDialog({
         return null;
       }}
     >
-      {unapproved.length ? (
-        <>
-          <Notice tone="error">
-            {unapproved.length} of {delivery.items.length} files have not been approved. The
-            manifest will say so, and your reason is recorded.
-          </Notice>
-          <TextField
-            label="Why send it without approval?"
-            multiline
-            value={reason}
-            onChange={setReason}
-            maxLength={2000}
-          />
-        </>
-      ) : (
-        <p>Every file is approved. A sent delivery can't be changed.</p>
-      )}
+      <SendingAnyway
+        items={delivery.items}
+        unapproved={unapproved.length}
+        reason={reason}
+        onReason={setReason}
+      />
+      {asks ? null : <p>Every file is approved. A sent delivery can't be changed.</p>}
       <TextField
         label="Recipients (Name <email>, one per line)"
         multiline
@@ -228,6 +223,12 @@ function SendDialog({
   );
 }
 
+/** What the reason was given for. */
+const sentAnyway = (d: DeliveryDetail) =>
+  d.items.every((i) => i.approval_status === "approved")
+    ? "Sent with open licences"
+    : "Sent without full approval";
+
 const EVENT: Record<string, string> = {
   created: "Created",
   sent: "Sent",
@@ -236,6 +237,7 @@ const EVENT: Record<string, string> = {
   received: "Confirmed receipt",
   receipt: "Confirmed receipt",
   override: "Sent without full approval",
+  licences: "Sent with open licences",
 };
 
 function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
@@ -371,9 +373,17 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
                   </Notice>
                 ) : null}
                 {d.override_reason ? (
-                  <Notice tone="error">Sent without full approval: {d.override_reason}</Notice>
+                  <Notice tone="error">
+                    {sentAnyway(d)}: {d.override_reason}
+                  </Notice>
                 ) : null}
                 {d.message ? <p className="bz-pre">{d.message}</p> : null}
+                {d.missing.length ? (
+                  <Notice>
+                    Still to be made again: {d.missing.map((m) => m.name).join(", ")}.{" "}
+                    <a href={href(org.id, "deliveries", "outdated")}>Continue</a>
+                  </Notice>
+                ) : null}
                 <Section title={`Files (${d.items.length})`}>
                   {d.items.length === 0 ? (
                     <p className="hint">No files</p>
@@ -381,6 +391,7 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
                     <ul className="bz-grants">
                       {d.items.map((i) => (
                         <li key={i.id}>
+                          <Thumb orgId={org.id} deliveryId={d.id} item={i} />
                           <span>
                             {d.status === "draft" ? i.name : i.path || i.name}
                             <small>
@@ -404,6 +415,7 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
                                   : undefined
                               }
                             />
+                            {sent ? <LicenceNote item={i} /> : null}
                             <Contains item={i} />
                           </span>
                           <Button
@@ -548,6 +560,7 @@ function DeliveryList({ org }: { org: Org }) {
   return (
     <Page
       title="Deliveries"
+      views={<Views org={org} view="list" />}
       actions={
         <>
           <Button onPress={() => setFinding(true)}>Which file?</Button>
@@ -616,6 +629,30 @@ function DeliveryList({ org }: { org: Org }) {
   );
 }
 
+const VIEWS = [
+  { id: "list", label: "Deliveries" },
+  { id: "files", label: "Files" },
+  { id: "outdated", label: "Out of date" },
+] as const;
+type View = (typeof VIEWS)[number]["id"];
+
+function Views({ org, view }: { org: Org; view: View }) {
+  return (
+    <Segmented
+      label="Show"
+      value={view}
+      onChange={(v) => (v === "list" ? go(org.id, "deliveries") : go(org.id, "deliveries", v))}
+      options={[...VIEWS]}
+    />
+  );
+}
+
 export default function Deliveries({ org, id }: SectionProps) {
+  if (id === "files" || id === "outdated")
+    return (
+      <Page title="Deliveries" views={<Views org={org} view={id} />}>
+        {id === "files" ? <DeliveredFiles org={org} /> : <OutOfDate org={org} />}
+      </Page>
+    );
   return id ? <DeliveryPage key={id} org={org} deliveryId={id} /> : <DeliveryList org={org} />;
 }

@@ -15,6 +15,37 @@ const make = (kind: "ui" | "graphic", id: string, extra = {}) =>
     ...extra,
   });
 
+describe("the delivery app as a prototype", () => {
+  const actions = (doc: RuneDocument) =>
+    Object.values(doc.nodes).flatMap((n) => n.interactions?.click?.[0]?.actions ?? []);
+
+  it("leads from the list to the dish, to a sheet over it and to the basket", () => {
+    const doc = make("ui", "ui-food");
+    const slugs = new Set(doc.pageOrder.map((id) => `/${doc.pages[id]!.slug}`));
+    const all = actions(doc);
+    const goes = all.flatMap((a) => (a.do === "go" ? [a.href] : []));
+    expect(goes.filter((href) => !slugs.has(href))).toEqual([]);
+    expect(new Set(goes)).toEqual(new Set(["/kitchen", "/dish", "/basket", "/tracking"]));
+    const [opened] = all.flatMap((a) => (a.do === "open" ? [a.pageId] : []));
+    expect(doc.pages[opened!]).toMatchObject({ name: "Added", overlay: { position: "bottom" } });
+    expect(all.some((a) => a.do === "close") && all.some((a) => a.do === "back")).toBe(true);
+    expect(doc.settings.prototype?.device).toEqual({ width: 393, height: 852 });
+    // Each of them follows its rule and not a plain link beside it.
+    const both = Object.values(doc.nodes).filter(
+      (n) => n.interactions && JSON.stringify(n.props).includes('"href"'),
+    );
+    expect(both).toEqual([]);
+  });
+
+  it("stays whole when screens are left out", () => {
+    const some = make("ui", "ui-food", { include: ["dish", "basket"] });
+    expect(actions(some).some((a) => a.do === "open")).toBe(false);
+    expect(actions(some).some((a) => a.do === "go" && a.href === "/basket")).toBe(true);
+    const alone = make("ui", "ui-food", { include: ["added"] });
+    expect(alone.pages[alone.pageOrder[0]!]?.overlay).toBeUndefined();
+  });
+});
+
 function problems(doc: RuneDocument, severities = ["error"]) {
   return analyze(doc)
     .filter((f) => severities.includes(f.severity))

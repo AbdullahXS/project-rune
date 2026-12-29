@@ -3,9 +3,10 @@
  * transaction, so no panel, tool or assistant gets past them. A change that would break one is
  * refused as a whole; nothing is ever adjusted silently.
  */
+import { applyOverride } from "./components.ts";
 import type { Actor } from "./ops/core.ts";
 import type { RuneDocument } from "./schema/document.ts";
-import type { RuneNode } from "./schema/nodes.ts";
+import type { InstanceOverride, RuneNode } from "./schema/nodes.ts";
 import type { NodeRules } from "./schema/rules.ts";
 import { isTokenRef, resolveToken } from "./tokens.ts";
 
@@ -153,9 +154,33 @@ function brokenBy(doc: RuneDocument, node: RuneNode, countLines?: LineCounter): 
   return out;
 }
 
+/** Rules broken by what an instance, or a page with a parent page, shows in place of the original. */
+function brokenShown(
+  doc: RuneDocument,
+  by: string,
+  overrides: Record<string, InstanceOverride> | undefined,
+  countLines?: LineCounter,
+): BrokenRule[] {
+  return Object.entries(overrides ?? {}).flatMap(([id, override]) => {
+    const inside = brokenShown(doc, by, override.parts, countLines);
+    const node = Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined;
+    if (!node?.rules) return inside;
+    const shown = applyOverride(node, override);
+    const broken = brokenBy({ ...doc, nodes: { ...doc.nodes, [id]: shown } }, shown, countLines);
+    return [...inside, ...broken.map((b) => ({ ...b, key: `${by}|${b.key}` }))];
+  });
+}
+
 /** Everything that breaks a rule now. */
-export const brokenRules = (doc: RuneDocument, countLines?: LineCounter): BrokenRule[] =>
-  Object.values(doc.nodes).flatMap((n) => (n.rules ? brokenBy(doc, n, countLines) : []));
+export const brokenRules = (doc: RuneDocument, countLines?: LineCounter): BrokenRule[] => [
+  ...Object.values(doc.nodes).flatMap((n) => [
+    ...(n.rules ? brokenBy(doc, n, countLines) : []),
+    ...(n.type === "instance" ? brokenShown(doc, n.id, n.props.overrides, countLines) : []),
+  ]),
+  ...Object.values(doc.pages).flatMap((p) =>
+    brokenShown(doc, p.id, p.parent?.overrides, countLines),
+  ),
+];
 
 /** Why a change from `before` to `after` is refused, or null when it is fine. */
 export function brokenRule(

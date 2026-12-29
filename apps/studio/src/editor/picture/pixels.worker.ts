@@ -2,6 +2,7 @@
 /** Decodes, corrects and encodes pictures away from the interface. */
 
 import { cutOut } from "@rune/local-ai/matte";
+import { pack } from "../../platform/web-canvas.ts";
 import { isWideFile } from "../../raw/wide.ts";
 import type { FromPixels, ToPixels } from "./pixel-protocol.ts";
 import { adjustPixels } from "./pixels.ts";
@@ -77,7 +78,7 @@ async function render(job: ToPixels): Promise<FromPixels> {
     adjustPixels(pixels.data, width, height, job.adjust);
     context.putImageData(pixels, 0, 0);
   }
-  const blob = await canvas.convertToBlob({ type: job.mime, quality: job.quality });
+  const blob = await pack(canvas, job.mime, job.quality, colorSpace);
   return { id: job.id, blob, width, height };
 }
 

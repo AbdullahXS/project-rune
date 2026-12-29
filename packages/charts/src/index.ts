@@ -7,6 +7,7 @@ export {
   SAMPLE,
   SERIES_COLORS,
   shapesOf,
+  sourceLine,
 } from "./chart.ts";
 export type { Resolve } from "./context.ts";
 export type { Lettering } from "./sketch.ts";

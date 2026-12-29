@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { createDocument } from "@rune/document";
 import { describe, expect, it, vi } from "vitest";
 import { type Call, createDesktopPlatform, takeOpenedFile } from "./desktop.ts";
-import type { CloudLink, PlatformAdapter } from "./types.ts";
+import { type CloudLink, type PlatformAdapter, type ProjectSummary, sameCopy } from "./types.ts";
 import { createWebPlatform } from "./web.ts";
 
 /** In-memory double of the Rust commands, with the same wire format. */
@@ -58,6 +58,8 @@ function fakeRust() {
         const name = new TextEncoder().encode("Café.rune");
         return found(new Uint8Array([name.length, 0, 0, 0, ...name, 7, 8]));
       }
+      case "project_file_forget":
+        return;
       default:
         throw new Error(`unexpected ${command}`);
     }
@@ -105,16 +107,44 @@ describe.each(adapters)("%s platform contract", (_name, create) => {
     expect(await p.projects.updateCloud("d_missing00", () => link)).toBeUndefined();
   });
 
+  it("asks in the same step as the write whether the project is still the one that was opened", async () => {
+    const p = create();
+    const doc = createDocument({ name: "One" });
+    const named = (name: string) => ({ ...doc, meta: { ...doc.meta, name } });
+    const summary = () => p.projects.getSummary(doc.id);
+    expect(await p.projects.put(doc)).toBe(true);
+    expect((await summary())?.copy).toBeUndefined();
+    await p.projects.put(doc, { cloud: link });
+    const opened = (await summary())?.copy;
+    expect(opened).toBeTruthy();
+    // Changes, and losing the cloud copy, do not make it another one.
+    await p.projects.put(doc);
+    await p.projects.updateCloud(doc.id, () => null);
+    expect((await summary())?.copy).toBe(opened);
+    const [taken, saved] = await Promise.all([
+      p.projects.put(named("Theirs"), { cloud: link }),
+      p.projects.put(named("Mine"), { when: (stored) => sameCopy(stored, opened) }),
+    ]);
+    expect([taken, saved]).toEqual([true, false]);
+    expect(await summary()).toMatchObject({ name: "Theirs", cloud: link });
+    expect(await p.projects.get(doc.id)).toMatchObject({ meta: { name: "Theirs" } });
+    // Deleted meanwhile: an open editor still stores what it holds.
+    await p.projects.remove(doc.id);
+    const later = { when: (stored?: ProjectSummary) => sameCopy(stored, opened) };
+    expect(await p.projects.put(doc, later)).toBe(true);
+    expect(await p.projects.put(doc, later)).toBe(true);
+  });
+
   it("keeps an earlier version and its files until the project is deleted", async () => {
     const p = createDesktopPlatform(fakeRust().call);
     const old = await p.blobs.put(new Uint8Array([7]), "image/png");
     const doc = createDocument({ name: "x" });
     await p.backups.put({ ...doc, meta: { ...doc.meta, name: old.sha256 } });
     await p.projects.put(doc);
-    expect(await p.blobs.collectGarbage()).toBe(0);
+    expect((await p.blobs.collectGarbage()).removed).toBe(0);
     await p.projects.remove(doc.id);
     expect(await p.backups.get(doc.id)).toBeUndefined();
-    expect(await p.blobs.collectGarbage()).toBe(1);
+    expect((await p.blobs.collectGarbage()).removed).toBe(1);
   });
 
   it("keeps versions, and their files, until the project is deleted", async () => {
@@ -131,7 +161,7 @@ describe.each(adapters)("%s platform contract", (_name, create) => {
     expect((await p.versions.list(doc.id)).map((v) => v.id)).toEqual([second.id, first.id]);
     expect(await p.versions.get(doc.id, first.id)).toEqual(withPicture);
     // No project mentions the picture any more, but the version does.
-    expect(await p.blobs.collectGarbage()).toBe(0);
+    expect((await p.blobs.collectGarbage()).removed).toBe(0);
     await p.versions.rename(doc.id, first.id, "With picture");
     expect((await p.versions.list(doc.id))[1]?.label).toBe("With picture");
     await p.versions.remove(doc.id, [second.id]);
@@ -140,7 +170,7 @@ describe.each(adapters)("%s platform contract", (_name, create) => {
     await p.projects.remove(doc.id);
     expect(await p.versions.list(doc.id)).toEqual([]);
     expect(await p.versions.get(doc.id, first.id)).toBeUndefined();
-    expect(await p.blobs.collectGarbage()).toBe(1);
+    expect((await p.blobs.collectGarbage()).removed).toBe(1);
   });
 
   it("keeps kits and collects only unused blobs", async () => {
@@ -156,10 +186,10 @@ describe.each(adapters)("%s platform contract", (_name, create) => {
     const at = "2026-01-01T00:00:00.000Z";
     await p.kits.put({ id: "kit1", name: used.sha256, dna, createdAt: at, updatedAt: at });
     const release = p.blobs.holdForEditor();
-    expect(await p.blobs.collectGarbage()).toBe(0);
+    expect((await p.blobs.collectGarbage()).removed).toBe(0);
     release();
     // Browsers free the cross-tab lock a moment later; until then a sweep safely does nothing.
-    await vi.waitFor(async () => expect(await p.blobs.collectGarbage()).toBe(1));
+    await vi.waitFor(async () => expect((await p.blobs.collectGarbage()).removed).toBe(1));
     expect(await p.blobs.has(used.sha256)).toBe(true);
     expect(await p.blobs.has(unused.sha256)).toBe(false);
     await p.kits.remove("kit1");
@@ -181,7 +211,7 @@ describe("desktop specifics", () => {
       return rust.call(command, args, options);
     });
     const { sha256 } = await p.blobs.putFile(film, "video/mp4");
-    expect(await p.blobs.collectGarbage()).toBe(1);
+    expect((await p.blobs.collectGarbage()).removed).toBe(1);
     await again;
     expect(await p.blobs.has(sha256)).toBe(true);
   });
@@ -201,8 +231,31 @@ describe("desktop specifics", () => {
     const rust = fakeRust();
     await createDesktopPlatform(rust.call).files.save(new Blob(["hi"]), "Café.rune");
     expect(rust.saved[0]?.name).toBe("436166c3a92e72756e65");
-    const file = await takeOpenedFile(rust.call);
-    expect(file?.name).toBe("Café.rune");
-    expect([...new Uint8Array(await (file as File).arrayBuffer())]).toEqual([7, 8]);
+    const file = (await takeOpenedFile(rust.call)) as File;
+    expect(file.name).toBe("Café.rune");
+    expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([7, 8]);
+  });
+
+  it("names a project that is kept in the file, and writes that file in one step", async () => {
+    const known = new Uint8Array([3, ...new TextEncoder().encode("d_1")]).buffer;
+    expect(await takeOpenedFile(async () => known)).toEqual({ project: "d_1" });
+
+    const asked: unknown[] = [];
+    let fails = false;
+    const call: Call = async (command, args) => {
+      asked.push(args instanceof Uint8Array ? [command, args.length] : [command, args]);
+      if (command === "project_file_begin") return 7;
+      if (command === "project_file_commit" && fails) throw "The disk is gone.";
+    };
+    const { projectFiles } = createDesktopPlatform(call);
+    await projectFiles?.write("d_1", new Blob(["abc"]), "2026-12-29");
+    expect(asked).toEqual([
+      ["project_file_begin", { project: "d_1", over: false }],
+      ["upload_append", 3],
+      ["project_file_commit", { project: "d_1", id: 7, version: "2026-12-29", over: false }],
+    ]);
+    fails = true;
+    await expect(projectFiles?.write("d_1", new Blob(["abc"]), "", true)).rejects.toBeTruthy();
+    expect(asked.at(-1)).toEqual(["upload_abort", { id: 7 }]);
   });
 });

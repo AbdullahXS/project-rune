@@ -109,7 +109,7 @@ const KERNEL = (() => {
 const widening = (step: number) => Math.min(8, Math.max(1, step));
 
 /** Both channels at a place between file frames. */
-function resample([left, right]: Stereo, x: number, step: number, out: [number, number]) {
+export function resample([left, right]: Stereo, x: number, step: number, out: [number, number]) {
   const near = Math.round(x);
   if (step === 1 && Math.abs(x - near) < 1e-6) {
     out[0] = left[near] ?? 0;
@@ -138,6 +138,11 @@ function resample([left, right]: Stereo, x: number, step: number, out: [number, 
 /** The clip's sound before volume and edges, reaching as far as its file does on both sides. */
 export function bare(clip: AudioClip, duration: number): AudioClip {
   const long = 1e6;
+  if (clip.place) {
+    const { sound: _, ...rest } = clip;
+    const joined = { start: true, end: true };
+    return { ...rest, start: -long, end: long, joined, gain: () => 1 };
+  }
   const before = clip.loop ? long : clip.offset / clip.speed;
   const { sound: _, ...rest } = clip;
   return {

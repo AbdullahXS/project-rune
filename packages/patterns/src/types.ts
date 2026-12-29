@@ -1,5 +1,6 @@
 import type { NodeSpec, VisualDNA } from "@rune/document";
 import type { Art } from "./art.ts";
+import type { PictureKey } from "./pictures.ts";
 
 export const PATTERN_CATEGORIES = [
   "navigation",
@@ -32,11 +33,14 @@ export interface SectionContent {
   items?: readonly (readonly string[])[];
   art?: () => Art;
   arts?: readonly (() => Art)[];
+  /** Photographs that come with Rune, for sections made for them. */
+  photos?: readonly PictureKey[];
 }
 
 /** Turns drawings and icon names into document assets the caller will add. */
 export interface AssetSink {
   art(art: Art): string;
+  picture?(key: PictureKey): string;
   icon(name: string, ink?: "text" | "muted" | "accent" | "onAccent"): string;
 }
 

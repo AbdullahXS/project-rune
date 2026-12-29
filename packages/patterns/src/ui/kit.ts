@@ -1,5 +1,5 @@
 /** Shared parts of the UI kits. Repeated elements are document components with overrides. */
-import type { NodeSpec, StyleProps } from "@rune/document";
+import type { Action, NodeSpec, ScreenTransition, StyleProps } from "@rune/document";
 import type { Ink } from "../art.ts";
 import { type ButtonOptions, padding, type Scene, token } from "../scene.ts";
 
@@ -21,11 +21,49 @@ export function createUi(
   width: number,
   height: number,
   hrefs: ReadonlyMap<string, string>,
+  /** Page ids of the sheets that open over a screen. */
+  sheets: ReadonlyMap<string, string> = new Map(),
 ) {
   const radius = s.theme.radius;
   /** The link to a screen, or nothing when that screen was left out. */
   const go = (key: string) => hrefs.get(key);
   const linked = (key: string | undefined) => (key ? go(key) : undefined);
+
+  // ── movement between screens ────────────────────────────────────────────────
+
+  /** What a tap does, in place of a plain link. Where the screen was left out, nothing changes. */
+  function tap(node: NodeSpec, action: Action | undefined): NodeSpec {
+    if (!action) return node;
+    const { href: _, ...props } = (node.props ?? {}) as Record<string, unknown>;
+    const parts = props.overrides as Record<string, Record<string, unknown>> | undefined;
+    if (parts) {
+      props.overrides = Object.fromEntries(
+        Object.entries(parts).map(([id, { href: __, ...rest }]) => [id, rest]),
+      );
+    }
+    return { ...node, props, interactions: { click: [{ actions: [action] }] } } as NodeSpec;
+  }
+
+  const to = (key: string, transition: ScreenTransition): Action | undefined => {
+    const href = go(key);
+    return href === undefined ? undefined : { do: "go", href, transition };
+  };
+  /** The next screen pushes this one aside. */
+  const forward = (key: string) =>
+    to(key, { kind: "push", from: "right", duration: 300, easing: "ease-out" });
+  /** It comes up from below, over this one. */
+  const rise = (key: string) =>
+    to(key, { kind: "slide", from: "bottom", duration: 300, easing: "ease-out" });
+  const open = (key: string): Action | undefined => {
+    const pageId = sheets.get(key);
+    return pageId
+      ? {
+          do: "open",
+          pageId,
+          transition: { kind: "slide", from: "bottom", duration: 250, easing: "ease-out" },
+        }
+      : undefined;
+  };
 
   // ── frames ──────────────────────────────────────────────────────────────────
 
@@ -78,13 +116,27 @@ export function createUi(
 
   function appBar(
     title: string,
-    opts: { back?: string; action?: string; actionKey?: string; actionLabel?: string } = {},
+    opts: {
+      back?: string;
+      /** Back to wherever one came from, the way one came, and not to a fixed screen. */
+      returns?: boolean;
+      action?: string;
+      actionKey?: string;
+      actionLabel?: string;
+    } = {},
   ): NodeSpec {
     return s.row(
       "App bar",
       12,
       [
-        ...(opts.back ? [roundButton("chevron-left", "Back", opts.back)] : []),
+        ...(opts.back
+          ? [
+              tap(
+                roundButton("chevron-left", "Back", opts.back),
+                opts.returns ? { do: "back" } : undefined,
+              ),
+            ]
+          : []),
         s.heading(title, 1, {
           size: opts.back ? 18 : 26,
           ink: "text",
@@ -429,6 +481,7 @@ export function createUi(
     mark: string,
     items: readonly TabItem[],
     active: string,
+    [who, role]: readonly [string, string] = ["Noor Haddad", "Operations"],
   ): NodeSpec {
     const compact = width < 1280;
     for (const [name, fill, ink] of [
@@ -491,8 +544,8 @@ export function createUi(
           [
             s.badge("user-round", 36, "bg", "accent", 9999),
             s.col("Who", 0, [
-              s.text("Noor Haddad", { size: 13, weight: 700 }),
-              s.text("Operations", { size: 12, ink: "muted" }),
+              s.text(who, { size: 13, weight: 700 }),
+              s.text(role, { size: 12, ink: "muted" }),
             ]),
           ],
           { paddingLeft: 8 },
@@ -604,6 +657,10 @@ export function createUi(
     height,
     radius,
     go,
+    tap,
+    forward,
+    rise,
+    open,
     screen,
     statusBar,
     appBar,

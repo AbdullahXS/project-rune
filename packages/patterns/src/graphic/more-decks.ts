@@ -53,7 +53,7 @@ export const review: Design = {
     ];
   },
   highlights: (g) => {
-    const { W, H, u, s } = g;
+    const { W, H, u } = g;
     const items: [string, string, string][] = [
       ["38%", "more repeat orders", "The loyalty card did the heavy lifting."],
       ["2", "new shops opened", "Harbour Street and the station kiosk."],
@@ -193,11 +193,11 @@ export const review: Design = {
   },
 };
 
-const AGENCY = "Studio Norr";
+const AGENCY = "Studio Vesterlo";
 
 export const proposal: Design = {
   cover: (g) => {
-    const { W, H, u, s } = g;
+    const { W, H, u } = g;
     return [
       g.art(bauhaus(500, Math.round((500 * H) / (W * 0.5)), 4), {
         x: W * 0.5,
@@ -302,7 +302,7 @@ export const proposal: Design = {
           [
             s.vec(rings([percent]), Math.round(u * 16), Math.round(u * 16)),
             g.title(name, { size: u * 5 }),
-            g.text(when, { size: u * 2.4, weight: 700, ink: s.readable("bg", "accent", 3) }),
+            g.text(when, { size: u * 2.4, weight: 700, ink: s.readable("bg", "accent") }),
             g.text(note, { size: u * 2.6, ink: "muted", lh: 1.4 }),
           ],
           { gap: u * 2.4, name: "Phase" },

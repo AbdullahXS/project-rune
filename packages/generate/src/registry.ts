@@ -4,7 +4,8 @@ import { parseColor } from "./colors.ts";
 import type { ColorValue, Drawing } from "./draw.ts";
 import { random } from "./random.ts";
 import { TEXTURES } from "./raster/textures.ts";
-import type { AnyGenerator, RasterGenerator, Settings, VectorGenerator } from "./types.ts";
+import type { AnyGenerator, RasterGenerator, Setting, Settings, VectorGenerator } from "./types.ts";
+import { CODES } from "./vector/codes.ts";
 import { MARKS } from "./vector/marks.ts";
 import { PATTERNS } from "./vector/patterns.ts";
 import { DECORATION_GENERATORS, SCENE_GENERATORS, SHAPE_GENERATORS } from "./vector/shapes.ts";
@@ -15,6 +16,7 @@ export const GENERATORS: readonly AnyGenerator[] = [
   ...DECORATION_GENERATORS,
   ...SCENE_GENERATORS,
   ...MARKS,
+  ...CODES,
   ...TEXTURES,
 ];
 
@@ -59,6 +61,10 @@ export function settingsOf(gen: AnyGenerator, raw: Settings = {}): Settings {
   return out;
 }
 
+/** Chosen once and for a reason: chance never touches them. */
+export const isFixed = (s: Setting) =>
+  s.type === "text" || ["ground", "grain", "safety", "middle"].includes(s.key);
+
 /** New values for every setting that is not locked. Text and the ground toggle are left alone. */
 export function shuffle(
   gen: AnyGenerator,
@@ -69,7 +75,7 @@ export function shuffle(
   const r = random(seed);
   const out = settingsOf(gen, settings);
   for (const s of gen.settings) {
-    if (locked.has(s.key) || s.type === "text" || s.key === "ground" || s.key === "grain") continue;
+    if (locked.has(s.key) || isFixed(s)) continue;
     if (s.type === "number") {
       // The middle of the range: the ends are rarely good.
       const span = s.max - s.min;
@@ -178,7 +184,7 @@ export function paintNow(
 }
 
 /**
- * Twelve takes on the same request. A generator that draws the same whatever the seed (a monogram,
+ * Up to twelve different takes on the same request. A generator that draws the same whatever the seed (a monogram,
  * a star tiling) varies its unlocked settings instead, so there is still something to choose from.
  */
 export function takes(
@@ -187,13 +193,18 @@ export function takes(
   locked: ReadonlySet<string> = new Set(),
   count = 12,
 ): VectorRequest[] {
-  const seeds = variations(request.seed, count);
   const picture = (seed: number) =>
     gen.kind === "vector" ? JSON.stringify(drawVector(gen, { ...request, seed }).shapes) : "";
   const seeded = gen.kind === "raster" || picture(request.seed) !== picture(request.seed + 1);
-  return seeds.map((seed, i) => ({
-    ...request,
-    seed,
-    ...(!seeded && i > 0 && { settings: shuffle(gen, request.settings ?? {}, locked, seed) }),
-  }));
+  if (seeded) return variations(request.seed, count).map((seed) => ({ ...request, seed }));
+  // A code has only a few looks: none is offered twice.
+  const out = new Map<string, VectorRequest>();
+  const own = settingsOf(gen, request.settings);
+  out.set(JSON.stringify(own), request);
+  for (const seed of variations(request.seed, count * 5).slice(1)) {
+    const settings = shuffle(gen, own, locked, seed);
+    const key = JSON.stringify(settings);
+    if (out.size < count && !out.has(key)) out.set(key, { ...request, seed, settings });
+  }
+  return [...out.values()];
 }

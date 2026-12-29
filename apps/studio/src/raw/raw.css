@@ -5,7 +5,7 @@
 }
 .rw-room {
   width: calc(100vw - 16px);
-  height: calc(100vh - 16px);
+  height: calc(100dvh - 16px);
   overflow: hidden;
   border-radius: var(--dialog-radius);
   background: var(--bg);

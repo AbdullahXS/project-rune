@@ -5,8 +5,10 @@ import { CompositionIdSchema, CompositionSchema } from "./composition.ts";
 import { VisualDNASchema } from "./dna.ts";
 import { DataTableSchema, FlowIdSchema, FlowSchema, pageEditorialShape } from "./editorial.ts";
 import { OverlaySchema, VariableIdSchema, VariableSchema } from "./interactions.ts";
+import { LanguagesSchema, LanguageTagSchema } from "./languages.ts";
 import { ModeGroupIdSchema, ModeGroupSchema } from "./modes.ts";
 import { NodeSchema } from "./nodes.ts";
+import { LibraryOriginSchema } from "./origin.ts";
 import {
   AssetIdSchema,
   ComponentIdSchema,
@@ -79,6 +81,7 @@ export const ComponentSchema = z.strictObject({
   id: ComponentIdSchema,
   name: z.string().min(1).max(120),
   rootId: NodeIdSchema,
+  from: LibraryOriginSchema.optional(),
 });
 export type RuneComponent = z.infer<typeof ComponentSchema>;
 
@@ -90,11 +93,26 @@ export const DocumentMetaSchema = z.strictObject({
   kind: z.enum(["website", "ui", "graphic"]),
   /** Decides which tools and panels are offered, never what the document may hold. */
   workspace: WorkspaceIdSchema.optional(),
-  lang: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/),
+  lang: LanguageTagSchema,
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
   seo: SeoSchema.optional(),
 });
+
+/** How the design is clicked through as an app. */
+export const PrototypeSchema = z.strictObject({
+  /** The screen it begins with. Absent: the first page. */
+  startPageId: PageIdSchema.optional(),
+  /** The screen of the device it is shown on, in pixels. What is longer scrolls. */
+  device: z
+    .strictObject({
+      name: z.string().min(1).max(60).optional(),
+      width: z.number().int().min(100).max(8000),
+      height: z.number().int().min(100).max(8000),
+    })
+    .optional(),
+});
+export type Prototype = z.infer<typeof PrototypeSchema>;
 
 export const DocumentSettingsSchema = z.strictObject({
   /** Max-width breakpoints (desktop-first). Integrity check requires tablet > mobile. */
@@ -102,7 +120,11 @@ export const DocumentSettingsSchema = z.strictObject({
     tablet: z.number().int().min(600).max(1600),
     mobile: z.number().int().min(320).max(900),
   }),
+  prototype: PrototypeSchema.optional(),
+  /** In an organisation: the least role that may change or remove rules on objects. */
+  rulesBy: z.enum(["creator", "manager", "admin", "owner"]).optional(),
 });
+export type DocumentSettings = z.infer<typeof DocumentSettingsSchema>;
 
 export const DocumentSchema = z.strictObject({
   format: z.literal("rune"),
@@ -123,6 +145,7 @@ export const DocumentSchema = z.strictObject({
   scenes: z.record(SceneIdSchema, SceneSchema).optional(),
   flows: z.record(FlowIdSchema, FlowSchema).optional(),
   data: DataTableSchema.optional(),
+  languages: LanguagesSchema.optional(),
 });
 
 export type RuneDocument = z.infer<typeof DocumentSchema>;

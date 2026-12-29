@@ -8,6 +8,7 @@ import {
   grid,
   KINDS,
   type Kind,
+  leastSheet,
   nest,
   type Point,
   SHEETS,
@@ -63,3 +64,20 @@ it("copies never overlap, stay on the sheet, and are more than in a grid", () =>
   expect(worse).toEqual([]);
   expect(ours).toBeGreaterThan(simple * 1.05);
 }, 60_000);
+
+it("names the smallest sheet that takes one box, to the millimetre", () => {
+  for (const kind of KINDS as Kind[]) {
+    for (const preset of kind.presets) {
+      const d = dieline(kind, preset.values);
+      for (const gap of [0, 5]) {
+        const least = leastSheet(d, 10);
+        const on = (width: number, height: number) =>
+          nest(d, { width, height, margin: 10, gap, grain: true }).copies.length;
+        const name = `${kind.id} ${preset.label}, gap ${gap}`;
+        expect(on(least.width, least.height), name).toBe(1);
+        expect(on(least.width - 1, least.height), name).toBe(0);
+        expect(on(least.width, least.height - 1), name).toBe(0);
+      }
+    }
+  }
+});

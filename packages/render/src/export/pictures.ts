@@ -31,6 +31,8 @@ export interface PictureTrack {
   codec: VideoCodec;
   mp4: boolean;
   quality: Quality;
+  /** The pictures have opacity, which is kept beside them. */
+  transparent?: boolean | undefined;
   /** Keep off the graphics chip. */
   software: boolean;
   fps: number;
@@ -52,7 +54,7 @@ const bytes = (data: AllowSharedBufferSource | undefined) =>
       ).join();
 
 export async function encodePictures(track: PictureTrack): Promise<void> {
-  const { codec, mp4, quality, software, fps, frames, draw, write, check } = track;
+  const { codec, mp4, quality, transparent, software, fps, frames, draw, write, check } = track;
   const group = Math.max(1, Math.round(GROUP * fps));
   let written = 0;
   let failures = 0;
@@ -97,10 +99,14 @@ export async function encodePictures(track: PictureTrack): Promise<void> {
       quality,
       keyFrameInterval: GROUP * 2,
       latencyMode: "quality",
+      ...(transparent && { alpha: "keep" as const }),
       ...(software && { hardwareAcceleration: "prefer-software" as const }),
       onEncodedPacket: (packet, meta) => held.push([packet, meta]),
     });
-    output.addVideoTrack(source, { frameRate: fps });
+    output.addVideoTrack(source, {
+      frameRate: fps,
+      ...(transparent && { canBeTransparent: true }),
+    });
     try {
       await output.start();
       for (let n = first; n < frames; n++) {

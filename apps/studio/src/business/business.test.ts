@@ -62,6 +62,7 @@ describe("routes and sections", () => {
       "reviews",
       "projects",
       "resources",
+      "deleted",
       "settings",
     ]);
     expect(sectionsFor("viewer").map((s) => s.id)).toContain("clients");
@@ -177,6 +178,7 @@ describe("library files", () => {
     mime: "image/png",
     kind: "image",
     sha256: await sha256Hex(PIXELS),
+    seconds: null,
     width: 4,
     height: 2,
     bytes: PIXELS.length,
@@ -228,7 +230,7 @@ describe("library files", () => {
     const d = deps();
     const bad = await resourceToAsset(await resource({ sha256: "0".repeat(64) }), "o1", d);
     expect(bad.ok).toBe(false);
-    expect(isAssetKind(await resource({ mime: "image/svg+xml" }))).toBe(false);
+    expect(isAssetKind(await resource({ mime: "image/svg+xml" }))).toBe(true);
     expect(isAssetKind(await resource({ mime: "application/pdf" }))).toBe(false);
   });
 

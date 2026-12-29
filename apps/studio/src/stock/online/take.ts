@@ -1,13 +1,17 @@
 /** Downloads a result, checks it and stores it in the project, on the page or in Assets. */
 import { type Asset, createId, type ImageAsset } from "@rune/document";
+import { openSession } from "../../composition/open-session.ts";
 import { run, styleOp } from "../../editor/commands.ts";
 import { centrePlacement, insertNode, placeArtwork } from "../../editor/insert.ts";
 import { importFont, importImage } from "../../features/assets/import.ts";
+import { importMedia } from "../../features/assets/media-import.ts";
 import { importSceneFile, type SceneAsset } from "../../features/assets/scene-import.ts";
+import { looksLikeMedia } from "../../features/assets/sniff.ts";
 import type { EditorStore } from "../../store/editor-store.ts";
 import type { Target } from "../fit/frame.ts";
+import { colourMap } from "./ambientcg.ts";
 import { checkPicture, checkSvg } from "./check.ts";
-import { commonsFile } from "./commons.ts";
+import { commonsFile, drawingFile, mediaFile } from "./commons.ts";
 import { fontFile } from "./fontsource.ts";
 import { metFiles } from "./met.ts";
 import { type Ask, getBytes, LIMITS, OnlineError } from "./net.ts";
@@ -15,7 +19,11 @@ import { lightFile, modelGlb, textureFile } from "./polyhaven.ts";
 import { SOURCES } from "./sources.ts";
 import type { Result } from "./types.ts";
 
-export const canPlace = (result: Result) => result.kind === "picture" || result.kind === "icon";
+/** Film and sound go into the film that is open, and nowhere else. */
+export const canPlace = ({ kind }: Result) =>
+  kind === "film" || kind === "sound"
+    ? openSession() !== null
+    : kind === "picture" || kind === "icon" || kind === "drawing";
 
 export function creditOf(result: Result, today = new Date()) {
   const source = SOURCES.find((s) => s.id === result.source)?.name;
@@ -38,12 +46,18 @@ function decodeSafe(url: string) {
 }
 
 async function picture(result: Result, ask: Ask): Promise<File> {
+  if (result.source === "ambientcg") {
+    const bytes = await colourMap(result.file as string, ask);
+    return new File([bytes], result.name, { type: checkPicture(bytes) });
+  }
   const addresses =
     result.source === "commons"
       ? [await commonsFile(result.id, ask)]
       : result.source === "met"
         ? await metFiles(result.id, ask)
-        : [await textureFile(result.id, ask)];
+        : result.source === "polyhaven"
+          ? [await textureFile(result.id, ask)]
+          : [result.file, result.preview].filter((url) => url !== undefined);
   let failure: unknown = new OnlineError("The picture is no longer there.");
   for (const address of addresses) {
     try {
@@ -71,8 +85,25 @@ async function assetFor(store: EditorStore, result: Result, ask: Ask): Promise<A
       const asset = unwrap(await importImage(await picture(result, ask)));
       return { ...asset, name, origin: "library", credit };
     }
+    case "film":
+    case "sound": {
+      const address = await mediaFile(result.id, result.kind, ask);
+      const wait = 10 * 60_000;
+      const bytes = await getBytes("commons", address, LIMITS[result.kind], { ...ask, wait });
+      if (!looksLikeMedia(bytes)) {
+        throw new OnlineError("The file is neither film nor sound.", "type");
+      }
+      const done = await importMedia(
+        new File([bytes], name),
+        ask.signal ? { signal: ask.signal } : {},
+      );
+      return { ...unwrap(done), name, origin: "library", credit };
+    }
+    case "drawing":
     case "icon": {
-      const bytes = await getBytes("iconify", result.preview as string, LIMITS.svg, ask);
+      const address =
+        result.kind === "icon" ? (result.preview as string) : await drawingFile(result.id, ask);
+      const bytes = await getBytes(result.source, address, LIMITS.svg, ask);
       const source = checkSvg(bytes);
       const { importSvg } = await import("../../editor/vector/import-svg.ts");
       const colors = Object.entries(store.getState().doc.dna.color);
@@ -168,5 +199,12 @@ export async function take(
 ): Promise<void> {
   const asset = await assetFor(store, result, ask);
   ask.signal?.throwIfAborted();
+  const film = openSession();
+  if (how === "place" && film && (asset.kind === "video" || asset.kind === "audio")) {
+    const { placeInFilm } = await import("../../assets/film-place.ts");
+    const problem = await placeInFilm(film, asset);
+    if (problem) throw new OnlineError(problem);
+    return;
+  }
   put(store, asset, how, target);
 }

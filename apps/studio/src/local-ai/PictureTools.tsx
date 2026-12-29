@@ -7,7 +7,9 @@ import { PanelSection } from "../editor/controls/index.tsx";
 import { maskOf } from "../editor/picture/develop.ts";
 import { useTreatment } from "../editor/picture/use-treatment.ts";
 import { useEditor, useEditorStore } from "../editor/store-context.tsx";
+import { canCompile } from "../platform/compiled.ts";
 import { getPlatform } from "../platform/index.ts";
+import { pack } from "../platform/web-canvas.ts";
 import { Button } from "../ui/primitives.tsx";
 import { useJob } from "./ai.ts";
 import { CutoutDialog } from "./CutoutDialog.tsx";
@@ -34,7 +36,7 @@ async function keepPixels({ width, height, data }: Pixels): Promise<ImageAsset["
   const context = canvas.getContext("2d");
   if (!context) throw new Error("No 2d context");
   context.putImageData(new ImageData(data, width, height), 0, 0);
-  const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.95 });
+  const blob = await pack(canvas, "image/webp", 0.95);
   const mime = blob.type as "image/webp";
   const info = await getPlatform().blobs.put(new Uint8Array(await blob.arrayBuffer()), mime);
   return {
@@ -56,6 +58,8 @@ function Tools({ node, asset }: { node: ImageNode; asset: ImageAsset }) {
   const [open, setOpen] = useState<"cut" | "enlarge" | "models" | null>(null);
   const { filter, adjust } = t.now;
   const cut = Boolean(adjust.mask);
+  /** Without a model there is still the brush. */
+  const able = canCompile();
   const several = here?.has("anything") && here.has("people");
 
   const applyMask = async (mask: OffscreenCanvas | null) => {
@@ -108,14 +112,14 @@ function Tools({ node, asset }: { node: ImageNode; asset: ImageAsset }) {
   const busy = job.working !== null || t.busy;
   const first = here?.has("people") && !here.has("anything") ? "people" : "anything";
   return (
-    <PanelSection id="local-ai" title="AI on this PC">
+    <PanelSection id="local-ai" title={able ? "AI on this PC" : "Cut-out"}>
       <div className="lai-tools">
-        {cut ? null : (
+        {cut || !able ? null : (
           <Button isDisabled={busy} onPress={() => void removeBackground(first)}>
             Remove background
           </Button>
         )}
-        {!cut && several ? (
+        {!cut && able && several ? (
           <Button isDisabled={busy} onPress={() => void removeBackground("people")}>
             Keep people only
           </Button>
@@ -128,12 +132,16 @@ function Tools({ node, asset }: { node: ImageNode; asset: ImageAsset }) {
             Keep whole picture
           </Button>
         ) : null}
-        <Button isDisabled={busy} onPress={() => setOpen("enlarge")}>
-          Enlarge…
-        </Button>
-        <Button variant="ghost" onPress={() => setOpen("models")}>
-          Models…
-        </Button>
+        {able ? (
+          <>
+            <Button isDisabled={busy} onPress={() => setOpen("enlarge")}>
+              Enlarge…
+            </Button>
+            <Button variant="ghost" onPress={() => setOpen("models")}>
+              Models…
+            </Button>
+          </>
+        ) : null}
       </div>
       {job.working ? <Progress working={job.working} onCancel={job.cancel} /> : null}
       {job.problem || t.problem ? (

@@ -7,12 +7,14 @@ import { type Asset, type ImageAsset, parseTable, type TableText } from "@rune/d
 import { api } from "../../api/client.ts";
 import { run } from "../../editor/commands.ts";
 import { importImage } from "../../features/assets/import.ts";
+import { UNKNOWN } from "../../licences/check.ts";
 import type { EditorStore } from "../../store/editor-store.ts";
 import { checkPicture } from "../online/check.ts";
 import { LIMITS, OnlineError, readCapped } from "../online/net.ts";
 
 export type LinkKind = "picture" | "sheet";
-export const UNKNOWN = "Licence unknown";
+export { UNKNOWN };
+
 const MAX = { picture: LIMITS.picture, sheet: 5 * 1024 * 1024 } as const;
 
 export function addressOf(typed: string): string {

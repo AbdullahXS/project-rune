@@ -1,5 +1,6 @@
 """Publishing: what is served, to whom, and above all what is refused (ADR-0029)."""
 
+import hashlib
 import io
 import json
 import zipfile
@@ -8,6 +9,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from PIL import Image
 from sqlalchemy import text
 
 from app import publish_admin, publishing
@@ -212,6 +214,10 @@ async def test_not_set_up(owner, app, client):
         "<svg><foreignobject><p>x</p></foreignobject></svg>",
         """<div data-ix='[{"actions":[{"do":"go","href":"javascript:alert(1)"}]}]'>x</div>""",
         "<div data-ix='not json'>x</div>",
+        """<div data-hover='[{"actions":[{"do":"go","href":"javascript:alert(1)"}]}]'>x</div>""",
+        """<p data-delay='{"after":1,"rules":"""
+        """[{"actions":[{"do":"go","href":"javascript:a()"}]}]}'>""",
+        "<div data-delay='[]'>x</div>",
     ],
 )
 async def test_hostile_markup_is_refused(owner, public, body):
@@ -444,10 +450,12 @@ async def test_only_those_allowed_may_publish(people, public, app):
         ok(await actor.delete(address), 403)
         ok(await actor.patch(address, json={"password": "open sesame"}), 403)
         ok(await actor.post(f"{address}/versions/1/restore"), 403)
+        ok(await actor.delete(f"{address}/versions/1"), 403)
     for call in (
         stranger.get(address),
         stranger.delete(address),
         stranger.post(f"{address}/versions/1/restore"),
+        stranger.delete(f"{address}/versions/1"),
     ):
         ok(await call, 404)
     await send(stranger, project, status=404)
@@ -504,6 +512,86 @@ async def test_published_files_are_not_collected(owner, public, app):
     assert (await public.get("/kept/assets/dot-1.png")).status_code == 200
 
 
+async def test_an_earlier_version_is_deleted_with_its_files(people, public, app):
+    boss = await people.make("cleaner")
+    org = await make_org(boss)
+    ws = await make_workspace(boss, org, "Web")
+    project = (await make_project(boss, org, ws))["id"]
+    creator = await join(boss, org, await people.make("maker"), "creator", [ws], "edit")
+    other = await people.make("neighbour")
+    theirs = await personal(other)
+    await send(other, theirs)
+    address = f"/projects/{project}/publication"
+    alone, shared = png((1, 2, 3)), png((4, 5, 6))
+    pictures = {"assets/alone-1.png": alone, "assets/shared-1.png": shared}
+    await send(creator, project, site(pictures), name="tidy")
+    await send(creator, project, site({"assets/shared-1.png": shared}))
+
+    async def kept(data: bytes) -> bool:
+        await blob_gc.collect(
+            app.state.storage,
+            app.state.session_factory,
+            timedelta(hours=24),
+            now=datetime.now(UTC) + timedelta(days=30),
+        )
+        async with app.state.engine.connect() as conn:
+            found = text("SELECT count(*) FROM blobs WHERE sha256 = :s AND org_id = :o")
+            sha = hashlib.sha256(data).hexdigest()
+            return await conn.scalar(found, {"s": sha, "o": org}) == 1
+
+    assert await kept(alone) and await kept(shared)
+    refused = ok(await boss.delete(f"{address}/versions/2"), 409)
+    assert refused["error"]["code"] == "version_on_show"
+    ok(await boss.delete(f"{address}/versions/7"), 404)
+    # The number of another site's version opens nothing.
+    ok(await other.delete(f"{address}/versions/1"), 404)
+    left = ok(await creator.delete(f"{address}/versions/1"))["site"]
+    assert [v["number"] for v in left["versions"]] == [2]
+    assert not await kept(alone) and await kept(shared)
+    assert (await public.get("/tidy/assets/shared-1.png")).content == shared
+    ok(await boss.post(f"{address}/versions/1/restore"), 404)
+
+    log = ok(await boss.get(f"/orgs/{org}/security-log?kind=project.version_deleted"))["items"]
+    assert [(e["object_id"], e["meta"]["number"]) for e in log] == [(project, 1)]
+
+    # A number is never given out twice, also when the newest version was deleted.
+    ok(await boss.delete(address))
+    assert ok(await boss.delete(f"{address}/versions/2"))["site"]["versions"] == []
+    assert (await send(boss, project))["site"]["versions"][0]["number"] == 3
+
+
+async def test_versions_from_before_the_repair_say_so(owner):
+    project = await personal(owner)
+    with_picture = site({"assets/dot-1.png": png()})
+    await send(owner, project, with_picture)
+    await send(owner, project)  # nothing in it to worry about
+    made = await send(owner, project, with_picture, exporter="1")
+    assert [v["before_repair"] for v in made["site"]["versions"]] == [False, False, True]
+
+
+async def test_nobody_learns_where_a_photo_was_taken(owner, public):
+    project = await personal(owner)
+    notes = Image.Exif()
+    notes[0x0112], notes[0x010F] = 6, "Pat's camera"
+    notes.get_ifd(0x8825).update({1: "N", 2: (52.0, 31.0, 12.34)})
+    out = io.BytesIO()
+    Image.effect_noise((32, 20), 50).convert("RGB").save(out, "JPEG", exif=notes.tobytes())
+    photo = out.getvalue()
+    body = '<img src="assets/photo-1.jpg" alt="">'
+    archive = site({"assets/photo-1.jpg": photo, "index.html": page(body)})
+    await send(owner, project, archive, name="photo")
+    assert "assets/photo-1.jpg" in (await public.get("/photo/")).text
+    r = await public.get("/photo/assets/photo-1.jpg")
+    shown = Image.open(io.BytesIO(r.content))
+    assert r.headers["content-type"] == "image/jpeg" and b"Pat's camera" not in r.content
+    assert shown.getexif().get(0x0112) == 6 and not shown.getexif().get_ifd(0x8825)
+    assert shown.tobytes() == Image.open(io.BytesIO(photo)).tobytes()
+
+    broken = png()[:20]  # nothing left that could be drawn anew
+    refused = await send(owner, project, site({"assets/dot-1.png": broken}), status=422)
+    assert refused["error"]["code"] == "unsafe_site" and "damaged" in refused["error"]["message"]
+
+
 async def test_status_says_when_the_server_does_not_answer(owner, monkeypatch, db_settings):
     monkeypatch.undo()
     project = await personal(owner)
@@ -512,6 +600,55 @@ async def test_status_says_when_the_server_does_not_answer(owner, monkeypatch, d
 
 
 # --- odd input -----------------------------------------------------------------------------------
+
+
+async def test_the_picture_of_a_shared_link_has_its_whole_address(owner, public):
+    project = await personal(owner)
+    head = (
+        '<meta property="og:title" content="T">'
+        '<meta property="og:image" content="assets/dot-0a1b.png">'
+    )
+    files = {"index.html": page(head=head), "about.html": page(), "assets/dot-0a1b.png": png()}
+    await send(owner, project, site(files), name="shared")
+    first = await public.get("/shared/")
+    assert f'property="og:image" content="{SITE}/shared/assets/dot-0a1b.png"' in first.text
+    assert 'property="og:title" content="T"' in first.text
+    known = {"If-None-Match": first.headers["etag"]}
+    assert (await public.get("/shared/", headers=known)).status_code == 304
+
+    # Under another name the page is another one, also for a browser that kept it.
+    ok(await owner.patch(f"/projects/{project}/publication", json={"name": "moved-on"}))
+    second = await public.get("/moved-on/", headers=known)
+    assert second.status_code == 200
+    assert f"{SITE}/moved-on/assets/dot-0a1b.png" in second.text
+
+
+async def test_a_site_in_several_languages(owner, public):
+    project = await personal(owner)
+    links = (
+        '<link rel="alternate" hreflang="de" href="de.html">'
+        '<link rel="alternate" hreflang="x&quot;y" href="de.html">'
+        '<link rel="alternate" hreflang="fr" href="https://evil.example/fr.html">'
+        '<link rel="stylesheet" href="styles-de.css">'
+        '<link rel="stylesheet" href="https://evil.example/styles.css">'
+    )
+    german = page('<h1>Brot</h1><a href="index.html">English</a>', links).replace(
+        '<html lang="en">', '<html lang="ar" dir="rtl">'
+    )
+    files = {"de.html": german, "styles-de.css": "h1{color:red}"}
+    await send(owner, project, site(files), name="tongues")
+    served = (await public.get("/tongues/de.html")).text
+    assert '<html lang="ar" dir="rtl">' in served
+    assert f'hreflang="de" href="{SITE}/tongues/de.html"' in served
+    assert served.count("hreflang") == 1
+    assert 'href="styles-de.css"' in served
+    assert "evil.example" not in served
+    r = await public.get("/tongues/styles-de.css")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/css")
+
+    bad = {"styles-de.css": "a{background:url(//evil.example/x)}"}
+    await send(owner, project, site(bad), status=422)
+    await send(owner, project, site({"styles-de.css\n": "a{}"}), status=422)
 
 
 async def test_a_line_break_is_no_part_of_a_name(owner):

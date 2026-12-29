@@ -33,6 +33,7 @@ export const FLOW_TEXT_KEYS = [
   "decorationOffset",
   "decorationColor",
   "fontFeatures",
+  "fontAxes",
   "paragraphSpacing",
   "textStroke",
   "textGradient",

@@ -20,8 +20,8 @@ export interface Reply {
 }
 
 export interface Transport {
-  /** "windows": in its Credential Manager. "tab": only until this tab closes. */
-  keeps: "windows" | "tab";
+  /** "app": where the system keeps secrets. "tab": only until this tab closes. */
+  keeps: "app" | "tab";
   connection(): Promise<Connection | null>;
   /** Replaces the earlier connection. A key belongs to the address it was given with. */
   connect(provider: ProviderId, base: string, key: string): Promise<Connection>;

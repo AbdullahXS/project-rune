@@ -10,6 +10,7 @@ export function WordField({
   placeholder,
   suggestions,
   hint,
+  lang,
   children,
 }: {
   /** The name, above the field and for screen readers. */
@@ -22,6 +23,8 @@ export function WordField({
   suggestions?: readonly { value: string; label: string }[];
   /** Read out with the field. */
   hint?: string;
+  /** The language of the words, for spelling and for screen readers. */
+  lang?: string;
   /** Actions at the end of the field. */
   children?: ReactNode;
 }) {
@@ -36,6 +39,7 @@ export function WordField({
     id,
     className: "wf-input",
     "aria-label": label,
+    lang,
     "aria-invalid": error ? true : undefined,
     "aria-describedby": error || hint ? `${id}-note` : undefined,
     value: draft,

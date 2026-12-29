@@ -1,4 +1,5 @@
 import { makeProxy, ProxyError } from "@rune/render/proxy";
+import { writePrivate } from "../../platform/private-file.ts";
 
 export type ProxyJob = { file: Blob; name: string } | "stop";
 export type ProxyNews = { share: number } | { done: true } | { failed: string; known: boolean };
@@ -12,8 +13,7 @@ self.onmessage = async ({ data }: MessageEvent<ProxyJob>) => {
     const root = await navigator.storage.getDirectory();
     const folder = await root.getDirectoryHandle("proxies", { create: true });
     const file = await folder.getFileHandle(data.name, { create: true });
-    // What is written appears only when the stream is closed: there is never half a file.
-    const out = await file.createWritable();
+    const out = await writePrivate(file);
     await makeProxy({
       file: data.file,
       out: out as unknown as Parameters<typeof makeProxy>[0]["out"],

@@ -1,15 +1,27 @@
-import { assetFiles, commit, createId, loadDocument, type RuneDocument } from "@rune/document";
-import type { Api, RemoteProject, RemoteProjectSummary } from "../api/client.ts";
+import {
+  assetFiles,
+  type Clash,
+  commit,
+  createId,
+  loadDocument,
+  mergeDocuments,
+  ROLES,
+  type Role,
+  type RuneDocument,
+  sameValue,
+} from "@rune/document";
+import type { Api, RemoteProject, RemoteProjectSummary, RemoteVersion } from "../api/client.ts";
 import { type ApiError, conflictRevision } from "../api/errors.ts";
 import { errorMessage } from "../api/messages.ts";
 import { reportError } from "../engine/errors.ts";
-import type { CloudLink, PlatformAdapter } from "../platform/types.ts";
+import type { CloudLink, PlatformAdapter, ProjectSummary } from "../platform/types.ts";
 import {
   type AssetLedger,
   createAssetLedger,
   createAssetSync,
   type LocalOnlyReason,
 } from "./assets.ts";
+import { whileNotOpen } from "./editor-lock.ts";
 
 export type SyncPhase =
   /** Nothing to do (or not linked). */
@@ -40,28 +52,42 @@ export interface SyncEngineOptions {
   now?: () => number;
   ledger?: AssetLedger;
   /**
-   * Runs `write` only while no editor is open in this browser, so a refresh can never be
+   * Runs `write` only while no editor has the project open, so a refresh can never be
    * overwritten by an editor still holding the older document. Returns false when skipped.
    */
-  whileNoEditor?: (write: () => Promise<void>) => Promise<boolean>;
+  whileNoEditor?: (write: () => Promise<void>, id: string) => Promise<boolean>;
 }
-
-const withEditorLock = async (write: () => Promise<void>): Promise<boolean> => {
-  if (!globalThis.navigator?.locks) {
-    await write();
-    return true;
-  }
-  // The same lock `blobs.holdForEditor` shares for as long as an editor is open.
-  return (await navigator.locks.request("rune-editor:rune", { ifAvailable: true }, async (lock) => {
-    if (!lock) return false;
-    await write();
-    return true;
-  })) as boolean;
-};
 
 export type SyncResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string };
 
 const IDLE: SyncStatus = { phase: "idle" };
+
+/** The version the cloud and this device last had in common, by project: two people's changes are
+ * told apart by it. The one before is kept too, for a crash between two writes. */
+const BASES = "cloud-bases";
+/** Somebody is drawing or typing: their changes come in when they pause. */
+const BUSY_MS = 1500;
+
+/** An editor that has a project open in this window. */
+export interface OpenEditor {
+  /** In the middle of a drag or of typing on the canvas. */
+  busy(): boolean;
+  /**
+   * Puts another design in the place of the open one, made from what is open at that moment, and
+   * stores it with `store`. `make` returns null to leave everything as it is.
+   */
+  takeIn(
+    make: (mine: RuneDocument) => RuneDocument | null,
+    store: (doc: RuneDocument) => Promise<boolean>,
+  ): Promise<boolean>;
+}
+
+/** What came in from others, for the person to read. */
+export interface TakenIn {
+  /** Changes each time, so that the same words can be said twice. */
+  at: number;
+  clashes: Clash[];
+}
 
 export function describeApiError(error: ApiError): string {
   switch (error.kind) {
@@ -82,12 +108,20 @@ export function describeApiError(error: ApiError): string {
 
 /** Shown when a push is refused for good. */
 function pushFailure(error: ApiError): string {
+  if (error.code === "rules_kept") return `${error.message} Your changes stay on this device.`;
   if (error.kind === "forbidden")
     return "You can only view this project now. Your changes stay on this device.";
   if (error.kind === "too_large" || error.code === "document_too_large")
     return describeApiError(error);
   return errorMessage(error);
 }
+
+/** Of an answer of the server: null in a personal project. */
+const roleIn = (answer: { role?: string | null }): Role | null =>
+  ROLES.find((r) => r === answer.role) ?? null;
+/** A project just created in an organisation says nothing about it; then what is known stays. */
+const withRole = (answer: { role?: string | null; org_id?: string | null }) =>
+  answer.role || answer.org_id === null ? { role: roleIn(answer) } : {};
 
 export interface LocalOnlyFile {
   assetId: string;
@@ -102,7 +136,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
   const backoffBase = options.backoffBaseMs ?? 2000;
   const backoffMax = options.backoffMaxMs ?? 60_000;
   const now = options.now ?? Date.now;
-  const whileNoEditor = options.whileNoEditor ?? withEditorLock;
+  const whileNoEditor = options.whileNoEditor ?? whileNotOpen;
   const ledger =
     options.ledger ??
     createAssetLedger(typeof localStorage === "undefined" ? undefined : localStorage);
@@ -114,6 +148,10 @@ export function createSyncEngine(options: SyncEngineOptions) {
   const attempts = new Map<string, number>();
   const running = new Map<string, Promise<void>>();
   const rerun = new Set<string>();
+  const editors = new Map<string, OpenEditor>();
+  /** The newest revision the cloud is known to have. */
+  const newest = new Map<string, number>();
+  const taken = new Map<string, TakenIn>();
   let disposed = false;
 
   const setStatus = (id: string, status: SyncStatus) => {
@@ -139,9 +177,10 @@ export function createSyncEngine(options: SyncEngineOptions) {
     );
   };
 
-  const link = (remoteId: string, revision: number, dirty = false): CloudLink => ({
-    remoteId,
-    baseRevision: revision,
+  const link = (remote: RemoteProject, dirty = false): CloudLink => ({
+    remoteId: remote.id,
+    baseRevision: remote.revision,
+    ...withRole(remote),
     lastSyncedAt: new Date(now()).toISOString(),
     dirtySinceSync: dirty,
     changeSeq: 0,
@@ -151,14 +190,22 @@ export function createSyncEngine(options: SyncEngineOptions) {
     const raw = await platform.projects.get(id);
     if (raw === undefined) return { ok: false, message: "This project no longer exists locally." };
     const loaded = loadDocument(raw);
-    if (!loaded.ok)
-      return { ok: false, message: `The local project is damaged: ${loaded.message}` };
+    if (!loaded.ok) {
+      const newer = loaded.reason === "too-new";
+      return {
+        ok: false,
+        message: newer ? loaded.message : `The local project is damaged: ${loaded.message}`,
+      };
+    }
     return { ok: true, data: loaded.doc };
   }
 
   /** Validate a document that came from the server before it goes anywhere near storage. */
   function validateRemote(name: string, raw: unknown): SyncResult<RuneDocument> {
     const loaded = loadDocument(raw);
+    if (!loaded.ok && loaded.reason === "too-new") {
+      return { ok: false, message: `The cloud copy of "${name}": ${loaded.message}` };
+    }
     if (!loaded.ok) {
       return {
         ok: false,
@@ -168,6 +215,139 @@ export function createSyncEngine(options: SyncEngineOptions) {
     return { ok: true, data: loaded.doc };
   }
 
+  type Base = { revision: number; doc: RuneDocument };
+  const bases = async (id: string): Promise<Base[]> => {
+    const stored = await platform.records.get(BASES, id);
+    return Array.isArray(stored) ? (stored as Base[]) : [];
+  };
+  /** Without it the project still syncs; a conflict then has to be settled by hand. */
+  async function remember(id: string, revision: number, doc: RuneDocument): Promise<void> {
+    try {
+      const before = (await bases(id)).filter((b) => b.revision !== revision).slice(0, 1);
+      await platform.records.put(BASES, id, [{ revision, doc: { ...doc, id } }, ...before]);
+    } catch (error) {
+      reportError(error, "sync base");
+    }
+  }
+  async function baseOf(id: string, revision: number): Promise<RuneDocument | undefined> {
+    const found = (await bases(id)).find((b) => b.revision === revision);
+    const loaded = found && loadDocument(found.doc);
+    return loaded?.ok ? loaded.doc : undefined;
+  }
+
+  /**
+   * Puts what others changed in the cloud into the project here (ADR-0036), whether an editor of
+   * this window has it open or nobody. `later`: not now. `refused`: the person has to choose.
+   */
+  async function takeIn(
+    id: string,
+    cloud: CloudLink,
+  ): Promise<{ done: "in" | "later" | "refused"; why?: string } | { error: ApiError }> {
+    const editor = editors.get(id);
+    if (editor?.busy()) return { done: "later" };
+    return holding(async () => {
+      const res = await api.projects.get(cloud.remoteId);
+      if (!res.ok) return { error: res.error };
+      const remote = res.data;
+      if (remote.revision <= cloud.baseRevision) {
+        newest.delete(id);
+        return { done: "in" as const };
+      }
+      const valid = validateRemote(remote.name, remote.document);
+      if (!valid.ok) return { done: "refused" as const, why: valid.message };
+      const theirs: RuneDocument = { ...valid.data, id };
+      ledger.setTenant(remote.id, remote.org_id);
+      const base = await baseOf(id, cloud.baseRevision);
+      const local = await readLocal(id);
+      if (!local.ok) return { done: "refused" as const, why: local.message };
+      // Files of both: afterwards the design names those of the server.
+      for (const doc of [theirs, assets.rewrite(cloud.remoteId, local.data)]) {
+        const files = await assets.pull(cloud.remoteId, doc);
+        if (!files.ok) return { error: files.error };
+      }
+      let why: string | undefined;
+      let clashes: Clash[] = [];
+      let refused = false;
+      const make = (mine: RuneDocument, dirty: boolean): RuneDocument | null => {
+        if (!base) {
+          refused = dirty || !sameValue(mine, local.data);
+          return refused ? null : theirs;
+        }
+        const merged = mergeDocuments(base, theirs, assets.rewrite(cloud.remoteId, mine));
+        if (!merged.ok) {
+          why = merged.message;
+          refused = true;
+          return null;
+        }
+        clashes = merged.clashes;
+        return merged.doc;
+      };
+      await remember(id, remote.revision, theirs);
+      const store = (doc: RuneDocument) =>
+        platform.projects.put(doc, {
+          cloud: link(remote, doc !== theirs),
+          when: (stored) =>
+            stored?.cloud?.baseRevision === cloud.baseRevision && !stored.cloud.conflict,
+        });
+      const dirty = async () =>
+        (await platform.projects.getSummary(id))?.cloud?.dirtySinceSync !== false;
+      let stored = false;
+      let tried = true;
+      if (editor) {
+        const unsent = await dirty();
+        stored = await editor.takeIn((mine) => make(mine, unsent), store);
+      } else {
+        tried = await whileNoEditor(async () => {
+          const now = await readLocal(id);
+          const doc = now.ok ? make(now.data, await dirty()) : null;
+          stored = doc !== null && (await store(doc));
+        }, id);
+      }
+      if (refused) return { done: "refused" as const, ...(why !== undefined && { why }) };
+      // Open in another window, which takes it in, or changed by one meanwhile.
+      if (!tried || !stored) return { done: "later" as const };
+      if (clashes.length > 0) {
+        // Where both set the same value mine is in the design now; theirs is in the history.
+        await platform.versions
+          .add(theirs, { reason: "auto" })
+          .catch((error) => reportError(error, "version"));
+      }
+      newest.delete(id);
+      taken.set(id, { at: now(), clashes });
+      for (const l of listeners) l();
+      return { done: "in" as const };
+    });
+  }
+
+  /** Takes in what is newer in the cloud. True when the push may go on. */
+  async function catchUp(id: string, cloud: CloudLink): Promise<boolean> {
+    const r = await takeIn(id, cloud);
+    if ("error" in r) {
+      await pushError(id, r.error);
+      return false;
+    }
+    if (r.done === "in") return true;
+    if (r.done === "later") {
+      schedule(id, BUSY_MS, { phase: "pending" });
+      return false;
+    }
+    newest.delete(id);
+    if (cloud.dirtySinceSync || editors.has(id)) await conflict(id, r.why);
+    return false;
+  }
+
+  async function conflict(id: string, message = "The cloud copy changed."): Promise<void> {
+    await platform.projects.updateCloud(id, (s) => s.cloud && { ...s.cloud, conflict: true });
+    clearTimer(id);
+    setStatus(id, { phase: "conflict", message });
+  }
+
+  /** The cloud has this revision by now; what is new comes into the project here. */
+  async function news(id: string, revision: number): Promise<void> {
+    newest.set(id, Math.max(revision, newest.get(id) ?? 0));
+    await push(id);
+  }
+
   const asBody = (doc: RuneDocument) => doc as unknown as Record<string, unknown>;
 
   async function pushOnce(id: string): Promise<void> {
@@ -175,6 +355,10 @@ export function createSyncEngine(options: SyncEngineOptions) {
     const cloud = summary?.cloud;
     if (!cloud) return setStatus(id, IDLE);
     if (cloud.conflict) return setStatus(id, { phase: "conflict" });
+    if ((newest.get(id) ?? 0) > cloud.baseRevision && api.isSignedIn()) {
+      if (!(await catchUp(id, cloud))) return;
+      return pushOnce(id);
+    }
     if (!cloud.dirtySinceSync) {
       attempts.delete(id);
       return setStatus(id, IDLE);
@@ -195,6 +379,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
     });
 
     if (res.ok) {
+      await remember(id, res.data.revision, prepared.document);
       const large = Object.values(local.data.assets)
         .flatMap(assetFiles)
         .filter((f) => f.large);
@@ -217,6 +402,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
           ? {
               ...s.cloud,
               baseRevision: res.data.revision,
+              ...withRole(res.data),
               lastSyncedAt: new Date(now()).toISOString(),
               // Edits that landed while the request was in flight are still unsynced.
               dirtySinceSync: resend || s.cloud.changeSeq !== sentSeq,
@@ -232,16 +418,11 @@ export function createSyncEngine(options: SyncEngineOptions) {
 
   async function pushError(id: string, error: ApiError): Promise<void> {
     if (error.kind === "conflict") {
-      await platform.projects.updateCloud(id, (s) => s.cloud && { ...s.cloud, conflict: true });
-      clearTimer(id);
-      const current = conflictRevision(error);
-      return setStatus(id, {
-        phase: "conflict",
-        message:
-          current !== undefined
-            ? `The cloud copy changed (revision ${current}).`
-            : "The cloud copy changed.",
-      });
+      // Somebody was faster: their changes come in first, then mine go out on top of them.
+      const cloud = (await platform.projects.getSummary(id))?.cloud;
+      if (!cloud) return setStatus(id, IDLE);
+      newest.set(id, conflictRevision(error) ?? cloud.baseRevision + 1);
+      return pushOnce(id);
     }
     if (error.kind === "unauthorized") return setStatus(id, { phase: "signed-out" });
     if (error.kind === "not_found") {
@@ -264,6 +445,16 @@ export function createSyncEngine(options: SyncEngineOptions) {
     }
     // Permanent failure (validation, too large…): retrying will not help.
     setStatus(id, { phase: "error", message: pushFailure(error) });
+  }
+
+  /** What this person may change in a project of an organisation, where it is not known yet. */
+  async function learnRole(id: string): Promise<void> {
+    const cloud = (await platform.projects.getSummary(id))?.cloud;
+    if (!cloud || cloud.role !== undefined || !api.isSignedIn()) return;
+    const res = await api.projects.get(cloud.remoteId);
+    if (!res.ok) return;
+    const role = roleIn(res.data);
+    await platform.projects.updateCloud(id, (s) => s.cloud && { ...s.cloud, role });
   }
 
   /** Single-flight per project; edits arriving mid-push trigger exactly one follow-up run. */
@@ -307,11 +498,12 @@ export function createSyncEngine(options: SyncEngineOptions) {
   ): Promise<void> {
     ledger.setTenant(remote.id, remote.org_id);
     const hasFiles = Object.values(sent.assets).some((a) => "storage" in a);
+    await remember(id, remote.revision, sent);
     await platform.projects.updateCloud(id, (s) =>
       s.cloud
         ? undefined
         : // Edited while uploading, or files still to send: stay dirty.
-          link(remote.id, remote.revision, hasFiles || s.updatedAt !== sentUpdatedAt),
+          link(remote, hasFiles || s.updatedAt !== sentUpdatedAt),
     );
     if (hasFiles) await push(id);
     else void notifyLocalChange(id);
@@ -400,6 +592,53 @@ export function createSyncEngine(options: SyncEngineOptions) {
     return { ok: true, data: { remote: res.data, doc: valid.data, missing: files.missing } };
   }
 
+  const remoteIdOf = async (id: string): Promise<string | undefined> =>
+    api.isSignedIn() ? (await platform.projects.getSummary(id))?.cloud?.remoteId : undefined;
+  const NO_CLOUD = { ok: false as const, message: "Sign in to see the versions in the cloud." };
+
+  /** Earlier versions of a project on the server, by everyone who works on it. Newest first. */
+  async function cloudVersions(id: string): Promise<SyncResult<RemoteVersion[]>> {
+    const remoteId = await remoteIdOf(id);
+    if (!remoteId) return NO_CLOUD;
+    const res = await api.projects.versions(remoteId);
+    return res.ok ? res : { ok: false, message: describeApiError(res.error) };
+  }
+
+  /** One of them, with its files on this device. */
+  async function cloudVersion(id: string, versionId: string): Promise<SyncResult<RuneDocument>> {
+    const remoteId = await remoteIdOf(id);
+    if (!remoteId) return NO_CLOUD;
+    const res = await api.projects.version(remoteId, versionId);
+    if (!res.ok) return { ok: false, message: describeApiError(res.error) };
+    const loaded = loadDocument(res.data.document);
+    if (!loaded.ok) return { ok: false, message: `This version cannot be read. ${loaded.message}` };
+    const files = await assets.pull(remoteId, loaded.doc);
+    if (!files.ok) {
+      const why = describeApiError(files.error);
+      return { ok: false, message: `The files of this version could not be downloaded. ${why}` };
+    }
+    return { ok: true, data: loaded.doc };
+  }
+
+  /** Keeps the design as it is here: it is sent first, if it was not yet. */
+  async function keepCloudVersion(id: string, label: string): Promise<SyncResult> {
+    const remoteId = await remoteIdOf(id);
+    if (!remoteId) return NO_CLOUD;
+    const waiting = async () =>
+      (await platform.projects.getSummary(id))?.cloud?.dirtySinceSync === true;
+    await push(id);
+    // The run that was under way may have begun before the last change.
+    if (await waiting()) await push(id);
+    if (await waiting()) {
+      const { message } = statuses.get(id) ?? IDLE;
+      return { ok: false, message: message ?? "Your last changes are not in the cloud yet." };
+    }
+    const res = await api.projects.keepVersion(remoteId, label);
+    return res.ok
+      ? { ok: true, data: undefined }
+      : { ok: false, message: describeApiError(res.error) };
+  }
+
   /** Keeps downloaded files from being collected before the document that names them is stored. */
   async function holding<T>(run: () => Promise<T>): Promise<T> {
     const release = platform.blobs.holdForEditor();
@@ -431,7 +670,8 @@ export function createSyncEngine(options: SyncEngineOptions) {
       const doc: RuneDocument = taken
         ? { ...fetched.data.doc, id: createId("d") }
         : fetched.data.doc;
-      await platform.projects.put(doc, { cloud: link(remoteId, remote.revision) });
+      await remember(doc.id, remote.revision, doc);
+      await platform.projects.put(doc, { cloud: link(remote) });
       return { ok: true as const, data: { localId: doc.id, missing } };
     });
   }
@@ -469,28 +709,35 @@ export function createSyncEngine(options: SyncEngineOptions) {
   const isClean = (c: CloudLink | undefined): c is CloudLink =>
     Boolean(c && !c.dirtySinceSync && !c.conflict);
 
+  /** Neither changed here nor replaced since `before` was read. */
+  const untouched = (before: CloudLink, c: CloudLink | undefined): boolean =>
+    isClean(c) && c.changeSeq === before.changeSeq && c.baseRevision === before.baseRevision;
+
   /** Bring a linked project with no local changes up to the cloud's version. */
   async function refreshIfNewer(id: string, knownRevision?: number): Promise<SyncResult<boolean>> {
     const cloud = (await platform.projects.getSummary(id))?.cloud;
     if (!isClean(cloud) || !api.isSignedIn() || running.has(id)) return { ok: true, data: false };
     if (knownRevision !== undefined && knownRevision <= cloud.baseRevision)
       return { ok: true, data: false };
+    // Open in an editor: nothing would be stored, so nothing is loaded either.
+    if (!(await whileNoEditor(async () => {}, id))) return { ok: true, data: false };
     return holding(async () => {
       const fetched = await fetchRemote(cloud.remoteId);
       if (!fetched.ok) return fetched;
       const { remote, doc } = fetched.data;
       if (remote.revision <= cloud.baseRevision) return { ok: true as const, data: false };
       let written = false;
+      await remember(id, remote.revision, doc);
       await whileNoEditor(async () => {
-        const current = (await platform.projects.getSummary(id))?.cloud;
         // Edited while we were downloading: leave it, the next push reports the conflict.
-        if (!isClean(current) || current.changeSeq !== cloud.changeSeq) return;
-        await platform.projects.put(
+        written = await platform.projects.put(
           { ...doc, id },
-          { cloud: link(cloud.remoteId, remote.revision) },
+          {
+            cloud: link(remote),
+            when: (stored) => untouched(cloud, stored?.cloud),
+          },
         );
-        written = true;
-      });
+      }, id);
       return { ok: true as const, data: written };
     });
   }
@@ -536,20 +783,46 @@ export function createSyncEngine(options: SyncEngineOptions) {
     return { ok: true, data: undefined };
   }
 
-  /** Replace the local copy with the cloud's current version and clear the conflict. */
-  async function adoptCloudVersion(id: string): Promise<SyncResult> {
+  /**
+   * Put the cloud's version in the place of the local one, also while an editor has it open: that
+   * editor can no longer store its older design. False when `when` refuses what is stored now.
+   */
+  async function replace(
+    id: string,
+    remote: RemoteProject,
+    doc: RuneDocument,
+    when: (stored: ProjectSummary | undefined) => boolean = () => true,
+  ): Promise<boolean> {
+    const cloud = link(remote);
+    await remember(id, remote.revision, doc);
+    if (!(await platform.projects.put({ ...doc, id }, { cloud, when }))) return false;
+    clearTimer(id);
+    setStatus(id, IDLE);
+    return true;
+  }
+
+  /**
+   * Replace the local copy with the cloud's current version and clear the conflict. With `settle`,
+   * which stores what the editor still holds, only an untouched copy is replaced: a change made
+   * while the cloud's version was loading stays, and the next push reports the conflict.
+   */
+  async function adoptCloudVersion(
+    id: string,
+    settle?: () => Promise<boolean>,
+  ): Promise<SyncResult> {
     const cloud = (await platform.projects.getSummary(id))?.cloud;
     if (!cloud) return { ok: false, message: "This project isn't linked to the cloud." };
     return holding(async () => {
       const fetched = await fetchRemote(cloud.remoteId);
       if (!fetched.ok) return fetched;
-      clearTimer(id);
-      await platform.projects.put(
-        { ...fetched.data.doc, id },
-        { cloud: link(cloud.remoteId, fetched.data.remote.revision) },
-      );
-      setStatus(id, IDLE);
-      return { ok: true as const, data: undefined };
+      const { remote, doc } = fetched.data;
+      const done = settle
+        ? (await settle()) &&
+          (await replace(id, remote, doc, (stored) => untouched(cloud, stored?.cloud)))
+        : await replace(id, remote, doc);
+      return done
+        ? { ok: true as const, data: undefined }
+        : { ok: false as const, message: "This project was changed here meanwhile." };
     });
   }
 
@@ -590,9 +863,14 @@ export function createSyncEngine(options: SyncEngineOptions) {
       await platform.projects.put(copy);
       const stored = await platform.projects.getSummary(copy.id);
       await linkNew(copy.id, created.data, stored?.updatedAt, copy);
-      clearTimer(id);
-      await platform.projects.put({ ...doc, id }, { cloud: link(cloud.remoteId, remote.revision) });
-      setStatus(id, IDLE);
+      // What an editor stored after the copy was made goes to the history.
+      let seen: CloudLink | undefined = cloud;
+      while (!(await replace(id, remote, doc, (s) => s?.cloud?.changeSeq === seen?.changeSeq))) {
+        seen = (await platform.projects.getSummary(id))?.cloud;
+        const latest = await readLocal(id);
+        if (!latest.ok) return latest;
+        await platform.versions.add(latest.data, { reason: "auto" });
+      }
       return { ok: true as const, data: { copyId: copy.id } };
     });
   }
@@ -614,6 +892,20 @@ export function createSyncEngine(options: SyncEngineOptions) {
       return () => void listeners.delete(listener);
     },
     notifyLocalChange,
+    news,
+    /** An editor of this window has the project open. Returns what ends that. */
+    attach(id: string, editor: OpenEditor) {
+      editors.set(id, editor);
+      return () => {
+        if (editors.get(id) === editor) editors.delete(id);
+      };
+    },
+    /** What last came in from others; undefined when nothing did since the page loaded. */
+    takenIn: (id: string) => taken.get(id),
+    learnRole,
+    cloudVersions,
+    cloudVersion,
+    keepCloudVersion,
     /** Footage and sound of a project that the cloud copy does not have, and why. */
     async localOnlyFiles(id: string): Promise<LocalOnlyFile[]> {
       const remoteId = (await platform.projects.getSummary(id))?.cloud?.remoteId;

@@ -10,8 +10,11 @@ export function useFold(ref: RefObject<HTMLElement | null>): void {
     if (!bar) return;
     const fit = () => {
       let step = 0;
+      delete bar.dataset.least;
       do bar.dataset.fold = String(step);
       while (bar.scrollWidth > bar.clientWidth && step++ < LAST);
+      // On a phone there may be one button more than fits, such as a request for a review.
+      if (bar.scrollWidth > bar.clientWidth) bar.dataset.least = "";
     };
     fit();
     void document.fonts?.ready.then(fit);

@@ -24,7 +24,7 @@ export interface Body {
 
 const sameSurface = (a: PieceSurface, b: PieceSurface) =>
   a.type === "scene" && b.type === "scene"
-    ? a.material === b.material && String(a.color) === String(b.color)
+    ? a.material === b.material && String(a.color) === String(b.color) && a.wash === b.wash
     : a.type === "own" && b.type === "own" && a.material === b.material;
 
 /** The number of a surface in the list, added when it is new. */

@@ -23,7 +23,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 12px;
-  max-height: 46vh;
+  max-height: 46dvh;
   margin: 0;
   padding: 3px;
   overflow: auto;

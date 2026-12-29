@@ -1,6 +1,10 @@
+import copy
+import json
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 
 from app.services.document_validation import default_document
 from tests.integration.conftest import CSRF
@@ -41,6 +45,30 @@ async def test_create_with_invalid_document_422(user_a):
     doc["format"] = "wrong"
     r = await user_a.post("/projects", json={"name": "x", "document": doc}, headers=CSRF)
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_document"
+
+
+async def test_no_connection_is_held_while_a_document_arrives(app, user_a):
+    p = await _create(user_a)
+    held: list[int] = []
+
+    def slow(**body):
+        data = json.dumps(body).encode()
+
+        async def parts():
+            yield data[:10]
+            held.append(app.state.engine.pool.checkedout())
+            yield data[10:]
+
+        return parts()
+
+    doc = p["document"]
+    r = await user_a.put(
+        f"/projects/{p['id']}/document", content=slow(base_revision=1, document=doc), headers=CSRF
+    )
+    assert (r.status_code, r.json()["revision"]) == (200, 2)
+    r = await user_a.post("/projects", content=slow(name="Two", document=doc), headers=CSRF)
+    assert r.status_code == 201
+    assert held == [0, 0]
 
 
 async def test_cookie_mutation_without_csrf_header_403(user_a):
@@ -128,6 +156,65 @@ async def test_snapshots(user_a):
     full = (await user_a.get(f"/projects/{p['id']}/snapshots/{s.json()['id']}")).json()
     assert full["document"] == p["document"]
     assert (await user_a.get(f"/projects/{p['id']}/snapshots/{uuid.uuid4()}")).status_code == 404
+
+
+async def test_a_version_is_kept_while_saving(user_a, app):
+    p = await _create(user_a)
+    base = f"/projects/{p['id']}"
+
+    async def save(revision: int, name: str):
+        doc = copy.deepcopy(p["document"])
+        doc["meta"]["name"] = name
+        body = {"base_revision": revision, "document": doc}
+        return await user_a.put(f"{base}/document", json=body, headers=CSRF)
+
+    async def kept() -> list:
+        return (await user_a.get(f"{base}/snapshots")).json()
+
+    async def later(minutes: int) -> None:
+        """As if that much time had gone by since everything so far."""
+        gap = {"id": p["id"], "gap": timedelta(minutes=minutes)}
+        async with app.state.engine.begin() as conn:
+            for table, column, key in (
+                ("projects", "created_at", "id"),
+                ("projects", "updated_at", "id"),
+                ("project_snapshots", "created_at", "project_id"),
+            ):
+                earlier = f"{column} = {column} - CAST(:gap AS interval)"
+                await conn.execute(
+                    text(f"UPDATE {table} SET {earlier} WHERE {key} = :id"),  # noqa: S608
+                    gap,
+                )
+
+    assert (await save(1, "One")).status_code == 200
+    assert await kept() == []
+    await later(60)
+    # Somebody comes back after an hour: what was left is kept, with the time it was left.
+    assert (await save(2, "Two")).status_code == 200
+    (version,) = await kept()
+    assert (version["revision"], version["reason"], version["label"]) == (2, "auto", "")
+    age = datetime.now(UTC) - datetime.fromisoformat(version["created_at"])
+    assert timedelta(minutes=59) < age < timedelta(minutes=62)
+    full = (await user_a.get(f"{base}/snapshots/{version['id']}")).json()
+    assert full["document"]["meta"]["name"] == "One"
+    # Sixty minutes after that version, "Two" is kept too; the next save right after is not.
+    assert (await save(3, "Three")).status_code == 200
+    assert [v["revision"] for v in await kept()] == [3, 2]
+    assert (await save(4, "Four")).status_code == 200
+    assert len(await kept()) == 2
+    # A save that is refused leaves nothing behind.
+    await later(60)
+    assert (await save(1, "Old")).status_code == 409
+    assert len(await kept()) == 2
+
+
+async def test_versions_say_who_kept_them(user_a):
+    p = await _create(user_a)
+    r = await user_a.post(f"/projects/{p['id']}/snapshots", json={"label": "v1"}, headers=CSRF)
+    assert r.status_code == 201
+    me = (await user_a.get("/auth/me")).json()
+    (version,) = (await user_a.get(f"/projects/{p['id']}/snapshots")).json()
+    assert version["author"] == me["display_name"]
 
 
 async def test_soft_delete(user_a, app):

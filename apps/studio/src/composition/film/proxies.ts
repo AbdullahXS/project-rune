@@ -2,6 +2,7 @@ import type { RuneDocument } from "@rune/document";
 import { create } from "zustand";
 import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
+import { isWhole, privateFiles } from "../../platform/private-file.ts";
 import type { ProxyJob, ProxyNews } from "./proxy.worker.ts";
 
 /**
@@ -32,23 +33,27 @@ const put = (sha: string, state: ProxyState | null) => {
 };
 
 const nameOf = (sha: string) => `${sha}.mp4`;
-const folder = async () =>
-  (await navigator.storage.getDirectory()).getDirectoryHandle("proxies", { create: true });
+const folder = async () => {
+  const root = await privateFiles();
+  if (!root) throw new DOMException("No private files here", "NotFoundError");
+  return root.getDirectoryHandle("proxies", { create: true });
+};
 
 let found: Promise<void> | null = null;
 /** Looks once what is there from before, and clears away what lost its original. */
 export function findProxies(): Promise<void> {
   found ??= (async () => {
-    if (!navigator.storage?.getDirectory) return;
+    if (!(await privateFiles())) return;
     const here = await folder();
     for await (const [name, handle] of here as unknown as AsyncIterable<
       [string, FileSystemHandle]
     >) {
       const sha = /^([0-9a-f]{64})\.mp4$/.exec(name)?.[1];
       if (!sha || handle.kind !== "file" || useProxies.getState().of.has(sha)) continue;
-      const { size } = await (handle as FileSystemFileHandle).getFile();
-      if (size > 0 && (await getPlatform().blobs.has(sha))) put(sha, { is: "ready", bytes: size });
-      else await here.removeEntry(name).catch(() => {});
+      const file = await (handle as FileSystemFileHandle).getFile();
+      if (file.size > 0 && (await isWhole(file)) && (await getPlatform().blobs.has(sha))) {
+        put(sha, { is: "ready", bytes: file.size });
+      } else await here.removeEntry(name).catch(() => {});
     }
   })().catch((error) => {
     reportError(error, "proxies");
@@ -115,6 +120,9 @@ async function next() {
     end({ is: "ready", bytes: file.size });
   };
   try {
+    if (!(await privateFiles())) {
+      return end({ is: "failed", why: "This browser does not let Rune keep files here" });
+    }
     const file = await getPlatform().blobs.getFile(sha);
     if (!file) return end({ is: "failed", why: "The footage is not on this device" });
     worker.postMessage({ file, name: nameOf(sha) } satisfies ProxyJob);

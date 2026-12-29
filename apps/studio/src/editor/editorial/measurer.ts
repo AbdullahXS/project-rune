@@ -20,6 +20,7 @@ import {
   textChildren,
   toHtml,
   tokenOf,
+  usedAxes,
 } from "@rune/compiler";
 import type { RuneDocument, RuneNode } from "@rune/document";
 import { fontSource } from "../../features/fonts.ts";
@@ -61,9 +62,8 @@ function baseCss(doc: RuneDocument): string {
 }
 
 function frameFor(doc: RuneDocument): Frame | null {
-  const fonts = uploadedFonts(doc)
-    .map((a) => a.id)
-    .join();
+  const axes = usedAxes(doc);
+  const fonts = [...uploadedFonts(doc).map((a) => a.id), axes].join();
   if (frame?.dna === doc.dna && frame.fonts === fonts) return frame;
   iframe?.remove();
   iframe = document.createElement("iframe");
@@ -87,7 +87,7 @@ function frameFor(doc: RuneDocument): Frame | null {
   inner.body.append(host);
 
   const jobs: Promise<unknown>[] = [];
-  const href = fontSource(googleFontsHref(doc.dna));
+  const href = fontSource(googleFontsHref(doc.dna, axes));
   if (href) {
     const link = inner.createElement("link");
     link.rel = "stylesheet";
@@ -133,6 +133,7 @@ const TYPE_KEYS = [
   "textTransform",
   "fontCaps",
   "fontFeatures",
+  "fontAxes",
 ] as const;
 
 function cssOf(doc: RuneDocument, nodes: readonly RuneNode[]): string {

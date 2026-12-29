@@ -68,8 +68,8 @@ export const banking: Screens = {
             sub: "Today, 09:12",
             value: "− €23.40",
           },
-          { icon: "coffee", title: "Kettle & Crumb", sub: "Yesterday", value: "− €4.80" },
-          { icon: "briefcase", title: "Salary, Northwind", sub: "1 December", value: "+ €2,950" },
+          { icon: "coffee", title: "Saucer & Rye", sub: "Yesterday", value: "− €4.80" },
+          { icon: "briefcase", title: "Salary, Windlebeck", sub: "1 December", value: "+ €2,950" },
           { icon: "train-front", title: "City transit", sub: "30 November", value: "− €49.00" },
         ]),
       ]),
@@ -233,7 +233,7 @@ export const banking: Screens = {
           [
             s.badge("shield-check", 72, "accent", s.readable("accent", "onAccent", 3)),
             s.heading("Money that stays in view", 1, { size: 34, lh: 1.1 }),
-            s.text("Sign in to Harbor to see your balance, cards and spending.", {
+            s.text("Sign in to Tillmark to see your balance, cards and spending.", {
               size: 15,
               ink: "muted",
             }),

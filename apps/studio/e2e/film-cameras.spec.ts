@@ -77,7 +77,6 @@ async function exported(page: Page): Promise<Buffer> {
   const download = page.waitForEvent("download", { timeout: 60_000 });
   await dialog.getByRole("button", { name: "Export" }).click();
   const bytes = await readFile(await (await download).path());
-  await dialog.getByRole("button", { name: "Close" }).last().click();
   await expect(dialog).toHaveCount(0);
   return bytes;
 }

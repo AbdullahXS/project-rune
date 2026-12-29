@@ -3,6 +3,7 @@ import type { RuneDocument } from "@rune/document";
 import type { RenderAssets } from "@rune/render";
 import { loadWebFonts } from "../editor/export/font-cache.ts";
 import { storedMedia } from "../features/assets/media-import.ts";
+import { sniffImage } from "../features/assets/sniff.ts";
 import { getPlatform } from "../platform/index.ts";
 import { liveMesh } from "./mesh/live.ts";
 
@@ -85,6 +86,27 @@ const weights = (value: string | undefined): [number, number] => {
   const [low = 400, high = low] = (value ?? "").split(/\s+/).map(Number).filter(Boolean);
   return [low, high];
 };
+
+/**
+ * The same for files that carry the pictures themselves, such as Lottie: without place, camera and
+ * editing notes. What is only drawn from does not need it.
+ */
+export function exportedAssets(getDoc: () => RuneDocument): RenderAssets {
+  return {
+    ...renderAssets(getDoc),
+    async image(assetId) {
+      const doc = getDoc();
+      const asset = doc.assets[assetId];
+      if (asset?.kind !== "image") return null;
+      const { outgoingFile } = await import("../editor/export/outgoing.ts");
+      const bytes = await outgoingFile(doc, asset);
+      // A picture that had to be drawn anew may have become another kind of file.
+      return bytes
+        ? new Blob([new Uint8Array(bytes)], { type: sniffImage(bytes) ?? asset.storage.mime })
+        : null;
+    },
+  };
+}
 
 export function renderAssets(getDoc: () => RuneDocument): RenderAssets {
   return {

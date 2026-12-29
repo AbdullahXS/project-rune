@@ -71,7 +71,11 @@ mod tests {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let csp = config["app"]["security"]["csp"].as_str().unwrap();
-        assert!(csp.contains("script-src 'self';"), "{csp}");
+        // WebAssembly, and no code from text (ADR-0026).
+        assert!(
+            csp.contains("script-src 'self' 'wasm-unsafe-eval';"),
+            "{csp}"
+        );
         assert!(csp.contains("frame-src 'self' blob: http://rune-ext.localhost rune-ext:;"));
     }
 }

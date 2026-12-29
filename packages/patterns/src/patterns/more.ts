@@ -287,7 +287,9 @@ export const timeline: PatternDefinition = {
       ["Week 8", "Launch", "It goes live and we watch it closely."],
     ];
     return k.section({ name: "Timeline", tone: "surface" }, [
-      k.intro(c.title ?? "How it goes", c.body, { eyebrow: c.eyebrow ?? "Timeline" }),
+      k.intro(c.title ?? "How it goes", c.body, {
+        ...((c.eyebrow || !c.title) && { eyebrow: c.eyebrow ?? "Timeline" }),
+      }),
       k.frame(
         "Steps",
         {

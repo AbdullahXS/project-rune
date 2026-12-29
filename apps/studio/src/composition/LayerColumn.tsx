@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button, ToggleButton, Tooltip, TooltipTrigger } from "react-aria-components";
 import { useEditor } from "../editor/store-context.tsx";
+import { usePhone } from "../touch/media.ts";
 import { setNames, useNames } from "../workspaces/arrangement.ts";
 import { workspaceOf } from "../workspaces/registry.ts";
 import { type LayerId, SETUPS, setupOf } from "../workspaces/setup.ts";
@@ -45,7 +46,8 @@ const LAYERS: Record<LayerId, [string, LucideIcon, string]> = {
 export function LayerColumn() {
   const workspace = useEditor((s) => workspaceOf(s.doc).id);
   const { add, dialogs } = useLayers();
-  const names = useNames();
+  const phone = usePhone();
+  const names = useNames() && !phone;
   const safe = useWorkspaceView((v) => v.safe);
   const layers = setupOf(workspace).layers ?? SETUPS.motion.layers ?? [];
   const tip = (label: string) => (
@@ -57,7 +59,12 @@ export function LayerColumn() {
   const Fold = names ? PanelLeftClose : PanelLeftOpen;
   return (
     <div className="toolbar-wrap" data-names={names ? "" : undefined}>
-      <div className="toolbar" role="toolbar" aria-label="Layer tools" aria-orientation="vertical">
+      <div
+        className="toolbar"
+        role="toolbar"
+        aria-label="Layer tools"
+        aria-orientation={phone ? "horizontal" : "vertical"}
+      >
         <div className="tool-set">
           {layers.map((id) => {
             const [label, Icon, hue] = LAYERS[id];
@@ -92,13 +99,15 @@ export function LayerColumn() {
             </ToggleButton>
             {tip("Safe areas")}
           </TooltipTrigger>
-          <TooltipTrigger delay={300} closeDelay={0}>
-            <Button className="tool" aria-label={hide} onPress={() => setNames(!names)}>
-              <Fold size={20} strokeWidth={1.5} aria-hidden />
-              <span className="tool-name">{hide}</span>
-            </Button>
-            {tip(hide)}
-          </TooltipTrigger>
+          {phone ? null : (
+            <TooltipTrigger delay={300} closeDelay={0}>
+              <Button className="tool" aria-label={hide} onPress={() => setNames(!names)}>
+                <Fold size={20} strokeWidth={1.5} aria-hidden />
+                <span className="tool-name">{hide}</span>
+              </Button>
+              {tip(hide)}
+            </TooltipTrigger>
+          )}
         </div>
       </div>
       {dialogs}

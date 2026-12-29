@@ -60,6 +60,8 @@ export function readEditedText(root: Node): string {
 export interface InlineEditOptions {
   el: HTMLElement;
   type: NodeType;
+  /** Marks words that the browser does not know, in the language of the frame. */
+  spelling?: boolean;
   /** Called once with the sanitised text when the edit is committed (Enter, blur). */
   onCommit(text: string): void;
   /** Called once after the edit ends, however it ended. */
@@ -106,6 +108,8 @@ export function beginInlineEdit(options: InlineEditOptions): InlineEditHandle {
   el.setAttribute("contenteditable", "plaintext-only");
   // Browsers without plaintext-only ignore the value; fall back to true (paste is sanitised below).
   if (el.contentEditable !== "plaintext-only") el.setAttribute("contenteditable", "true");
+  const hadSpellcheck = el.getAttribute("spellcheck");
+  el.setAttribute("spellcheck", String(options.spelling ?? false));
   el.setAttribute("data-rune-editing", "");
   el.focus({ preventScroll: true });
   const sel = doc.getSelection();
@@ -132,6 +136,8 @@ export function beginInlineEdit(options: InlineEditOptions): InlineEditHandle {
     restore();
     if (hadContentEditable === null) el.removeAttribute("contenteditable");
     else el.setAttribute("contenteditable", hadContentEditable);
+    if (hadSpellcheck === null) el.removeAttribute("spellcheck");
+    else el.setAttribute("spellcheck", hadSpellcheck);
     el.removeAttribute("data-rune-editing");
     doc.getSelection()?.removeAllRanges();
     if (text !== null) options.onCommit(text);

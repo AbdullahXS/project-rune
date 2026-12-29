@@ -7,6 +7,11 @@ export interface ExtrudeOptions {
   bevel?: { size: number; profile: "round" | "chamfer"; segments: number };
   /** Length that one repeat of a texture covers. */
   unit: number;
+  /**
+   * Places of textures as seen from the front, on both ends or also around the edges: for pictures
+   * that lie over the whole.
+   */
+  flat?: "ends" | "all";
 }
 
 /** Geometry groups in this order. The back is part of the front's group. */
@@ -404,7 +409,8 @@ export function extrude(rings: Ring[], options: ExtrudeOptions): BufferGeometry 
     for (const corners of all) limitInsets(corners, grid, bevel.size);
   }
 
-  if (depth > 0) for (const corners of all) walls(build, corners, half, height, rows, k);
+  if (depth > 0)
+    for (const corners of all) walls(build, corners, half, height, rows, k, options.flat === "all");
   for (const { outer, holes } of nest(rings)) {
     const loops = [outer, ...holes].map((i) => all[i] as Corner[]);
     const flat = loops.map((loop) =>
@@ -417,7 +423,14 @@ export function extrude(rings: Ring[], options: ExtrudeOptions): BufferGeometry 
       const ids = flat.flat().map(({ x, y }, i) => {
         const inset = (corners[i] as Corner).inset;
         const low = rows ? height - (rows(inset).at(-1) as Row).z : 0;
-        return build.vertex(x, y, side * (half - low), [0, 0, side], x * k * side, y * k);
+        return build.vertex(
+          x,
+          y,
+          side * (half - low),
+          [0, 0, side],
+          x * k * (options.flat ? 1 : side),
+          y * k,
+        );
       });
       for (const [a, b, c] of triangles) {
         const [i, j, l] = [ids[a], ids[b], ids[c]] as [number, number, number];
@@ -437,6 +450,7 @@ function walls(
   height: number,
   bevel: ((inset: number) => Row[]) | undefined,
   k: number,
+  flat: boolean,
 ) {
   const n = corners.length;
   let along = 0;
@@ -449,16 +463,13 @@ function walls(
     ] as const;
     along += length;
     const column = (e: (typeof ends)[number], rows: Row[], side: number) =>
-      rows.map((r) =>
-        build.vertex(
-          e.c.p[0] + e.c.inward[0] * r.inset,
-          e.c.p[1] + e.c.inward[1] * r.inset,
-          side * (half - height + r.z),
-          [e.n[0] * r.out, e.n[1] * r.out, side * r.up],
-          e.u,
-          side * (half - height + r.z) * k,
-        ),
-      );
+      rows.map((r) => {
+        const x = e.c.p[0] + e.c.inward[0] * r.inset;
+        const y = e.c.p[1] + e.c.inward[1] * r.inset;
+        const z = side * (half - height + r.z);
+        const normal = [e.n[0] * r.out, e.n[1] * r.out, side * r.up];
+        return build.vertex(x, y, z, normal, flat ? x * k : e.u, (flat ? y : z) * k);
+      });
     const strip = (face: 1 | 2, left: number[], right: number[], flip: boolean) => {
       for (let j = 1; j < left.length; j++) {
         const quad = [left[j - 1], right[j - 1], right[j], left[j]] as [

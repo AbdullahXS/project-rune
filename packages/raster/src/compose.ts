@@ -1,14 +1,20 @@
 /** Puts layers together. The order of work is here once; processor and graphics chip only differ in the steps. */
 import { type Adjust, adjuster } from "./adjust.ts";
 import { blendInto, mixInto } from "./blend.ts";
-import { type Place, reach, runFilter } from "./filters/index.ts";
+import { isEffect } from "./filters/effect-types.ts";
+import { runEffects } from "./filters/effects.ts";
+import { reach, runFilter } from "./filters/index.ts";
+import type { Space } from "./icc.ts";
 import { Mips } from "./mips.ts";
 import type { BlendMode, Layer, Mask, Picture, PixelLayer } from "./model.ts";
 import {
   grow,
   intersect,
+  isFine,
   type Rect,
+  readFloat,
   readTiles,
+  shift,
   TILE,
   type Tile,
   tileKey,
@@ -102,6 +108,7 @@ interface Filtered {
   filters: unknown;
   x: number;
   y: number;
+  mask: unknown;
   tiles: Map<string, Tile>;
 }
 
@@ -109,14 +116,24 @@ interface Filtered {
 export const hides = (m: Mask | null): m is Mask =>
   Boolean(m?.on && (m.surface.tiles.size || m.surface.fill !== 255));
 
+/** Effects follow the shape the mask leaves, so there the mask is part of the pixels already. */
+export const masksItself = (l: Layer): boolean =>
+  l.kind === "pixels" && hides(l.mask) && l.filters.some((f) => f.on && isEffect(f));
+/** The mask that is still to be applied when a layer is drawn. */
+export const maskToDraw = (l: Layer): Mask | null =>
+  hides(l.mask) && !masksItself(l) ? l.mask : null;
+
 /** Reads what layers show, at any size: transforms under way and filters included. */
 export class LayerReader {
   readonly mips = new Mips();
+  /** What the pixels mean; colours of effects are given in sRGB. */
+  readonly space: Space;
   private readonly filtered = new Map<string, Filtered>();
   private readonly size: () => { width: number; height: number };
 
-  constructor(size: () => { width: number; height: number }) {
+  constructor(size: () => { width: number; height: number }, space: Space = "srgb") {
     this.size = size;
+    this.space = space;
   }
 
   private raw(layer: PixelLayer, level: number, rect: Rect): Uint8ClampedArray {
@@ -148,13 +165,15 @@ export class LayerReader {
       held.surface !== layer.surface ||
       held.filters !== layer.filters ||
       held.x !== layer.x ||
-      held.y !== layer.y
+      held.y !== layer.y ||
+      held.mask !== layer.mask
     ) {
       held = {
         surface: layer.surface,
         filters: layer.filters,
         x: layer.x,
         y: layer.y,
+        mask: layer.mask,
         tiles: new Map(),
       };
       this.filtered.set(layer.id, held);
@@ -198,7 +217,23 @@ export class LayerReader {
     this.filtered.delete(layerId);
   }
 
+  /** From 0 to 1, as fine as the layer has it, which at full size may be 16 bits. */
+  floats(layer: PixelLayer, level: number, rect: Rect): Float32Array {
+    if (level > 0 || layer.placing || !isFine(layer.surface))
+      return toFloat(this.pixels(layer, level, rect));
+    if (layer.filters.some((f) => f.on)) return this.filterFloat(layer, 0, rect);
+    return readFloat(layer.surface, shift(rect, -layer.x, -layer.y));
+  }
+  private rawFloat(layer: PixelLayer, level: number, rect: Rect): Float32Array {
+    return level === 0 && !layer.placing && isFine(layer.surface)
+      ? readFloat(layer.surface, shift(rect, -layer.x, -layer.y))
+      : toFloat(this.raw(layer, level, rect));
+  }
+
   private filter(layer: PixelLayer, level: number, rect: Rect): Uint8ClampedArray {
+    return toBytes(this.filterFloat(layer, level, rect));
+  }
+  private filterFloat(layer: PixelLayer, level: number, rect: Rect): Float32Array {
     const k = 2 ** level;
     const size = this.size();
     const full = {
@@ -209,19 +244,39 @@ export class LayerReader {
     };
     const scale = 1 / k;
     const about = { scale, fullWidth: size.width / k, fullHeight: size.height / k };
-    const pad = layer.filters.reduce((sum, f) => sum + reach(f, about), 0);
+    const effects = layer.filters.filter((f) => f.on).filter(isEffect);
+    const pad = layer.filters.reduce((sum, f) => sum + (isEffect(f) ? 0 : reach(f, about)), 0);
     const inner = intersect(rect, full);
-    const out = new Uint8ClampedArray(rect.width * rect.height * 4);
+    const out = new Float32Array(rect.width * rect.height * 4);
     if (inner.width <= 0 || inner.height <= 0) return out;
     // Past the picture's edge its edge pixels repeat, or a blur would let the ground shine through.
-    const area = intersect(grow(inner, pad), full);
-    const px = toFloat(this.raw(layer, level, area));
-    const at: Place = { ...area, ...about };
-    for (const f of layer.filters) runFilter(f, px, at);
+    let area = intersect(grow(inner, pad), full);
+    let px = this.rawFloat(layer, level, area);
+    for (const f of layer.filters) runFilter(f, px, { ...area, ...about });
+    if (effects.length > 0) {
+      // A shape that ends at the picture's edge has its outline there, so the edge does not repeat.
+      const far = grow(inner, Math.max(...effects.map((f) => reach(f, about))));
+      const all = this.rawFloat(layer, level, far);
+      const both = intersect(area, far);
+      for (let y = both.y; y < both.y + both.height; y++) {
+        const from = ((y - area.y) * area.width + both.x - area.x) * 4;
+        const to = ((y - far.y) * far.width + both.x - far.x) * 4;
+        all.set(px.subarray(from, from + both.width * 4), to);
+      }
+      area = far;
+      px = all;
+      if (masksItself(layer) && layer.mask) {
+        const m = this.mask(layer.id, layer.mask, layer.placing, level, area);
+        for (let i = 0; i < m.length; i++) {
+          px[i * 4 + 3] = ((px[i * 4 + 3] as number) * (m[i] as number)) / 255;
+        }
+      }
+      runEffects(effects, px, { ...area, ...about }, this.space);
+    }
     for (let y = 0; y < inner.height; y++) {
       const from = ((inner.y - area.y + y) * area.width + inner.x - area.x) * 4;
       const to = ((inner.y - rect.y + y) * rect.width + inner.x - rect.x) * 4;
-      for (let i = 0; i < inner.width * 4; i++) out[to + i] = (px[from + i] as number) * 255;
+      out.set(px.subarray(from, from + inner.width * 4), to);
     }
     return out;
   }
@@ -266,12 +321,13 @@ class CpuKernel implements Kernel<Float32Array, Float32Array> {
     return made;
   }
   pixels(layer: PixelLayer) {
-    return toFloat(this.reader.pixels(layer, this.level, this.rect));
+    return this.reader.floats(layer, this.level, this.rect);
   }
   mask(layer: Layer) {
-    if (!hides(layer.mask)) return null;
+    const mask = maskToDraw(layer);
+    if (!mask) return null;
     const placing = layer.kind === "pixels" ? layer.placing : undefined;
-    return toFloat(this.reader.mask(layer.id, layer.mask, placing, this.level, this.rect));
+    return toFloat(this.reader.mask(layer.id, mask, placing, this.level, this.rect));
   }
   blend(dst: Float32Array, src: Float32Array, how: Step<Float32Array>) {
     if (this.clear.has(dst)) {
@@ -299,7 +355,29 @@ class CpuKernel implements Kernel<Float32Array, Float32Array> {
 
 /** The finished picture inside `rect`, in pixels of `level`, as RGBA bytes. */
 export function renderCpu(p: Picture, reader: LayerReader, rect: Rect, level: number) {
-  const out = new Uint8ClampedArray(rect.width * rect.height * 4);
+  return renderInto(
+    new Uint8ClampedArray(rect.width * rect.height * 4),
+    255,
+    p,
+    reader,
+    rect,
+    level,
+  );
+}
+/** The same at full size with 16 bits a channel. */
+export const renderFine = (p: Picture, reader: LayerReader, rect: Rect): Uint16Array =>
+  renderInto(new Uint16Array(rect.width * rect.height * 4), 65535, p, reader, rect, 0);
+
+function renderInto<T extends Uint8ClampedArray | Uint16Array>(
+  out: T,
+  top: number,
+  p: Picture,
+  reader: LayerReader,
+  rect: Rect,
+  level: number,
+): T {
+  // An array of bytes rounds by itself; one of 16 bits cuts off, and does not stop at its ends.
+  const fine = top > 255;
   reader.prepare(p, level, rect);
   // In parts that fit the processor's cache, which is several times faster than all at once.
   const [w, h] = [512, 128];
@@ -314,7 +392,10 @@ export function renderCpu(p: Picture, reader: LayerReader, rect: Rect, level: nu
       const px = compose(p, new CpuKernel(reader, part, level));
       for (let row = 0, i = 0; row < part.height; row++) {
         let o = ((y + row) * rect.width + x) * 4;
-        for (let n = part.width * 4; n > 0; n--) out[o++] = (px[i++] as number) * 255;
+        for (let n = part.width * 4; n > 0; n--) {
+          const v = (px[i++] as number) * top;
+          out[o++] = fine ? (v <= 0 ? 0 : v >= top ? top : v + 0.5) : v;
+        }
       }
     }
   }

@@ -7,6 +7,7 @@ import { gaussian, lens, motion, premultiply, unpremultiply } from "./blur.ts";
 const amount = z.number().min(0).max(1);
 const signed = z.number().min(-1).max(1);
 const on = z.boolean();
+const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const FilterSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("gaussian"), on, radius: z.number().min(0).max(250) }),
   z.strictObject({
@@ -47,6 +48,32 @@ export const FilterSchema = z.discriminatedUnion("type", [
     roundness: amount,
   }),
   z.strictObject({ type: z.literal("clarity"), on, amount: signed }),
+  // Effects of the layer: effects.ts.
+  z.strictObject({
+    type: z.literal("shadow"),
+    on,
+    color,
+    opacity: amount,
+    /** Where the light comes from, counted from the right, against the clock. */
+    angle: z.number().min(-180).max(180),
+    distance: z.number().min(0).max(500),
+    size: z.number().min(0).max(250),
+  }),
+  z.strictObject({
+    type: z.literal("glow"),
+    on,
+    color,
+    opacity: amount,
+    size: z.number().min(0).max(250),
+  }),
+  z.strictObject({
+    type: z.literal("outline"),
+    on,
+    color,
+    opacity: amount,
+    size: z.number().min(0).max(250),
+    position: z.enum(["outside", "centre", "inside"]),
+  }),
 ]);
 export type Filter = z.infer<typeof FilterSchema>;
 export type FilterType = Filter["type"];
@@ -62,6 +89,9 @@ export const FILTER_NAMES: Record<FilterType, string> = {
   median: "Median",
   vignette: "Vignette",
   clarity: "Clarity",
+  shadow: "Shadow",
+  glow: "Glow",
+  outline: "Outline",
 };
 
 export function newFilter(type: FilterType): Filter {
@@ -87,6 +117,12 @@ export function newFilter(type: FilterType): Filter {
       return { type, on, amount: -0.5, size: 0.5, softness: 0.6, roundness: 0 };
     case "clarity":
       return { type, on, amount: 0.4 };
+    case "shadow":
+      return { type, on, color: "#000000", opacity: 0.5, angle: 120, distance: 8, size: 12 };
+    case "glow":
+      return { type, on, color: "#ffe9a8", opacity: 0.8, size: 24 };
+    case "outline":
+      return { type, on, color: "#ffffff", opacity: 1, size: 4, position: "outside" };
   }
 }
 
@@ -116,6 +152,12 @@ export function reach(f: Filter, at: Pick<Place, "scale" | "fullWidth" | "fullHe
     case "unsharp":
     case "highpass":
       return Math.ceil(f.radius * scale * 3.5) + 1;
+    case "shadow":
+      return Math.ceil((f.distance + f.size * 1.75) * scale) + 2;
+    case "glow":
+      return Math.ceil(f.size * scale * 1.75) + 1;
+    case "outline":
+      return Math.ceil(f.size * scale) + 2;
     case "motion":
       return Math.ceil((f.distance * scale) / 2) + 1;
     case "lens":

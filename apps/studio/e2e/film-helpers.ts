@@ -35,7 +35,8 @@ export async function openFilm(page: Page, make: Make, set: Partial<Composition>
     buffer: Buffer.from(await (await packRune(made.doc)).arrayBuffer()),
   });
   await page.getByRole("region", { name: "Compositions" }).getByRole("button").nth(1).click();
-  await expect(page.getByRole("region", { name: "Timeline" })).toBeVisible();
+  // The first visit waits for the development server to put the film editor together.
+  await expect(page.getByRole("region", { name: "Timeline" })).toBeVisible({ timeout: 60_000 });
 }
 
 const colours = ["#c0392b", "#2980b9", "#27ae60"];

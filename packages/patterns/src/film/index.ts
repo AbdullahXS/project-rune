@@ -1,11 +1,39 @@
 /** Ready-made films: ordinary compositions whose pictures wait to be replaced by footage. */
+
 import type { RuneDocument } from "@rune/document";
 import { contrastRatio } from "@rune/presets";
-import { type Art, avatar, type Ink, mountains, skyline, sunWaves } from "../art.ts";
+import { type Art, avatar, type Ink, sunWaves } from "../art.ts";
 import { getEntry } from "../catalog.ts";
 import { petalMark } from "../graphic/brand.ts";
+import { mountains, quay } from "../scenery.ts";
 import { type LookOptions, resolveTheme } from "../theme.ts";
+import { cradle, theatre } from "./desk.ts";
+import {
+  breathe,
+  counter,
+  eclipse,
+  oneLine,
+  owlWink,
+  turningTiles,
+  unfold,
+  weather,
+  yearWave,
+} from "./moves.ts";
 import { type FilmSettings, Reel, settle, steady } from "./reel.ts";
+import { balance, dominoes, landing, orrery, rosette, town } from "./scenes.ts";
+import { floating, goldTitle, jarStage } from "./shelf.ts";
+import {
+  audiogram,
+  closeUp,
+  credits,
+  documentary,
+  oneChart,
+  opener,
+  postcards,
+  seasons,
+  supper,
+  tidesFilm,
+} from "./stories.ts";
 
 export { type FilmSettings, filmDocument } from "./reel.ts";
 
@@ -51,24 +79,18 @@ const travel: Film = (r) => {
   r.block({ name: "Sky", in: 0, out: 4 }, "bg", full);
   r.art({ name: "Shot 1", in: 0, out: 4, move: "push" }, mountains(W, H), full);
   const title = "North by bus";
-  const size = r.fit(title, W * 0.8, u * 15);
-  r.line({ name: "Title", in: 0.4, out: 4 }, title, [W * 0.07, H * 0.1], { size });
+  const size = r.fit(title, W * 0.8, u * 13);
+  r.line({ name: "Title", in: 0.4, out: 4 }, title, [W * 0.07, H * 0.07], { size });
   r.line(
     { name: "Subtitle", in: 0.7, out: 4 },
     "Four days, no plan",
-    [W * 0.07, H * 0.1 + size * 1.2],
+    [W * 0.07, H * 0.07 + size * 1.2],
     { size: u * 5, weight: 500, font: "body" },
   );
   r.block({ name: "Sea sky", in: 4, out: 8 }, "bg", full);
   r.art({ name: "Shot 2", in: 4, out: 8, move: "push" }, sunWaves(W, H), full);
   lowerThird(r, 4.5, 7.8, "Day two", "The first ferry to Aros");
-  r.block({ name: "Evening", in: 8, out: 10 }, "surface", full);
-  r.art({ name: "Shot 3", in: 8, out: 10, move: "push" }, skyline(Math.round((W / H) * 460), 460), {
-    x: 0,
-    y: H * 0.35,
-    w: W,
-    h: H * 0.65,
-  });
+  r.art({ name: "Shot 3", in: 8, out: 10, move: "push" }, quay(W, H), full);
   r.block({ name: "End card", in: 10, move: "wipe" }, "accent", full);
   const next = "Next: the islands";
   const last = r.fit(next, W * 0.8, u * 11);
@@ -85,7 +107,6 @@ const talk: Film = (r) => {
   const face = Math.min(W * 0.7, H * (tall ? 0.46 : 0.66));
   const by = H * 0.07;
   r.block({ name: "Wall", in: 0 }, "surface", { x: 0, y: 0, w: W, h: H });
-  r.block({ name: "Light", in: 0 }, "pop", { x: W * 0.62, y: 0, w: W * 0.38, h: H }, 0, 0.35);
   const portrait = avatar(1);
   r.art({ name: "Speaker", in: 0, move: "push" }, portrait, {
     x: (W - face) / 2,
@@ -148,8 +169,8 @@ const reveal: Film = (r) => {
       h: size,
     });
   });
-  const letters = r.fit("Marlow", W * 0.6, u * 16);
-  r.line({ name: "Name", in: 0.95 }, "Marlow", [W / 2, top + size + u * 6], {
+  const letters = r.fit("Sorrelby", W * 0.6, u * 16);
+  r.line({ name: "Name", in: 0.95 }, "Sorrelby", [W / 2, top + size + u * 6], {
     size: letters,
     centre: true,
   });
@@ -234,8 +255,38 @@ const countdown: Film = (r) => {
 export const FILMS: Readonly<Record<string, Film>> = {
   "film-travel": travel,
   "film-talk": talk,
+  "film-supper": supper,
+  "film-postcards": postcards,
+  "film-chart": oneChart,
+  "film-opener": opener,
+  "film-closeup": closeUp,
+  "film-documentary": documentary,
+  "film-audiogram": audiogram,
+  "film-credits": credits,
+  "film-seasons": seasons,
+  "film-tides": tidesFilm,
   "film-logo": reveal,
+  "film-one-line": oneLine,
+  "film-breathe": breathe,
+  "film-year-wave": yearWave,
+  "film-tiles": turningTiles,
+  "film-eclipse": eclipse,
+  "film-unfold": unfold,
+  "film-counter": counter,
+  "film-owl": owlWink,
+  "film-weather": weather,
   "film-words": words,
+  "film-3d-title": goldTitle,
+  "film-3d-product": jarStage,
+  "film-3d-shapes": floating,
+  "film-3d-cradle": cradle,
+  "film-3d-theatre": theatre,
+  "film-3d-town": town,
+  "film-3d-mobile": balance,
+  "film-3d-dominoes": dominoes,
+  "film-3d-letters": landing,
+  "film-3d-orrery": orrery,
+  "film-3d-rosette": rosette,
   "film-countdown": countdown,
 };
 

@@ -1,5 +1,6 @@
-import { avatar, mountains } from "../art.ts";
+import { avatar } from "../art.ts";
 import { padding, token } from "../scene.ts";
+import { mountains } from "../scenery.ts";
 import type { Screens, TabItem, Ui } from "./kit.ts";
 
 const TABS: TabItem[] = [

@@ -2,7 +2,8 @@
 import "fake-indexeddb/auto";
 import { createHash } from "node:crypto";
 import { createDocument } from "@rune/document";
-import { describe, expect, it } from "vitest";
+import { forceCloseDatabase } from "fake-indexeddb";
+import { describe, expect, it, vi } from "vitest";
 import { CHUNK_BYTES, sha256File } from "./hash.ts";
 import { Sha256 } from "./sha256.ts";
 import { createWebPlatform } from "./web.ts";
@@ -64,13 +65,13 @@ describe("stored media", () => {
     const { sha256 } = await p.blobs.putFile(file(), "video/mp4");
     const doc = createDocument({ name: "Film" });
     await p.backups.put({ ...doc, meta: { ...doc.meta, name: sha256 } });
-    expect(await p.blobs.collectGarbage()).toBe(0);
+    expect((await p.blobs.collectGarbage()).removed).toBe(0);
     await p.projects.remove(doc.id);
     const release = p.blobs.holdForEditor();
-    expect(await p.blobs.collectGarbage()).toBe(0);
+    expect((await p.blobs.collectGarbage()).removed).toBe(0);
     release();
     await new Promise((done) => setTimeout(done, 10));
-    expect(await p.blobs.collectGarbage()).toBe(1);
+    expect((await p.blobs.collectGarbage()).removed).toBe(1);
     expect(await p.blobs.getFile(sha256)).toBeUndefined();
   });
 
@@ -83,6 +84,70 @@ describe("stored media", () => {
     });
     await expect(put).rejects.toThrow();
     expect(await blobs.has(nodeHash(data))).toBe(false);
-    expect(await blobs.collectGarbage()).toBe(0);
+    expect((await blobs.collectGarbage()).removed).toBe(0);
+  });
+
+  it("stores the bytes where the browser refuses a Blob", async () => {
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (value.data instanceof Blob) throw new DOMException("No blobs", "DataCloneError");
+      return put.call(this, value, key);
+    };
+    try {
+      const { blobs } = fresh();
+      const { sha256 } = await blobs.putFile(file(), "video/mp4");
+      const kept = await blobs.getFile(sha256);
+      expect(kept?.type).toBe("video/mp4");
+      expect(nodeHash(new Uint8Array((await kept?.arrayBuffer()) as ArrayBuffer))).toBe(sha256);
+    } finally {
+      IDBObjectStore.prototype.put = put;
+    }
+  });
+});
+
+describe("a database connection that is gone", () => {
+  /** The connections opened from now on. */
+  function connections() {
+    const made: IDBDatabase[] = [];
+    const { open } = IDBFactory.prototype;
+    const spy = vi.spyOn(IDBFactory.prototype, "open").mockImplementation(function (
+      this: IDBFactory,
+      ...args
+    ) {
+      const request = open.apply(this, args);
+      request.addEventListener("success", () => made.push(request.result));
+      return request;
+    });
+    return { made, stop: () => spy.mockRestore() };
+  }
+
+  it("is opened again, so that the next save works", async () => {
+    const { made, stop } = connections();
+    try {
+      const p = createWebPlatform(`cut-${Math.random()}`);
+      const doc = createDocument({ name: "Slept" });
+      await p.projects.put(doc);
+      forceCloseDatabase(made[0] as unknown as Parameters<typeof forceCloseDatabase>[0]);
+      await new Promise((done) => setTimeout(done, 10));
+      const later = { ...doc, meta: { ...doc.meta, name: "Awake" } };
+      await p.projects.put(later);
+      expect(await p.projects.get(doc.id)).toEqual(later);
+      expect(made).toHaveLength(2);
+    } finally {
+      stop();
+    }
+  });
+
+  it("is tried again when it could not be opened", async () => {
+    const spy = vi.spyOn(IDBFactory.prototype, "open").mockImplementationOnce(() => {
+      throw new DOMException("Not now", "UnknownError");
+    });
+    try {
+      const p = createWebPlatform(`refused-${Math.random()}`);
+      await expect(p.projects.list()).rejects.toThrow("Not now");
+      expect(await p.projects.list()).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

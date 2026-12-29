@@ -4,6 +4,9 @@ import { describeChart, isRound, newChart, SERIES_COLORS } from "@rune/charts";
 import {
   CHART_LIMITS,
   type Chart,
+  type ChartSource,
+  ChartSourceSchema,
+  type ChartTable,
   type Operation,
   type RuneDocument,
   type VectorAsset,
@@ -136,3 +139,43 @@ export function updateOps(store: EditorStore, old: VectorAsset, next: VectorAsse
   }
   return ops;
 }
+
+/** The source of a chart from what was typed; null for an address that cannot be one. */
+export function sourceOf(typed: { name: string; url: string; date: string }): {
+  source?: ChartSource;
+  wrong: boolean;
+} {
+  const url = typed.url.trim();
+  const address = url && /^https:\/\//i.test(url) && URL.canParse(url) ? new URL(url) : null;
+  const name = typed.name.trim().slice(0, 200) || address?.hostname || "";
+  if (!name) return { wrong: Boolean(url) };
+  const made = ChartSourceSchema.safeParse({
+    name,
+    ...(address && { url }),
+    ...(typed.date && { date: typed.date }),
+  });
+  return {
+    ...(made.success && { source: made.data }),
+    wrong: !made.success || Boolean(url && !address),
+  };
+}
+
+/** How many cells differ between two tables, names included. */
+export function changedCells(a: ChartTable, b: ChartTable): number {
+  const cells = (t: ChartTable) => [
+    t.columns as (string | number | null)[],
+    ...t.rows.map((r) => [r.label, ...r.values]),
+  ];
+  const [x, y] = [cells(a), cells(b)];
+  let count = 0;
+  for (let r = 0; r < Math.max(x.length, y.length); r++) {
+    const wide = Math.max(x[r]?.length ?? 0, y[r]?.length ?? 0);
+    for (let c = 0; c < wide; c++) if (x[r]?.[c] !== y[r]?.[c]) count++;
+  }
+  return count;
+}
+
+export const today = (now = new Date()): string =>
+  [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((n) => String(n).padStart(2, "0"))
+    .join("-");

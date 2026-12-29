@@ -22,7 +22,7 @@ async def list_snapshots(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[SnapshotSummary]:
     rows = await project_service.list_snapshots(session, user.id, project_id, limit)
-    return [SnapshotSummary.model_validate(r, from_attributes=True) for r in rows]
+    return [SnapshotSummary.model_validate(r) for r in rows]
 
 
 @router.post("", status_code=201)

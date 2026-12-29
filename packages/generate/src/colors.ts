@@ -81,6 +81,14 @@ export function paletteFromPixels(data: Uint8ClampedArray | Uint8Array, count = 
   return out;
 }
 
+/** Why a camera may not read a code in these colours (ground first), or null when it will. */
+export function codeProblem([ground = "#FFFFFF", ink = "#111111"]: readonly string[]) {
+  if (contrastRatio(ground, "#000000") < contrastRatio(ink, "#000000"))
+    return "Many cameras cannot read a light code on a dark ground.";
+  if (contrastRatio(ground, ink) < 4) return "The colours are too close for many cameras.";
+  return null;
+}
+
 /** Text and ground pairs from a list that meet WCAG contrast for body text, strongest first. */
 export function contrastPairs(colors: readonly string[], minimum = 4.5) {
   const pool = [...new Set([...colors, "#FFFFFF", "#111111"])];

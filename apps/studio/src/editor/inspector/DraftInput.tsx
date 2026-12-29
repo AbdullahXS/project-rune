@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { numberKeys } from "../../touch/media.ts";
 import type { ParseResult } from "./units.ts";
 
 export interface DraftInputProps<T> {
@@ -116,17 +117,19 @@ export function DraftInput<T>(props: DraftInputProps<T>) {
       latest.current.onError(null);
       latest.current.onCommit(value);
     };
-    const stop = () => {
+    const stop = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", stop);
-      // No drag means a click: go on to typing.
-      if (ticks === 0) {
+      window.removeEventListener("pointercancel", stop);
+      // No drag means a click: go on to typing. A finger that scrolled the panel meant neither.
+      if (ticks === 0 && ev.type === "pointerup") {
         input.focus();
         input.select();
       }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
   };
 
   const onBlur = () => {
@@ -135,6 +138,10 @@ export function DraftInput<T>(props: DraftInputProps<T>) {
     update(shown);
   };
 
+  const takesMinus = () => {
+    const r = props.parse("-1");
+    return r.ok && Number(r.value) < 0;
+  };
   const { inputRef } = props;
   const hold = useCallback(
     (el: HTMLInputElement | null) => {
@@ -155,7 +162,7 @@ export function DraftInput<T>(props: DraftInputProps<T>) {
       value={draft}
       placeholder={props.placeholder}
       readOnly={props.readOnly}
-      inputMode={props.inputMode ?? "text"}
+      inputMode={props.inputMode === "decimal" ? numberKeys(takesMinus) : "text"}
       autoComplete="off"
       spellCheck={false}
       onChange={(e) => onChange(e.target.value)}

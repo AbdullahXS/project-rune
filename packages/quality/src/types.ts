@@ -25,6 +25,7 @@ export const RULES = [
   "icon-button-name",
   "placeholder-link",
   "broken-link",
+  "dead-end",
   "page-title",
   "duplicate-title",
   "page-description",

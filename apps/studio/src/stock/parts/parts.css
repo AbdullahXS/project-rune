@@ -1,0 +1,68 @@
+.film-parts {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--gutter) 24px;
+}
+.film-parts-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  background: var(--bg);
+}
+.film-parts-head > .input {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+.film-parts-head > fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.film-parts-head button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+}
+.film-parts-head button[aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--text);
+}
+.film-parts > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 20px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.film-parts li > button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.film-parts li .thumb {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+.film-parts li small {
+  color: var(--text-muted);
+  font-size: inherit;
+}

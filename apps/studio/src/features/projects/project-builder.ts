@@ -10,6 +10,7 @@ import {
 import { createFromTemplate } from "@rune/patterns";
 import { getEntry, LOOKS, type ProjectKind } from "@rune/patterns/catalog";
 import { buildDNA, type LookOptions, resolveTheme } from "@rune/patterns/theme";
+import { isSample } from "../../create/sample-ids.ts";
 import { type WorkspaceId, workspaceInfo } from "../../workspaces/registry.ts";
 import { setupOf } from "../../workspaces/setup.ts";
 import { createGraphic } from "./artboards.ts";
@@ -81,6 +82,12 @@ async function build(input: BuildInput): Promise<RuneDocument> {
   const entry = templateId === BLANK ? undefined : getEntry(templateId);
   if (templateId !== BLANK && entry?.kind !== kind)
     throw new Error(`Unknown template "${templateId}"`);
+  if (entry && isSample(entry.id))
+    return (await import("../../create/samples.ts")).sampleFilm(
+      entry.id,
+      name,
+      resolveTheme(entry.look, input),
+    );
   if (entry?.seconds || (setup && setup.film && !entry)) {
     if (!input.size) throw new Error("A size is required");
     return (await loadFilms()).buildFilm(input, input.size);

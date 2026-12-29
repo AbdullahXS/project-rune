@@ -12,7 +12,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import {
   Form,
   MenuTrigger,
@@ -20,18 +20,18 @@ import {
   Button as RacButton,
   Menu as RacMenu,
 } from "react-aria-components";
-import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { ARTBOARD_PRESETS, MAX_ARTBOARD, validSize } from "../../features/projects/artboards.ts";
-import { FrameThumb } from "../../features/projects/FrameThumb.tsx";
 import { workspaceOf } from "../../workspaces/registry.ts";
 import { setupOf } from "../../workspaces/setup.ts";
 import "../../features/projects/projects.css";
 import { Button, Dialog, Menu, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { run } from "../commands.ts";
 import { newParentPage } from "../editorial/commands.ts";
+import { ImagePicker } from "../inspector/NodeSections.tsx";
 import { DisplayMenu } from "../panels/DisplayMenu.tsx";
-import { usePanelView, useSettled } from "../panels/view.ts";
+import { usePanelView } from "../panels/view.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
+import { PagePicture } from "./PagePicture.tsx";
 import { addPage, deletePage, duplicatePage, movePage, resizeArtboard } from "./page-commands.ts";
 
 function PageSettings({ page, one, onClose }: { page: Page; one: string; onClose: () => void }) {
@@ -41,6 +41,7 @@ function PageSettings({ page, one, onClose }: { page: Page; one: string; onClose
   const [slug, setSlug] = useState(page.slug);
   const [title, setTitle] = useState(page.seo?.title ?? "");
   const [description, setDescription] = useState(page.seo?.description ?? "");
+  const [picture, setPicture] = useState(page.seo?.ogImage ?? "");
   const [width, setWidth] = useState(String(page.artboard?.width ?? ""));
   const [height, setHeight] = useState(String(page.artboard?.height ?? ""));
   const [error, setError] = useState<string | null>(null);
@@ -54,9 +55,11 @@ function PageSettings({ page, one, onClose }: { page: Page; one: string; onClose
       ...page.seo,
       title: title.trim() || undefined,
       description: description.trim() || undefined,
+      ogImage: picture || undefined,
     };
     if (!seo.title) delete seo.title;
     if (!seo.description) delete seo.description;
+    if (!seo.ogImage) delete seo.ogImage;
     const ops: Operation[] = [
       {
         type: "page.update",
@@ -104,6 +107,15 @@ function PageSettings({ page, one, onClose }: { page: Page; one: string; onClose
               multiline
               maxLength={320}
             />
+            <div className="field">
+              <span className="field-label">Picture for shared links</span>
+              <ImagePicker
+                label="Picture for shared links"
+                value={picture}
+                emptyLabel="None"
+                onPick={(id) => setPicture(id ?? "")}
+              />
+            </div>
           </>
         ) : null}
         {page.artboard ? (
@@ -130,26 +142,6 @@ function PageSettings({ page, one, onClose }: { page: Page; one: string; onClose
         </div>
       </Form>
     </Dialog>
-  );
-}
-
-/** Pictures of pages follow the design once it rests, never while someone is typing. */
-function PagePicture({ pageId }: { pageId: string }) {
-  const doc = useSettled(
-    useEditor((s) => s.doc),
-    700,
-  );
-  const urls = useAssetUrls(doc.assets);
-  const assetUrl = useCallback((id: string) => urls.get(id), [urls]);
-  const stored = Object.values(doc.assets).some((a) => "storage" in a);
-  if (!doc.pages[pageId]) return null;
-  return (
-    <FrameThumb
-      doc={doc}
-      pageId={pageId}
-      className="page-picture"
-      assetUrl={stored ? assetUrl : undefined}
-    />
   );
 }
 

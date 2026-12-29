@@ -4,6 +4,7 @@ import { FOOTER_PATTERNS } from "./patterns/footer.ts";
 import { HERO_PATTERNS } from "./patterns/hero.ts";
 import { MORE_PATTERNS } from "./patterns/more.ts";
 import { NAVIGATION_PATTERNS } from "./patterns/navigation.ts";
+import { PHOTO_PATTERNS } from "./patterns/photo.ts";
 import { SOCIAL_PROOF_PATTERNS } from "./patterns/social-proof.ts";
 import { PATTERN_CATEGORIES, type PatternCategory, type PatternDefinition } from "./types.ts";
 
@@ -22,6 +23,7 @@ export const PATTERNS: readonly PatternDefinition[] = Object.freeze(
     ...CONVERSION_PATTERNS,
     ...FOOTER_PATTERNS,
     ...MORE_PATTERNS,
+    ...PHOTO_PATTERNS,
   ].sort((a, b) => PATTERN_CATEGORIES.indexOf(a.category) - PATTERN_CATEGORIES.indexOf(b.category)),
 );
 

@@ -15,7 +15,7 @@ const EMPTY: AuthFeedback = { fields: {} };
 
 /** Mounted once at the app root; opened from anywhere through `useAuthDialog().show()`. */
 export function AuthDialog() {
-  const { open, mode, show, close, setMode } = useAuthDialog();
+  const { open, mode, invited, show, close, setMode } = useAuthDialog();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -34,6 +34,10 @@ export function AuthDialog() {
     setMfaToken(null);
     setCode("");
   }, [open, mode]);
+
+  useEffect(() => {
+    if (invited) setEmail(invited.email);
+  }, [invited]);
 
   const openLocal = async () => {
     setBusy(true);
@@ -76,7 +80,7 @@ export function AuthDialog() {
     setBusy(true);
     setFeedback(EMPTY);
     const result = register
-      ? await api.register(email.trim(), password, displayName.trim())
+      ? await api.register(email.trim(), password, displayName.trim(), invited?.token)
       : await api.login(email.trim(), password);
     setBusy(false);
     if (result.ok) {
@@ -199,6 +203,12 @@ export function AuthDialog() {
             >
               Forgot your password?
             </Button>
+            {isTauri() ? (
+              <p className="hint">
+                Does your organisation sign in through its own provider? The app cannot do that yet.
+                Use Rune in the browser.
+              </p>
+            ) : null}
           </div>
         )}
         <div className="dialog-actions">

@@ -1,10 +1,12 @@
 /** One thing that a click does. */
 import type { Action, Operation, RuneDocument } from "@rune/document";
+import { pageForHref } from "../frames/links.ts";
 import { LinkField } from "../inspector/LinkField.tsx";
 import { useEditorStore } from "../store-context.tsx";
 import { NumberInput, SelectField } from "./bits.tsx";
 import { op } from "./ops.ts";
 import { addOverlay, canBeOverlay, NEW_OVERLAY } from "./overlay-model.ts";
+import { TransitionFields } from "./TransitionFields.tsx";
 import { ValueInput } from "./ValueInput.tsx";
 import { VariableSelect } from "./VariableSelect.tsx";
 
@@ -92,6 +94,17 @@ export function ActionFields({
           label="Destination"
           value={action.href}
           apply={(href) => onChange({ ...action, href }, { key: "href" })}
+        />
+      ) : null}
+      {(action.do === "go" && !action.newTab && pageForHref(doc, action.href)) ||
+      action.do === "open" ? (
+        <TransitionFields
+          value={action.transition}
+          overlay={action.do === "open"}
+          onChange={(transition, key) => {
+            const { transition: _, ...rest } = action;
+            onChange({ ...rest, ...(transition && { transition }) }, key ? { key } : {});
+          }}
         />
       ) : null}
       {action.do === "open" || action.do === "swap" ? (

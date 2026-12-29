@@ -1,9 +1,12 @@
 /** Starts the built Windows app and hands its window to Playwright. Shared by the check scripts. */
 import { execFileSync, spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { watchOwnFolders } from "./own-folders.mjs";
+
+watchOwnFolders();
 
 export const root = fileURLToPath(new URL("../../../", import.meta.url));
 const require = createRequire(join(root, "apps/studio/package.json"));
@@ -91,6 +94,9 @@ function describeFailure(work) {
 
 export function createApp(exe, work) {
   const errors = [];
+  // Where the app's dialogs start in a copy of build:check, instead of the person's own documents.
+  process.env.RUNE_SAVE_IN = resolve(work, "proposed");
+  mkdirSync(process.env.RUNE_SAVE_IN, { recursive: true });
   const environment = {
     ...process.env,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,

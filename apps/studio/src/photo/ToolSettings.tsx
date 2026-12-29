@@ -27,7 +27,7 @@ const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function ToolSettings({ onDone }: { onDone: () => void }) {
   const tool = useView((v) => v.tool);
   const info = toolInfo(tool);
-  if (tool === "hand" || tool === "zoom" || tool === "move") return null;
+  if (tool === "hand" || tool === "zoom" || tool === "move" || tool === "text") return null;
   return (
     <PanelSection id={`photo-tool-${tool}`} title={info.label}>
       {isBrushTool(tool) ? <BrushSettings tool={tool} /> : null}

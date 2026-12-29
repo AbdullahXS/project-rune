@@ -1,11 +1,12 @@
 import type { Composition, RuneDocument } from "@rune/document";
+import { sourceTime } from "@rune/motion";
 import { Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getPlatform } from "../../platform/index.ts";
 import { IconButton } from "../../ui/primitives.tsx";
 import { useComposition, useSession, useView } from "../context.tsx";
 import { NumberField } from "../ValueFields.tsx";
-import { type Camera, cameras, cutAt, zeroOf } from "./multicam.ts";
+import { type Camera, cameras, cutAt, isHeard, zeroOf } from "./multicam.ts";
 import { hearCamera, moveCamera, stopSync, switchCamera } from "./multicam-actions.ts";
 import "./film.css";
 
@@ -41,7 +42,7 @@ function Picture({ doc, camera }: { doc: RuneDocument; camera: Camera }) {
   const playing = useView((s) => s.playing);
   const video = useRef<HTMLVideoElement>(null);
   const inside = time >= camera.start && time < camera.end;
-  const want = time - zeroOf(camera);
+  const want = Math.max(0, sourceTime(camera, time));
   useEffect(() => {
     const el = video.current;
     if (!el || !url) return;
@@ -95,9 +96,9 @@ function Tile({
       </button>
       <div className="angle-line">
         <IconButton
-          icon={camera.hidden ? VolumeX : Volume2}
+          icon={isHeard(camera) ? Volume2 : VolumeX}
           label={`Sound of camera ${angle}`}
-          aria-pressed={!camera.hidden}
+          aria-pressed={isHeard(camera)}
           onPress={() => hearCamera(session, angle)}
         />
         {camera === first ? (

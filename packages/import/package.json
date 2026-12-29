@@ -1,0 +1,30 @@
+{
+  "name": "@rune/import",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Other people's files: SVG, Photoshop and PDF read into one common form, and that form into document elements. Runs in a worker; asks the network for nothing.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./svg": "./src/svg.ts",
+    "./psd": "./src/psd.ts",
+    "./pdf": "./src/pdf/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@rune/document": "workspace:*",
+    "@rune/graphics": "workspace:*",
+    "@rune/raster": "workspace:*",
+    "ag-psd": "34.2.8",
+    "pdfjs-dist": "5.4.149"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

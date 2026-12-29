@@ -4,6 +4,12 @@ import type { RuneDocument } from "@rune/document";
 import { buildExport } from "../editor/export/formats.ts";
 import { defaultSettings } from "../editor/export/settings.ts";
 
+/**
+ * What the server is told about who made a website. 1: pictures are cut to what is shown and hold
+ * no camera notes. The server takes versions without it for older ones.
+ */
+export const EXPORTER = 1;
+
 export async function buildSite(
   doc: RuneDocument,
   activePageId: string,
@@ -17,7 +23,9 @@ export async function buildSite(
   const problems = made.problems.map((p) => `${p.file}: ${p.message}`);
   // A published page may load nothing from elsewhere, unlike a downloaded one.
   // Published, a form does send.
-  const kept = made.warnings.filter((w) => !w.includes("only sends on a published page"));
+  const kept = made.warnings.filter(
+    (w) => !w.includes("only sends on a published page") && !w.startsWith("Social images"),
+  );
   const warnings = kept.map((w) =>
     w.includes("from Google Fonts")
       ? "Fonts could not be downloaded, so the published pages use other fonts."

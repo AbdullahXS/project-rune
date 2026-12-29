@@ -72,7 +72,11 @@ const dictReal = (out: Bytes, v: number) => {
   for (let i = 0; i < nibbles.length; i += 2) out.u8((nibbles[i]! << 4) | nibbles[i + 1]!);
 };
 
-/** `glyphs[0]` is .notdef; the place of a glyph in the list is its number in the file. */
+/**
+ * `glyphs[0]` is .notdef; the place of a glyph in the list is its number in the file. The font is
+ * keyed by those numbers (CID), as every other writer does it: Windows shows Arial instead of a
+ * font that is keyed by names here, although a PDF may hold one.
+ */
 export function writeCff(
   name: string,
   unitsPerEm: number,
@@ -81,10 +85,18 @@ export function writeCff(
   const text = new TextEncoder();
   const header = new Uint8Array([1, 0, 4, 4]);
   const names = index([text.encode(name)]);
-  const strings = index(glyphs.slice(1).map((_, i) => text.encode(`g${i + 1}`)));
+  const strings = index([text.encode("Adobe"), text.encode("Identity")]);
   const subrs = index([]);
-  const charset = new Bytes().u8(0);
-  for (let i = 1; i < glyphs.length; i++) charset.u16(390 + i);
+  const last = glyphs.length - 1;
+  const charset =
+    last > 0
+      ? new Bytes()
+          .u8(2)
+          .u16(1)
+          .u16(last - 1)
+      : new Bytes().u8(0);
+  // One set of private values holds for all glyphs.
+  const select = new Bytes().u8(3).u16(1).u16(0).u8(0).u16(glyphs.length);
   const chars = index(glyphs.map(charString));
   const xs: number[] = [0];
   const ys: number[] = [0];
@@ -99,36 +111,55 @@ export function writeCff(
   const box = [Math.min, Math.min, Math.max, Math.max].map((pick, i) =>
     (i % 2 ? ys : xs).reduce((a, b) => pick(a, b)),
   );
-  const top = (charsetAt: number, charsAt: number, privateAt: number) => {
+  const top = (at: { charset: number; select: number; chars: number; fonts: number }) => {
     const out = new Bytes();
+    // Registry, ordering and supplement come first.
+    for (const v of [391, 392, 0]) dictInt(out, v);
+    out.u8(12).u8(30);
     for (const v of [1 / unitsPerEm, 0, 0, 1 / unitsPerEm, 0, 0]) dictReal(out, v);
     out.u8(12).u8(7);
     for (const v of box) dictInt(out, Math.round(v));
     out.u8(5);
-    dictInt(out, charsetAt);
+    dictInt(out, glyphs.length);
+    out.u8(12).u8(34);
+    dictInt(out, at.charset);
     out.u8(15);
-    dictInt(out, charsAt);
+    dictInt(out, at.select);
+    out.u8(12).u8(37);
+    dictInt(out, at.chars);
     out.u8(17);
-    dictInt(out, 4);
+    dictInt(out, at.fonts);
+    out.u8(12).u8(36);
+    return index([out.done()]);
+  };
+  // defaultWidthX and nominalWidthX are both zero: every glyph states its whole width.
+  const privateDict = new Uint8Array([139, 20, 139, 21]);
+  const fonts = (privateAt: number) => {
+    const out = new Bytes();
+    dictInt(out, privateDict.length);
     dictInt(out, privateAt);
     out.u8(18);
     return index([out.done()]);
   };
-  // Offsets are written at a fixed width, so the size of this part does not depend on them.
-  const start = header.length + names.length + top(0, 0, 0).length + strings.length + subrs.length;
+  // Offsets are written at a fixed width, so the size of these parts does not depend on them.
+  const none = { charset: 0, select: 0, chars: 0, fonts: 0 };
+  const at = { ...none };
+  at.charset = header.length + names.length + top(none).length + strings.length + subrs.length;
   const charsetBytes = charset.done();
-  const charsAt = start + charsetBytes.length;
-  const privateAt = charsAt + chars.length;
-  // defaultWidthX and nominalWidthX are both zero: every glyph states its whole width.
-  const privateDict = new Uint8Array([139, 20, 139, 21]);
+  const selectBytes = select.done();
+  at.select = at.charset + charsetBytes.length;
+  at.chars = at.select + selectBytes.length;
+  at.fonts = at.chars + chars.length;
   return new Bytes()
     .put(header)
     .put(names)
-    .put(top(start, charsAt, privateAt))
+    .put(top(at))
     .put(strings)
     .put(subrs)
     .put(charsetBytes)
+    .put(selectBytes)
     .put(chars)
+    .put(fonts(at.fonts + fonts(0).length))
     .put(privateDict)
     .done();
 }

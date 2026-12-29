@@ -6,6 +6,7 @@ import type { Asset, Operation } from "@rune/document";
 import {
   type AnyGenerator,
   type Category,
+  codeProblem,
   contrastPairs,
   defaultFormat,
   FORMATS,
@@ -38,7 +39,7 @@ import { Art, hexColours } from "./Art.tsx";
 import { addOp, asBackground, imageAsset, keep, place } from "./place.ts";
 import { paintFile } from "./raster.ts";
 import { SettingFields } from "./SettingFields.tsx";
-import { clearEdited, editedAsset } from "./state.ts";
+import { clearEdited, editedAsset, wantedGenerator } from "./state.ts";
 import { tokenColour } from "./svg.ts";
 import "./create.css";
 
@@ -48,6 +49,7 @@ const CATEGORIES: Category[] = [
   "Decoration",
   "Scenes",
   "Logo marks",
+  "Codes",
   "Textures",
 ];
 const SIZES = [1024, 2048, 4096];
@@ -92,7 +94,8 @@ export default function CreateStudio({ onClose, onAsset }: CreateProps) {
   });
   useEffect(clearEdited, []);
   const [made, setMade] = useState<Made>(() => {
-    if (!editing) return fresh(generator("geometric") as AnyGenerator);
+    if (!editing)
+      return fresh((generator(wantedGenerator() ?? "") ?? generator("geometric")) as AnyGenerator);
     const { gen, recipe } = editing;
     const format = recipe.settings.format;
     return {
@@ -120,6 +123,7 @@ export default function CreateStudio({ onClose, onAsset }: CreateProps) {
   // The row stays put while one of its own is chosen; it changes with the settings or colours.
   const [row, setRow] = useState<VectorRequest>(request);
   const offered = useMemo(() => takes(gen, row, locked), [gen, row, locked]);
+  const hard = gen.category === "Codes" && codeProblem(hexColours(made.colors, resolve));
   const pairs = contrastPairs(hexColours(made.colors, resolve)).slice(0, 3);
 
   const change = (next: Partial<Made>) => {
@@ -369,6 +373,11 @@ export default function CreateStudio({ onClose, onAsset }: CreateProps) {
               From first colour
             </Button>
           </div>
+          {hard ? (
+            <p className="field-error" role="status">
+              {hard}
+            </p>
+          ) : null}
           {pairs.length > 0 ? (
             <ul className="create-pairs" aria-label="Readable pairs">
               {pairs.map((p) => (

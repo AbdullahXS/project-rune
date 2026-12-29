@@ -25,7 +25,7 @@ import {
   shadowSource,
   shadowViews,
 } from "./lights.ts";
-import { type DrawFrame, Maps, type MapUse } from "./maps.ts";
+import { type FramePictures, Maps, type MapUse } from "./maps.ts";
 import { type LoadedMaps, Materials, type Surface } from "./materials.ts";
 import { type Drawn, Objects, shown } from "./objects.ts";
 import { ADD, BACKDROP, BEHIND, DEVELOP, FILL, NEARNESS } from "./passes.ts";
@@ -50,7 +50,8 @@ export interface SceneRequest {
   samples: number;
   /** The layers below, seen from the view: display colour, first row at the top. For glass. */
   backdrop: (() => Target) | null;
-  draw: DrawFrame;
+  /** Draws the compositions shown on surfaces. */
+  pictures: FramePictures;
   /** Follows light paths instead; until the first are there the picture is the usual one. */
   traced?: TraceOptions;
   /** Drawn over the picture while somebody works on the scene; never for an export. */
@@ -101,6 +102,8 @@ export class SceneRenderer {
   private readonly cameraWorld = new Matrix4();
   private readonly projection = new Matrix4();
   private readonly clip = new Plane(new Vector3(0, 1, 0), NOWHERE);
+  /** Grows whenever models, logos or lights have been loaded, for caches of pictures of scenes. */
+  loads = 0;
   private prepared = false;
   private used = false;
 
@@ -300,7 +303,7 @@ export class SceneRenderer {
       const loaded: LoadedMaps = {};
       for (const [name, map] of Object.entries(material.maps)) {
         const key = name as keyof typeof MAP_USES;
-        const found = this.maps.get(doc, map, MAP_USES[key], scale, request.draw);
+        const found = this.maps.get(doc, map, MAP_USES[key], scale, request.pictures);
         if (found) loaded[key] = found;
       }
       out.set(id, loaded);

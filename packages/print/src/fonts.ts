@@ -22,7 +22,11 @@ export interface TextStyle {
   italic: boolean;
   size: number;
   letterSpacing?: number;
+  /** Added to every letter to fit a measured width. Unlike spacing it leaves ligatures alone. */
+  tracking?: number;
   features?: Record<string, boolean>;
+  /** Axes of a variable font other than its weight. */
+  axes?: Record<string, number>;
   /** The piece reads from the right. It must run one way throughout. */
   rtl?: boolean;
 }
@@ -34,6 +38,8 @@ const FROM_RIGHT =
 /** Brackets and quotes that turn round right to left, which fontkit leaves to its caller. */
 const PAIRS = "()[]{}<>«»‹›⟨⟩⁅⁆≤≥（）［］｛｝「」『』【】《》〈〉";
 const MIRRORED = new Map([...PAIRS].map((c, i) => [c, PAIRS[i % 2 ? i - 1 : i + 1]!]));
+/** The characters to shape for a piece that reads from the right. */
+export const mirrored = (text: string) => [...text].map((c) => MIRRORED.get(c) ?? c).join("");
 /** Keeps a mirrored shape apart from the same shape read as itself. */
 const TURNED = 0x20000;
 
@@ -42,7 +48,13 @@ export interface Shaped {
   glyphs: Glyph[];
   /** How far right the outlines lean, for a family without an italic. */
   skew: number;
+  /** For a family without a bold: how much wider the letters are drawn, in design pixels. */
+  bolder?: number;
 }
+
+/** What browsers add to letters whose family has no bold, as a share of their size. */
+const fakeBold = (size: number) =>
+  size * (1 / 24 + (1 / 32 - 1 / 24) * Math.min(1, Math.max(0, (size - 9) / 27)));
 
 const plain = (family: string) =>
   family
@@ -87,20 +99,97 @@ export function outline(glyph: FontGlyph): PathOp[] {
   return out;
 }
 
+/**
+ * Whether the maker of a font lets it be put into a document, as the file itself says. Rune always
+ * writes the letters in use as outlines, so files that must stay whole or be drawn as dots are out.
+ */
+function mayEmbed(font: Font): boolean {
+  const says = (font as unknown as { "OS/2"?: { fsType?: Record<string, boolean> } })["OS/2"];
+  const { noEmbedding, viewOnly, editable, noSubsetting, bitmapOnly } = says?.fsType ?? {};
+  // Of several permissions the widest counts.
+  return !(noEmbedding && !viewOnly && !editable) && !noSubsetting && !bitmapOnly;
+}
+
+export interface FileAxis {
+  tag: string;
+  min: number;
+  max: number;
+  usual: number;
+}
+
+function axesOf(font: Font): FileAxis[] {
+  const axes = (font.variationAxes ?? {}) as Record<
+    string,
+    { min: number; max: number; default: number }
+  >;
+  return Object.entries(axes).map(([tag, a]) => ({
+    tag,
+    min: a.min,
+    max: a.max,
+    usual: a.default,
+  }));
+}
+
+/** The axes of a font file; empty when it is not variable or cannot be read. */
+export function axesOfFile(bytes: Uint8Array): FileAxis[] {
+  try {
+    const made = create(bytes as Buffer);
+    return axesOf("fonts" in made ? (made.fonts[0] as Font) : made);
+  } catch {
+    return [];
+  }
+}
+
 interface Face {
   key: string;
   font: Font;
   italic: boolean;
+  /** The heaviest it can be. */
+  heaviest: number;
   covers(code: number): boolean;
 }
 
 export class FontBook {
-  private readonly sources: (FaceSource & { id: number; parsed?: Font })[] = [];
+  private readonly sources: (FaceSource & {
+    id: number;
+    parsed?: Font | null;
+    allowed?: boolean;
+  })[] = [];
   private readonly faces = new Map<string, Face>();
   private readonly used = new Map<string, FontProgram>();
 
   add(source: FaceSource): void {
     this.sources.push({ ...source, id: this.sources.length });
+  }
+
+  /** Whether a family may not be put into a file: forbidden by its maker, or not readable. */
+  refuses(families: readonly string[]): "forbidden" | "unreadable" | null {
+    const family = families.map(plain).find((f) => this.has(f));
+    for (const source of this.sources) {
+      if (plain(source.family) !== family) continue;
+      if (!this.allowed(source)) return this.parse(source) ? "forbidden" : "unreadable";
+    }
+    return null;
+  }
+
+  private allowed(source: FaceSource & { parsed?: Font | null; allowed?: boolean }): boolean {
+    if (source.allowed === undefined) {
+      const font = this.parse(source);
+      source.allowed = Boolean(font && mayEmbed(font));
+    }
+    return source.allowed;
+  }
+
+  private parse(source: FaceSource & { parsed?: Font | null }): Font | null {
+    if (source.parsed === undefined) {
+      try {
+        const made = create(source.bytes as Buffer);
+        source.parsed = "fonts" in made ? (made.fonts[0] as Font) : made;
+      } catch {
+        source.parsed = null;
+      }
+    }
+    return source.parsed ?? null;
   }
 
   has(family: string): boolean {
@@ -109,7 +198,7 @@ export class FontBook {
   }
 
   /** The faces of the first family that is known, best weight and slant first. */
-  private facesFor({ families, weight, italic }: TextStyle): Face[] {
+  private facesFor({ families, weight, italic, size, axes }: TextStyle): Face[] {
     const family = families.map(plain).find((f) => this.has(f));
     if (!family) return [];
     const all = this.sources.filter((s) => plain(s.family) === family);
@@ -118,34 +207,37 @@ export class FontBook {
     const far = (s: FaceSource) =>
       s.weight ? Math.max(s.weight[0] - weight, weight - s.weight[1], 0) : 0;
     const nearest = Math.min(...usable.map(far));
-    return usable
-      .filter((s) => far(s) === nearest)
-      .map((source) => {
-        if (!source.parsed) {
-          const made = create(source.bytes as Buffer);
-          source.parsed = "fonts" in made ? (made.fonts[0] as Font) : made;
-        }
-        let font = source.parsed;
-        const axis = (font.variationAxes as Record<string, { min: number; max: number }>)?.wght;
-        const at = axis ? Math.min(axis.max, Math.max(axis.min, weight)) : 0;
-        const key = `${source.id}@${at}`;
-        let face = this.faces.get(key);
-        if (!face) {
-          if (axis) font = font.getVariation({ wght: at });
-          const allowed = source.unicodeRange ? ranges(source.unicodeRange) : null;
-          const real = font;
-          face = {
-            key,
-            font,
-            italic: Boolean(source.italic),
-            covers: (code) =>
-              (!allowed || allowed.some(([low, high]) => code >= low && code <= high)) &&
-              real.hasGlyphForCodePoint(code),
-          };
-          this.faces.set(key, face);
-        }
-        return face;
-      });
+    const chosen = usable.filter((s) => far(s) === nearest);
+    // The caller asks `refuses` for the reason.
+    if (chosen.some((s) => !this.allowed(s))) return [];
+    return chosen.map((source) => {
+      let font = this.parse(source) as Font;
+      // As in the browser, letters follow their size where the font can.
+      const wanted: Record<string, number> = { opsz: size, ...axes, wght: weight };
+      const at = Object.fromEntries(
+        axesOf(font).flatMap(({ tag, min, max }) =>
+          wanted[tag] === undefined ? [] : [[tag, Math.min(max, Math.max(min, wanted[tag]))]],
+        ),
+      );
+      const key = `${source.id}@${Object.values(at).join()}`;
+      let face = this.faces.get(key);
+      if (!face) {
+        if (Object.keys(at).length > 0) font = font.getVariation(at);
+        const allowed = source.unicodeRange ? ranges(source.unicodeRange) : null;
+        const real = font;
+        face = {
+          key,
+          font,
+          italic: Boolean(source.italic),
+          heaviest: source.weight?.[1] ?? 1000,
+          covers: (code) =>
+            (!allowed || allowed.some(([low, high]) => code >= low && code <= high)) &&
+            real.hasGlyphForCodePoint(code),
+        };
+        this.faces.set(key, face);
+      }
+      return face;
+    });
   }
 
   /**
@@ -178,6 +270,7 @@ export class FontBook {
       const { font } = face;
       const em = style.size / font.unitsPerEm;
       const spacing = style.letterSpacing ?? 0;
+      const tracking = style.tracking ?? 0;
       const turned = new Set<number>();
       const drawn = style.rtl
         ? [...part]
@@ -212,12 +305,42 @@ export class FontBook {
           });
         }
         const placed = { id, x: pen + at.xOffset * em, y: y - at.yOffset * em };
-        pen += at.xAdvance * em + spacing;
+        // A joined pair takes the share of both letters.
+        pen += at.xAdvance * em + spacing + tracking * Math.max(1, glyph.codePoints.length);
         return placed;
       });
-      return { font: face.key, glyphs, skew: style.italic && !face.italic ? 0.21 : 0 };
+      return {
+        font: face.key,
+        glyphs,
+        skew: style.italic && !face.italic ? 0.21 : 0,
+        ...(style.weight >= 600 && face.heaviest < 600 && { bolder: fakeBold(style.size) }),
+      };
     });
     return { runs, width: pen - x };
+  }
+
+  /** Where the letters of a run lie, as outlines. */
+  outlines(run: Pick<Shaped, "font" | "glyphs">, size: number): PathOp[][] {
+    const program = this.used.get(run.font);
+    if (!program) return [];
+    const s = size / program.unitsPerEm;
+    return run.glyphs.map((g) =>
+      (program.glyphs.get(g.id)?.path ?? []).map(
+        (op) =>
+          (op[0] === "Z"
+            ? op
+            : [
+                op[0],
+                ...(op.slice(1) as number[]).map((v, i) => (i % 2 ? g.y - v * s : g.x + v * s)),
+              ]) as PathOp,
+      ),
+    );
+  }
+
+  /** How far letters reach above the baseline, as a share of their size. */
+  ascent(style: TextStyle): number {
+    const font = this.facesFor(style)[0]?.font;
+    return font ? font.ascent / font.unitsPerEm : 0.9;
   }
 
   private program(face: Face): FontProgram {

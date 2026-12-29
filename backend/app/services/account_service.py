@@ -15,6 +15,7 @@ from app.repositories import account as account_repo
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import platform as platform_repo
+from app.repositories import security as security_repo
 from app.repositories import tokens as token_repo
 from app.services import account_jobs, queue
 from app.storage import Storage
@@ -133,6 +134,16 @@ async def export_account(session: AsyncSession, user: User) -> dict[str, Any]:
         "sessions": [
             {"user_agent": s.user_agent, "created_at": s.created_at}
             for s in await list_sessions(session, user.id)
+        ],
+        "sign_ins": [
+            {
+                "ok": s.ok,
+                "method": s.method,
+                "user_agent": s.user_agent,
+                "network": s.network,
+                "created_at": s.created_at,
+            }
+            for s in await security_repo.sign_ins(session, user.id, 1000)
         ],
         "notifications": [
             {"title": n.title, "body": n.body, "created_at": n.created_at}

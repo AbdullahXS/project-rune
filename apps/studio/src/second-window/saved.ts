@@ -97,7 +97,7 @@ const USUAL = { width: 960, height: 720 };
 /**
  * Where to open the window. A page only learns about the screen it is on: with a single screen the
  * window is brought inside it, so a monitor that has gone leaves nothing off it. With several, the
- * remembered place is asked for; the browser and the Windows app (panels.rs) both refuse a place
+ * remembered place is asked for; the browser and the app (panels.rs) both refuse a place
  * that is on none of them.
  */
 export function placeWindow(rect: Rect | null, screen: ScreenArea): Rect {

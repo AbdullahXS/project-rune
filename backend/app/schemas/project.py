@@ -38,6 +38,8 @@ class ProjectSummary(BaseModel):
 
 class ProjectOut(ProjectSummary):
     document: dict[str, Any]
+    # Of the reader in its organisation. Null for personal projects.
+    role: str | None = None
 
 
 class ProjectPage(BaseModel):
@@ -53,6 +55,8 @@ class DocumentPut(BaseModel):
 class RevisionOut(BaseModel):
     revision: int
     updated_at: datetime
+    # Of the writer in the organisation. Null for personal projects.
+    role: str | None = None
 
 
 class SnapshotCreate(BaseModel):
@@ -70,6 +74,8 @@ class SnapshotSummary(BaseModel):
     reason: str
     created_by: uuid.UUID
     created_at: datetime
+    # In lists only. Null for guests, who do not see the people of the organisation.
+    author: str | None = None
 
 
 class SnapshotOut(SnapshotSummary):

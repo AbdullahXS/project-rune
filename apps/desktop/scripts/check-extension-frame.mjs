@@ -14,6 +14,9 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { watchOwnFolders } from "./own-folders.mjs";
+
+watchOwnFolders();
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const desktop = join(root, "apps/desktop");

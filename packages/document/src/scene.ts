@@ -88,6 +88,7 @@ type Look = Omit<Material, "id" | "name">;
 /** Starting points; every value stays editable. */
 export const MATERIAL_LOOKS = {
   plastic: {
+    group: "Plastic and paint",
     label: "Plastic",
     look: {
       color: { v: "#f2f2f4" },
@@ -98,26 +99,32 @@ export const MATERIAL_LOOKS = {
     },
   },
   matte: {
+    group: "Ceramic and rubber",
     label: "Matte",
     look: { color: { v: "#e8e6e1" }, metalness: { v: 0 }, roughness: { v: 0.9 } },
   },
   chrome: {
+    group: "Metal",
     label: "Chrome",
     look: { color: { v: "#f4f6f8" }, metalness: { v: 1 }, roughness: { v: 0.04 } },
   },
   steel: {
+    group: "Metal",
     label: "Brushed steel",
     look: { color: { v: "#b9bec4" }, metalness: { v: 1 }, roughness: { v: 0.38 } },
   },
   gold: {
+    group: "Metal",
     label: "Gold",
     look: { color: { v: "#ffc65c" }, metalness: { v: 1 }, roughness: { v: 0.18 } },
   },
   copper: {
+    group: "Metal",
     label: "Copper",
     look: { color: { v: "#f29a78" }, metalness: { v: 1 }, roughness: { v: 0.24 } },
   },
   glass: {
+    group: "Glass and stone",
     label: "Glass",
     look: {
       color: { v: "#ffffff" },
@@ -129,6 +136,7 @@ export const MATERIAL_LOOKS = {
     },
   },
   frosted: {
+    group: "Glass and stone",
     label: "Frosted glass",
     look: {
       color: { v: "#f4fbff" },
@@ -140,6 +148,7 @@ export const MATERIAL_LOOKS = {
     },
   },
   paint: {
+    group: "Plastic and paint",
     label: "Car paint",
     look: {
       color: { v: "#c4122f" },
@@ -150,6 +159,7 @@ export const MATERIAL_LOOKS = {
     },
   },
   light: {
+    group: "Light",
     label: "Light",
     look: {
       color: { v: "#ffffff" },
@@ -158,7 +168,281 @@ export const MATERIAL_LOOKS = {
       emissive: { color: { v: "#ffffff" }, intensity: { v: 6 } },
     },
   },
-} as const satisfies Record<string, { label: string; look: Look }>;
+  silver: {
+    group: "Metal",
+    label: "Silver",
+    look: { color: { v: "#fbf8f1" }, metalness: { v: 1 }, roughness: { v: 0.14 } },
+  },
+  aluminium: {
+    group: "Metal",
+    label: "Satin aluminium",
+    look: { color: { v: "#d9dcdf" }, metalness: { v: 1 }, roughness: { v: 0.32 } },
+  },
+  satinGold: {
+    group: "Metal",
+    label: "Satin gold",
+    look: { color: { v: "#e9bd6b" }, metalness: { v: 1 }, roughness: { v: 0.42 } },
+  },
+  roseGold: {
+    group: "Metal",
+    label: "Rose gold",
+    look: { color: { v: "#eeb49e" }, metalness: { v: 1 }, roughness: { v: 0.2 } },
+  },
+  brass: {
+    group: "Metal",
+    label: "Brass",
+    look: { color: { v: "#d9b65a" }, metalness: { v: 1 }, roughness: { v: 0.26 } },
+  },
+  bronze: {
+    group: "Metal",
+    label: "Bronze",
+    look: { color: { v: "#9a6a3c" }, metalness: { v: 1 }, roughness: { v: 0.36 } },
+  },
+  gunmetal: {
+    group: "Metal",
+    label: "Gunmetal",
+    look: { color: { v: "#5c636b" }, metalness: { v: 1 }, roughness: { v: 0.3 } },
+  },
+  blackSteel: {
+    group: "Metal",
+    label: "Black steel",
+    look: { color: { v: "#26282b" }, metalness: { v: 1 }, roughness: { v: 0.34 } },
+  },
+  anodisedBlue: {
+    group: "Metal",
+    label: "Anodised blue",
+    look: { color: { v: "#2f63c9" }, metalness: { v: 1 }, roughness: { v: 0.34 } },
+  },
+  greenGlass: {
+    group: "Glass and stone",
+    label: "Bottle green glass",
+    look: {
+      color: { v: "#5fa36b" },
+      metalness: { v: 0 },
+      roughness: { v: 0.03 },
+      transmission: { v: 1 },
+      ior: 1.5,
+      thickness: { v: 60 },
+    },
+  },
+  amberGlass: {
+    group: "Glass and stone",
+    label: "Amber glass",
+    look: {
+      color: { v: "#c9782a" },
+      metalness: { v: 0 },
+      roughness: { v: 0.03 },
+      transmission: { v: 1 },
+      ior: 1.5,
+      thickness: { v: 60 },
+    },
+  },
+  smokedGlass: {
+    group: "Glass and stone",
+    label: "Smoked glass",
+    look: {
+      color: { v: "#6d6a68" },
+      metalness: { v: 0 },
+      roughness: { v: 0.04 },
+      transmission: { v: 1 },
+      ior: 1.5,
+      thickness: { v: 60 },
+    },
+  },
+  blueGlass: {
+    group: "Glass and stone",
+    label: "Cobalt glass",
+    look: {
+      color: { v: "#3d63c7" },
+      metalness: { v: 0 },
+      roughness: { v: 0.03 },
+      transmission: { v: 1 },
+      ior: 1.5,
+      thickness: { v: 60 },
+    },
+  },
+  ice: {
+    group: "Glass and stone",
+    label: "Ice",
+    look: {
+      color: { v: "#e3f3fb" },
+      metalness: { v: 0 },
+      roughness: { v: 0.16 },
+      transmission: { v: 1 },
+      ior: 1.31,
+      thickness: { v: 50 },
+    },
+  },
+  crystal: {
+    group: "Glass and stone",
+    label: "Crystal",
+    look: {
+      color: { v: "#ffffff" },
+      metalness: { v: 0 },
+      roughness: { v: 0 },
+      transmission: { v: 1 },
+      ior: 2.2,
+      thickness: { v: 30 },
+    },
+  },
+  ruby: {
+    group: "Glass and stone",
+    label: "Ruby",
+    look: {
+      color: { v: "#c3123d" },
+      metalness: { v: 0 },
+      roughness: { v: 0.02 },
+      transmission: { v: 1 },
+      ior: 1.76,
+      thickness: { v: 60 },
+    },
+  },
+  emerald: {
+    group: "Glass and stone",
+    label: "Emerald",
+    look: {
+      color: { v: "#1b8f5a" },
+      metalness: { v: 0 },
+      roughness: { v: 0.03 },
+      transmission: { v: 1 },
+      ior: 1.58,
+      thickness: { v: 60 },
+    },
+  },
+  onyx: {
+    group: "Glass and stone",
+    label: "Onyx",
+    look: {
+      color: { v: "#0c0c0e" },
+      metalness: { v: 0 },
+      roughness: { v: 0.12 },
+      clearcoat: { v: 1 },
+      clearcoatRoughness: { v: 0.02 },
+    },
+  },
+  blackGloss: {
+    group: "Plastic and paint",
+    label: "Black gloss",
+    look: {
+      color: { v: "#101113" },
+      metalness: { v: 0 },
+      roughness: { v: 0.2 },
+      clearcoat: { v: 1 },
+      clearcoatRoughness: { v: 0.03 },
+    },
+  },
+  lacquer: {
+    group: "Plastic and paint",
+    label: "Red lacquer",
+    look: {
+      color: { v: "#8e1218" },
+      metalness: { v: 0 },
+      roughness: { v: 0.3 },
+      clearcoat: { v: 1 },
+      clearcoatRoughness: { v: 0.04 },
+    },
+  },
+  racingGreen: {
+    group: "Plastic and paint",
+    label: "Racing green",
+    look: {
+      color: { v: "#0f3d2a" },
+      metalness: { v: 0.3 },
+      roughness: { v: 0.4 },
+      clearcoat: { v: 1 },
+      clearcoatRoughness: { v: 0.03 },
+    },
+  },
+  midnight: {
+    group: "Plastic and paint",
+    label: "Midnight blue",
+    look: {
+      color: { v: "#14224a" },
+      metalness: { v: 0.45 },
+      roughness: { v: 0.38 },
+      clearcoat: { v: 1 },
+      clearcoatRoughness: { v: 0.03 },
+    },
+  },
+  pearl: {
+    group: "Plastic and paint",
+    label: "Pearl white",
+    look: {
+      color: { v: "#f3efe9" },
+      metalness: { v: 0.25 },
+      roughness: { v: 0.32 },
+      clearcoat: { v: 1 },
+      clearcoatRoughness: { v: 0.08 },
+    },
+  },
+  porcelain: {
+    group: "Ceramic and rubber",
+    label: "Porcelain",
+    look: {
+      color: { v: "#f7f5f0" },
+      metalness: { v: 0 },
+      roughness: { v: 0.28 },
+      clearcoat: { v: 0.9 },
+      clearcoatRoughness: { v: 0.06 },
+    },
+  },
+  celadon: {
+    group: "Ceramic and rubber",
+    label: "Celadon glaze",
+    look: {
+      color: { v: "#a9c4b0" },
+      metalness: { v: 0 },
+      roughness: { v: 0.3 },
+      clearcoat: { v: 0.9 },
+      clearcoatRoughness: { v: 0.08 },
+    },
+  },
+  terracotta: {
+    group: "Ceramic and rubber",
+    label: "Terracotta",
+    look: { color: { v: "#b9623f" }, metalness: { v: 0 }, roughness: { v: 0.92 } },
+  },
+  plaster: {
+    group: "Ceramic and rubber",
+    label: "Plaster",
+    look: { color: { v: "#f1eee7" }, metalness: { v: 0 }, roughness: { v: 1 } },
+  },
+  rubber: {
+    group: "Ceramic and rubber",
+    label: "Black rubber",
+    look: { color: { v: "#1c1c1e" }, metalness: { v: 0 }, roughness: { v: 0.78 } },
+  },
+  warmLight: {
+    group: "Light",
+    label: "Warm light",
+    look: {
+      color: { v: "#ffe2b8" },
+      metalness: { v: 0 },
+      roughness: { v: 0.5 },
+      emissive: { color: { v: "#ffb45e" }, intensity: { v: 5 } },
+    },
+  },
+  neonPink: {
+    group: "Light",
+    label: "Neon pink",
+    look: {
+      color: { v: "#ff5fa8" },
+      metalness: { v: 0 },
+      roughness: { v: 0.5 },
+      emissive: { color: { v: "#ff2f8e" }, intensity: { v: 5 } },
+    },
+  },
+  neonBlue: {
+    group: "Light",
+    label: "Neon blue",
+    look: {
+      color: { v: "#5fb8ff" },
+      metalness: { v: 0 },
+      roughness: { v: 0.5 },
+      emissive: { color: { v: "#1f8fff" }, intensity: { v: 5 } },
+    },
+  },
+} as const satisfies Record<string, { group: string; label: string; look: Look }>;
 export type MaterialLook = keyof typeof MATERIAL_LOOKS;
 
 export function createMaterial(

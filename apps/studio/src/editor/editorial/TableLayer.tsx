@@ -19,6 +19,7 @@ import {
   writeCsv,
 } from "@rune/document";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { shownDoc } from "../../store/editor-store.ts";
 import { elementRect, nodeElement } from "../canvas/dom.ts";
 import { drag } from "../canvas/pointer.ts";
 import type { Rect } from "../geometry/rect.ts";
@@ -72,7 +73,7 @@ export function TableLayer({ scale, frame }: LayerProps) {
   const store = useEditorStore();
   const cells = useEditorial((s) => s.cells) as CellSelection;
   const shownId = useEditor((s) => s.selection) ?? cells.nodeId;
-  const table = useEditor((s) => tableOf(s.doc, cells.nodeId));
+  const table = useEditor((s) => tableOf(shownDoc(s), cells.nodeId));
   const [draft, setDraft] = useState<string | null>(null);
   const [line, setLine] = useState<number | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);

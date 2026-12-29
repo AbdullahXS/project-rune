@@ -9,6 +9,7 @@ import {
   createMaterial,
   createScene,
   createSceneObject,
+  type IdFactory,
   type Layer,
   type RuneDocument,
   type SceneObject,
@@ -50,8 +51,10 @@ const block = (x: number, y: number, w: number, h: number): BezierPath => ({
   points: [{ p: [x, y] }, { p: [x + w, y] }, { p: [x + w, y + h] }, { p: [x, y + h] }],
 });
 
-export function cinderFilm(): { doc: RuneDocument; id: string } {
-  const ids = sequentialIds("cinder");
+export function cinderFilm(ids: IdFactory = sequentialIds("cinder")): {
+  doc: RuneDocument;
+  id: string;
+} {
   const base = createDocument({ name: "Cinder", ids, now: "2026-01-01T00:00:00.000Z" });
   const comp = createComposition({ ids, name: "Cinder film", duration: 9, background: "#050304" });
   comp.motionBlur = { ...comp.motionBlur, enabled: true };

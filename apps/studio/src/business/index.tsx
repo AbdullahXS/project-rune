@@ -8,6 +8,7 @@ import { useSession } from "../sync/hooks.ts";
 import { Button } from "../ui/primitives.tsx";
 import { sectionsFor } from "./nav.ts";
 import { endpoints, keys, queryClient, unwrap } from "./query.ts";
+import { useWaiting } from "./reviews/view/waiting.ts";
 import { go, parsePath } from "./route.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { Empty, Failed, Loading, Page } from "./ui.tsx";
@@ -86,6 +87,9 @@ function Area({ path }: { path: string }) {
   useEffect(() => {
     if (org) localStorage.setItem(LAST_ORG, org.id);
   }, [org]);
+
+  // Links from before clients had a view of their own are prepared while somebody is here.
+  useWaiting(org, { auto: true });
 
   // `#/b/` goes to where you were last, or to creating the first organisation.
   useEffect(() => {

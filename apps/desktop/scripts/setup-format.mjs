@@ -18,6 +18,18 @@ const BLOCK = 4 * 1024 * 1024;
 const MARK = "RUNEPAK1";
 const pack = promisify(deflateRaw);
 
+/** Where a program keeps the place of its signature, and that place: 0 when it is not signed. */
+function signature(program) {
+  if (program.length < 64 || program.toString("latin1", 0, 2) !== "MZ") return null;
+  const header = program.readUInt32LE(0x3c);
+  if (header + 200 > program.length) return null;
+  if (program.toString("latin1", header, header + 4) !== "PE\0\0") return null;
+  const table = { 267: 96, 523: 112 }[program.readUInt16LE(header + 24)];
+  if (!table) return null;
+  const entry = header + 24 + table + 4 * 8;
+  return { entry, at: program.readUInt32LE(entry) };
+}
+
 /** Files in groups of about 4 MB, each group compressed. `files`: { path, bytes }. */
 export async function compress(files) {
   const groups = [];
@@ -45,9 +57,9 @@ export async function compress(files) {
 
 /**
  * `update`: { base, kept } makes an update instead: `kept` are the files, { path, size, crc }, that
- * come from the installed version `base`.
+ * come from the installed version `base`. `toSign`: the file is signed afterwards.
  */
-export async function writePackage(file, { program, version, packed, webview, update }) {
+export async function writePackage(file, { program, version, packed, webview, update, toSign }) {
   const out = createWriteStream(file);
   let at = 0;
   const put = async (bytes) => {
@@ -73,6 +85,8 @@ export async function writePackage(file, { program, version, packed, webview, up
   tail.writeBigUInt64LE(BigInt(index.length), 8);
   tail.write(MARK, 16, "latin1");
   await put(index);
+  // Windows puts a signature at a multiple of 8, right behind the mark.
+  if (toSign) await put(Buffer.alloc((8 - ((at + tail.length) % 8)) % 8));
   await put(tail);
   await new Promise((ok, no) => out.end((e) => (e ? no(e) : ok())));
   return at;
@@ -87,7 +101,9 @@ export function readPackage(file) {
       throw new Error(`${file} is cut off`);
     return bytes;
   };
-  const tail = read(statSync(file).size - 24, 24);
+  const { size } = statSync(file);
+  const end = signature(read(0, Math.min(4096, size)))?.at || size;
+  const tail = read(end - 24, 24);
   if (tail.toString("latin1", 16) !== MARK) throw new Error(`${file} is not an installer of Rune`);
   const lines = inflateRawSync(
     read(Number(tail.readBigUInt64LE(0)), Number(tail.readBigUInt64LE(8))),
@@ -107,9 +123,13 @@ export function readPackage(file) {
     } else if (kind === "F")
       blocks.at(-1).files.push({ size: Number(rest[0]), path: rest.slice(1).join(" ") });
   }
+  const program = read(0, Math.min(...blocks.map((b) => b.offset)));
+  // The signature was made for the whole file. What is made of the program is signed anew.
+  const signed = signature(program);
+  if (signed) program.fill(0, signed.entry, signed.entry + 8);
   return {
     version,
-    program: read(0, Math.min(...blocks.map((b) => b.offset))),
+    program,
     *files() {
       for (const block of blocks) {
         const raw = inflateRawSync(read(block.offset, block.length));

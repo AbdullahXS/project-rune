@@ -1,0 +1,42 @@
+{
+  "magnolia": {
+    "author": "Pierre-Joseph Redouté",
+    "note": "Plate 104 of Choix des plus belles fleurs, Paris 1827. The painter died in 1840."
+  },
+  "strawberries": {
+    "author": "Pierre-Joseph Redouté",
+    "note": "Plate 103 of Choix des plus belles fleurs, Paris 1827. The painter died in 1840."
+  },
+  "iris": {
+    "author": "Pierre-Joseph Redouté",
+    "note": "Plate 101 of Choix des plus belles fleurs, Paris 1827. The painter died in 1840."
+  },
+  "tulip": {
+    "author": "Pierre-Joseph Redouté",
+    "note": "Plate 10 of Choix des plus belles fleurs, Paris 1827. The painter died in 1840."
+  },
+  "peach": {
+    "author": "Pierre-Joseph Redouté",
+    "note": "Plate 138 of Choix des plus belles fleurs, Paris 1827. The painter died in 1840."
+  },
+  "hydrangea": {
+    "author": "Pierre-Joseph Redouté",
+    "note": "Plate 117 of Choix des plus belles fleurs, Paris 1827. The painter died in 1840."
+  },
+  "peony": {
+    "author": "Pierre-Joseph Redouté",
+    "note": "Plate 134 of Choix des plus belles fleurs, Paris 1827. The painter died in 1840."
+  },
+  "algae": {
+    "author": "Ernst Haeckel",
+    "note": "Plate 34 of Kunstformen der Natur, Leipzig and Vienna 1904. The author died in 1919."
+  },
+  "medusae": {
+    "author": "Ernst Haeckel",
+    "note": "Plate 36 of Kunstformen der Natur, Leipzig and Vienna 1904. The author died in 1919."
+  },
+  "shells": {
+    "author": "Ernst Haeckel",
+    "note": "Plate 81 of Kunstformen der Natur, Leipzig and Vienna 1904. The author died in 1919."
+  }
+}

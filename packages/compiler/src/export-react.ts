@@ -7,6 +7,8 @@ import {
   type RuneComponent,
   type RuneDocument,
   type RuneNode,
+  slotContents,
+  slotsOf,
 } from "@rune/document";
 import { type ElementNode, element, serializeElement } from "@rune/graphics";
 import { pageDirection } from "./direction.ts";
@@ -16,7 +18,7 @@ import { collectAssets, type ExportAsset, type ExportFiles, slugify } from "./ex
 import { type ExportResult, fontLinks, pageFileNames, pageTitle, siteHref } from "./export-site.ts";
 import { interactionScript, isInteractive, LIVE_ATTRIBUTES } from "./interactive/live.ts";
 import { compileMotion } from "./motion.ts";
-import { type RenderHooks, renderNode, renderPage } from "./render.ts";
+import { type RenderHooks, type RenderOptions, renderNode, renderPage } from "./render.ts";
 import { cssColor, tokenOf } from "./style-css.ts";
 import { contentOfText, textChildren } from "./text.ts";
 
@@ -31,10 +33,15 @@ export interface ExportReactOptions {
 interface Code {
   code: string;
 }
+/** Elements handed to a slot, or those that stand there while the property `unless` is not set. */
+interface Contents {
+  roots: (Jsx | string | Code)[];
+  unless?: string;
+}
 type Jsx = {
   tag: string;
-  attrs: Record<string, string | Code>;
-  children: (Jsx | string | Code)[];
+  attrs: Record<string, string | Code | Contents>;
+  children: (Jsx | string | Code | Contents)[];
   /** Render only when this expression is true. */
   when?: string;
 };
@@ -71,11 +78,20 @@ function styleObject(css: string): string {
   return `{ ${entries.join(", ")} }`;
 }
 
-function print(node: Jsx | string | Code, indent: string): string {
+function printContents({ roots, unless }: Contents, indent: string): string {
+  const inner = roots.map((c) => print(c, `${indent}  `)).join("\n");
+  return `${unless ? `${unless} ?? ` : ""}(\n${indent}<>\n${inner}\n${indent}</>\n${indent})`;
+}
+
+function print(node: Jsx | string | Code | Contents, indent: string): string {
   if (typeof node === "string") return `${indent}{${literal(node)}}`;
   if ("code" in node) return `${indent}{${node.code}}`;
+  if ("roots" in node) return `${indent}{${printContents(node, indent)}}`;
   const attrs = Object.entries(node.attrs)
     .map(([name, value]) => {
+      if (typeof value !== "string" && "roots" in value) {
+        return ` ${attrName(name)}={${printContents(value, indent)}}`;
+      }
       if (name === "..." && typeof value !== "string") return ` {...${value.code}}`;
       if (typeof value !== "string") return ` ${attrName(name)}={${value.code}}`;
       if (name === "style") return ` style={${styleObject(value)}}`;
@@ -130,6 +146,8 @@ interface NodeProps {
   src?: string;
   alt?: string;
   content?: string;
+  /** What takes the place of a frame's contents. */
+  slot?: string;
   hidden?: string;
 }
 
@@ -152,6 +170,8 @@ function describeComponents(doc: RuneDocument): Map<string, ComponentInfo> {
   const out = new Map<string, ComponentInfo>();
   const live = new Set<string>();
   const swapped = new Set<string>();
+  // A slot may have stopped being one, and instances still fill it.
+  const filled = new Set(Object.values(doc.nodes).flatMap((n) => n.fills ?? []));
   for (const node of Object.values(doc.nodes)) {
     if (node.type !== "instance") continue;
     if (node.interactions || node.bind) for (const id of instanceComponents(node)) live.add(id);
@@ -173,6 +193,7 @@ function describeComponents(doc: RuneDocument): Map<string, ComponentInfo> {
       live: live.has(component.id),
     };
     const used = new Set<string>();
+    const slots = new Map(slotsOf(doc, component.id).map((s) => [s.id, s.name]));
     for (const node of componentNodes(doc, component.rootId)) {
       const parts = words(node.name ?? node.type);
       let stem = parts.map((w, i) => (i === 0 ? w.toLowerCase() : cap(w))).join("");
@@ -196,6 +217,7 @@ function describeComponents(doc: RuneDocument): Map<string, ComponentInfo> {
       if (node.type === "vector" || node.type === "icon" || swapped.has(node.id)) {
         add("content", "Content", "ReactNode");
       }
+      if (slots.has(node.id) || filled.has(node.id)) add("slot", "Slot", "ReactNode");
       if (node.id !== component.rootId) add("hidden", "Hidden", "boolean");
       info.byNode.set(node.id, entry);
     }
@@ -235,6 +257,8 @@ const needsMarkup = (doc: RuneDocument, node: RuneNode): boolean =>
   });
 
 interface Emitter {
+  /** How elements are drawn, in components and on pages alike. */
+  options: RenderOptions;
   doc: RuneDocument;
   components: Map<string, ComponentInfo>;
   classes: Map<string, string[]>;
@@ -249,15 +273,15 @@ function componentCall(
   emit: Emitter,
   node: Extract<RuneNode, { type: "instance" }>,
   imports: Set<string>,
-  /** Inside a component an anchor would repeat with every use, so none is passed on. */
-  componentOwned: boolean,
+  /** The component it is used in. An anchor would repeat with every use, so none is passed on. */
+  inside: ComponentInfo | null,
 ): Jsx | null {
   const info = emit.components.get(node.props.componentId);
   if (!info || node.props.overrides?.[info.component.rootId]?.hidden) return null;
   imports.add(info.name);
   const host = [nodeClass(node.id), ...(emit.classes.get(node.id) ?? [])].join(" ");
-  const attrs: Record<string, string | Code> = { class: host };
-  if (node.anchor && !componentOwned) attrs.id = node.anchor;
+  const attrs: Jsx["attrs"] = { class: host };
+  if (node.anchor && !inside) attrs.id = node.anchor;
   if (info.live && (node.interactions || node.bind)) {
     attrs.root = { code: liveRoot(emit, node) };
   }
@@ -274,7 +298,7 @@ function componentCall(
     const part = o.componentId === undefined ? undefined : emit.doc.nodes[target];
     if (part?.type === "instance" && props.content) {
       const other = applyOverride(part, o) as typeof part;
-      const call = componentCall(emit, other, imports, true);
+      const call = componentCall(emit, other, imports, inside);
       attrs[props.content] = { code: call ? `(\n${print(call, "  ")}\n)` : "<></>" };
     }
     if (o.assetId !== undefined) {
@@ -287,6 +311,18 @@ function componentCall(
         attrs[props.content] = { code: inlineVector(emit, target, o.assetId) };
       }
     }
+  }
+  for (const [slot, ids] of slotContents(emit.doc, node)) {
+    const name = info.byNode.get(slot)?.slot;
+    if (!name) continue;
+    const options = { ...emit.options, ...(inside && { anchors: false }) };
+    const roots = emitTree(
+      emit,
+      (hooks) => ids.flatMap((id) => renderNode(emit.doc, id, options, hooks) ?? []),
+      imports,
+      inside,
+    );
+    attrs[name] = { roots };
   }
   return { tag: info.name, attrs, children: [] };
 }
@@ -332,7 +368,7 @@ function emitTree(
     includeHidden: info !== null,
     replace: (node) => {
       if (node.type !== "instance") return undefined;
-      const call = componentCall(emit, node, imports, info !== null);
+      const call = componentCall(emit, node, imports, info);
       if (!call) return undefined;
       const placeholder = element("div");
       calls.set(placeholder, call);
@@ -357,6 +393,10 @@ function emitTree(
       };
     }
     const fallback = (name: string, value: string) => ({ code: `${name} ?? ${literal(value)}` });
+    if (props.slot) {
+      jsx.children = [{ unless: props.slot, roots: jsx.children as Contents["roots"] }];
+      return jsx;
+    }
     // A button's icon may come before its label.
     const at = el.children.findIndex((child) => typeof child === "string");
     const text = el.children[at];
@@ -410,9 +450,15 @@ function hoistDynamicTags(jsx: Jsx, declarations: string[]): void {
     declarations.push(`  const ${name} = (${jsx.tag}) as ElementType;`);
     jsx.tag = name;
   }
-  for (const child of jsx.children) {
-    if (typeof child !== "string" && !("code" in child)) hoistDynamicTags(child, declarations);
-  }
+  const visit = (child: Jsx["children"][number]) => {
+    if (typeof child === "string" || "code" in child) return;
+    if ("roots" in child) child.roots.forEach(visit);
+    else hoistDynamicTags(child, declarations);
+  };
+  jsx.children.forEach(visit);
+  Object.values(jsx.attrs).forEach((value) => {
+    if (typeof value !== "string" && "roots" in value) visit(value);
+  });
 }
 
 function moduleSource(imports: string[], declaration: string, roots: Jsx[]): string {
@@ -449,19 +495,7 @@ function componentModule(emit: Emitter, info: ComponentInfo): string {
   const roots = emitTree(
     emit,
     (hooks) => {
-      const el = renderNode(
-        emit.doc,
-        rootId,
-        {
-          mode: "export",
-          assetUrl: emit.assetUrl,
-          href: emit.href,
-          classes: emit.classes,
-          anchors: false,
-          live: true,
-        },
-        hooks,
-      );
+      const el = renderNode(emit.doc, rootId, { ...emit.options, anchors: false }, hooks);
       return el ? [el] : [];
     },
     imports,
@@ -539,13 +573,17 @@ export function exportReact(source: RuneDocument, options: ExportReactOptions = 
     const file = (slugs.get(id) as string).replace(/\.html$/, "");
     return file === "index" ? "#/" : `#/${file}`;
   };
+  const drawing = {
+    classes: motion.classes,
+    assetUrl: (id: string) => (paths.has(id) ? `./${paths.get(id)}` : undefined),
+    href: siteHref(doc, (id, suffix) => `${route(id)}${suffix}`, warnings),
+  };
   const emit: Emitter = {
     inlined: 0,
     doc,
     components: describeComponents(doc),
-    classes: motion.classes,
-    assetUrl: (id) => (paths.has(id) ? `./${paths.get(id)}` : undefined),
-    href: siteHref(doc, (id, suffix) => `${route(id)}${suffix}`, warnings),
+    ...drawing,
+    options: { ...drawing, mode: "export", live: true },
   };
 
   const pages = publishedPages(doc);
@@ -584,18 +622,7 @@ export function exportReact(source: RuneDocument, options: ExportReactOptions = 
     const roots = emitTree(
       emit,
       (hooks) => {
-        const { children, overlays } = renderPage(
-          doc,
-          pageId,
-          {
-            mode: "export",
-            assetUrl: emit.assetUrl,
-            href: emit.href,
-            classes: emit.classes,
-            live: true,
-          },
-          hooks,
-        );
+        const { children, overlays } = renderPage(doc, pageId, emit.options, hooks);
         return [...children, ...overlays];
       },
       imports,

@@ -23,7 +23,7 @@ import {
   newParentPage,
   tableFrom,
 } from "./commands.ts";
-import { parseRecords } from "./EditorialPanel.tsx";
+import { parseRecords } from "./records.ts";
 import { editorialState, tableOf } from "./state.ts";
 import { storyPart } from "./story.ts";
 import { retype } from "./TableLayer.tsx";

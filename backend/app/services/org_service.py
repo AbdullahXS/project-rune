@@ -14,7 +14,7 @@ from app.core.errors import AppError
 from app.models import Membership, Organisation
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
-from app.services import access, entitlements
+from app.services import access, entitlements, keeping, security_events
 from app.services.access import ROLE_RANK, OrgContext
 from app.services.activity_service import notify, record_activity
 from app.services.security_events import security_event
@@ -78,7 +78,8 @@ async def update_organisation(
 
 async def delete_organisation(session: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID) -> None:
     ctx = await access.authorize_org(session, user_id, org_id, "owner")
-    await repo.update(session, ctx.org, {"deleted_at": datetime.now(UTC)})
+    await repo.update(session, ctx.org, keeping.deletion(session, datetime.now(UTC)))
+    await security_events.record(session, org_id, user_id, "organisation.deleted")
 
 
 # Memberships

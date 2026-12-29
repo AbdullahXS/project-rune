@@ -13,6 +13,7 @@ import {
 } from "@rune/document";
 import { ChevronDown, ChevronUp, Plus, Power, Trash2 } from "lucide-react";
 import { Button as RacButton } from "react-aria-components";
+import { canCompile } from "../../platform/compiled.ts";
 import { IconButton, Menu, MenuItem, Segmented } from "../../ui/primitives.tsx";
 import { useSession } from "../context.tsx";
 import { setOp } from "../edits.ts";
@@ -124,7 +125,7 @@ export function Modifiers(props: SceneContext & { object: Solid }) {
               </RacButton>
             }
           >
-            {KINDS.map((kind) => (
+            {KINDS.filter((kind) => kind !== "boolean" || canCompile()).map((kind) => (
               <MenuItem key={kind} id={kind} onAction={() => add(kind)}>
                 {MODIFIER_NAMES[kind]}
               </MenuItem>

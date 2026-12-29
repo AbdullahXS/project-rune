@@ -6,8 +6,8 @@ type Call = (command: string, args: Record<string, unknown>) => Promise<unknown>
 const NAME = "refresh-token";
 
 /**
- * Desktop sign-in. The refresh token lives in Windows Credential Manager (behind the Rust commands)
- * and the short-lived access token only in memory, so neither is ever in browser storage.
+ * Sign-in of the app. The refresh token lives where the system keeps secrets (secrets.rs), and the
+ * short-lived access token only in memory, so neither is ever in browser storage.
  */
 export function createDesktopTokens(
   call: Call = (command, args) => invoke(command, args),

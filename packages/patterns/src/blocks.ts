@@ -139,10 +139,10 @@ const GENERAL: BlockDefinition[] = [
       560,
       [
         ["Customer", "Status", "Total"],
-        ["Oakridge Dental", "Paid", "€1,240"],
-        ["Bluefin Studio", "Due", "€480"],
-        ["Verdant Farms", "Paid", "€2,015"],
-        ["Cinder & Co", "Draft", "€96"],
+        ["Brindlecote Dental", "Paid", "€1,240"],
+        ["Gurnard Studio", "Due", "€480"],
+        ["Sallowfield Farms", "Paid", "€2,015"],
+        ["Brackenhob", "Draft", "€96"],
       ].flatMap((cells, i) => [
         t.box(
           i === 0 ? "Head" : `Record ${i}`,
@@ -167,7 +167,7 @@ const GENERAL: BlockDefinition[] = [
       t.strong("Recent", 16),
       listRow(t, "coffee", "Morning Roast", "Today, 08:12", "€4.60"),
       listRow(t, "bus", "City transit", "Yesterday", "€2.90"),
-      listRow(t, "book-open", "Page & Pine", "Monday", "€18.00"),
+      listRow(t, "book-open", "Quillbracken Books", "Monday", "€18.00"),
     ]),
   ),
   block(
@@ -369,7 +369,7 @@ const GENERAL: BlockDefinition[] = [
     "title heading text",
     (t) =>
       t.root("Kicker and headline", 420, {}, [
-        t.strong("FIELD NOTES", 14, "text", { letterSpacing: 0.18 }),
+        t.strong("MUDDY MARGINS", 14, "text", { letterSpacing: 0.18 }),
         t.strong("Small things, made with care", 48),
       ]),
   ),
@@ -492,12 +492,59 @@ const SUITS: Record<string, readonly string[]> = {
   "gfx-steps": ["presentation", "document"],
 };
 
+/** For the poster, the thumbnail and the storyboard of a film: its pages, not the film itself. */
+const FILM_SUITS: Record<string, readonly string[]> = {
+  video: [
+    "gfx-headline",
+    "gfx-pill",
+    "social-handle",
+    "social-quote",
+    "photo-caption",
+    "photo-title-bar",
+    "photo-film",
+    "photo-credit",
+    "photo-contact",
+    "doc-checklist",
+    "ads-corner",
+  ],
+  motion: [
+    "gfx-headline",
+    "gfx-burst",
+    "gfx-squiggle",
+    "gfx-seal",
+    "illu-shout",
+    "illu-clouds",
+    "repeat-stripes",
+    "repeat-confetti",
+    "repeat-waves",
+    "social-countdown",
+    "deck-timeline",
+  ],
+  "three-d": [
+    "gfx-headline",
+    "gfx-stat",
+    "gfx-frame-offset",
+    "gfx-note",
+    "photo-caption",
+    "photo-two",
+    "photo-mosaic",
+    "ads-price-tag",
+    "ads-benefits",
+    "deck-comparison",
+    "logo-colours",
+  ],
+};
+const withFilms = (b: BlockDefinition): BlockDefinition => {
+  const more = Object.keys(FILM_SUITS).filter((w) => FILM_SUITS[w]?.includes(b.id));
+  return more.length ? { ...b, suits: [...b.suits, ...more] } : b;
+};
+
 export const BLOCKS: readonly BlockDefinition[] = [
   ...GENERAL.map((b) => ({
     ...b,
     suits: b.group === "ui" ? ["app", "website"] : (SUITS[b.id] ?? []),
   })),
   ...WORK_BLOCKS,
-];
+].map(withFilms);
 
 export const getBlock = (id: string) => BLOCKS.find((b) => b.id === id);

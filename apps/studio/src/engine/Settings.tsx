@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Switch } from "react-aria-components";
+import { entriesOf } from "../entries/index.ts";
 import { updates, useUpdates } from "../features/updates.ts";
 import { getPlatform } from "../platform/index.ts";
 import { AppearanceSettings } from "../ui/AppearanceSettings.tsx";
 import { Button, Dialog, Segmented } from "../ui/primitives.tsx";
+import { Region } from "./Region.tsx";
 import {
   type Effects,
   type ModuleId,
@@ -23,6 +25,7 @@ const TOOLS: { id: ModuleId; label: string }[] = [
 
 function Updates({ current }: { current: () => Promise<string> }) {
   const { auto, step, version, percent } = useUpdates();
+  const byHand = getPlatform().updates?.byHand;
   const [now, setNow] = useState("");
   useEffect(() => void current().then(setNow, () => {}), [current]);
   const said = {
@@ -43,7 +46,7 @@ function Updates({ current }: { current: () => Promise<string> }) {
             isDisabled={step === "looking" || step === "fetching"}
             onPress={() => void (version ? updates.install() : updates.look())}
           >
-            {version ? `Update to ${version}` : "Check for updates"}
+            {version ? `${byHand ? "Get" : "Update to"} ${version}` : "Check for updates"}
           </Button>
         </span>
       </div>
@@ -100,6 +103,16 @@ export function Settings({ onClose }: { onClose: () => void }) {
           <Button onPress={() => setAi(true)}>{onlineAi ? "On" : "Set up"}</Button>
         </div>
         {installed ? <Updates current={installed.current} /> : null}
+        {entriesOf("settings").map(({ id, title, Component }) => (
+          <section key={id} aria-label={title}>
+            <h3>{title}</h3>
+            <Region name={title}>
+              <Suspense fallback={null}>
+                <Component onClose={onClose} />
+              </Suspense>
+            </Region>
+          </section>
+        ))}
       </div>
       <div className="dialog-actions">
         <Button variant="primary" onPress={onClose}>

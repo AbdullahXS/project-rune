@@ -16,12 +16,12 @@
 .dna-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 4px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
 }
 .dna-head h2 {
-  margin: 0;
+  margin: 0 auto 0 0;
   font-size: 15px;
   font-weight: 600;
 }
@@ -383,7 +383,7 @@
   flex: 1;
 }
 .dna-diff-wrap {
-  max-height: 50vh;
+  max-height: 50dvh;
   overflow: auto;
 }
 .dna-diff {
@@ -402,6 +402,30 @@
   font-family: var(--font-mono);
   font-size: 12px;
   word-break: break-all;
+}
+.dna-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dna-value-chip {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.dna-left {
+  margin-top: 12px;
+  font-size: 12px;
+}
+.dna-left ul {
+  max-height: 20dvh;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding-left: 16px;
 }
 .dna-diff tr[data-change="added"] td:nth-child(2) {
   color: var(--ok);
@@ -432,6 +456,34 @@
 /* A colour stays on one line, down to the width of a phone. */
 .dna-row-color {
   flex-wrap: nowrap;
+}
+.dna-row-color:has(.dna-spot) {
+  flex-wrap: wrap;
+}
+.dna-spot {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: minmax(0, 1fr) repeat(4, 52px);
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+.dna-spot > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.dna-spot .input {
+  width: 100%;
+}
+.dna-spot p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
 }
 .dna-row-color .dna-name {
   flex: 1;

@@ -18,7 +18,10 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { watchOwnFolders } from "./own-folders.mjs";
 import { readPackage } from "./setup-format.mjs";
+
+watchOwnFolders();
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const option = (name) => {

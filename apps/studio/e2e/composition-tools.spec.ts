@@ -199,14 +199,15 @@ test("the Halo film opens, plays, cancels an export and stays editable", async (
   const dialog = page.getByRole("dialog", { name: "Export" });
   await expect(dialog.getByRole("combobox", { name: "Format" })).toBeEnabled({ timeout: 30_000 });
   await dialog.getByRole("button", { name: "Export" }).click();
+  await page.getByRole("button", { name: /^Exports:/ }).click();
+  const list = page.getByRole("dialog", { name: "Exports" });
   await expect
-    .poll(async () => Number(await dialog.getByRole("progressbar").getAttribute("value")), {
+    .poll(async () => Number(await list.getByRole("progressbar").getAttribute("value")), {
       timeout: 60_000,
     })
     .toBeGreaterThan(3);
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog.getByRole("progressbar")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await list.getByRole("button", { name: "Cancel export" }).click();
+  await expect(list).toHaveCount(0);
   // The preview still draws after a cancelled export.
   await time.fill("6s");
   await time.press("Enter");

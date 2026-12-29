@@ -2,13 +2,12 @@ import {
   type Asset,
   AssetSchema,
   applyOverride,
-  canContain,
   createId,
   type InstanceOverride,
   type NodeSpec,
   NodeSpecSchema,
-  type NodeType,
   type Operation,
+  placeType,
   type RuneDocument,
   resolveToken,
 } from "@rune/document";
@@ -18,7 +17,8 @@ import type { EditorStore } from "../store/editor-store.ts";
 import { deleteNodes, run, targetsOf } from "./commands.ts";
 import { storyPart } from "./editorial/story.ts";
 import { keepKnown } from "./interface/keep-known.ts";
-import { isFree, viewArtboard, viewRootId } from "./selection.ts";
+import { isFree, viewArtboard } from "./selection.ts";
+import { placeAtElement, placeInSlot } from "./structure.ts";
 
 /** Copied nodes, portable between pages and projects. Validated again when pasted. */
 const ClipboardSchema = z.strictObject({
@@ -45,16 +45,27 @@ const MAX_TEXT = 5 * 1024 * 1024;
 export function toSpec(
   doc: RuneDocument,
   id: string,
-  options: { expand?: boolean; override?: Record<string, InstanceOverride> } = {},
+  options: {
+    expand?: boolean;
+    override?: Record<string, InstanceOverride>;
+    /** What an instance puts into the slots of its component, by slot. */
+    slots?: ReadonlyMap<string, NodeSpec[]>;
+  } = {},
 ): NodeSpec {
   let node = doc.nodes[id]!;
   if (options.override) node = applyOverride(node, options.override[id]);
   if (node.type === "instance" && options.expand) {
     const component = doc.components?.[node.props.componentId];
     if (component) {
+      const slots = new Map<string, NodeSpec[]>();
+      for (const child of node.children) {
+        const { fills, ...spec } = toSpec(doc, child, options);
+        if (fills) slots.set(fills, [...(slots.get(fills) ?? []), spec]);
+      }
       const inner = toSpec(doc, component.rootId, {
         expand: true,
         override: node.props.overrides ?? {},
+        slots,
       });
       return {
         ...inner,
@@ -66,10 +77,13 @@ export function toSpec(
       };
     }
   }
+  const children = options.slots?.get(id) ?? node.children.map((c) => toSpec(doc, c, options));
   return {
     type: node.type as NodeSpec["type"],
     ...(node.name !== undefined && { name: node.name }),
     ...(node.hidden && { hidden: true }),
+    ...(node.stays && { stays: true }),
+    ...(node.fills && { fills: node.fills }),
     // A copy of one linked box has the words it shows; the link stays behind.
     props: structuredClone(storyPart(doc, id)?.node.props ?? node.props),
     style: structuredClone(node.style),
@@ -79,9 +93,7 @@ export function toSpec(
     ...(node.interactions && { interactions: structuredClone(node.interactions) }),
     ...(node.bind && { bind: structuredClone(node.bind) }),
     ...(node.rules && { rules: structuredClone(node.rules) }),
-    ...(node.children.length > 0 && {
-      children: node.children.map((c) => toSpec(doc, c, options)),
-    }),
+    ...(children.length > 0 && { children }),
   };
 }
 
@@ -94,8 +106,10 @@ function assetIdsIn(value: unknown, into: Set<string>): void {
 export function serialize(doc: RuneDocument, ids: readonly string[]): Clipboard {
   const items = ids.map((id) => {
     const node = doc.nodes[id]!;
+    // Copied out of the slot it filled.
+    const { fills: _, ...spec } = toSpec(doc, id);
     return {
-      spec: toSpec(doc, id),
+      spec,
       ...(node.type === "instance" && { expanded: toSpec(doc, id, { expand: true }) }),
       parentId: node.parentId,
     };
@@ -183,29 +197,6 @@ const remapAssets = <T>(value: T, ids: Map<string, string>): T =>
         k === "assetId" && typeof v === "string" ? (ids.get(v) ?? v) : v,
       ) as T);
 
-/** Where pasted nodes of `types` should go. */
-function pasteTarget(store: EditorStore, types: NodeType[]): { id: string; index?: number } | null {
-  const state = store.getState();
-  const { doc, selection } = state;
-  const fits = (id: string | undefined | null) => {
-    const node = id ? doc.nodes[id] : undefined;
-    return Boolean(node && types.every((t) => canContain(node.type, t)));
-  };
-  const viewRoot = viewRootId(state);
-  const selected = selection ? doc.nodes[selection] : undefined;
-  if (selected && fits(selected.id)) return { id: selected.id };
-  // Next to the selection, walking up until the nodes fit.
-  let at = selected;
-  while (at?.parentId) {
-    const parent = doc.nodes[at.parentId]!;
-    if (fits(parent.id)) return { id: parent.id, index: parent.children.indexOf(at.id) + 1 };
-    at = parent;
-  }
-  if (fits(viewRoot)) return { id: viewRoot };
-  const section = doc.nodes[viewRoot]?.children.find(fits);
-  return section ? { id: section } : null;
-}
-
 /** What an adjusted picture was made from may have got other ids. */
 function remapEdit(asset: Asset, renamed: ReadonlyMap<string, string>): Asset {
   if (asset.kind !== "image" || !asset.edit) return asset;
@@ -245,14 +236,14 @@ export function paste(store: EditorStore, clip: Clipboard | null = readClipboard
     };
   });
   for (const item of specs) item.spec = keepKnown(doc, item.spec);
-  const target = pasteTarget(
-    store,
-    specs.map((s) => s.spec.type),
-  );
+  const state = store.getState();
+  const types = specs.map((s) => placeType(doc, s.spec));
+  const slot = types.includes("section") ? null : placeInSlot(state);
+  const target = slot ?? placeAtElement(state, types, state.selection);
   if (!target) return false;
 
-  const parent = doc.nodes[target.id]!;
-  const artboard = viewArtboard(store.getState());
+  const parent = doc.nodes[target.parentId]!;
+  const artboard = viewArtboard(state);
   const ids: string[] = [];
   specs.forEach(({ spec, parentId }, i) => {
     const id = createId("n");
@@ -268,7 +259,7 @@ export function paste(store: EditorStore, clip: Clipboard | null = readClipboard
       params: {
         parentId: parent.id,
         ...(target.index !== undefined && { index: target.index + i }),
-        node: { ...spec, id, style: { ...spec.style, base } },
+        node: { ...spec, ...(slot && { fills: slot.fills }), id, style: { ...spec.style, base } },
       },
     });
   });

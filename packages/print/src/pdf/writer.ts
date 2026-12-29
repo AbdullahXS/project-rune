@@ -47,7 +47,35 @@ export class PdfWriter {
     return id;
   }
 
-  finish(root: number, info: number | null): Uint8Array {
+  /** A stream that every program can read without unpacking it. */
+  plain(dict: string, text: string): number {
+    const bytes = encoder.encode(text);
+    const id = this.reserve();
+    this.bodies[id] = [
+      encoder.encode(`<< ${dict} /Length ${bytes.length} >>\nstream\n`),
+      bytes,
+      encoder.encode("\nendstream"),
+    ];
+    return id;
+  }
+
+  /** 32 hex figures that follow from everything written so far: the same file has the same ones. */
+  fingerprint(): string {
+    const sums = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b];
+    for (const body of this.bodies) {
+      for (const part of body ?? []) {
+        for (const byte of part) {
+          sums[0] = Math.imul(sums[0]! ^ byte, 0x01000193);
+          sums[1] = Math.imul(sums[1]! ^ byte, 0x5bd1e995) + 1;
+          sums[2] = Math.imul(sums[2]! ^ byte, 0x1b873593) + 3;
+          sums[3] = Math.imul(sums[3]! ^ byte, 0xcc9e2d51 | 0) + 7;
+        }
+      }
+    }
+    return sums.map((v) => (v! >>> 0).toString(16).padStart(8, "0")).join("");
+  }
+
+  finish(root: number, info: number | null, id: string, version = "1.7"): Uint8Array {
     const parts: Uint8Array[] = [];
     let length = 0;
     const push = (chunk: string | Uint8Array) => {
@@ -55,7 +83,7 @@ export class PdfWriter {
       parts.push(bytes);
       length += bytes.length;
     };
-    push("%PDF-1.7\n");
+    push(`%PDF-${version}\n`);
     // The second line tells tools that copy files that this one is binary.
     push(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
     const offsets: number[] = [];
@@ -72,7 +100,7 @@ export class PdfWriter {
     push(`xref\n0 ${size}\n0000000000 65535 f \n`);
     for (let id = 1; id < size; id++) push(`${String(offsets[id]).padStart(10, "0")} 00000 n \n`);
     push(
-      `trailer\n<< /Size ${size} /Root ${root} 0 R${info ? ` /Info ${info} 0 R` : ""} >>\nstartxref\n${start}\n%%EOF\n`,
+      `trailer\n<< /Size ${size} /Root ${root} 0 R${info ? ` /Info ${info} 0 R` : ""} /ID [<${id}> <${id}>] >>\nstartxref\n${start}\n%%EOF\n`,
     );
     const out = new Uint8Array(length);
     let at = 0;
@@ -83,3 +111,11 @@ export class PdfWriter {
     return out;
   }
 }
+
+/** A name such as that of an ink: everything but plain letters and figures is written as a code. */
+export const pdfName = (name: string): string =>
+  Array.from(new TextEncoder().encode(name), (byte) =>
+    /[A-Za-z0-9_-]/.test(String.fromCharCode(byte))
+      ? String.fromCharCode(byte)
+      : `#${byte.toString(16).padStart(2, "0")}`,
+  ).join("");

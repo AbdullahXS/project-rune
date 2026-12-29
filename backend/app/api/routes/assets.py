@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Request, Response
 
 from app.api.deps import CurrentUser, SessionDep, SettingsDep, StorageDep, default_rate_limit
-from app.api.files import file_response, multipart_schema, read_upload
+from app.api.files import file_response, multipart_schema, read_upload, stream_attachment
 from app.schemas.resource import AssetOut
 from app.services import asset_service
 
@@ -44,9 +44,10 @@ async def get_asset(
     sha256: Sha256,
     user: CurrentUser,
     session: SessionDep,
+    settings: SettingsDep,
     storage: StorageDep,
 ) -> Response:
-    blob, data = await asset_service.get_project_asset(
-        session, storage, user.id, project_id, sha256
-    )
-    return file_response(data, blob.mime, sha256)
+    blob = await asset_service.get_project_asset(session, user.id, project_id, sha256)
+    if blob.bytes > settings.max_upload_bytes:  # a film from the library
+        return stream_attachment(storage.stream(blob.storage_key), blob.mime, sha256, blob.bytes)
+    return file_response(await storage.get(blob.storage_key), blob.mime, sha256)

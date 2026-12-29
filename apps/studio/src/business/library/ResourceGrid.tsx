@@ -1,6 +1,8 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { Check, Star } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
 import {
+  Checkbox,
   Collection,
   GridLayout,
   GridList,
@@ -52,6 +54,10 @@ export function ResourceGrid({
   selected,
   onOpen,
   empty,
+  picked,
+  onPicked,
+  favourites,
+  only,
 }: {
   orgId: string;
   search: ReturnType<typeof useResourceSearch>;
@@ -59,15 +65,28 @@ export function ResourceGrid({
   selected: string | null;
   onOpen: (resource: Resource) => void;
   empty: ReactNode;
+  /** With these, several can be selected. */
+  picked?: ReadonlySet<string>;
+  onPicked?: (ids: ReadonlySet<string>) => void;
+  favourites?: ReadonlySet<string>;
+  /** Shows only these, of what the search finds. */
+  only?: ReadonlySet<string>;
 }) {
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = search;
 
-  const items = search.data?.pages.flatMap((p) => p.items);
+  const found = search.data?.pages.flatMap((p) => p.items);
+  const items = only ? found?.filter((r) => only.has(r.id)) : found;
+  // Favourites may lie on later pages: those are read until they are found.
+  const waiting =
+    only !== undefined && items !== undefined && items.length < only.size && hasNextPage;
+  useEffect(() => {
+    if (waiting && !isFetchingNextPage) void fetchNextPage();
+  }, [waiting, isFetchingNextPage, fetchNextPage]);
   if (!items) {
     if (search.error) return <Failed error={search.error} retry={() => void search.refetch()} />;
     return <Loading />;
   }
-  if (items.length === 0) return <>{empty}</>;
+  if (items.length === 0) return waiting ? <Loading /> : empty;
 
   // Only the rows in view are in the DOM, so a library of thousands stays quick.
   return (
@@ -82,12 +101,18 @@ export function ResourceGrid({
         className="bz-files"
         data-view={view}
         layout={view === "grid" ? "grid" : "stack"}
+        {...(onPicked && {
+          selectionMode: "multiple" as const,
+          selectedKeys: picked ?? new Set<string>(),
+          onSelectionChange: (keys: "all" | Set<string | number>) =>
+            onPicked(new Set(keys === "all" ? items.map((r) => r.id) : [...keys].map(String))),
+        })}
         onAction={(key) => {
           const found = items.find((r) => r.id === key);
           if (found) onOpen(found);
         }}
       >
-        <Collection items={items} dependencies={[view, selected]}>
+        <Collection items={items} dependencies={[view, selected, favourites]}>
           {(r) => (
             <GridListItem
               id={r.id}
@@ -95,8 +120,18 @@ export function ResourceGrid({
               className="bz-file"
               data-current={selected === r.id || undefined}
             >
+              {onPicked ? (
+                <Checkbox slot="selection" className="lib-check">
+                  <Check size={12} strokeWidth={3} aria-hidden />
+                </Checkbox>
+              ) : null}
               <Thumb orgId={orgId} resource={r} />
-              <span className="bz-file-name">{r.name}</span>
+              <span className="bz-file-name">
+                {r.name}
+                {favourites?.has(r.id) ? (
+                  <Star size={12} fill="currentColor" aria-label="Favourite" />
+                ) : null}
+              </span>
               <small>{describeResource(r)}</small>
               {view === "list" ? (
                 <small className="bz-wide">{formatDate(r.created_at)}</small>

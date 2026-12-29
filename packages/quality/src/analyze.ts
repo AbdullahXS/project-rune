@@ -13,6 +13,7 @@ import {
   STYLE_TARGETS,
   type StyleProps,
   type StyleTarget,
+  slotContents,
 } from "@rune/document";
 import {
   blend,
@@ -22,6 +23,7 @@ import {
   parseColor,
   type Rgba,
 } from "@rune/graphics";
+import { deadEnds, pageAt } from "./exits.ts";
 import type { AnalyzeOptions, Finding, LayoutInput, Viewport } from "./types.ts";
 
 interface Visit {
@@ -36,23 +38,30 @@ interface Visit {
 /** Every visible node of a page as it renders: instances expanded, overrides applied. */
 function walk(doc: RuneDocument, pageId: string): Visit[] {
   const out: Visit[] = [];
-  const visit = (
-    id: string,
-    ancestors: RuneNode[],
-    overrides: Extract<RuneNode, { type: "instance" }>["props"]["overrides"] | null,
-    depth: number,
-  ) => {
+  /** What an instance changes, and what it puts into the slots of its component. */
+  interface Scope {
+    overrides: NonNullable<Extract<RuneNode, { type: "instance" }>["props"]["overrides"]>;
+    slots: ReadonlyMap<string, readonly string[]>;
+    outer: Scope | null;
+  }
+  const visit = (id: string, ancestors: RuneNode[], scope: Scope | null, depth: number) => {
     const source = doc.nodes[id];
     if (!source || depth > 60) return;
-    const node = overrides ? applyOverride(source, overrides[id]) : source;
+    const node = scope ? applyOverride(source, scope.overrides[id]) : source;
     if (node.hidden) return;
-    out.push({ node, pageId, ancestors, shared: overrides !== null });
+    out.push({ node, pageId, ancestors, shared: scope !== null });
     const next = [node, ...ancestors];
     if (node.type === "instance") {
       const component = doc.components?.[node.props.componentId];
-      if (component) visit(component.rootId, next, node.props.overrides ?? {}, depth + 1);
+      const slots = slotContents(doc, node);
+      const own = { overrides: node.props.overrides ?? {}, slots, outer: scope };
+      if (component) visit(component.rootId, next, own, depth + 1);
+      return;
     }
-    for (const child of node.children) visit(child, next, overrides, depth + 1);
+    const filled = scope?.slots.get(id);
+    for (const child of filled ?? node.children) {
+      visit(child, next, filled ? (scope?.outer ?? null) : scope, depth + 1);
+    }
   };
   const root = doc.pages[pageId]?.rootId;
   if (root) visit(root, [], null, 0);
@@ -441,8 +450,7 @@ function checkLink(
   const anchor = hash < 0 ? "" : href.slice(hash + 1);
   let targetId = pageId;
   if (isPage) {
-    const slug = (/^\/([^?#]*)/.exec(href)?.[1] ?? "").replace(/\/$/, "").replace(/\.html$/, "");
-    const target = Object.values(doc.pages).find((p) => p.slug === slug);
+    const target = pageAt(doc, href);
     if (!target) {
       report({
         ...at,
@@ -793,6 +801,22 @@ export function createAnalyzer() {
     const usedVectors = new Set<string>();
     // Links may point at pages outside the requested set, so every page is walked.
     const pages = new Map(doc.pageOrder.map((id) => [id, walk(doc, id)]));
+    for (const { pageId, kind } of deadEnds(doc, (id) =>
+      (pages.get(id) ?? []).map((v) => v.node),
+    )) {
+      if (!pageIds.includes(pageId)) continue;
+      const name = doc.pages[pageId]?.name;
+      report({
+        rule: "dead-end",
+        // A website is left with the browser's own button.
+        severity: doc.meta.kind === "website" && kind === "screen" ? "info" : "warning",
+        pageId,
+        message:
+          kind === "screen"
+            ? `Nothing on "${name}" leads on or back`
+            : `"${name}" cannot be closed`,
+      });
+    }
     // What a link on one page needs from the others.
     const targets = JSON.stringify(
       [...pages].map(([id, visits]) => [doc.pages[id]?.slug, anchorsOf(visits)]),

@@ -1,3 +1,5 @@
+import type { CameraPath, Stabilise } from "@rune/document";
+import { steadyOf } from "@rune/motion";
 import { type Followed, followPoint } from "@rune/render/track";
 
 export interface TrackJob {
@@ -6,6 +8,8 @@ export interface TrackJob {
   x: number;
   y: number;
   radius: number;
+  /** How the footage is stabilised, the path of its camera, and its size. */
+  steady?: [Stabilise, CameraPath, number, number] | undefined;
 }
 export type TrackNews = { step: number } | Followed | { failed: string };
 
@@ -20,7 +24,8 @@ self.onmessage = async ({ data }: MessageEvent<TrackJob>) => {
       told = now;
       tell({ step });
     };
-    tell(await followPoint({ ...data, onStep }));
+    const steady = data.steady && steadyOf(...data.steady);
+    tell(await followPoint({ ...data, steady, onStep }));
   } catch (error) {
     tell({ failed: String((error as Error)?.message ?? error) });
   }

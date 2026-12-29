@@ -119,3 +119,40 @@ test("hide and lock from the row menu", async ({ page }) => {
   await page.getByRole("menuitem", { name: /^Unlock/ }).click();
   await expect(hero.getByRole("button", { name: "Unlock Hero" })).toHaveCount(0);
 });
+
+test("a list of 2,000 layers draws only those in sight", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const { id, nodes } = await page.evaluate(async () => {
+    const path = "/src/testing/big-document.ts";
+    const module = await import(/* @vite-ignore */ path);
+    return module.seedBigProject() as Promise<{ id: string; nodes: number }>;
+  });
+  expect(nodes).toBeGreaterThanOrEqual(2000);
+  await page.goto(`/#/p/${id}`);
+  await advancedMode(page);
+  const list = page.getByRole("treegrid", { name: "Layers" });
+  const rows = list.getByRole("row");
+  await expect(rows.first()).toBeVisible({ timeout: 60_000 });
+  const drawn = () => rows.count();
+  expect(await drawn()).toBeLessThan(120);
+
+  // By keyboard to the end and back, and the row there works like any other.
+  await rows.first().click();
+  await page.keyboard.press("End");
+  const last = list.getByText("Row 39.48", { exact: true });
+  await expect(last).toBeInViewport();
+  await expect(list.getByText("Row 39.47", { exact: true })).toBeInViewport();
+  expect(await drawn()).toBeLessThan(120);
+  await last.click();
+  await expect(page.getByRole("textbox", { name: "Text", exact: true })).toHaveValue("Row 39.48");
+  await page.screenshot({ path: "../../.tmp/look/layers-end.png" });
+
+  // With the wheel.
+  await list.hover();
+  await page.mouse.wheel(0, -200_000);
+  await expect(rows.first()).toBeInViewport();
+  // The row with the focus stays in the page, or the keyboard would lose its place; no other does.
+  await expect(list.getByText("Row 39.47", { exact: true })).toHaveCount(0);
+  expect(await drawn()).toBeLessThan(120);
+});

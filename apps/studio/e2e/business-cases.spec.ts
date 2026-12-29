@@ -93,7 +93,10 @@ test("roles, suspension and teams change what a member can do at once", async ({
   await mia.context().close();
 });
 
-test("a project changed in two places keeps both versions", async ({ page, browser }) => {
+test("a project linked before 0.5.0 and changed in two places keeps both versions", async ({
+  page,
+  browser,
+}) => {
   const org = await owner(page, "sync");
   await page.goto(`${org}/projects`);
   const dialog = page.getByRole("dialog");
@@ -135,6 +138,13 @@ test("a project changed in two places keeps both versions", async ({ page, brows
   await expect(page.getByText(/Changes not synced|Offline, will retry/)).toBeVisible();
   await insertAndSync(other);
   await insertAndSync(other);
+  // Such a project has no version both had in common, so Rune cannot put the changes together.
+  await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { records } = (await load("/src/platform/index.ts")).getPlatform();
+    for (const { key } of await records.list("cloud-bases"))
+      await records.remove("cloud-bases", key);
+  });
   await page.context().setOffline(false);
   await expect(page.getByText("Sync conflict")).toBeVisible({ timeout: 90_000 });
   // Nothing is overwritten while the person has not chosen.

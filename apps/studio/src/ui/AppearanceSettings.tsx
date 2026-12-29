@@ -32,6 +32,7 @@ const FLAGS: { id: Flag; label: string; note: string }[] = [
 export function AppearanceSettings() {
   const look = useAppearance((l) => l);
   const density = usePanelView((v) => v.density);
+  const spelling = usePanelView((v) => v.spelling);
   const [size, setSize] = useState(look.size);
   const share = ((size - SIZE.min) / (SIZE.max - SIZE.min)) * 100;
   return (
@@ -80,6 +81,17 @@ export function AppearanceSettings() {
           <span className="switch" aria-hidden />
         </Switch>
       ))}
+      <Switch
+        className="settings-row switch-row"
+        isSelected={spelling}
+        onChange={(on) => panelView.setState({ spelling: on })}
+      >
+        <span>
+          Check spelling
+          <small>While you write on the canvas</small>
+        </span>
+        <span className="switch" aria-hidden />
+      </Switch>
     </section>
   );
 }

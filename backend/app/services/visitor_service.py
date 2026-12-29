@@ -47,19 +47,28 @@ async def receive(
     session: AsyncSession, site: Publication, page: str, answers: list[list[str]]
 ) -> bool:
     """Keeps a message and tells the people who may read it. False: the site's box is full."""
-    if await visitor_repo.message_count(session, site.id) >= MAX_KEPT:
+    # One at a time: messages that arrive together would all find the last free place.
+    await publication_repo.hold(session, site.id)
+    kept = await visitor_repo.message_count(session, site.id)
+    if kept >= MAX_KEPT:
         return False
-    quiet = await visitor_repo.message_since(session, site.id, datetime.now(UTC) - NOTIFY_EVERY)
+    # By the clock, not since the last message: a steady stream would never be told again.
+    now = datetime.now(UTC)
+    since = now - timedelta(seconds=now.timestamp() % NOTIFY_EVERY.total_seconds())
+    quiet = await visitor_repo.message_since(session, site.id, since)
     await repo.add(
         session,
         FormMessage(org_id=site.org_id, publication_id=site.id, page=page, answers=answers),
     )
-    if not quiet:
-        await _tell(session, site)
+    if kept + 1 == MAX_KEPT:
+        text = "New messages are refused until you delete some"
+        await _tell(session, site, "Message box full", text)
+    elif not quiet:
+        await _tell(session, site, "New message")
     return True
 
 
-async def _tell(session: AsyncSession, site: Publication) -> None:
+async def _tell(session: AsyncSession, site: Publication, what: str, text: str = "") -> None:
     project = await session.get(Project, site.project_id)
     if project is None:
         return
@@ -76,7 +85,8 @@ async def _tell(session: AsyncSession, site: Publication) -> None:
         user_ids=readers,
         org_id=project.org_id,
         kind="form_message",
-        title=f"New message: {project.name}",
+        title=f"{what}: {project.name}",
+        body=text,
         object_type="project",
         object_id=project.id,
     )
@@ -97,8 +107,10 @@ async def messages(
 ) -> dict[str, Any]:
     site = await _readable(session, user_id, project_id)
     rows = await visitor_repo.messages(session, site.id, offset=offset, limit=PAGE_SIZE)
+    total = await visitor_repo.message_count(session, site.id)
     return {
-        "total": await visitor_repo.message_count(session, site.id),
+        "total": total,
+        "full": total >= MAX_KEPT,
         "keep_days": site.message_days,
         "messages": [
             {

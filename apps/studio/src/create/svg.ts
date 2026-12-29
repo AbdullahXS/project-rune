@@ -1,6 +1,7 @@
 /** Artwork as a picture: for previews, and where a background has to be pixels. */
 import type { RuneDocument, VectorAsset } from "@rune/document";
 import { serializeElement, vectorToElement } from "@rune/graphics";
+import { pack } from "../platform/web-canvas.ts";
 
 export const tokenColour = (doc: Pick<RuneDocument, "dna">) => (path: string) =>
   doc.dna.color[path.replace(/^color\./, "")]?.value;
@@ -33,11 +34,7 @@ export async function rasterise(
     await image.decode();
     const canvas = new OffscreenCanvas(width, height);
     canvas.getContext("2d")?.drawImage(image, 0, 0, width, height);
-    return {
-      blob: await canvas.convertToBlob({ type: "image/webp", quality: 0.95 }),
-      width,
-      height,
-    };
+    return { blob: await pack(canvas, "image/webp", 0.95), width, height };
   } finally {
     URL.revokeObjectURL(url);
   }

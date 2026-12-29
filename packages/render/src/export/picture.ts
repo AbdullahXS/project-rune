@@ -7,7 +7,8 @@ import {
   SCENE_SAMPLES,
   type TraceOptions,
 } from "../types.ts";
-import { openSession, readFrame, type Session, type Tracing, yieldToPage } from "./common.ts";
+import { breathe, openSession, readFrame, type Session, type Tracing } from "./common.ts";
+import { type FileOut, inMemory, Writer } from "./out.ts";
 import { encodePng } from "./png.ts";
 import { noise } from "./yuv.ts";
 
@@ -117,43 +118,50 @@ export async function exportPicture(
   }
 }
 
+type SequenceRequest = StillRequest & { transparent: boolean };
+
 /** Numbered pictures in one zip. They are already compressed, so the zip only stores. */
-export async function exportSequence(
-  request: StillRequest & { transparent: boolean },
-): Promise<Blob> {
+export const exportSequence = (request: SequenceRequest): Promise<Blob> =>
+  inMemory((out) => writeSequence(request, out));
+
+/** Writes the zip to `out` picture by picture and returns its MIME type. */
+export async function writeSequence(request: SequenceRequest, out: FileOut): Promise<string> {
   const session = await openSession(request, false);
   try {
-    const parts: Blob[] = [];
+    const file = new Writer(out);
+    let ready: Uint8Array[] = [];
     let failure: Error | null = null;
     const zip = new Zip((error, data) => {
       if (error) failure = error;
-      // A Blob can live on disk; a list of arrays stays in memory.
-      else parts.push(new Blob([data as BlobPart]));
+      else ready.push(data);
     });
+    const write = async () => {
+      if (failure) {
+        throw new ExportError("failed", `Could not write the zip file: ${failure.message}`);
+      }
+      const pieces = ready;
+      ready = [];
+      for (const piece of pieces) await file.write(piece);
+    };
     const digits = Math.max(5, String(session.frames).length);
     for (let n = 0; n < session.frames; n++) {
       session.check();
       const time = (session.first + n) / session.fps;
       const extension = EXTENSION[request.image ?? "png"];
-      const file = new ZipPassThrough(`frame_${String(n).padStart(digits, "0")}.${extension}`);
-      zip.add(file);
+      const entry = new ZipPassThrough(`frame_${String(n).padStart(digits, "0")}.${extension}`);
+      zip.add(entry);
       const bytes = await frameBytes(session, request, time, request.transparent, (share) =>
         request.onProgress?.(n + share, session.frames),
       );
-      file.push(bytes, true);
-      if (failure) break;
+      entry.push(bytes, true);
+      await write();
       request.onProgress?.(n + 1, session.frames);
-      await yieldToPage();
+      await breathe(request);
     }
     session.check();
     zip.end();
-    if (failure) {
-      throw new ExportError(
-        "failed",
-        `Could not write the zip file: ${(failure as Error).message}`,
-      );
-    }
-    return new Blob(parts, { type: "application/zip" });
+    await write();
+    return "application/zip";
   } finally {
     session.close();
   }

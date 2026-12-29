@@ -1,14 +1,15 @@
 import { type Operation, type RuneNode, STYLE_STATES } from "@rune/document";
 import { File } from "lucide-react";
-import { useMemo } from "react";
+import { Suspense, useMemo } from "react";
 import { Region } from "../engine/Region.tsx";
+import { shownDoc } from "../store/editor-store.ts";
 import { workspaceOf } from "../workspaces/registry.ts";
 import { foldedSections } from "../workspaces/setup.ts";
 import { FoldedSections } from "./controls/index.tsx";
 import { NameTitle } from "./controls/NameTitle.tsx";
 import {
+  allInspector,
   ComponentSettings,
-  editorExtensions,
   PageLayout,
   PageSettings,
   SeveralCutouts,
@@ -63,6 +64,9 @@ function Panel() {
   const mode = useEditor((s) => s.mode);
   const componentId = useEditor((s) => s.componentId);
   const node = selection ? doc.nodes[selection] : undefined;
+  // Its words in the language that is shown.
+  const lang = useEditor((s) => s.lang);
+  const said = useEditor((s) => (selection ? shownDoc(s).nodes[selection] : undefined)) ?? node;
 
   const run = (ops: Operation[], label: string, coalesceKey?: string): string | null => {
     const r = store.getState().dispatch(ops, { label, ...(coalesceKey && { coalesceKey }) });
@@ -162,11 +166,13 @@ function Panel() {
 
   const PLACED = ["picture", "shape", "motion"];
   const extension = (which: (id: string) => boolean) => {
-    const list = editorExtensions.inspector
+    const list = allInspector()
       .filter((e) => which(e.id) && e.applies(node))
       .map(({ id, Component }) => (
         <Region key={`${id}:${node.id}`} name={id}>
-          <Component node={node} />
+          <Suspense fallback={null}>
+            <Component node={said ?? node} />
+          </Suspense>
         </Region>
       ));
     return list.length > 0 ? list : null;
@@ -189,7 +195,7 @@ function Panel() {
         motion={extension((id) => id === "motion")}
       >
         {extension((id) => !PLACED.includes(id))}
-        <ContentPanel node={node} />
+        <ContentPanel key={lang ?? ""} node={said ?? node} />
         <ObjectRules key={node.id} node={node} />
       </StyleInspector>
     </aside>

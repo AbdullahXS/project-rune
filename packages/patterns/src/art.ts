@@ -13,11 +13,22 @@ export interface Art {
   parts: Part[];
 }
 
+export interface Placing {
+  x: number;
+  y: number;
+  rotate?: number;
+  /** A negative width scale mirrors. */
+  scaleX?: number;
+  scaleY?: number;
+}
+
 export type Part = {
   fill?: Ink | "none";
   stroke?: Ink;
   sw?: number;
   opacity?: number;
+  /** Moved, turned and scaled as a whole. */
+  at?: Placing;
 } & (
   | { d: string }
   | { rect: [x: number, y: number, w: number, h: number, rx?: number] }
@@ -41,6 +52,9 @@ export function artAsset(art: Art, ids: IdFactory): VectorAsset {
         strokeLinejoin: "round" as const,
       }),
       ...(part.opacity !== undefined && { opacity: part.opacity }),
+      ...(part.at && {
+        transform: { scaleX: 1, scaleY: 1, ...part.at, rotate: (part.at.rotate ?? 0) % 360 },
+      }),
     };
     let node: VectorNode;
     if ("d" in part) node = { ...base, type: "path", d: part.d };
@@ -62,6 +76,29 @@ export function artAsset(art: Art, ids: IdFactory): VectorAsset {
     nodes,
     rootIds,
     origin: "generated",
+  };
+}
+
+/** Puts a small drawing somewhere: turned, scaled, mirrored. */
+export const at = (
+  parts: readonly Part[],
+  x: number,
+  y: number,
+  o: { rotate?: number; scale?: number; flip?: boolean } = {},
+): Part[] => {
+  const k = o.scale ?? 1;
+  return parts.map((p) => ({
+    ...p,
+    at: { x, y, rotate: o.rotate ?? 0, scaleX: o.flip ? -k : k, scaleY: k },
+  }));
+};
+
+/** Numbers that look random and are the same every time. */
+export function dice(seed: number) {
+  let s = seed >>> 0;
+  return (from = 0, to = 1) => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return from + (s / 0x1_0000_0000) * (to - from);
   };
 }
 
@@ -219,38 +256,6 @@ export function sparkline(values: readonly number[], w = 120, h = 36): Art {
 
 // ── scenes and objects ────────────────────────────────────────────────────────
 
-export function mountains(w = 800, h = 600): Art {
-  const x = (f: number) => n(w * f);
-  const y = (f: number) => n(h * f);
-  return art("Mountain landscape", w, h, [
-    box(0, 0, w, h, "accent", 0, 0.12),
-    disc(x(0.72), y(0.28), n(h * 0.14), "pop"),
-    path(
-      `M0 ${y(0.7)}L${x(0.28)} ${y(0.34)}L${x(0.46)} ${y(0.58)}L${x(0.66)} ${y(0.4)}L${w} ${y(0.74)}L${w} ${h}L0 ${h}Z`,
-      "accent",
-      0.55,
-    ),
-    path(
-      `M${x(0.22)} ${y(0.42)}L${x(0.28)} ${y(0.34)}L${x(0.34)} ${y(0.42)}L${x(0.3)} ${y(0.41)}L${x(0.28)} ${y(0.45)}L${x(0.25)} ${y(0.4)}Z`,
-      "bg",
-    ),
-    path(
-      `M0 ${y(0.82)}C${x(0.2)} ${y(0.62)} ${x(0.4)} ${y(0.7)} ${x(0.55)} ${y(0.8)}S${x(0.85)} ${y(0.66)} ${w} ${y(0.72)}L${w} ${h}L0 ${h}Z`,
-      "accent",
-    ),
-    path(
-      `M0 ${y(0.92)}C${x(0.3)} ${y(0.78)} ${x(0.6)} ${y(0.98)} ${w} ${y(0.86)}L${w} ${h}L0 ${h}Z`,
-      "text",
-    ),
-    ...[0.1, 0.15, 0.82, 0.88, 0.93].map((f, i) =>
-      path(
-        `M${x(f)} ${y(0.74 + (i % 2) * 0.03)}L${x(f + 0.025)} ${y(0.86)}L${x(f - 0.025)} ${y(0.86)}Z`,
-        "text",
-      ),
-    ),
-  ]);
-}
-
 export function sunWaves(w = 600, h = 600): Art {
   const cx = w / 2;
   const cy = h * 0.46;
@@ -372,68 +377,155 @@ export function cup(): Art {
 }
 
 export function bowl(): Art {
+  const basil = "M0 0C-22 -20 -20 -52 6 -70C28 -48 26 -18 0 0Z";
   return art("Fresh bowl", 520, 420, [
-    { oval: [260, 388, 190, 22], fill: "text", opacity: 0.14 },
+    { oval: [260, 392, 176, 18], fill: "text", opacity: 0.14 },
+    // Chopsticks lean on the rim.
+    line("M366 214L494 34M392 218L508 62", "text", 9),
+    // Leaves at the back, then what lies on top.
+    ...at(
+      [{ d: basil, fill: "accent" }, line("M1 -6C-2 -26 0 -44 5 -60", "bg", 3, 0.6)],
+      178,
+      170,
+      {
+        rotate: -34,
+        scale: 1.5,
+      },
+    ),
+    ...at(
+      [{ d: basil, fill: "accent" }, line("M1 -6C-2 -26 0 -44 5 -60", "bg", 3, 0.6)],
+      232,
+      150,
+      {
+        rotate: 6,
+        scale: 1.6,
+      },
+    ),
     path(
-      "M120 200C90 150 130 96 184 112C192 64 268 60 288 104C330 72 400 96 392 152C440 150 452 208 420 224Z",
+      "M96 206C88 168 118 140 152 148C168 116 214 116 230 142C262 118 306 122 318 150C356 134 408 160 412 206Z",
       "pop",
     ),
-    disc(170, 176, 34, "accent"),
-    disc(346, 168, 40, "accent"),
-    disc(346, 168, 14, "bg"),
-    disc(170, 176, 10, "bg"),
-    { oval: [262, 156, 56, 34], fill: "surface" },
-    disc(262, 156, 17, "accent"),
-    path("M236 96C250 50 306 40 330 62C310 100 264 112 236 96Z", "text"),
-    path("M60 214L460 214C452 312 372 380 260 380C148 380 68 312 60 214Z", "text"),
-    box(60, 202, 400, 20, "accent", 10),
-    ...[130, 200, 270, 340].map((x) => line(`M${x} 268q18 18 36 0`, "bg", 6, 0.5)),
+    line(
+      "M118 196C126 172 148 164 166 172M150 204C160 176 190 168 214 178M196 204C208 176 246 170 262 186M330 200C340 176 366 170 386 184",
+      "bg",
+      5,
+      0.65,
+    ),
+    // Half an egg, halves of tomatoes.
+    { oval: [284, 172, 46, 37], fill: "surface" },
+    disc(290, 172, 19, "pop"),
+    disc(284, 166, 5, "surface", 0.8),
+    disc(366, 172, 32, "accent"),
+    disc(366, 172, 23, "bg", 0.28),
+    ...[0, 120, 240].map(
+      (rotate): Part => ({ oval: [0, -12, 5, 9], fill: "bg", at: { x: 366, y: 172, rotate } }),
+    ),
+    disc(146, 182, 25, "accent"),
+    disc(146, 182, 17, "bg", 0.28),
+    ...[60, 180, 300].map(
+      (rotate): Part => ({ oval: [0, -9, 4, 7], fill: "bg", at: { x: 146, y: 182, rotate } }),
+    ),
+    ...[
+      [214, 196],
+      [236, 188],
+      [328, 200],
+      [246, 206],
+    ].map(([x, y]) => disc(x as number, y as number, 6, "text")),
+    path("M52 210H468C464 304 396 374 322 382V394H198V382C124 374 56 304 52 210Z", "text"),
+    box(44, 200, 432, 20, "accent", 10),
+    path("M76 262C130 292 390 292 444 262L436 288C388 314 132 314 84 288Z", "accent"),
+    line("M96 322C150 346 370 346 424 322", "pop", 5),
   ]);
 }
 
 export function burger(): Art {
+  // The lower edge of the lettuce, from right to left.
+  const curls = Array.from({ length: 9 }, (_, i) => {
+    const x = 424 - i * 41;
+    return `Q${n(x - 20.5)} ${i % 2 ? 224 : 214} ${n(x - 41)} ${i % 2 ? 196 : 202}`;
+  }).join("");
   return art("Burger", 480, 400, [
-    { oval: [240, 372, 190, 18], fill: "text", opacity: 0.14 },
-    path("M70 150C70 78 150 40 240 40S410 78 410 150Z", "pop"),
-    ...[
-      [150, 96],
-      [206, 70],
-      [268, 92],
-      [318, 74],
-      [352, 116],
-      [120, 126],
-    ].map(([x, y]) => ({
-      oval: [x!, y!, 9, 5] as [number, number, number, number],
-      fill: "bg" as const,
-    })),
-    path(
-      "M62 166L418 166L404 190C370 210 350 176 314 192C280 208 262 178 228 192C196 206 176 178 142 192C110 206 92 184 76 190Z",
-      "accent",
+    { oval: [240, 374, 180, 16], fill: "text", opacity: 0.14 },
+    line("M240 46V4", "text", 5),
+    path("M242 4L296 16L242 30Z", "accent"),
+    path("M68 152C66 76 144 40 240 40S414 76 412 152Q412 164 400 164H80Q68 164 68 152Z", "pop"),
+    line("M98 124C108 94 136 76 170 68", "bg", 7, 0.55),
+    ...(
+      [
+        [196, 78, -20],
+        [254, 66, 10],
+        [306, 90, 28],
+        [354, 116, 40],
+        [232, 108, -8],
+        [288, 130, 14],
+        [164, 120, -30],
+      ] as const
+    ).map(
+      ([x, y, rotate]): Part => ({ oval: [0, 0, 8, 4.5], fill: "surface", at: { x, y, rotate } }),
     ),
-    box(64, 204, 352, 46, "text", 22),
-    path("M72 250L408 250L374 250L340 292L306 250Z", "pop", 0.85),
-    box(58, 260, 364, 24, "accent", 12),
-    path("M70 296L410 296C410 336 384 356 352 356L128 356C96 356 70 336 70 296Z", "pop"),
+    // Tomato, cheese that has begun to run, meat, lettuce.
+    box(66, 218, 348, 50, "text", 24),
+    ...[
+      [120, 240],
+      [176, 250],
+      [232, 236],
+      [290, 250],
+      [346, 240],
+    ].map(([x, y]) => disc(x as number, y as number, 3.4, "bg", 0.35)),
+    path(
+      "M62 212H418L398 220Q386 224 380 238T358 240Q350 222 326 222H262Q246 224 240 250T214 250Q208 224 190 222H128Q112 222 106 234T88 234Q84 222 62 212Z",
+      "pop",
+    ),
+    path(`M66 178H414Q428 186 424 202${curls}Q54 186 66 178Z`, "accent"),
+    line("M112 200V190M176 204V190M240 202V190M304 204V190M368 202V190", "bg", 4, 0.5),
+    box(76, 274, 328, 20, "accent", 10),
+    path("M70 300H410Q414 356 356 360H124Q66 356 70 300Z", "pop"),
+    line("M100 334Q108 346 132 348", "bg", 6, 0.5),
   ]);
 }
 
 export function pizza(): Art {
-  const toppings: [number, number, number][] = [
-    [180, 150, 26],
-    [300, 176, 22],
-    [236, 252, 24],
-    [318, 290, 16],
-    [160, 268, 18],
-    [262, 110, 16],
-  ];
-  return art("Pizza", 440, 440, [
-    disc(220, 220, 208, "pop"),
-    disc(220, 220, 178, "accent"),
-    disc(220, 220, 160, "surface"),
-    ...toppings.map(([x, y, r]) => disc(x, y, r, "accent")),
-    ...toppings.map(([x, y]) => disc(x + 36, y + 22, 9, "text")),
-    line("M220 42L220 398M66 131L374 309M374 131L66 309", "pop", 6),
-  ]);
+  // Eight pieces; one is on its way out.
+  const wedge = (r: number) => {
+    const a = Math.PI / 8;
+    return `M0 0L${n(-Math.sin(a) * r)} ${n(-Math.cos(a) * r)}A${r} ${r} 0 0 1 ${n(Math.sin(a) * r)} ${n(-Math.cos(a) * r)}Z`;
+  };
+  const basil = "M0 14C-12 4 -11 -12 0 -20C11 -12 12 4 0 14Z";
+  const slice = (i: number): Part[] => {
+    const far = i === 1 ? 34 : 4;
+    const mid = (i * 45 * Math.PI) / 180;
+    const x = 215 + Math.sin(mid) * far;
+    const y = 235 - Math.cos(mid) * far;
+    const on = (px: number, py: number): { x: number; y: number } => ({
+      x: n(x + px * Math.cos(mid) - py * Math.sin(mid)),
+      y: n(y + px * Math.sin(mid) + py * Math.cos(mid)),
+    });
+    const round = (px: number, py: number, r: number): Part[] => {
+      const c = on(px, py);
+      return [
+        disc(c.x, c.y, r, "accent"),
+        disc(n(c.x - r * 0.3), n(c.y - r * 0.3), n(r * 0.22), "bg", 0.5),
+      ];
+    };
+    const green = (px: number, py: number, turn: number): Part => ({
+      d: basil,
+      fill: "text",
+      at: { ...on(px, py), rotate: i * 45 + turn },
+    });
+    const olive = (px: number, py: number): Part => {
+      const c = on(px, py);
+      return { oval: [c.x, c.y, 7, 7], stroke: "text", sw: 5 };
+    };
+    return [
+      { d: wedge(196), fill: "pop", at: { x: n(x), y: n(y), rotate: i * 45 } },
+      { d: wedge(172), fill: "accent", at: { x: n(x), y: n(y), rotate: i * 45 } },
+      { d: wedge(163), fill: "surface", at: { x: n(x), y: n(y), rotate: i * 45 } },
+      ...(i % 2
+        ? [...round(-4, -122, 21), green(20, -84, 40), olive(-6, -60)]
+        : [...round(22, -132, 17), ...round(-10, -78, 15), green(-26, -130, -30), olive(4, -108)]),
+    ];
+  };
+  return art("Pizza", 440, 440, Array.from({ length: 8 }, (_, i) => slice(i)).flat());
 }
 
 export function produce(): Art {
@@ -460,20 +552,34 @@ export function produce(): Art {
 }
 
 export function plant(): Art {
+  // One big leaf with its slits, its stem at 0 | 0, growing upwards.
+  const split =
+    "M0 0C-16 -6 -40 -4 -54 -18L-34 -28L-66 -36C-70 -48 -70 -58 -66 -68L-36 -58L-62 -84C-54 -100 -42 -110 -30 -116L-20 -84L-20 -122C-12 -130 -4 -134 6 -136C14 -128 22 -118 28 -108L16 -78L40 -92C48 -80 54 -68 56 -56L26 -48L56 -40C54 -26 46 -12 34 -4L16 -22L20 0Z";
+  const leaf = (x: number, y: number, rotate: number, scale: number, ink: Ink): Part[] =>
+    at([{ d: split, fill: ink }, line("M4 -4C-4 -40 -4 -84 4 -118", "bg", 3, 0.55)], x, y, {
+      rotate,
+      scale,
+    });
   return art("Potted plant", 320, 440, [
-    { oval: [160, 424, 100, 12], fill: "text", opacity: 0.14 },
+    { oval: [160, 420, 96, 12], fill: "text", opacity: 0.14 },
     line(
-      "M160 320C160 240 150 180 110 120M160 320C164 220 196 150 236 108M160 320C158 230 164 130 160 60",
+      "M160 322C158 250 150 190 122 150M160 322C162 240 176 180 206 134M160 322C150 280 124 248 90 238M160 322C172 280 200 254 232 244",
       "text",
       6,
     ),
-    path("M110 120C60 130 30 92 36 54C88 48 118 76 110 120Z", "accent"),
-    path("M236 108C286 120 312 86 308 46C258 40 228 66 236 108Z", "accent"),
-    path("M160 66C126 44 130 10 160 0C190 10 194 44 160 66Z", "pop"),
-    path("M156 214C104 230 66 204 60 166C112 150 150 170 156 214Z", "pop"),
-    path("M164 190C216 204 256 176 262 138C210 124 170 148 164 190Z", "accent", 0.75),
-    path("M90 320L230 320L212 420L108 420Z", "text"),
-    box(78, 306, 164, 30, "muted", 8),
+    ...leaf(232, 244, 50, 0.62, "accent"),
+    ...leaf(90, 238, -52, 0.64, "accent"),
+    ...leaf(206, 134, 20, 0.86, "pop"),
+    ...leaf(122, 150, -20, 0.98, "accent"),
+    path("M84 318H236L222 398Q220 420 198 420H122Q100 420 98 398Z", "text"),
+    path("M88 342L232 342L228 364L92 364Z", "pop"),
+    line(
+      "M95 380L105 370L115 380L125 370L135 380L145 370L155 380L165 370L175 380L185 370L195 380L205 370L215 380L225 372",
+      "bg",
+      4,
+      0.8,
+    ),
+    box(76, 306, 168, 22, "muted", 7),
   ]);
 }
 
@@ -502,42 +608,72 @@ export function chair(): Art {
 }
 
 export function house(): Art {
+  const sash = (x: number, y: number, w: number, h: number): Part[] => [
+    box(x - 15, y - 3, 12, h + 6, "accent", 2),
+    box(x + w + 3, y - 3, 12, h + 6, "accent", 2),
+    box(x, y, w, h, "text", 2),
+    box(x + 4, y + 4, w - 8, h - 8, "pop", 1),
+    line(
+      `M${x + w / 2} ${y + 3}V${y + h - 3}M${x + 3} ${n(y + h * 0.42)}H${x + w - 3}`,
+      "text",
+      3.5,
+    ),
+    box(x - 5, y + h, w + 10, 6, "text", 2),
+  ];
+  const hedge = (x: number, wide: number, high: number): Part => ({
+    d: `M${x} 396V${396 - high + 14}Q${x} ${396 - high} ${x + 14} ${396 - high}H${x + wide - 14}Q${x + wide} ${396 - high} ${x + wide} ${396 - high + 14}V396Z`,
+    fill: "accent",
+  });
   return art("House", 560, 440, [
-    disc(448, 92, 52, "pop"),
-    path("M0 392C120 350 220 372 300 384S480 352 560 376L560 440L0 440Z", "accent", 0.25),
-    box(120, 190, 320, 204, "surface"),
-    path("M88 200L280 56L472 200Z", "accent"),
-    box(360, 84, 34, 80, "text"),
-    box(250, 278, 64, 116, "text", 30),
-    ...[150, 344].flatMap((x) => [
-      box(x, 232, 66, 66, "bg", 6),
-      line(`M${x + 33} 232L${x + 33} 298M${x} 265L${x + 66} 265`, "accent", 5),
-    ]),
-    disc(80, 332, 40, "text"),
-    box(76, 360, 8, 40, "text"),
+    disc(92, 86, 34, "pop"),
+    // The old pear tree behind the house.
+    path("M455 392C458 330 456 290 452 236H466C464 290 468 330 472 392Z", "text"),
+    line("M460 290L494 252M459 268L428 236", "text", 6),
+    ...[
+      [430, 206, 44],
+      [492, 208, 48],
+      [462, 160, 52],
+      [518, 244, 30],
+      [408, 240, 28],
+    ].map(([x, y, r]) => disc(x as number, y as number, r as number, "accent", 1)),
+    ...[
+      [436, 200],
+      [482, 164],
+      [500, 220],
+      [456, 224],
+      [452, 142],
+    ].map(([x, y]) => disc(x as number, y as number, 6, "pop")),
+    // The low wing with the kitchen.
+    box(306, 262, 132, 132, "surface"),
+    path("M292 268L316 206H424L452 268Z", "text"),
+    ...sash(350, 296, 46, 44),
+    // The house.
+    box(288, 74, 30, 116, "text", 2),
+    box(283, 68, 40, 10, "text", 3),
+    line("M303 56C290 42 316 34 304 16", "muted", 5, 0.6),
+    path("M124 394V186L217 88L310 186V394Z", "surface"),
+    path("M100 200L217 72L334 200L318 214L217 104L116 214Z", "accent"),
+    { oval: [217, 158, 13, 13], fill: "text" },
+    { oval: [217, 158, 8, 8], fill: "pop" },
+    ...sash(158, 206, 36, 50),
+    ...sash(240, 206, 36, 50),
+    ...sash(158, 300, 36, 52),
+    // The door under its little roof.
+    box(234, 306, 52, 88, "text", 3),
+    box(241, 313, 38, 81, "accent", 2),
+    box(249, 321, 22, 24, "pop", 2),
+    disc(272, 356, 3, "onAccent"),
+    path("M222 308L260 284L298 308Z", "text"),
+    box(226, 390, 68, 8, "muted", 2),
+    // What grows in front.
+    hedge(36, 116, 34),
+    hedge(330, 168, 26),
+    path("M0 394H560V440H0Z", "accent", 0.28),
+    path("M236 398H284L322 440H190Z", "bg"),
+    line("M66 396V348", "text", 5),
+    path("M46 352V336Q46 324 58 324H80Q88 324 88 336V352Z", "pop"),
+    line("M80 330V316H88", "text", 4),
   ]);
-}
-
-export function skyline(w = 900, h = 300, seed = 5): Art {
-  const rand = random(seed);
-  const parts: Part[] = [];
-  let x = 0;
-  let i = 0;
-  while (x < w) {
-    const bw = Math.min(w - x, 46 + Math.floor(rand() * 60));
-    const bh = Math.floor(h * (0.28 + rand() * 0.66));
-    parts.push(
-      box(x, h - bh, bw - 4, bh, i % 3 === 0 ? "accent" : "text", 4, i % 3 === 2 ? 0.7 : 1),
-    );
-    for (let y = h - bh + 14; y < h - 20; y += 30) {
-      for (let wx = x + 10; wx < x + bw - 18; wx += 20) {
-        if (rand() > 0.55) parts.push(box(wx, y, 8, 12, i % 3 === 0 ? "onAccent" : "bg", 1, 0.8));
-      }
-    }
-    x += bw;
-    i++;
-  }
-  return art("City skyline", w, h, parts);
 }
 
 /** A head-and-shoulders portrait made of flat shapes. `variant` picks hair and clothing. */
@@ -607,8 +743,8 @@ export function payCard(): Art {
     ),
     box(28, 168, 96, 8, "onAccent", 4, 0.75),
     box(154, 168, 44, 8, "onAccent", 4, 0.75),
-    disc(286, 174, 17, "onAccent", 0.85),
-    disc(308, 174, 17, "onAccent", 0.45),
+    path("M283 186C283 170 294 160 312 158C312 176 302 187 283 186Z", "onAccent", 0.9),
+    line("M283 187L300 170", "accent", 2),
   ]);
 }
 
@@ -805,3 +941,6 @@ export const poly = (
   ink: Ink,
   opacity?: number,
 ): Art => art(name, w, h, [path(d, ink, opacity)]);
+
+// The larger scenes have a file of their own; whoever looks for a drawing finds them here too.
+export { avenue, mountains, quay, quay as skyline, tableByWindow } from "./scenery.ts";

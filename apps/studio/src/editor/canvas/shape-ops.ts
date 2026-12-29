@@ -1,5 +1,11 @@
 /** Changing the artwork of one element, without touching copies that share it. */
-import { createId, type Operation, type RuneDocument, type VectorAsset } from "@rune/document";
+import {
+  createId,
+  followersOf,
+  type Operation,
+  type RuneDocument,
+  type VectorAsset,
+} from "@rune/document";
 import type { EditorStore } from "../../store/editor-store.ts";
 import { run } from "../commands.ts";
 import { type LiveShape, readShape, reshape } from "./live-shape.ts";
@@ -19,9 +25,11 @@ export const shapeOf = (doc: RuneDocument, nodeId: string): LiveShape | null => 
 
 /** Stores `asset` for this element: in place when it is the only user, else as its own copy. */
 export function assetOps(doc: RuneDocument, nodeId: string, asset: VectorAsset): Operation[] {
+  // The same element in other sizes changes along, so it does not count.
+  const along = followersOf(doc, nodeId, "props.assetId");
   let users = 0;
   for (const node of Object.values(doc.nodes)) {
-    if (JSON.stringify(node.props).includes(asset.id)) users++;
+    if (!along.includes(node.id) && JSON.stringify(node.props).includes(asset.id)) users++;
   }
   if (users <= 1) return [{ type: "asset.replace", params: { asset } }];
   const id = createId("a");

@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./gpu": "./src/gpu/compositor.ts",
     "./psd": "./src/psd.ts",
+    "./file-colour": "./src/file-colour.ts",
     "./settings": "./src/settings.ts"
   },
   "scripts": {

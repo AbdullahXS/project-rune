@@ -270,6 +270,66 @@ test("motion blur is as wide as the movement during the shutter", async () => {
   expect(sharp?.[0]).toBeLessThan(0.01);
 });
 
+test("motion blur of an adjustment: its moving mask is as soft as the movement", async () => {
+  const invert = (extra: object) =>
+    layer(
+      "adjustment",
+      {},
+      {
+        position: keys<[number, number]>([0, [100, 100]], [1, [3100, 100]]),
+        effects: [effect("levels", { outBlack: 1, outWhite: 0 })],
+        masks: [mask(box(-30, -30, 60, 60))],
+        ...extra,
+      },
+    );
+  const of = (extra: object) =>
+    line(
+      document(
+        composition([invert(extra)], {
+          width: 600,
+          motionBlur: { enabled: true, shutter: 180, samples: 128 },
+        }),
+      ),
+      { row: 100, channel: 0 },
+      2 / 30,
+    );
+  // The same movement as the square above, seen as black turned white.
+  const row = await of({ motionBlur: true });
+  const lit = row.flatMap((value, x) => (value > 0.02 ? [x] : []));
+  expect((lit.at(-1) ?? 0) - (lit[0] ?? 0)).toBeGreaterThan(104);
+  expect((lit.at(-1) ?? 0) - (lit[0] ?? 0)).toBeLessThan(113);
+  expect(row[300]).toBeGreaterThan(0.99);
+  expect(row[270]).toBeGreaterThan(0.68);
+  expect(row[270]).toBeLessThan(0.79);
+  const sharp = await of({});
+  expect(sharp[266]).toBeLessThan(0.01);
+  expect(sharp[274]).toBeGreaterThan(0.99);
+});
+
+test("glass that shapes another layer shows what lies below that layer", async () => {
+  const pane = shape([200, 200], "#000000", {
+    position: [160, 100],
+    effects: [effect("glass", { blur: 0, refraction: 0, rim: 0, tintAmount: 0 })],
+  });
+  const doc = document(
+    composition([
+      shape([160, 200], "#ffffff", { position: [80, 100] }),
+      pane,
+      shape([320, 200], "#ff0000", {
+        position: [160, 100],
+        matte: { layerId: pane.id, mode: "luma" },
+      }),
+    ]),
+  );
+  const [light, dark] = await probe(doc, [
+    [120, 60],
+    [200, 60],
+  ]);
+  // White below lets the red through, black does not.
+  close(light, [1, 0, 0, 1], 0.03);
+  close(dark, [0, 0, 0, 1], 0.03);
+});
+
 test("nested compositions, adjustment layers, parenting by matrix and pictures", async () => {
   const inner = composition([shape([40, 40], "#ff0000", { position: [20, 20] })], {
     id: "k_inner000",

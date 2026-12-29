@@ -1,7 +1,8 @@
-import { expect, test } from "./fixtures.ts";
+import { BUILT, expect, NEEDS_SOURCES, test } from "./fixtures.ts";
 import { canvas, createProject, insertSection, PATTERNS, undo } from "./helpers.ts";
 
 test("a crashing inspector section leaves the canvas, undo and saving usable", async ({ page }) => {
+  test.skip(BUILT, NEEDS_SOURCES);
   await createProject(page, "Crash");
   await insertSection(page, PATTERNS.hero);
   await page.evaluate(async () => {

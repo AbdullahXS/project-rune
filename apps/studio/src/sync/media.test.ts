@@ -75,3 +75,27 @@ describe("footage and sound in the cloud", () => {
     expect((await sync.push("r1", doc)).ok).toBe(false);
   });
 });
+
+describe("the proof of a licence in the cloud", () => {
+  it("points at the server's copy, and stays here when the server refuses it", async () => {
+    const { sync, ledger, doc, small } = await setup();
+    const sha256 = "e".repeat(64);
+    const proof = {
+      name: "letter.pdf",
+      key: `local/${sha256}`,
+      mime: "application/pdf" as const,
+      bytes: 9,
+      sha256,
+    };
+    const asset = { ...small, credit: { license: "Bought", proof } };
+    const own: RuneDocument = { ...doc, assets: { [asset.id]: asset } };
+    expect(sync.rewrite("r1", own)).toBe(own);
+    const server = { sha256: "f".repeat(64), mime: "application/pdf", bytes: 8 };
+    ledger.record("r1", sha256, { ...server, width: 1, height: 1 });
+    expect(sync.rewrite("r1", own).assets[asset.id]?.credit).toEqual({
+      license: "Bought",
+      proof: { ...proof, ...server, key: `local/${server.sha256}` },
+    });
+    expect(own.assets[asset.id]?.credit?.proof?.sha256).toBe(sha256);
+  });
+});

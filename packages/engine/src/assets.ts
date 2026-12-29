@@ -88,7 +88,7 @@ function artEntries(): IndexEntry[] {
   };
   const out: IndexEntry[] = [];
   for (const [id, make] of Object.entries(drawings)) {
-    if (typeof make !== "function" || id === "artAsset" || id === "arc") continue;
+    if (typeof make !== "function" || ["artAsset", "arc", "at"].includes(id)) continue;
     const art = (make as (...args: unknown[]) => drawings.Art)(...(samples[id] ?? []));
     if (!art?.parts) continue;
     const inks = [

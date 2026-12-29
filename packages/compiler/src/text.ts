@@ -17,6 +17,7 @@ import {
 import { type ElementNode, element, firstStrong } from "@rune/graphics";
 import { madeOf } from "./editorial/made.ts";
 import type { SetLine } from "./editorial/paragraph.ts";
+import { axisSettings, weightOf } from "./font-axes.ts";
 
 interface Values {
   color(value: unknown): string | null;
@@ -265,6 +266,11 @@ export function textDecls(props: StyleProps, color: Values["color"]): string[] {
   if (line) out.push(`text-decoration-color:${line}`);
   if (props.fontFeatures) {
     out.push(`font-feature-settings:${featureSettings(props.fontFeatures) ?? "normal"}`);
+  }
+  if (props.fontAxes) {
+    const weight = weightOf(props);
+    if (weight !== props.fontWeight) out.push(`font-weight:${weight}`);
+    out.push(`font-variation-settings:${axisSettings(props.fontAxes) ?? "normal"}`);
   }
   if (finite(props.paragraphSpacing)) out.push(`--line-gap:${props.paragraphSpacing}em`);
   if (finite(props.textColumns)) {

@@ -52,6 +52,10 @@ export function CropFrame({
       onPointerUp={() => {
         drag.current = null;
       }}
+      onPointerCancel={() => {
+        if (drag.current) onChange(drag.current.from);
+        drag.current = null;
+      }}
     >
       <img
         src={url}

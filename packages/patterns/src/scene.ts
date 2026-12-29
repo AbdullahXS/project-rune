@@ -7,9 +7,11 @@ import {
   createDocument,
   createId,
   type IdFactory,
+  type ImageAsset,
   type InstanceOverride,
   type NodeSpec,
   type Operation,
+  type Overlay,
   type RuneDocument,
   type StyleProps,
   type VectorAsset,
@@ -17,6 +19,7 @@ import {
 import { iconAsset } from "@rune/graphics";
 import { contrastRatio } from "@rune/presets";
 import { type Art, artAsset, type Ink } from "./art.ts";
+import { type PictureKey, pictureAsset } from "./picture-asset.ts";
 import { buildDNA, nearestWeight, type Theme } from "./theme.ts";
 
 export const token = (ink: Ink) => ({ token: `color.${ink}` });
@@ -74,6 +77,10 @@ export interface PagePlan {
   width: number;
   height: number;
   position?: { x: number; y: number } | undefined;
+  /** Given where something leads to it before the document is there. */
+  id?: string | undefined;
+  /** Opens over the other pages. */
+  overlay?: Overlay | undefined;
   /** Sections of the page, usually one. */
   sections: NodeSpec[];
 }
@@ -89,7 +96,7 @@ export const padding = (y: number, x = y): StyleProps => ({
 export class Scene {
   readonly ids: IdFactory;
   readonly theme: Theme;
-  private assets = new Map<string, VectorAsset>();
+  private assets = new Map<string, VectorAsset | ImageAsset>();
   private components = new Map<string, ComponentDef>();
 
   constructor(theme: Theme, ids: IdFactory = createId) {
@@ -114,7 +121,7 @@ export class Scene {
 
   // ── assets ──────────────────────────────────────────────────────────────────
 
-  private asset(key: string, make: () => VectorAsset): string {
+  private asset(key: string, make: () => VectorAsset | ImageAsset): string {
     let found = this.assets.get(key);
     if (!found) {
       found = make();
@@ -131,6 +138,11 @@ export class Scene {
 
   artId(art: Art): string {
     return this.asset(`art:${JSON.stringify(art)}`, () => artAsset(art, this.ids));
+  }
+
+  /** A photograph or plate that comes with Rune (`pictures.ts`). */
+  pictureId(key: PictureKey): string {
+    return this.asset(`picture:${key}`, () => pictureAsset(key, this.ids));
   }
 
   // ── nodes ───────────────────────────────────────────────────────────────────
@@ -351,7 +363,13 @@ export class Scene {
   // ── assembly ────────────────────────────────────────────────────────────────
 
   document(
-    meta: { name: string; kind: "ui" | "graphic"; now?: string | undefined },
+    meta: {
+      name: string;
+      kind: "ui" | "graphic";
+      now?: string | undefined;
+      /** The screen it is played on. */
+      device?: { width: number; height: number } | undefined;
+    },
     pages: readonly PagePlan[],
   ): RuneDocument {
     const base = createDocument({
@@ -365,6 +383,9 @@ export class Scene {
     for (const asset of this.assets.values()) {
       ops.push({ type: "asset.add", params: { asset } });
     }
+    if (meta.device) {
+      ops.push({ type: "settings.update", params: { prototype: { device: meta.device } } });
+    }
     const roots: string[] = [];
     pages.forEach((plan, i) => {
       const artboard = { width: plan.width, height: plan.height };
@@ -377,7 +398,7 @@ export class Scene {
           params: { pageId, name: plan.name, slug: plan.slug, artboard, ...position },
         });
       } else {
-        const pageId = this.ids("p");
+        const pageId = plan.id ?? this.ids("p");
         const rootId = this.ids("n");
         roots.push(rootId);
         ops.push({
@@ -405,6 +426,11 @@ export class Scene {
         );
       }
       ops.push({ type: "node.delete", params: { nodeId: scratch } });
+    }
+
+    // Overlays first: what opens one is only valid once it is there.
+    for (const { id: pageId, overlay } of pages) {
+      if (pageId && overlay) ops.push({ type: "page.setOverlay", params: { pageId, overlay } });
     }
 
     pages.forEach((plan, i) => {

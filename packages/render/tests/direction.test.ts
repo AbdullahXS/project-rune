@@ -128,4 +128,14 @@ describe("3D letters in two directions", () => {
     expect(x[2]).toBeGreaterThan(x[4]!);
     expect(x[4]).toBeGreaterThan(x[3]!);
   });
+
+  it("turn their brackets round, as flat text does", () => {
+    const shapes = (text: string) =>
+      letter(text, facesFor([file("hebrew"), file("latin")], 400, false), false)
+        .units.sort((a, b) => a.x - b.x)
+        .map((u) => String.fromCodePoint(...(u.glyphs[0]?.glyph.codePoints ?? [])));
+    expect(shapes("(אבג)")).toEqual(["(", "ג", "ב", "א", ")"]);
+    expect(shapes("«אב»")).toEqual(["«", "ב", "א", "»"]);
+    expect(shapes("(ab)")).toEqual(["(", "a", "b", ")"]);
+  });
 });

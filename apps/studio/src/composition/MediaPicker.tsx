@@ -1,74 +1,52 @@
-import { createLayer, type Layer, type MediaAsset } from "@rune/document";
-import { snapToFrame } from "@rune/motion";
-import { useEffect, useRef, useState } from "react";
+/** Footage, sound and pictures of the project for a film, and new ones from a file. */
+import type { Asset } from "@rune/document";
+import { Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AssetPicture } from "../assets/AssetPicture.tsx";
+import { placeInFilm } from "../assets/film-place.ts";
+import { lengthText, sizeText } from "../assets/kinds.ts";
+import { useMissing } from "../assets/missing.ts";
+import { thumbFromFile } from "../assets/thumbs.ts";
+import { WindowGrid } from "../assets/WindowGrid.tsx";
+import { tokenColour } from "../create/svg.ts";
+import { removeAssets } from "../editor/assets/asset-commands.ts";
+import { fits, type Item, panelItems } from "../editor/assets/panel-list.ts";
+import { FindField } from "../editor/panels/FindField.tsx";
 import { reportError } from "../engine/errors.ts";
+import { IMAGE_ACCEPT, importImage } from "../features/assets/import.ts";
 import { importMedia, MEDIA_ACCEPT } from "../features/assets/media-import.ts";
-import { Button, Dialog } from "../ui/primitives.tsx";
+import { Button, Dialog, IconButton } from "../ui/primitives.tsx";
 import { useEditor, useSession } from "./context.tsx";
-import { nextName } from "./edits.ts";
-import type { Session } from "./session.ts";
-import { timecode } from "./timeline-math.ts";
 
-type Playable = Extract<MediaAsset, { kind: "video" | "audio" }>;
+export type MediaKind = "video" | "audio" | "image";
 
-/** A layer from the playhead on, as long as the file. Adds the file too when it is new. */
-export function addMediaLayer(session: Session, asset: Playable, isNew = false): string | null {
-  const comp = session.comp();
-  const view = session.view.getState();
-  const start = snapToFrame(Math.min(view.time, comp.duration - 1 / comp.fps), comp.fps);
-  // At least a frame, and never past the last whole frame of the file.
-  const length = Math.max(1, Math.floor(asset.storage.duration * comp.fps + 1e-3)) / comp.fps;
-  const span = { start, end: snapToFrame(start + length, comp.fps) };
-  const name = nextName(comp, asset.name.slice(0, 120));
-  let layer: Layer;
-  if (asset.kind === "video") {
-    const { width, height } = asset.storage;
-    const k = Math.min(1, comp.width / width, comp.height / height);
-    layer = createLayer(comp, "video", {
-      ...span,
-      name,
-      props: { assetId: asset.id } as never,
-      transform: { scale: { v: [k, k] } },
-    }) as Layer;
-  } else {
-    layer = createLayer(comp, "audio", {
-      ...span,
-      name,
-      props: { assetId: asset.id } as never,
-    }) as Layer;
-  }
-  const above = view.layers.at(-1);
-  // Sound has no place in the picture: it goes below everything.
-  const index =
-    asset.kind === "audio"
-      ? 0
-      : above
-        ? comp.layerOrder.indexOf(above) + 1
-        : comp.layerOrder.length;
-  const error = session.run(
-    [
-      ...(isNew ? [{ type: "asset.add", params: { asset } }] : []),
-      { type: "layer.add", params: { compositionId: comp.id, layers: [layer], index } },
-    ],
-    `Add ${layer.name}`,
-  );
-  if (!error) view.selectLayers([layer.id]);
-  return error;
-}
+const WORDS = {
+  video: { title: "Footage", file: "Footage file" },
+  audio: { title: "Sound", file: "Sound file" },
+  image: { title: "Picture", file: "Picture file" },
+} as const;
+const SIZES = { tile: 132, ratio: 0.6, foot: 42, gap: 12, line: 44, heading: 0 };
 
-export function MediaPicker({ kind, onClose }: { kind: "video" | "audio"; onClose: () => void }) {
+export function MediaPicker({ kind, onClose }: { kind: MediaKind; onClose: () => void }) {
   const session = useSession();
-  const assets = useEditor((s) => s.doc.assets);
+  const doc = useEditor((s) => s.doc);
+  const [query, setQuery] = useState("");
+  const { missing } = useMissing(doc.assets);
+  const resolve = useMemo(() => tokenColour(doc), [doc]);
   const [problem, setProblem] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const control = useRef<AbortController | null>(null);
   useEffect(() => () => control.current?.abort(), []);
   const busy = progress !== null;
-  const known = Object.values(assets).filter((a): a is Playable => a.kind === kind);
+  const all = useMemo(
+    () => panelItems(doc, { missing, today: "" }).filter((i) => i.asset.kind === kind),
+    [doc, missing, kind],
+  );
+  const shown = all.filter((i) => fits(i.asset, i.shelf, query)).reverse();
 
-  const add = (asset: Playable, isNew = false) => {
-    const error = addMediaLayer(session, asset, isNew);
+  const add = async (asset: Asset) => {
+    const error = await placeInFilm(session, asset);
     if (error) setProblem(error);
     else onClose();
   };
@@ -80,14 +58,17 @@ export function MediaPicker({ kind, onClose }: { kind: "video" | "audio"; onClos
     setProblem(null);
     setProgress(0);
     try {
-      const result = await importMedia(chosen, {
-        signal: controller.signal,
-        onProgress: (done, total) => setProgress(done / total),
-      });
+      const result = await (kind === "image"
+        ? importImage(chosen)
+        : importMedia(chosen, {
+            signal: controller.signal,
+            onProgress: (done, total) => setProgress(done / total),
+          }));
       if (controller.signal.aborted) return;
       if (!result.ok) return setProblem(result.message);
       // A film picked as sound is welcome: only what it is decides the layer.
-      add(result.asset as Playable, true);
+      thumbFromFile(result.asset, chosen);
+      await add({ ...result.asset, addedAt: new Date().toISOString() });
     } catch (error) {
       if (!controller.signal.aborted) setProblem(reportError(error, "import media").message);
     } finally {
@@ -95,30 +76,73 @@ export function MediaPicker({ kind, onClose }: { kind: "video" | "audio"; onClos
     }
   };
 
+  const tile = (item: Item, cell: { tabIndex: 0 | -1; "data-cell": number }) => {
+    const { asset, bytes, uses, troubles } = item;
+    return (
+      <div className="as-item" data-lines={kind === "audio" || undefined}>
+        <button
+          type="button"
+          className="asset-thumb"
+          data-kind={kind}
+          aria-label={`Add ${asset.name}`}
+          disabled={busy}
+          {...cell}
+          onClick={() => void add(asset)}
+        >
+          <AssetPicture asset={asset} resolve={resolve} missing={troubles.has("missing")} />
+        </button>
+        <div className="asset-meta">
+          <span className="as-words">
+            <span title={asset.name}>{asset.name}</span>
+            <small>
+              {[
+                troubles.has("missing") ? "Missing" : null,
+                "storage" in asset && "duration" in asset.storage
+                  ? lengthText(asset.storage.duration)
+                  : null,
+                sizeText(bytes),
+                uses > 0 ? `${uses}×` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          </span>
+          {troubles.has("unused") ? (
+            <IconButton
+              icon={Trash2}
+              label={`Remove ${asset.name}`}
+              excludeFromTabOrder={cell.tabIndex === -1}
+              onPress={() => {
+                if (!removeAssets(session.editor, [asset.id]).length) setProblem("It is in use.");
+              }}
+            />
+          ) : null}
+        </div>
+      </div>
+    );
+  };
   return (
-    <Dialog
-      title={kind === "video" ? "Footage" : "Sound"}
-      isOpen
-      onOpenChange={(open) => !open && onClose()}
-    >
-      {known.length ? (
-        <ul className="page-list">
-          {known.map((asset) => (
-            <li key={asset.id}>
-              <button
-                type="button"
-                className="list-item"
-                disabled={busy}
-                onClick={() => add(asset)}
-              >
-                <span>{asset.name}</span>
-                <span className="comp-length">{timecode(asset.storage.duration, 30)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+    <Dialog title={WORDS[kind].title} isOpen wide onOpenChange={(open) => !open && onClose()}>
+      {all.length > 0 ? (
+        <FindField
+          label={`Search ${WORDS[kind].title.toLowerCase()}`}
+          value={query}
+          onChange={setQuery}
+        />
+      ) : null}
+      {shown.length ? (
+        <div className="mp-list">
+          <WindowGrid
+            groups={[{ id: kind, items: shown, ...(kind === "audio" && { lines: true }) }]}
+            sizes={SIZES}
+            label={WORDS[kind].title}
+            keyOf={(i) => i.asset.id}
+          >
+            {tile}
+          </WindowGrid>
+        </div>
       ) : (
-        <p>None yet</p>
+        <p>{all.length ? "Nothing found" : "None yet"}</p>
       )}
       {busy ? (
         <div className="comp-progress">
@@ -136,8 +160,8 @@ export function MediaPicker({ kind, onClose }: { kind: "video" | "audio"; onClos
           ref={file}
           type="file"
           hidden
-          aria-label={kind === "video" ? "Footage file" : "Sound file"}
-          accept={MEDIA_ACCEPT.join(",")}
+          aria-label={WORDS[kind].file}
+          accept={(kind === "image" ? IMAGE_ACCEPT : MEDIA_ACCEPT).join(",")}
           onChange={(e) => {
             void onFile(e.target.files?.[0]);
             e.target.value = "";

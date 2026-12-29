@@ -5,13 +5,14 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import ValidationError
 
 from app.api.deps import CurrentUser, SessionDep, SettingsDep, StorageDep, default_rate_limit
-from app.api.files import file_response, multipart_schema, read_upload
+from app.api.files import file_response, multipart_schema, read_upload, stream_attachment
 from app.core.errors import AppError
 from app.models import Blob, Resource
 from app.repositories.resources import Filters
 from app.schemas.resource import (
     DuplicateGroup,
     ResourceCreated,
+    ResourceFromUpload,
     ResourceKind,
     ResourceMeta,
     ResourceOut,
@@ -20,7 +21,7 @@ from app.schemas.resource import (
     SignedUrl,
     UsageOut,
 )
-from app.services import resource_service
+from app.services import resource_service, upload_service
 from app.services.media import INLINE_MIMES
 
 router = APIRouter(
@@ -32,7 +33,7 @@ router = APIRouter(
 
 def _fields(row: Resource, blob: Blob) -> dict:
     own = ("id", "workspace_id", "folder_id", "name", "kind", "tags", "description")
-    own += ("license", "source_url", "owner_id", "created_at", "updated_at")
+    own += ("license", "source_url", "owner_id", "created_at", "updated_at", "seconds")
     return {
         **{name: getattr(row, name) for name in own},
         "sha256": blob.sha256,
@@ -40,7 +41,7 @@ def _fields(row: Resource, blob: Blob) -> dict:
         "bytes": blob.bytes,
         "width": blob.width,
         "height": blob.height,
-        "has_thumbnail": blob.thumb_key is not None,
+        "has_thumbnail": blob.thumb_key is not None or row.preview_blob_id is not None,
     }
 
 
@@ -108,9 +109,47 @@ async def create_resource(
     values = meta.model_dump()
     values["name"] = (meta.name.strip() or filename.strip() or "Untitled")[:200]
     row, blob, twins = await resource_service.create_resource(
-        session, storage, user.id, org_id, data, **values
+        session, storage, user.id, org_id, data, filename=filename, **values
     )
     return ResourceCreated(**_fields(row, blob), duplicate_of=twins)
+
+
+@router.post("/from-upload", status_code=201)
+async def create_from_upload(
+    org_id: uuid.UUID,
+    body: ResourceFromUpload,
+    user: CurrentUser,
+    session: SessionDep,
+    settings: SettingsDep,
+    storage: StorageDep,
+) -> ResourceCreated:
+    """For a file that arrived in pieces (`/uploads`)."""
+    values = body.model_dump(exclude={"upload_id"})
+    async with upload_service.whole(
+        session, storage, settings, user.id, org_id, body.upload_id
+    ) as found:
+        values["name"] = (body.name.strip() or found.name)[:200]
+        row, blob, twins = await resource_service.create_resource(
+            session, storage, user.id, org_id, found.file, **values
+        )
+        out = ResourceCreated(**_fields(row, blob), duplicate_of=twins)
+    return out
+
+
+@router.put("/{resource_id}/preview", openapi_extra=multipart_schema())
+async def set_preview(
+    org_id: uuid.UUID,
+    resource_id: uuid.UUID,
+    request: Request,
+    user: CurrentUser,
+    session: SessionDep,
+    settings: SettingsDep,
+    storage: StorageDep,
+) -> ResourceOut:
+    """A picture of what only the Studio can draw: a film, a sound, a model, a template."""
+    data, _, _ = await read_upload(request, settings)
+    pair = await resource_service.set_preview(session, storage, user.id, org_id, resource_id, data)
+    return (await _outs(session, user.id, org_id, [pair]))[0]
 
 
 @router.get("/duplicates")
@@ -163,7 +202,7 @@ async def download_resource(
     storage: StorageDep,
 ) -> Response:
     row, blob = await resource_service.get_resource(session, user.id, org_id, resource_id)
-    return file_response(await storage.get(blob.storage_key), blob.mime, row.name, attachment=True)
+    return stream_attachment(storage.stream(blob.storage_key), blob.mime, row.name, blob.bytes)
 
 
 @router.get("/{resource_id}/thumbnail", response_class=Response)
@@ -174,10 +213,8 @@ async def resource_thumbnail(
     session: SessionDep,
     storage: StorageDep,
 ) -> Response:
-    _, blob = await resource_service.get_resource(session, user.id, org_id, resource_id)
-    if blob.thumb_key is None:
-        raise AppError(404, "not_found", "No thumbnail for this file type")
-    return file_response(await storage.get(blob.thumb_key), "image/webp", "thumbnail.webp")
+    data, mime = await resource_service.thumbnail(session, storage, user.id, org_id, resource_id)
+    return file_response(data, mime, "thumbnail")
 
 
 @router.get("/{resource_id}/download-url")

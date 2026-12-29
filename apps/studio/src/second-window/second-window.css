@@ -8,7 +8,7 @@ body:has(> .aside-window) {
 .editor.aside-window {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100dvh;
   background: var(--bg-canvas);
 }
 .aside-bar {
@@ -103,7 +103,7 @@ body:has(> .aside-window) {
 }
 .editor .workspace.aside-slot.aside-timeline {
   grid-area: timeline;
-  height: 40vh;
+  height: 40dvh;
 }
 .aside-panels:has(> .aside-layers:empty):has(> .aside-preview:empty):has(> .aside-inspector:empty) {
   grid-template-rows: 0 minmax(0, 1fr);

@@ -4,6 +4,7 @@ import {
   createDocument,
   createEffect,
   createLayer,
+  type IdFactory,
   type Layer,
   type MediaAsset,
   type Operation,
@@ -49,13 +50,20 @@ export const UNDERTOW_FILES = {
   tick: { id: "a_tick000000", kind: "audio", name: "Tick", duration: 0.25 },
 } as const;
 type File = keyof typeof UNDERTOW_FILES;
+export type UndertowFile = File;
 
 const FOAM = "#e9f1f2";
 const ABYSS = "#03080b";
 const EMBER = "#ff7a4d";
 
-export function undertowFilm(): { doc: RuneDocument; id: string } {
-  const ids = sequentialIds("tow");
+export function undertowFilm(
+  ids: IdFactory = sequentialIds("tow"),
+  /** The files as they were stored; tests go without. */
+  made?: Record<File, { sha256: string; bytes: number; file: string }>,
+): {
+  doc: RuneDocument;
+  id: string;
+} {
   const doc = createDocument({ name: "Undertow", ids, now: "2026-01-01T00:00:00.000Z" });
   const comp = createComposition({
     ids,
@@ -607,15 +615,21 @@ export function undertowFilm(): { doc: RuneDocument; id: string } {
     }),
   );
 
-  const files: Operation[] = Object.values(UNDERTOW_FILES).map((file, i) => {
-    const sha256 = (i + 1).toString(16).repeat(64).slice(0, 64);
+  const files: Operation[] = (
+    Object.entries(UNDERTOW_FILES) as [File, (typeof UNDERTOW_FILES)[File]][]
+  ).map(([key, file], i) => {
+    const { sha256, bytes } = made?.[key] ?? {
+      sha256: (i + 1).toString(16).repeat(64).slice(0, 64),
+      bytes: 1,
+    };
     const { id, kind, name, duration } = file;
-    const shared = { key: `local/${sha256}`, sha256, bytes: 1, duration };
+    const shared = { key: `local/${sha256}`, sha256, bytes, duration };
     const asset = {
       id,
       kind,
       name,
       origin: "generated",
+      ...(made && { from: { library: "rune-samples", id: made[key].file } }),
       storage:
         kind === "video"
           ? {
@@ -626,7 +640,7 @@ export function undertowFilm(): { doc: RuneDocument; id: string } {
               fps: file.fps,
               hasAudio: false,
             }
-          : { ...shared, mime: "audio/wav" },
+          : { ...shared, mime: made ? "audio/ogg" : "audio/wav" },
     };
     return { type: "asset.add", params: { asset: asset as MediaAsset } } as Operation;
   });

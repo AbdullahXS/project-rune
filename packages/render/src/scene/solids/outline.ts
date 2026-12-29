@@ -1,6 +1,14 @@
 import type { Vec2 } from "@rune/document";
 import { type Cubic, toCubicSubpaths } from "@rune/graphics";
-import { differenceD, EndType, FillRule, inflatePathsD, JoinType, unionD } from "clipper2-ts";
+import {
+  differenceD,
+  EndType,
+  FillRule,
+  inflatePathsD,
+  intersectD,
+  JoinType,
+  unionD,
+} from "clipper2-ts";
 
 /** Closed outlines as points, y up. After `merge`: areas run anticlockwise, holes clockwise. */
 export type Ring = Vec2[];
@@ -84,6 +92,11 @@ export const subtract = (rings: Ring[], other: Ring[]): Ring[] =>
   rings.length && other.length
     ? clean(differenceD(toPaths(rings), toPaths(other), FillRule.NonZero, DECIMALS))
     : rings;
+
+export const intersect = (rings: Ring[], other: Ring[]): Ring[] =>
+  rings.length && other.length
+    ? clean(intersectD(toPaths(rings), toPaths(other), FillRule.NonZero, DECIMALS))
+    : [];
 
 const JOINS = { miter: JoinType.Miter, round: JoinType.Round, bevel: JoinType.Bevel };
 const ENDS = { butt: EndType.Butt, round: EndType.Round, square: EndType.Square };

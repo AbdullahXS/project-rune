@@ -111,6 +111,7 @@ function Open({
   name: string;
   onDone: () => void;
 }) {
+  const store = useEditorStore();
   const ground =
     useEditor((s) => Object.values(s.doc.dna.color).find((c) => c.role === "bg")?.value) ??
     "#ffffff";
@@ -512,6 +513,8 @@ function Open({
           ground={ground}
           name={`${name}, technical drawing`}
           api={hold}
+          undo={() => store.getState().undo()}
+          redo={() => store.getState().redo()}
           onStep={step}
           onSelect={setPicked}
           onLive={(values, why) => live.current?.({ values, why })}

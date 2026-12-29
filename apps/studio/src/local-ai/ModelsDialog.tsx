@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Dialog } from "../ui/primitives.tsx";
 import { localAi, useJob } from "./ai.ts";
 import { Progress } from "./Progress.tsx";
-import { store } from "./shelf.ts";
+import { linkTo, published, type Store, shelf } from "./shelf.ts";
 import "./local-ai.css";
 
 const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
@@ -13,19 +13,38 @@ export function useModels(): ReadonlySet<ModelId> | null {
   const [here, setHere] = useState<ReadonlySet<ModelId> | null>(null);
   useEffect(() => {
     let gone = false;
-    const look = async () => {
-      const found = new Set<ModelId>();
-      for (const m of MODELS) if (await store().has(m)) found.add(m.id);
-      if (!gone) setHere(found);
-    };
-    void look();
-    const off = store().onChange(() => void look());
+    let off = () => {};
+    void shelf().then((store) => {
+      if (gone) return;
+      const look = async () => {
+        const found = new Set<ModelId>();
+        for (const m of MODELS) if (await store.has(m)) found.add(m.id);
+        if (!gone) setHere(found);
+      };
+      off = store.onChange(() => void look());
+      void look();
+    });
     return () => {
       gone = true;
       off();
     };
   }, []);
   return here;
+}
+
+/** How a person gets a model here: Rune downloads it, or they do. */
+function useOffer() {
+  const [offer, setOffer] = useState<{ store: Store; published: boolean } | null>(null);
+  useEffect(() => {
+    let gone = false;
+    void Promise.all([shelf(), published()]).then(([store, isPublished]) => {
+      if (!gone) setOffer({ store, published: isPublished });
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  return offer;
 }
 
 export function ModelsDialog({
@@ -39,11 +58,12 @@ export function ModelsDialog({
   const here = useModels();
   const input = useRef<HTMLInputElement>(null);
   const { step, working, cancel, problem, setProblem } = useJob();
-  const canFetch = store().fetch !== undefined;
+  const offer = useOffer();
+  const canFetch = offer?.store.fetch !== undefined;
   const list = (MODELS as readonly Model[]).filter((m) => !wanted || m.id === wanted);
 
   const add = async (files: Blob[]) => {
-    const result = await step("Checking", () => store().add(files));
+    const result = await step("Checking", async () => (await shelf()).add(files));
     if (!result) return;
     if (result.unknown.length) {
       setProblem(`${result.unknown.join(", ")}: not a model Rune knows, or damaged.`);
@@ -52,14 +72,14 @@ export function ModelsDialog({
   const fetchAll = async (model: Model) => {
     const total = sizeOf(model);
     const done = await step("Downloading", async (signal, tell) => {
-      await store().fetch?.(model, { signal, onProgress: (n) => tell(n / total) });
+      await offer?.store.fetch?.(model, { signal, onProgress: (n) => tell(n / total) });
       return true;
     });
     if (done && wanted) onClose(true);
   };
   const remove = async (model: Model) => {
     localAi.release();
-    await step("Removing", () => store().remove(model));
+    await step("Removing", async () => (await shelf()).remove(model));
   };
 
   return (
@@ -80,8 +100,8 @@ export function ModelsDialog({
                   {m.licence}
                 </a>
               </span>
-              {here && !here.has(m.id as ModelId) && !canFetch ? (
-                <span className="lai-small lai-files">{m.files.map((f) => f.name).join(", ")}</span>
+              {offer && here && !here.has(m.id as ModelId) && !canFetch ? (
+                <ByHand model={m} published={offer.published} />
               ) : null}
             </div>
             {here?.has(m.id as ModelId) ? (
@@ -89,7 +109,11 @@ export function ModelsDialog({
                 Remove
               </Button>
             ) : canFetch ? (
-              <Button aria-label={`Download ${m.name}`} onPress={() => void fetchAll(m)}>
+              <Button
+                isDisabled={working !== null}
+                aria-label={`Download ${m.name}`}
+                onPress={() => void fetchAll(m)}
+              >
                 Download
               </Button>
             ) : null}
@@ -117,15 +141,30 @@ export function ModelsDialog({
         }}
       />
       <div className="dialog-actions">
-        {canFetch ? null : (
-          <Button isDisabled={working !== null} onPress={() => input.current?.click()}>
-            Choose files…
-          </Button>
-        )}
+        <Button isDisabled={working !== null} onPress={() => input.current?.click()}>
+          Choose files…
+        </Button>
         <Button variant="primary" onPress={() => onClose(false)}>
           Done
         </Button>
       </div>
     </Dialog>
+  );
+}
+
+/** The files to download in the browser and then to choose. Any name will do: Rune knows the content. */
+function ByHand({ model, published }: { model: Model; published: boolean }) {
+  const links = model.files.map((file) => ({ file, to: linkTo(file, published) }));
+  if (links.some(({ to }) => to === null)) {
+    return <span className="lai-small">Not available for download yet</span>;
+  }
+  return (
+    <span className="lai-small lai-files">
+      {links.map(({ file, to }) => (
+        <a key={file.name} href={to as string} target="_blank" rel="noopener noreferrer">
+          {file.name} ({mb(file.bytes)})
+        </a>
+      ))}
+    </span>
   );
 }

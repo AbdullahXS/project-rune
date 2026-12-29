@@ -38,26 +38,40 @@ struct Shelf {
 
 const RELEASES: &str = "https://github.com/AbdullahXS/project-rune/releases/download/";
 
-const SHELVES: [Shelf; 1] = [Shelf {
-    name: "packs",
-    address: RELEASES,
-    // Decided when Rune is built, and only for a build under another name (build-check.mjs): nothing
-    // on a person's computer can turn it on.
-    from: match (
-        option_env!("RUNE_APP_ID"),
-        option_env!("RUNE_DOWNLOADS_FROM"),
-    ) {
-        (Some(_), Some(from)) => from,
-        _ => RELEASES,
-    },
-    hops: &[
-        "release-assets.githubusercontent.com",
-        "objects.githubusercontent.com",
-    ],
-    most: 400 * MB,
-}];
+/// Decided when Rune is built, and only for a build under another name (build-check.mjs): nothing on a
+/// person's computer can turn it on.
+const FROM: &str = match (
+    option_env!("RUNE_APP_ID"),
+    option_env!("RUNE_DOWNLOADS_FROM"),
+) {
+    (Some(_), Some(from)) => from,
+    _ => RELEASES,
+};
 
-/// Left free on the disk, so that Windows and the projects can still write.
+const HOPS: &[&str] = &[
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+];
+
+const SHELVES: [Shelf; 2] = [
+    Shelf {
+        name: "packs",
+        address: RELEASES,
+        from: FROM,
+        hops: HOPS,
+        most: 400 * MB,
+    },
+    // The AI models of packages/local-ai/src/models.ts.
+    Shelf {
+        name: "models",
+        address: RELEASES,
+        from: FROM,
+        hops: HOPS,
+        most: 150 * MB,
+    },
+];
+
+/// Left free on the disk, so that the system and the projects can still write.
 const SPARE: u64 = 200 * MB;
 const NOTE_EVERY: u64 = 16 * MB;
 /// Attempts in a row that bring nothing new.
@@ -118,7 +132,7 @@ impl Shelf {
     }
 
     fn client(&'static self) -> Result<Client> {
-        Client::builder()
+        crate::net::client()
             .user_agent("Rune")
             .connect_timeout(Duration::from_secs(20))
             // Between two pieces, not for the whole file.
@@ -365,9 +379,21 @@ fn free_space(path: &Path) -> Option<u64> {
     (done != 0).then_some(free)
 }
 
-#[cfg(not(windows))]
-fn free_space(_path: &Path) -> Option<u64> {
-    None
+#[cfg(unix)]
+fn free_space(path: &Path) -> Option<u64> {
+    use std::{ffi::CString, mem::MaybeUninit, os::unix::ffi::OsStrExt};
+    let folder = CString::new(path.parent()?.as_os_str().as_bytes()).ok()?;
+    let mut found = MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: the path ends in a zero, and `found` is read only when the call says it was filled in.
+    let found = unsafe {
+        if libc::statvfs(folder.as_ptr(), found.as_mut_ptr()) != 0 {
+            return None;
+        }
+        found.assume_init()
+    };
+    // Their sizes differ from one system to another.
+    #[allow(clippy::unnecessary_cast)]
+    Some((found.f_bavail as u64).saturating_mul(found.f_frsize as u64))
 }
 
 fn forget(part: &Path) {
@@ -704,6 +730,45 @@ mod tests {
     }
 
     #[test]
+    fn every_ai_model_has_a_place_on_its_shelf() {
+        let shelf = Shelf::named("models").unwrap();
+        let list = include_str!("../../../../packages/local-ai/src/models.ts");
+        let after = |start: &str| -> Vec<String> {
+            list.lines()
+                .filter_map(|line| line.trim().strip_prefix(start))
+                .map(|rest| rest.trim_matches(|c| c == '"' || c == ',').to_string())
+                .collect()
+        };
+        let files: Vec<_> = after("name: \"")
+            .into_iter()
+            .filter(|name| name.contains('.'))
+            .collect();
+        let sizes = after("bytes: ");
+        assert!(
+            files.len() > 5 && files.len() == sizes.len() - 1,
+            "{files:?}"
+        );
+        for file in files {
+            let address = format!("{RELEASES}models-1/{file}");
+            assert!(shelf.locate(&address).is_ok(), "{file}");
+        }
+        // The first is the type's own line.
+        for size in &sizes[1..] {
+            assert!(size.parse::<u64>().unwrap() <= shelf.most, "{size}");
+        }
+        for sha256 in &after("sha256: \"")[..] {
+            assert!(is_hash(sha256), "{sha256}");
+        }
+        // Each shelf keeps to its own folder.
+        let downloads = Downloads::new("x".into());
+        let key = "a".repeat(64);
+        assert_ne!(
+            downloads.paths("models", &key).unwrap(),
+            downloads.paths("packs", &key).unwrap()
+        );
+    }
+
+    #[test]
     fn a_broken_connection_is_taken_up_where_it_ended() {
         let folder = tempfile::tempdir().unwrap();
         let body = body(3);
@@ -780,6 +845,6 @@ mod tests {
     #[test]
     fn free_space_is_known() {
         let folder = tempfile::tempdir().unwrap();
-        assert!(cfg!(not(windows)) || free_space(&folder.path().join("a")).unwrap() > 0);
+        assert!(free_space(&folder.path().join("a")).unwrap() > 0);
     }
 }

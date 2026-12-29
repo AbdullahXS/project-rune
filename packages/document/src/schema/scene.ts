@@ -332,4 +332,6 @@ export const SceneLayerPropsSchema = z.strictObject({
   height: z.number().int().min(16).max(16384),
   offset: TimeSchema,
   speed: z.number().min(0.01).max(100),
+  /** The second of the scene that is shown, in place of `offset` and `speed`, as for footage. */
+  time: animated(TimeSchema).optional(),
 });

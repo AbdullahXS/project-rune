@@ -1,4 +1,4 @@
-/** New versions of the Windows app. Browsers always have the newest one. */
+/** New versions of the app. Browsers always have the newest one. */
 import { createStore, useStore } from "zustand";
 import { getPlatform, type PlatformAdapter } from "../platform/index.ts";
 
@@ -61,13 +61,14 @@ export function createUpdates(source: () => PlatformAdapter["updates"]) {
         // The choice still holds until the window closes.
       }
     },
-    /** Rune closes when this succeeds, and opens again as the new version. */
+    /** Rune closes when this succeeds and opens again as the new version, or the page of it opens. */
     async install() {
       const updates = source();
       if (!updates || !store.getState().version || busy()) return;
       store.setState({ step: "fetching", percent: 0 });
       try {
         await updates.install((percent) => store.setState({ percent }));
+        if (updates.byHand) store.setState({ step: "found" });
       } catch {
         store.setState({ step: "failed" });
       }

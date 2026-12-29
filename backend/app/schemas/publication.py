@@ -11,6 +11,8 @@ class PublishedVersion(BaseModel):
     created_by: str
     bytes: int
     live: bool
+    # Its pictures may still hold what a crop hides, and where photos were taken.
+    before_repair: bool
 
 
 class PublishedSite(BaseModel):
@@ -59,6 +61,7 @@ class FormMessageOut(BaseModel):
 
 class FormMessages(BaseModel):
     total: int
+    full: bool
     keep_days: int
     messages: list[FormMessageOut]
 

@@ -4,10 +4,19 @@ import { useMemo, useState } from "react";
 import { api } from "../../api/client.ts";
 import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
-import type { Review, ReviewDetail } from "../../api/production.ts";
-import { DesignViewer, type Spot } from "../../share/viewer/DesignViewer.tsx";
-import { type NewComment, Threads, threads } from "../../share/viewer/Threads.tsx";
-import { useSnapshot } from "../../share/viewer/use-snapshot.ts";
+import type { Review, ReviewCreated, ReviewDetail } from "../../api/production.ts";
+import { apiBase } from "../../api/server.ts";
+import { DesignViewer } from "../../share/viewer/DesignViewer.tsx";
+import { FilmReview } from "../../share/viewer/FilmReview.tsx";
+import { openDocument } from "../../share/viewer/page-html.ts";
+import {
+  type NewComment,
+  type Place,
+  placeFields,
+  Threads,
+  threads,
+} from "../../share/viewer/Threads.tsx";
+import { useDesign } from "../../share/viewer/use-design.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { useLive } from "../../sync/presence.ts";
 import { Button, Dialog, MenuItem, TextField } from "../../ui/primitives.tsx";
@@ -38,8 +47,11 @@ import {
   Tools,
 } from "../ui.tsx";
 import { canEdit, isStaff, memberName, REVIEW_STATUS, shortDay } from "../work.ts";
-import { EarlierComments } from "./EarlierComments.tsx";
+import { EarlierComments, projectFile } from "./EarlierComments.tsx";
+import { projectParts } from "./films.ts";
+import { NewRound } from "./NewRound.tsx";
 import StartReview from "./StartReview.tsx";
+import { WaitingLinks } from "./WaitingLinks.tsx";
 
 function ReviewList({ org }: { org: Org }) {
   const [status, setStatus] = useState("open");
@@ -76,6 +88,7 @@ function ReviewList({ org }: { org: Org }) {
         ) : null
       }
     >
+      <WaitingLinks org={org} />
       <Tools>
         <Select
           hideLabel
@@ -196,11 +209,24 @@ function Round({
   });
   const action = useAction(key);
   const [active, setActive] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Spot | null>(null);
-  const snapshot = useSnapshot(document.data?.document, async (sha) => {
-    const r = await api.projects.getAsset(review.project_id, sha);
-    return r.ok ? r.data : null;
-  });
+  const [draft, setDraft] = useState<Place | null>(null);
+  const raw = document.data?.document;
+  const open = useMemo(
+    () => (raw ? () => openDocument(raw, projectFile(review.project_id)) : null),
+    [raw, review.project_id],
+  );
+  const shown = useDesign(open);
+
+  const films = useMemo(
+    () => ({
+      ask: async (id: string, ticket: string | null) => {
+        const r = await production.reviews.film(org.id, review.id, id, ticket);
+        return r.ok ? r.data : null;
+      },
+      address: (ticket: string) => `${apiBase() ?? ""}/play/${ticket}`,
+    }),
+    [org.id, review.id],
+  );
 
   const list = useMemo(
     () => (comments.data ?? []).map((c) => ({ ...c, mine: c.author_id === userId })),
@@ -218,10 +244,7 @@ function Round({
       body: c.body,
       parent_id: c.parent_id,
       internal: c.internal,
-      page_id: c.spot?.page_id ?? null,
-      node_id: c.spot?.node_id ?? null,
-      x: c.spot?.x ?? null,
-      y: c.spot?.y ?? null,
+      ...placeFields(c.spot),
     });
     if (!r.ok) return errorMessage(r.error);
     await comments.refetch();
@@ -236,24 +259,34 @@ function Round({
             Round {review.round} · {REVIEW_STATUS[review.status]}
           </h2>
         ) : null}
-        {document.error ? (
-          <Failed error={document.error} retry={() => void document.refetch()} />
-        ) : snapshot.doc ? (
-          <DesignViewer
-            doc={snapshot.doc}
-            assetUrl={snapshot.assetUrl}
-            label={`Round ${review.round}`}
-            pins={pins}
-            activeId={active}
-            onSelect={setActive}
-            onPlace={writable ? setDraft : undefined}
-            draft={draft}
-          />
-        ) : snapshot.problem ? (
-          <Notice tone="error">{snapshot.problem}</Notice>
-        ) : (
-          <Loading label="Loading the design…" />
-        )}
+        <FilmReview
+          films={review.films}
+          round={review.round}
+          source={films}
+          comments={list}
+          activeId={active}
+          onSelect={setActive}
+          draft={draft}
+          onMark={writable ? setDraft : undefined}
+        >
+          {document.error ? (
+            <Failed error={document.error} retry={() => void document.refetch()} />
+          ) : shown.design ? (
+            <DesignViewer
+              design={shown.design}
+              label={`Round ${review.round}`}
+              pins={pins}
+              activeId={active}
+              onSelect={setActive}
+              onPlace={writable ? setDraft : undefined}
+              draft={draft && "page_id" in draft ? draft : null}
+            />
+          ) : shown.problem ? (
+            <Notice tone="error">{shown.problem}</Notice>
+          ) : (
+            <Loading label="Loading the design…" />
+          )}
+        </FilmReview>
       </div>
       <section aria-label={`Comments of round ${review.round}`}>
         {action.error ? <Notice tone="error">{action.error}</Notice> : null}
@@ -322,11 +355,26 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
   });
   const action = useAction(keys.org(org.id));
   const [note, setNote] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [again, setAgain] = useState<Awaited<ReturnType<typeof projectParts>> | null>(null);
   // Links of a new round are shown before moving to it: they can't be shown again.
   const [issued, setIssued] = useState<{
     next: string;
     links: { who: string; token: string; emailed: boolean }[];
   } | null>(null);
+
+  const opened = async (made: ReviewCreated) => {
+    await client.invalidateQueries({ queryKey: keys.org(org.id) });
+    if (made.links.length === 0) return go(org.id, "reviews", made.id);
+    setIssued({
+      next: made.id,
+      links: made.links.map((l) => ({
+        who: l.recipient_email,
+        token: l.token,
+        emailed: l.email_queued,
+      })),
+    });
+  };
 
   return (
     <Load query={review}>
@@ -388,21 +436,14 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
                 ) : null}
                 {manage && !next && r.status !== "cancelled" ? (
                   <Button
+                    isDisabled={action.busy}
                     onPress={async () => {
-                      const made = await action.run(() =>
-                        production.reviews.newRound(org.id, r.id, {}),
-                      );
-                      if (!made) return;
-                      await client.invalidateQueries({ queryKey: keys.org(org.id) });
-                      if (made.data.links.length === 0) return go(org.id, "reviews", made.data.id);
-                      setIssued({
-                        next: made.data.id,
-                        links: made.data.links.map((l) => ({
-                          who: l.recipient_email,
-                          token: l.token,
-                          emailed: l.email_queued,
-                        })),
-                      });
+                      setProblem(null);
+                      try {
+                        setAgain(await projectParts(r.project_id));
+                      } catch (error) {
+                        setProblem((error as Error).message);
+                      }
                     }}
                   >
                     New round
@@ -411,7 +452,10 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
               </>
             }
           >
-            {action.error ? <Notice tone="error">{action.error}</Notice> : null}
+            {(action.error ?? problem) ? (
+              <Notice tone="error">{action.error ?? problem}</Notice>
+            ) : null}
+            {manage ? <WaitingLinks org={org} reviewId={r.id} /> : null}
             {next ? (
               <Notice>
                 A newer round exists:{" "}
@@ -427,7 +471,7 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
               <Round key={r.id} org={org} review={r} />
             )}
 
-            {r.previous_id ? <EarlierComments org={org} reviewId={r.id} /> : null}
+            {r.previous_id ? <EarlierComments org={org} review={r} /> : null}
 
             {me && r.status === "open" ? (
               <Section title="Your decision">
@@ -501,6 +545,18 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
               <Section title="Client links">
                 <Sharing org={org} target={{ kind: "review", id: r.id }} />
               </Section>
+            ) : null}
+            {again ? (
+              <NewRound
+                org={org}
+                review={r}
+                films={again.films}
+                pages={again.pages}
+                shownPages={r.shown_pages}
+                before={r.films.filter((f) => f.round === r.round).map((f) => f.composition_id)}
+                onClose={() => setAgain(null)}
+                onMade={(made) => void opened(made)}
+              />
             ) : null}
             {issued ? (
               <IssuedLinks

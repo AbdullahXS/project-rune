@@ -1,9 +1,9 @@
-/** The filters of a picture layer. They can be changed, switched off and taken away at any time. */
+/** The filters and effects of a picture layer. They can be changed, switched off and taken away at any time. */
 import { FILTER_NAMES, type Filter } from "@rune/raster/settings";
 import { Eye, EyeOff, Trash2 } from "lucide-react";
 import { IconAction } from "../editor/controls/index.tsx";
 import { Button } from "../ui/primitives.tsx";
-import { Actions, Slide, Switch } from "./fields.tsx";
+import { Actions, Choice, InkField, Slide, Switch } from "./fields.tsx";
 import { usePhotoSession } from "./session.ts";
 
 interface Dial {
@@ -52,15 +52,42 @@ const DIALS: Record<Filter["type"], Dial[]> = {
     share("roundness", "Roundness"),
   ],
   clarity: [share("amount", "Amount", -100, 100)],
+  shadow: [
+    share("opacity", "Opacity"),
+    { of: "size", label: "Softness", min: 0, max: 250, unit: " px" },
+    { of: "distance", label: "Distance", min: 0, max: 500, unit: " px" },
+    { of: "angle", label: "Light from", min: -180, max: 180, unit: "°" },
+  ],
+  glow: [share("opacity", "Opacity"), { of: "size", label: "Size", min: 0, max: 250, unit: " px" }],
+  outline: [
+    share("opacity", "Opacity"),
+    { of: "size", label: "Width", min: 0, max: 250, unit: " px" },
+  ],
 };
 
-export function FilterFields({ id, filters }: { id: string; filters: Filter[] }) {
+const SIDES = [
+  { id: "outside", label: "Outside" },
+  { id: "centre", label: "Centre" },
+  { id: "inside", label: "Inside" },
+] as const;
+
+export function FilterFields({
+  id,
+  filters,
+  show,
+}: {
+  id: string;
+  /** All of the layer; those that `show` picks are listed. */
+  filters: Filter[];
+  show: (f: Filter) => boolean;
+}) {
   const { client } = usePhotoSession();
   const set = (next: Filter[], label: string, key?: string) =>
     client.live(`filters:${id}`, "setFilters", id, next, label, key && `${id}:${key}`);
   return (
     <>
       {filters.map((f, i) => {
+        if (!show(f)) return null;
         const name = FILTER_NAMES[f.type];
         const patch = (p: object, key?: string) =>
           set(
@@ -91,6 +118,24 @@ export function FilterFields({ id, filters }: { id: string; filters: Filter[] })
                 }
               />
             </div>
+            {"color" in f ? (
+              <div className="ph-choice">
+                <span aria-hidden>Colour</span>
+                <InkField
+                  label={`${name} colour`}
+                  value={f.color}
+                  onChange={(color) => patch({ color })}
+                />
+              </div>
+            ) : null}
+            {f.type === "outline" ? (
+              <Choice
+                label="Position"
+                value={f.position}
+                options={SIDES}
+                onChange={(position) => patch({ position })}
+              />
+            ) : null}
             {DIALS[f.type].map((d) => (
               <Slide
                 key={d.of}
@@ -112,11 +157,9 @@ export function FilterFields({ id, filters }: { id: string; filters: Filter[] })
           </fieldset>
         );
       })}
-      {filters.length ? (
-        <Actions>
-          <Button onPress={() => client.send("applyFilters", id)}>Make permanent</Button>
-        </Actions>
-      ) : null}
+      <Actions>
+        <Button onPress={() => client.send("applyFilters", id)}>Make permanent</Button>
+      </Actions>
     </>
   );
 }

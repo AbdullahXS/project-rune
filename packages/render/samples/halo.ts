@@ -4,6 +4,7 @@ import {
   createDocument,
   createEffect,
   createLayer,
+  type IdFactory,
   type Layer,
   type Operation,
   type RuneDocument,
@@ -38,8 +39,10 @@ const AMBER = "#ffb45c";
 const CREAM = "#fff0d8";
 const INK = "#0a0605";
 
-export function haloFilm(): { doc: RuneDocument; id: string } {
-  const ids = sequentialIds("halo");
+export function haloFilm(ids: IdFactory = sequentialIds("halo")): {
+  doc: RuneDocument;
+  id: string;
+} {
   let doc = createDocument({ name: "Halo", ids, now: "2026-01-01T00:00:00.000Z" });
   const comp = createComposition({
     ids,

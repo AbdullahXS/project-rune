@@ -8,7 +8,7 @@
  * that a still shot stays still and a pan begins when it began. Banded equations solve it in one
  * pass over the footage.
  */
-import type { Stabilise } from "@rune/document";
+import { type CameraPath, type Stabilise, unpackCameraPath } from "@rune/document";
 import type { Matrix } from "./matrix.ts";
 
 /** A bend this sharp per step (pixels, radians, size) is taken as meant. */
@@ -138,25 +138,41 @@ function easeDown(v: Float64Array, reach: number): Float64Array {
   });
 }
 
-const made = new WeakMap<Stabilise, Map<string, Correction>>();
+/** What is taken back of a camera path. Every clip with the same values shares the work. */
+export type Settings = Pick<Stabilise, "strength" | "smoothness" | "zoom">;
+
+const made = new WeakMap<CameraPath, Map<string, Correction>>();
+/** Settings remembered for each path: more than are ever on screen at once. */
+const KEPT = 32;
 
 /** What every entry of a path needs, worked out once for each setting. */
-export function correction(s: Stabilise, width: number, height: number): Correction {
-  const key = `${width}x${height}`;
-  let sizes = made.get(s);
-  if (!sizes) {
-    sizes = new Map();
-    made.set(s, sizes);
+export function correction(
+  s: Settings,
+  camera: CameraPath,
+  width: number,
+  height: number,
+): Correction {
+  const key = [s.strength, s.smoothness, s.zoom, width, height].join();
+  let all = made.get(camera);
+  if (!all) {
+    all = new Map();
+    made.set(camera, all);
   }
-  const known = sizes.get(key);
-  if (known) return known;
-  const period = s.smoothness / s.step;
+  const known = all.get(key);
+  if (known) {
+    // The one used last goes last.
+    all.delete(key);
+    all.set(key, known);
+    return known;
+  }
+  const moved = unpackCameraPath(camera);
+  const period = s.smoothness / moved.step;
   const [x, y, angle, scale] = (
     [
-      [s.x, MEANT[0]],
-      [s.y, MEANT[0]],
-      [s.angle, MEANT[1]],
-      [s.scale, MEANT[2]],
+      [moved.x, MEANT[0]],
+      [moved.y, MEANT[0]],
+      [moved.angle, MEANT[1]],
+      [moved.scale, MEANT[2]],
     ] as const
   ).map(([path, meant]) => {
     const smooth = smoothPath(path, period, meant);
@@ -187,18 +203,25 @@ export function correction(s: Stabilise, width: number, height: number): Correct
     zoom = Math.max(zoom, coverZoom(f, width, height));
   }
   const out = { fixes, zoom };
-  sizes.set(key, out);
+  all.set(key, out);
+  if (all.size > KEPT) all.delete(all.keys().next().value as string);
   return out;
 }
 
 /**
- * The movement of the picture at a second of its file, in pixels from its middle. Whatever the
- * second, the moved picture covers its frame.
+ * The movement of the picture that begins at a second of its file, in pixels from its middle.
+ * Whatever the second, the moved picture covers its frame.
  */
-export function stabiliseMatrix(s: Stabilise, width: number, height: number, time: number): Matrix {
-  const { fixes, zoom } = correction(s, width, height);
+export function stabiliseMatrix(
+  s: Settings,
+  camera: CameraPath,
+  width: number,
+  height: number,
+  begins: number,
+): Matrix {
+  const { fixes, zoom } = correction(s, camera, width, height);
   // Each entry belongs to one picture of the file, so none is mixed with the next.
-  const at = Math.floor((time - s.from) / s.step + 1e-3);
+  const at = Math.round((begins - camera.from) / camera.step);
   const fix = fixes[Math.min(fixes.length - 1, Math.max(0, at))] as Fix;
   const k = zoom;
   const size = Math.exp(fix.scale) * k;
@@ -206,3 +229,23 @@ export function stabiliseMatrix(s: Stabilise, width: number, height: number, tim
   const sin = Math.sin(fix.angle) * size;
   return [cos, sin, -sin, cos, fix.x * k, fix.y * k];
 }
+
+/**
+ * Holds footage still. Files keep no exact rate, so only who has the picture knows when it begins:
+ * the matrix is asked for then.
+ */
+export interface Steady {
+  /** The same for the same settings of the same file. */
+  key: string;
+  at(begins: number): Matrix;
+}
+
+export const steadyOf = (
+  s: Stabilise,
+  camera: CameraPath,
+  width: number,
+  height: number,
+): Steady => ({
+  key: [s.strength, s.smoothness, s.zoom, s.path].join(),
+  at: (begins) => stabiliseMatrix(s, camera, width, height, begins),
+});

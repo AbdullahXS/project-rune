@@ -13,6 +13,9 @@ import { sample } from "../testing.ts";
 import { type Content, LIGHTS, SHAPES } from "./build.ts";
 import { insert3d } from "./SceneInsert.tsx";
 
+const allowed = vi.hoisted(() => vi.fn(() => true));
+vi.mock("../../platform/compiled.ts", () => ({ canCompile: allowed }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
@@ -307,6 +310,24 @@ describe("bodies", () => {
     act(() => editor.getState().undo());
     expect(list()).toHaveLength(2);
   });
+
+  it.each([true, false])(
+    "offers what needs WebAssembly only where it may run (%s)",
+    async (may) => {
+      allowed.mockReturnValue(may);
+      insert({ type: "shape", shape: "box" });
+      unfold("Physics");
+      select("Body", "falls");
+      const buttons = [...document.querySelectorAll("button")].map((b) => b.textContent);
+      expect(buttons.includes("Simulate from playhead")).toBe(may);
+      unfold("Modifiers");
+      await act(async () => byLabel("Add modifier")?.click());
+      const kinds = [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent);
+      expect(kinds).toContain("Bevel");
+      expect(kinds.includes("Boolean")).toBe(may);
+      allowed.mockReturnValue(true);
+    },
+  );
 
   it("sets how several fall at once, and says where they differ", () => {
     insert({ type: "shape", shape: "box" });

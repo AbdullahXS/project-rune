@@ -30,6 +30,22 @@ function banner(g: Gfx, ad: Ad): NodeSpec[] {
       radius: 9999,
       style: { whiteSpace: "nowrap", flexShrink: 0 },
     });
+  // The drawings are in the colour of the banner, so they stand on a light disc.
+  const seat = (size: number) =>
+    s.box(
+      "Picture",
+      {
+        width: Math.round(size),
+        height: Math.round(size),
+        flexShrink: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: token("bg"),
+        borderRadius: 9999,
+      },
+      [s.vec(ad.art(), Math.round(size * 0.84), Math.round(size * 0.84))],
+    );
   const kind = shape(W, H);
   if (kind === "strip") {
     const tiny = H < 70;
@@ -37,7 +53,7 @@ function banner(g: Gfx, ad: Ad): NodeSpec[] {
       g.strip(
         { x: 0, y: 0, w: W, h: H },
         [
-          ...(tiny ? [] : [s.vec(ad.art(), Math.round(H * 0.84), Math.round(H * 0.84))]),
+          ...(tiny ? [] : [seat(H * 0.84)]),
           s.col(
             "Message",
             2,
@@ -87,7 +103,7 @@ function banner(g: Gfx, ad: Ad): NodeSpec[] {
             align: "center",
           }),
           g.title(ad.headline, { size: k * 0.13, ink: on, align: "center", lh: 1.08 }),
-          s.vec(ad.art(), Math.round(k * 0.8), Math.round(k * 0.8)),
+          seat(k * 0.8),
           g.text(ad.note, { size: k * 0.072, ink: on, align: "center", lh: 1.35 }),
           call(k * 0.22, k * 0.08),
         ],
@@ -142,7 +158,7 @@ export const adApp: Design = {
   artwork: (g) =>
     banner(g, {
       brand: "Tidy",
-      headline: "Plan a week you can keep",
+      headline: "Plan a week you can\u00a0keep",
       short: "Plan a calmer week",
       note: "Lists, calendar and reminders in one place.",
       call: "Get the app",
@@ -153,8 +169,8 @@ export const adApp: Design = {
 export const adCoffee: Design = {
   artwork: (g) =>
     banner(g, {
-      brand: "Kettle & Crumb",
-      headline: "Second cup on the house",
+      brand: "Saucer & Rye",
+      headline: "Second cup on the\u00a0house",
       short: "Second cup free",
       note: "Weekdays before ten, until 31 January.",
       call: "Find us",

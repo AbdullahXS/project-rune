@@ -14,6 +14,9 @@ export function useTheme(): [Theme, () => void] {
   const toggle = useCallback(() => {
     const next: Theme = currentTheme() === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
+    // Also the bars of the browser or the phone around it (theme-init.js sets them at the start).
+    const bars = document.querySelector<HTMLMetaElement>("meta[name=theme-color]");
+    if (bars) bars.content = next === "light" ? "#ffffff" : "#000000";
     try {
       localStorage.setItem(KEY, next);
     } catch {

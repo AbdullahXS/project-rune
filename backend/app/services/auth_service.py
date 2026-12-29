@@ -15,8 +15,10 @@ from app.email.jobs import app_link, queue_email
 from app.models import EmailToken, User
 from app.repositories import account as account_repo
 from app.repositories import base as repo
+from app.repositories import security as security_repo
 from app.repositories import tokens as token_repo
 from app.repositories import users as user_repo
+from app.services import invitation_service, security_events
 from app.services.security_events import security_event
 
 
@@ -60,6 +62,27 @@ async def _issue(
     return IssuedTokens(user, access, raw)
 
 
+async def _may_sign_up(
+    session: AsyncSession, settings: Settings, email: str, invitation: str | None
+) -> bool:
+    """Raises if not; returns whether the address has to be confirmed before the first session."""
+    if settings.sign_ups == "open" or not await security_repo.anybody(session):
+        return False  # somebody has to be the first on a new server
+    if invitation and await invitation_service.invites(session, invitation, email):
+        return False
+    if settings.sign_ups == "domains":
+        if email.lower().rpartition("@")[2] in settings.sign_up_domain_set:
+            return True
+        raise AppError(403, "sign_up_domain", "Accounts here need an address of the organisation")
+    raise AppError(403, "sign_up_invited", "You need an invitation to make an account here")
+
+
+def _unconfirmed() -> AppError:
+    return AppError(
+        403, "email_unconfirmed", "Confirm your email address first; we sent you a message"
+    )
+
+
 async def register(
     session: AsyncSession,
     settings: Settings,
@@ -67,11 +90,13 @@ async def register(
     password: str,
     display_name: str,
     user_agent: str | None,
+    invitation: str | None = None,
 ) -> IssuedTokens:
     if settings.owner_password is not None and not hmac.compare_digest(
         password.encode(), settings.owner_password.encode()
     ):
         raise AppError(403, "registration_closed", "This workspace has one owner")
+    confirm = await _may_sign_up(session, settings, email, invitation)
     if await user_repo.get_by_email(session, email):
         raise AppError(409, "email_taken", "An account with this email already exists")
     try:
@@ -81,8 +106,12 @@ async def register(
     except IntegrityError as exc:  # concurrent registration race
         await session.rollback()
         raise AppError(409, "email_taken", "An account with this email already exists") from exc
+    user.confirm_required = confirm
     await send_verification(session, settings, user)
-    return await _issue(session, settings, user, uuid.uuid4(), user_agent)
+    if confirm:
+        await session.commit()  # the account is made; it opens once the address is confirmed
+        raise _unconfirmed()
+    return await start_session(session, settings, user, user_agent, method="register")
 
 
 async def login(
@@ -97,9 +126,15 @@ async def login(
     ok, new_hash = security.verify_password(user.password_hash if user else None, password)
     if not ok or user is None:
         security_event("sign_in_failed", user_id=user.id if user else None)
+        if user is not None and user.deleted_at is None:
+            await security_events.sign_in_failed(session, user.id, "password", user_agent)
         raise _invalid_credentials()
     if new_hash:
         user.password_hash = new_hash
+    if user.confirm_required and user.email_verified_at is None:
+        await send_verification(session, settings, user)
+        await session.commit()
+        raise _unconfirmed()
     mfa = await account_repo.get_mfa(session, user.id)
     if mfa is not None and mfa.enabled_at is not None:
         # The password alone gives nothing but a short-lived challenge.
@@ -125,7 +160,9 @@ async def start_session(
     user: User,
     user_agent: str | None,
     sso_org_id: uuid.UUID | None = None,
+    method: str = "password",
 ) -> IssuedTokens:
+    await security_events.signed_in(session, user.id, method, user_agent)
     return await _issue(session, settings, user, uuid.uuid4(), user_agent, sso_org_id)
 
 

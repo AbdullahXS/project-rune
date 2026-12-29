@@ -1,4 +1,5 @@
 /** Follows a point through a video file. Runs in a worker; decodes a few frames at a time. */
+import { apply, invert, type Steady } from "@rune/motion";
 import { VideoSampleSink } from "mediabunny";
 import { context2d, createCanvas } from "../canvas.ts";
 import { openInput, startOf } from "../media/open.ts";
@@ -18,6 +19,8 @@ export interface FollowRequest {
   x: number;
   y: number;
   radius: number;
+  /** Where stabilising shows each picture: the point is picked, and told, as it is seen. */
+  steady?: Pick<Steady, "at"> | undefined;
   signal?: AbortSignal;
   onStep?(done: number): void;
 }
@@ -26,7 +29,7 @@ export interface FollowRequest {
 export type Followed = { tracked: Tracked[] } | { plain: true };
 
 export async function followPoint(request: FollowRequest): Promise<Followed> {
-  const { file, times, signal } = request;
+  const { file, times, signal, steady } = request;
   const input = openInput(file);
   try {
     const track = await input.getPrimaryVideoTrack();
@@ -39,20 +42,29 @@ export async function followPoint(request: FollowRequest): Promise<Followed> {
     const height = Math.max(2, Math.round(h * by));
     const context = context2d(createCanvas(width, height));
     context.imageSmoothingQuality = "high";
-    const origin =
-      (await startOf(input)) + Math.min(0.001, 0.5 / (await track.getTimeResolution()));
+    const start = await startOf(input);
+    const origin = start + Math.min(0.001, 0.5 / (await track.getTimeResolution()));
     const sink = new VideoSampleSink(track);
     const falling = (times[1] ?? 0) < (times[0] ?? 0);
     let tracker: Tracker | null = null;
     const tracked: Tracked[] = [];
+    /** A place in the file's picture as it is seen, or the other way round. */
+    const seenAt = (x: number, y: number, begins: number, back = false) => {
+      const shown = steady?.at(begins);
+      const m = shown && back ? invert(shown) : shown;
+      if (!m) return { x, y };
+      const [u, v] = apply(m, [x + 0.5 - w / 2, y + 0.5 - h / 2]);
+      return { x: u + w / 2 - 0.5, y: v + h / 2 - 0.5 };
+    };
     for (let from = 0; from < times.length; from += HELD) {
       const part = times.slice(from, from + HELD).map((t) => t + origin);
       if (falling) part.reverse();
-      const greys: (Grey | null)[] = [];
-      const step = (grey: Grey | null): "on" | "end" | "plain" => {
+      const pictures: { grey: Grey | null; begins: number }[] = [];
+      const step = ({ grey, begins }: (typeof pictures)[number]): "on" | "end" | "plain" => {
         if (!tracker) {
           if (!grey) return "plain";
-          const [x, y] = [(request.x + 0.5) * by - 0.5, (request.y + 0.5) * by - 0.5];
+          const own = seenAt(request.x, request.y, begins, true);
+          const [x, y] = [(own.x + 0.5) * by - 0.5, (own.y + 0.5) * by - 0.5];
           tracker = Tracker.at(grey, x, y, { radius: request.radius * by, patience: 30 });
           if (!tracker) return "plain";
           tracked.push({ x: request.x, y: request.y, scale: 1, rotation: 0, match: 1, seen: true });
@@ -60,7 +72,8 @@ export async function followPoint(request: FollowRequest): Promise<Followed> {
         }
         const got = grey && tracker.next(grey);
         if (!got) return "end";
-        tracked.push({ ...got, x: (got.x + 0.5) / by - 0.5, y: (got.y + 0.5) / by - 0.5 });
+        const at = seenAt((got.x + 0.5) / by - 0.5, (got.y + 0.5) / by - 0.5, begins);
+        tracked.push({ ...got, ...at });
         request.onStep?.(tracked.length);
         return "on";
       };
@@ -68,6 +81,7 @@ export async function followPoint(request: FollowRequest): Promise<Followed> {
       for await (const sample of sink.samplesAtTimestamps(part)) {
         signal?.throwIfAborted();
         let grey: Grey | null = null;
+        const begins = (sample?.timestamp ?? start) - start;
         if (sample) {
           sample.draw(context, 0, 0, width, height);
           sample.close();
@@ -83,11 +97,11 @@ export async function followPoint(request: FollowRequest): Promise<Followed> {
           }
           grey = { data: out, width, height };
         }
-        if (falling) greys.push(grey);
-        else state = step(grey);
+        if (falling) pictures.push({ grey, begins });
+        else state = step({ grey, begins });
         if (state !== "on") break;
       }
-      for (const grey of greys.reverse()) if (state === "on") state = step(grey);
+      for (const picture of pictures.reverse()) if (state === "on") state = step(picture);
       if (state === "plain") return { plain: true };
       if (state === "end") break;
     }

@@ -10,6 +10,30 @@ export type Organise =
   | { kind: "folder"; item: Folder | null; parent: Folder | null; workspaceId: string | null }
   | { kind: "collection"; item: Collection | null; workspaceId: string | null };
 
+export const KINDS = [
+  { value: "", label: "All types" },
+  { value: "image", label: "Images" },
+  { value: "vector", label: "Vectors" },
+  { value: "font", label: "Fonts" },
+  { value: "document", label: "Documents" },
+];
+
+/** All folders with where they lie, in the order of the tree. */
+export function folderOptions(folders: readonly Folder[]): { value: string; label: string }[] {
+  const out: { value: string; label: string }[] = [];
+  const walk = (parent: string | null, path: string, depth: number) => {
+    if (depth > 10) return;
+    for (const f of folders) {
+      if (f.parent_id !== parent) continue;
+      const label = path ? `${path} / ${f.name}` : f.name;
+      out.push({ value: f.id, label });
+      walk(f.id, label, depth + 1);
+    }
+  };
+  walk(null, "", 0);
+  return out;
+}
+
 /** A folder can't move under itself or its own children. */
 export function possibleParents(folders: Folder[], folder: Folder): Folder[] {
   const banned = new Set([folder.id]);

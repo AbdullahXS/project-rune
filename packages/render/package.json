@@ -19,7 +19,8 @@
     "./camera": "./src/track/camera.ts",
     "./align": "./src/audio/align.ts",
     "./scopes": "./src/scopes/index.ts",
-    "./scene-files": "./src/scene/files.ts"
+    "./scene-files": "./src/scene/files.ts",
+    "./samples/*": "./samples/*.ts"
   },
   "scripts": {
     "test": "vitest run",

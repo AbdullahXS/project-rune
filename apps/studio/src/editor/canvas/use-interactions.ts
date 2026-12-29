@@ -1,16 +1,23 @@
 /** Pointer, keyboard, clipboard and drop wiring for the canvas (frame document and overlay). */
 
 import { applyOverride, looksLikeTable, parseTable } from "@rune/document";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { FONT_ACCEPT, IMAGE_ACCEPT } from "../../features/assets/import.ts";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { IMAGE_ACCEPT } from "../../features/assets/import.ts";
+import { openFiles } from "../../open/open-files.ts";
 import { getPlatform } from "../../platform/index.ts";
+import { pinchAsWheel } from "../../platform/web-pinch.ts";
+import { shownDoc } from "../../store/editor-store.ts";
+import { hold } from "../../touch/state.ts";
+import { type Surface, touchSurface } from "../../touch/surface.ts";
 import { copySelection, cutSelection, parseClipboard, paste, readClipboard } from "../clipboard.ts";
 import { run } from "../commands.ts";
 import { insertTable, openCell } from "../editorial/commands.ts";
 import { editorExtensions } from "../extensions.ts";
 import { type Point, type Rect, rectFromPoints } from "../geometry/rect.ts";
 import { TYPED_KEY } from "../geometry/typed.ts";
-import { centrePlacement, insertImageFiles, type Placement } from "../insert.ts";
+import { centrePlacement, type Placement } from "../insert.ts";
+import { panelView } from "../panels/view.ts";
+import { handleProjectKey } from "../project-keys.ts";
 import { isFree, viewArtboard, viewRootId } from "../selection.ts";
 import { handleEditorKey, isTypingTarget } from "../shortcuts.ts";
 import { useEditorStore } from "../store-context.tsx";
@@ -36,6 +43,19 @@ import { beginInlineEdit, editableText, type InlineEditHandle } from "./inline-e
 import { pickAt, stepInto } from "./pick.ts";
 
 const DRAG_THRESHOLD = 3;
+/** What a finger can take hold of, though it is drawn far smaller than a finger. */
+const GRIPS = [
+  ".turn-knob",
+  ".handle",
+  ".edge",
+  ".radius-dot",
+  ".pad i",
+  ".gap i",
+  ".space",
+  ".repeat-handle",
+  ".frame-handle",
+  ".connector-handle",
+].join();
 
 interface Options {
   /** Page shown by a frame document. */
@@ -58,6 +78,8 @@ interface Options {
   /** Zoom keys and ctrl+wheel. */
   zoomKey: (e: KeyboardEvent) => boolean;
   zoomWheel: (deltaY: number, client: Point) => void;
+  /** Two fingers move and zoom the view. */
+  pinch: Surface["view"];
   /** Zoom tool: a click steps at a point, a drag shows a part of the page. */
   zoomClick: (point: Point, out: boolean) => void;
   zoomRect: (rect: Rect) => void;
@@ -106,7 +128,7 @@ export function useInteractions(options: Options) {
     const mods: Modifiers = {
       shiftKey: keys.shiftKey,
       altKey: keys.altKey,
-      ctrlKey: keys.ctrlKey,
+      ctrlKey: keys.ctrlKey || Boolean(keys.metaKey),
       space: space.current,
       ...(typed.current && { typed: typed.current }),
     };
@@ -163,7 +185,7 @@ export function useInteractions(options: Options) {
           if (!gesture) return;
           active.current = gesture;
           setDragging(true);
-          target.setPointerCapture?.(down.pointerId);
+          hold(target, down.pointerId);
         }
         advance(at(e), e);
       };
@@ -234,15 +256,33 @@ export function useInteractions(options: Options) {
       e.stopPropagation();
       const start = pointOf(e);
       follow(capture, e.nativeEvent, () => make(env, start), undefined, 1);
-      capture.setPointerCapture?.(e.pointerId);
+      hold(capture, e.pointerId);
     },
     [follow, pointOf],
   );
 
+  /** Fingers, on the surface and in every frame. ADR-0038. */
+  const touch = useMemo(
+    () =>
+      touchSurface(() => ({
+        view: latest.current.pinch,
+        undo: () => editRef.current || store.getState().undo(),
+        redo: () => editRef.current || store.getState().redo(),
+        own: (target) => Boolean(editRef.current && target.closest("[data-rune-editing]")),
+        draws: () => store.getState().tool === "pencil",
+        grips: GRIPS,
+      })),
+    [store],
+  );
+  useEffect(() => {
+    const scroll = latest.current.scrollRef.current;
+    return scroll ? touch.attach(scroll) : undefined;
+  }, [touch]);
+
   const pickImage = useCallback(
     async (place: Placement) => {
       const file = await getPlatform().files.open(IMAGE_ACCEPT);
-      if (file) latest.current.report(await insertImageFiles(store, [file], place));
+      if (file) latest.current.report(await openFiles([file], { store, place }));
       store.getState().setTool("select");
     },
     [store],
@@ -251,8 +291,7 @@ export function useInteractions(options: Options) {
   const dropFiles = useCallback(
     async (files: File[], point: Point | null) => {
       const env = latest.current.env();
-      const images = files.filter((f) => !FONT_ACCEPT.some((ext) => f.name.endsWith(ext)));
-      if (images.length === 0) return;
+      if (files.length === 0) return;
       let place: Placement = centrePlacement(store, "image");
       if (point && env) {
         const containerId = containerAt(env, point, ["image"]);
@@ -263,7 +302,7 @@ export function useInteractions(options: Options) {
             flows(store, containerId) && { index: flowPlace(env, containerId, point).index }),
         };
       }
-      latest.current.report(await insertImageFiles(store, images, place));
+      latest.current.report(await openFiles(files, { store, place }));
     },
     [store],
   );
@@ -304,7 +343,7 @@ export function useInteractions(options: Options) {
           }
           // No other key may change the document in the middle of a drag.
           use();
-          if (["Shift", "Alt", "Control"].includes(e.key) || active.current.key?.(e.key)) {
+          if (["Shift", "Alt", "Control", "Meta"].includes(e.key) || active.current.key?.(e.key)) {
             advance(point, e);
           }
           return;
@@ -581,7 +620,7 @@ export function useInteractions(options: Options) {
         activate();
         const id = idOf(e.target);
         const { doc, editComponent, select, selection } = store.getState();
-        const inner = id && !e.ctrlKey ? stepInto(doc, id, selection) : null;
+        const inner = id && !e.ctrlKey && !e.metaKey ? stepInto(doc, id, selection) : null;
         if (inner) {
           e.preventDefault();
           return select(inner);
@@ -604,7 +643,12 @@ export function useInteractions(options: Options) {
           const innerId =
             inner?.getAttribute("data-rune-part") ?? inner?.getAttribute("data-rune-inner") ?? "";
           const original = doc.nodes[innerId];
-          const shown = original && applyOverride(original, node.props.overrides?.[innerId]);
+          const said = shownDoc(store.getState()).nodes;
+          const holder = said[id];
+          const shown =
+            original &&
+            holder?.type === "instance" &&
+            applyOverride(said[innerId] ?? original, holder.props.overrides?.[innerId]);
           if (!inner || !shown || !editableText(shown))
             return editComponent(node.props.componentId);
           return startEdit(inner, shown.type, (text) => {
@@ -624,7 +668,7 @@ export function useInteractions(options: Options) {
       };
       /** Starts typing in a text, heading, button or link of this frame. */
       const editNode = (id: string): boolean => {
-        const node = store.getState().doc.nodes[id];
+        const node = shownDoc(store.getState()).nodes[id];
         const el = frame.querySelector<HTMLElement>(`[data-rune-id="${id}"]`);
         if (editRef.current || !el || !node || !editableText(node)) return false;
         const env = latest.current.env();
@@ -646,7 +690,7 @@ export function useInteractions(options: Options) {
           return true;
         }
         startEdit(el, node.type, (text) => {
-          const current = store.getState().doc.nodes[id];
+          const current = shownDoc(store.getState()).nodes[id];
           const info = current && editableText(current);
           if (!info || text === info.value) return;
           run(
@@ -668,6 +712,7 @@ export function useInteractions(options: Options) {
         editRef.current = beginInlineEdit({
           el,
           type,
+          spelling: panelView.getState().spelling,
           onCommit,
           onEnd() {
             editRef.current = null;
@@ -695,7 +740,8 @@ export function useInteractions(options: Options) {
         latest.current.setHover(null);
         if (store.getState().tool === "eyedropper") setPreview(NO_PREVIEW);
       };
-      const onKey = (e: KeyboardEvent) => void handleEditorKey(store, e);
+      const onKey = (e: KeyboardEvent) =>
+        void (handleProjectKey(store, e) || handleEditorKey(store, e));
       // Ctrl+wheel over a frame zooms about the pointer.
       const onWheel = (e: WheelEvent) => {
         const el = frame.defaultView?.frameElement;
@@ -754,11 +800,15 @@ export function useInteractions(options: Options) {
         frame.addEventListener(type, fn as EventListener, capture);
       }
       frame.addEventListener("wheel", onWheel, { passive: false });
+      const unbindPinch = pinchAsWheel(frame);
       const unbindKeys = keyHandlers([frame]);
+      const unbindTouch = touch.attach(frame);
       return () => {
+        unbindTouch();
         if (editRef.current && frame.querySelector("[data-rune-editing]"))
           editRef.current.end(false);
         unbindKeys();
+        unbindPinch();
         editors.current.delete(frame);
         frame.removeEventListener("wheel", onWheel);
         for (const [type, fn, capture] of listeners) {
@@ -766,7 +816,7 @@ export function useInteractions(options: Options) {
         }
       };
     },
-    [store, follow, pan, pickImage, keyHandlers, dropFiles],
+    [store, follow, pan, pickImage, keyHandlers, dropFiles, touch],
   );
 
   return {

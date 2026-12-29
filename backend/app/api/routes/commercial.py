@@ -50,6 +50,6 @@ async def billing_webhook(
     signature: str = Header(default="", alias="Stripe-Signature"),
 ) -> Response:
     """Called by the payment provider; the signature is the authentication."""
-    body = await read_json_body(request, settings)
+    body = await read_json_body(request, session, settings)
     await billing_service.handle_event(session, settings, body, signature)
     return Response(status_code=204)

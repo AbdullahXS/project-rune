@@ -5,6 +5,9 @@ import io
 import json
 import zipfile
 
+from sqlalchemy import text as sql
+
+from app.services import design_prints, review_changes
 from tests.integration.biz import file_part, join, ok, png, run_jobs, save
 from tests.integration.prod import Studio, make_review, studio
 
@@ -92,6 +95,7 @@ async def test_the_record_lists_what_a_file_is_made_of(people, app):
         "date": "2026-03-12",
         "sha256": s.asset["sha256"],
         "origin": "upload",
+        "until": None,
     }
     assert any(m["kind"] == "font" and m["licence"] is None for m in made["materials"])
     assert uploaded["materials"] is None  # nothing recorded is not the same as nothing used
@@ -220,7 +224,7 @@ async def test_earlier_comments_say_whether_their_part_changed(people):
     await place(s, "Price 11.90")
     second = ok(await s.owner.post(f"{s.base}/reviews/{first['id']}/rounds", json={}), 201)
     url = f"{s.base}/reviews/{second['id']}/earlier-comments"
-    states = {c["body"]: c["state"] for c in ok(await s.owner.get(url))}
+    states = {c["body"]: c["state"] for c in ok(await s.owner.get(url))["entries"]}
     assert states == {
         "Raise the price": "changed",
         "Keep the heading": "unchanged",
@@ -228,9 +232,10 @@ async def test_earlier_comments_say_whether_their_part_changed(people):
         "Nice work": "unplaced",
         "Internal": "unchanged",
     }
-    assert ok(await s.owner.get(f"{s.base}/reviews/{first['id']}/earlier-comments")) == []
+    r = await s.owner.get(f"{s.base}/reviews/{first['id']}/earlier-comments")
+    assert ok(r)["entries"] == []
     # A client guest never sees internal remarks; another organisation sees nothing.
-    assert "Internal" not in {c["body"] for c in ok(await s.guest.get(url))}
+    assert "Internal" not in {c["body"] for c in ok(await s.guest.get(url))["entries"]}
     assert (await other.owner.get(url)).status_code == 404
 
     doc = await document(s)
@@ -238,6 +243,93 @@ async def test_earlier_comments_say_whether_their_part_changed(people):
     del doc["nodes"]["n_title0000001"]
     ok(await save(s.owner, s.project, doc))
     third = ok(await s.owner.post(f"{s.base}/reviews/{second['id']}/rounds", json={}), 201)
-    rows = ok(await s.owner.get(f"{s.base}/reviews/{third['id']}/earlier-comments"))
+    url = f"{s.base}/reviews/{third['id']}/earlier-comments"
+    rows = ok(await s.owner.get(url))["entries"]
     assert {c["body"]: c["state"] for c in rows}["Keep the heading"] == "removed"
     assert {c["round"] for c in rows} == {1}
+
+
+async def test_every_round_is_read_as_the_organisation(people, monkeypatch):
+    s = await studio(people)
+    await place(s)
+    page = (await document(s))["pageOrder"][0]
+    review = await make_review(s)
+    for number in range(3):
+        body = {"body": f"Round {number}", "page_id": page}
+        ok(await s.owner.post(f"{s.base}/reviews/{review['id']}/comments", json=body), 201)
+        review = ok(await s.owner.post(f"{s.base}/reviews/{review['id']}/rounds", json={}), 201)
+    roles: list[tuple] = []
+    snapshot = review_changes.review_repo.snapshot
+
+    async def seen(session, *args):
+        who = sql("SELECT current_user, current_setting('app.org_id', true)")
+        roles.append(tuple((await session.execute(who)).one()))
+        return await snapshot(session, *args)
+
+    monkeypatch.setattr(review_changes.review_repo, "snapshot", seen)
+    url = f"{s.base}/reviews/{review['id']}/earlier-comments"
+    rows = ok(await s.owner.get(url))["entries"]
+    assert [row["body"] for row in rows] == ["Round 2", "Round 1", "Round 0"]
+    assert roles == [("rune_app", s.org)] * 4
+
+
+async def test_a_part_used_many_times_is_looked_at_once(people, monkeypatch):
+    """Eight uses on each of six levels are 262,144 copies of the innermost part."""
+    s = await studio(people)
+    page = (await document(s))["pageOrder"][0]
+
+    async def nest(text: str) -> None:
+        doc = await place(s)
+        doc["components"] = {}
+
+        def node(ident, kind, parent, props, children=()):
+            doc["nodes"][ident] = {
+                "id": ident,
+                "type": kind,
+                "parentId": parent,
+                "children": list(children),
+                "props": props,
+                "style": {"base": {}},
+            }
+
+        for level in range(7):
+            root, uses = f"n_level000000{level}", [f"n_use0000{level}000{i}" for i in range(8)]
+            component = f"c_level00000{level}"
+            doc["components"][component] = {"id": component, "name": "Part", "rootId": root}
+            if level == 0:
+                node(root, "text", None, {"text": text})
+                continue
+            node(root, "section", None, {}, uses)
+            for use in uses:
+                node(use, "instance", root, {"componentId": f"c_level00000{level - 1}"})
+        node("n_title0000001", "instance", "n_block0000001", {"componentId": "c_level000006"})
+        ok(await save(s.owner, s.project, doc))
+
+    looked = 0
+    whole = design_prints.Prints.node
+
+    def counted(self, *args):
+        nonlocal looked
+        looked += 1
+        assert looked < 2_000, "the same part again and again"
+        return whole(self, *args)
+
+    monkeypatch.setattr(design_prints.Prints, "node", counted)
+    await nest("Deep")
+    review = await make_review(s)
+    body = {"body": "Mind the parts", "page_id": page, "node_id": "n_title0000001"}
+    ok(await s.owner.post(f"{s.base}/reviews/{review['id']}/comments", json=body), 201)
+    for text, state in (("Deep", "unchanged"), ("Deeper", "changed")):
+        await nest(text)
+        review = ok(await s.owner.post(f"{s.base}/reviews/{review['id']}/rounds", json={}), 201)
+        url = f"{s.base}/reviews/{review['id']}/earlier-comments"
+        rows = ok(await s.owner.get(url))["entries"]
+        assert [row["state"] for row in rows] == [state]
+
+
+async def test_a_guest_does_not_read_the_name_of_a_delivery_in_the_versions(people):
+    s = await studio(people)
+    delivery = await draft(s, "Pitch against Acme")
+    await add(s, delivery, png(), project_id=s.project["id"])
+    versions = ok(await s.guest.get(f"/projects/{s.project['id']}/snapshots"))
+    assert [v["label"] for v in versions] == ["Delivery"]

@@ -7,7 +7,7 @@ import type {
   PictureAdjust,
   RuneDocument,
 } from "@rune/document";
-import { createId } from "@rune/document";
+import { createId, followersOf } from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
 import type { FromPixels, ToPixels } from "./pixel-protocol.ts";
 
@@ -138,11 +138,18 @@ export function showOps(
   storage: ImageAsset["storage"] | null,
 ): Operation[] {
   const current = node.props.assetId ? doc.assets[node.props.assetId] : undefined;
-  const own = current?.kind === "image" && current.edit && usedOnce(doc, current.id);
-  const show = (assetId: string): Operation => ({
-    type: "node.updateProps",
-    params: { nodeId: node.id, props: { assetId } },
-  });
+  // The same picture in other sizes changes along, so it does not count as another place.
+  const along = followersOf(doc, node.id, "props.assetId");
+  const others = Object.entries(doc.nodes).filter(([id]) => !along.includes(id));
+  const own =
+    current?.kind === "image" &&
+    current.edit &&
+    usedOnce({ ...doc, nodes: Object.fromEntries(others) }, current.id);
+  const show = (assetId: string): Operation[] =>
+    [node.id, ...along].map((nodeId) => ({
+      type: "node.updateProps",
+      params: { nodeId, props: { assetId } },
+    }));
   // A mask goes with the last picture it cuts out.
   const old = own ? current.edit?.adjust.mask?.asset : undefined;
   const shared = Object.values(doc.assets).some(
@@ -155,7 +162,7 @@ export function showOps(
   if (!storage) {
     if (current?.id === source.id) return [];
     return [
-      show(source.id),
+      ...show(source.id),
       ...(own ? [{ type: "asset.remove", params: { assetId: (current as Asset).id } }] : []),
       ...dropMask(),
     ] as Operation[];
@@ -179,7 +186,7 @@ export function showOps(
   };
   return [
     { type: "asset.add", params: { asset } },
-    show(asset.id),
+    ...show(asset.id),
     ...(own ? [{ type: "asset.remove", params: { assetId: current.id } }] : []),
     ...dropMask(adjust.mask?.asset),
   ] as Operation[];

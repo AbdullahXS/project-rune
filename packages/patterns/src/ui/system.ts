@@ -13,7 +13,7 @@ const MENU: TabItem[] = [
 
 const sheet = (u: Ui, key: string, title: string, note: string, content: NodeSpec[]) =>
   u.desktop([
-    u.sidebar("Fieldnotes UI", "layers", MENU, key),
+    u.sidebar("Muddy Margins UI", "layers", MENU, key, ["Ines Duarte", "Design systems"]),
     u.main([u.topbar(title, note), ...content], 24),
   ]);
 
@@ -147,7 +147,9 @@ export const system: Screens = {
       u,
       "type",
       "Type",
-      `${s.theme.fonts.display.family} for headings, ${s.theme.fonts.body.family} for reading.`,
+      s.theme.fonts.display.family === s.theme.fonts.body.family
+        ? `${s.theme.fonts.body.family} for everything; size and weight make the difference.`
+        : `${s.theme.fonts.display.family} for headings, ${s.theme.fonts.body.family} for reading.`,
       [
         group(
           u,
@@ -168,6 +170,46 @@ export const system: Screens = {
               { ...padding(8, 0) },
             ),
           ),
+        ),
+        s.row(
+          "In use",
+          16,
+          (
+            [
+              [
+                "Release note",
+                "Drafts now save themselves",
+                "Close the window whenever you like. Your last words are there when you come back, on every device you use.",
+                "bg",
+              ],
+              [
+                "Warning",
+                "Three people are still editing",
+                "If you archive this project now, they lose what they have not saved. Ask them first, or wait until tonight.",
+                "surface",
+              ],
+            ] as const
+          ).map(([kind, title, text, fill]) =>
+            s.card(
+              kind,
+              [
+                s.text(kind, { size: 12, weight: 600, ink: "muted" }),
+                s.heading(title, 2, { size: 24 }),
+                s.text(text, { size: 15, lh: 1.55, style: { maxWidth: 440 } }),
+              ],
+              {
+                ...padding(24),
+                flexGrow: 1,
+                width: 10,
+                backgroundColor: token(fill),
+                borderWidth: 1,
+                borderStyle: "solid",
+                borderColor: token("border"),
+              },
+              8,
+            ),
+          ),
+          { alignItems: "stretch", flexShrink: 0 },
         ),
       ],
     );

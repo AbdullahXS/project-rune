@@ -13,6 +13,7 @@ import {
   PackageCheck,
   Puzzle,
   Settings,
+  Trash2,
   UsersRound,
 } from "lucide-react";
 import { type ComponentType, type LazyExoticComponent, lazy } from "react";
@@ -100,6 +101,14 @@ export const SECTIONS: BusinessSection[] = [
     icon: Puzzle,
     visible: members,
     Component: lazy(() => import("./integrations/Integrations.tsx")),
+  },
+  {
+    id: "deleted",
+    label: "Recently deleted",
+    icon: Trash2,
+    // Whoever may change nothing has nothing to bring back; a guest may have a workspace to edit.
+    visible: (role) => role !== "viewer",
+    Component: lazy(() => import("./deleted/Deleted.tsx")),
   },
   {
     id: "settings",

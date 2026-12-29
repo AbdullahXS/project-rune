@@ -19,7 +19,7 @@ import {
   UnsignedByteType,
 } from "three";
 import type { Adjust } from "../adjust.ts";
-import { compose, hides, type Kernel, type LayerReader, type Step } from "../compose.ts";
+import { compose, type Kernel, type LayerReader, maskToDraw, type Step } from "../compose.ts";
 import type { BlendMode, Layer, Picture, PixelLayer } from "../model.ts";
 import type { Rect } from "../surface.ts";
 import { type Recipe, recipe } from "./adjust.glsl.ts";
@@ -121,9 +121,17 @@ export class GpuCompositor {
   private readonly recipes = new WeakMap<Adjust, { recipe: Recipe; table: DataTexture | null }>();
   private readonly tables: DataTexture[] = [];
 
-  constructor() {
+  /** `space`: what the pixels mean, which the bitmaps it makes have to say. */
+  constructor(space: PredefinedColorSpace = "srgb") {
     this.canvas = new OffscreenCanvas(4, 4);
     this.gpu = new Gpu(this.canvas);
+    const gl = this.canvas.getContext("webgl2");
+    if (gl && space !== "srgb") gl.drawingBufferColorSpace = space;
+    // Said by the browser itself: where it cannot, the processor draws.
+    if (space !== "srgb" && gl?.drawingBufferColorSpace !== space) {
+      this.gpu.dispose();
+      throw new Error("This browser draws only sRGB with the graphics chip");
+    }
     if (!this.gpu.limits.highRange) {
       this.gpu.dispose();
       throw new Error("This graphics chip has no buffers with enough depth");
@@ -281,8 +289,8 @@ class GpuKernel implements Kernel<Target, Texture> {
     return t;
   }
   mask(layer: Layer) {
-    const { mask } = layer;
-    if (!hides(mask)) return null;
+    const mask = maskToDraw(layer);
+    if (!mask) return null;
     const placing = layer.kind === "pixels" ? layer.placing : undefined;
     return this.owner.texture(`${layer.id}/mask:${this.place}`, placing ?? mask, this.rect, 1, () =>
       this.reader.mask(layer.id, mask, placing, this.level, this.rect),
@@ -345,7 +353,7 @@ class GpuKernel implements Kernel<Target, Texture> {
 /** Names what a layer's pixels are made of. The same object while none of it changed. */
 const sources = new WeakMap<
   object,
-  { x: number; y: number; filters: unknown; placing: unknown; name: object }
+  { x: number; y: number; filters: unknown; placing: unknown; mask: unknown; name: object }
 >();
 function sourceOf(l: PixelLayer): object {
   const now = sources.get(l.surface);
@@ -354,11 +362,19 @@ function sourceOf(l: PixelLayer): object {
     now.x === l.x &&
     now.y === l.y &&
     now.filters === l.filters &&
-    now.placing === l.placing
+    now.placing === l.placing &&
+    now.mask === l.mask
   ) {
     return now.name;
   }
   const name = {};
-  sources.set(l.surface, { x: l.x, y: l.y, filters: l.filters, placing: l.placing, name });
+  sources.set(l.surface, {
+    x: l.x,
+    y: l.y,
+    filters: l.filters,
+    placing: l.placing,
+    mask: l.mask,
+    name,
+  });
   return name;
 }

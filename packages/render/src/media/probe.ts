@@ -18,6 +18,7 @@ import {
   WAVE,
   WEBM,
 } from "mediabunny";
+import { type Hdr, hdrKind } from "../footage/hdr.ts";
 import { openInput, startOf } from "./open.ts";
 
 export type VideoMime = "video/mp4" | "video/webm" | "video/quicktime" | "video/x-matroska";
@@ -100,11 +101,19 @@ export async function probeMedia(file: Blob): Promise<MediaProbe> {
     if (!video && !audio) throw new MediaError(UNREADABLE);
     const [videoMime, audioMime] = await mimes(input);
     if (video && !(await decodes(video))) {
+      if (typeof VideoDecoder === "undefined") {
+        throw new MediaError("is a video, which this browser cannot take apart into frames.");
+      }
       throw new MediaError(
         `has video this device cannot decode (${codecName(video)}). Convert it to H.264 MP4 or VP9 WebM and import it again.`,
       );
     }
     if (audio && !(await decodes(audio))) {
+      if (typeof AudioDecoder === "undefined" && typeof OfflineAudioContext === "undefined") {
+        throw new MediaError(
+          `has ${codecName(audio)} sound, which this browser cannot decode. Convert it to WAV and import it again.`,
+        );
+      }
       throw new MediaError(
         `has sound this device cannot decode (${codecName(audio)}). Convert the sound to AAC, Opus or WAV and import it again.`,
       );
@@ -131,6 +140,17 @@ export async function probeMedia(file: Blob): Promise<MediaProbe> {
   } catch (error) {
     if (error instanceof MediaError) throw error;
     throw new MediaError(UNREADABLE);
+  } finally {
+    input.dispose();
+  }
+}
+
+/** Which HDR a video was recorded in, or null for usual footage. */
+export async function hdrOf(file: Blob): Promise<Hdr | null> {
+  const input = openInput(file);
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    return track ? hdrKind(await track.getColorSpace()) : null;
   } finally {
     input.dispose();
   }

@@ -35,10 +35,31 @@ export const ConditionSchema = z.strictObject({
 });
 export type Condition = z.infer<typeof ConditionSchema>;
 
+export const SCREEN_TRANSITIONS = ["dissolve", "slide", "push"] as const;
+/** How the next screen comes. A person who asked for less movement sees it change at once. */
+export const ScreenTransitionSchema = z.strictObject({
+  kind: z.enum(SCREEN_TRANSITIONS),
+  /** The side a sliding or pushing screen comes from. Absent: the right. */
+  from: z.enum(["left", "right", "top", "bottom"]).optional(),
+  /** Milliseconds. */
+  duration: z.number().int().min(0).max(5000),
+  easing: z.enum(["linear", "ease", "ease-in", "ease-out", "ease-in-out"]).optional(),
+});
+export type ScreenTransition = z.infer<typeof ScreenTransitionSchema>;
+
 export const ActionSchema = z.discriminatedUnion("do", [
-  z.strictObject({ do: z.literal("go"), href: SafeHrefSchema, newTab: z.boolean().optional() }),
+  z.strictObject({
+    do: z.literal("go"),
+    href: SafeHrefSchema,
+    newTab: z.boolean().optional(),
+    transition: ScreenTransitionSchema.optional(),
+  }),
   z.strictObject({ do: z.literal("back") }),
-  z.strictObject({ do: z.literal("open"), pageId: PageIdSchema }),
+  z.strictObject({
+    do: z.literal("open"),
+    pageId: PageIdSchema,
+    transition: ScreenTransitionSchema.optional(),
+  }),
   /** Shows another overlay in place of the one that is open. */
   z.strictObject({ do: z.literal("swap"), pageId: PageIdSchema }),
   z.strictObject({ do: z.literal("close") }),
@@ -64,8 +85,14 @@ export const RuleSchema = z.strictObject({
 });
 export type Rule = z.infer<typeof RuleSchema>;
 
+const Rules = z.array(RuleSchema).min(1).max(10);
+/** What an element does, by what sets it off. */
 export const InteractionsSchema = z.strictObject({
-  click: z.array(RuleSchema).min(1).max(10).optional(),
+  click: Rules.optional(),
+  /** When the pointer comes over it. */
+  hover: Rules.optional(),
+  /** By itself, this many milliseconds after its screen appears. A page itself has only this one. */
+  delay: z.strictObject({ after: z.number().int().min(0).max(60000), rules: Rules }).optional(),
 });
 export type Interactions = z.infer<typeof InteractionsSchema>;
 

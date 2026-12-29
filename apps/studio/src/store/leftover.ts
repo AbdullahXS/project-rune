@@ -10,12 +10,14 @@ export interface Leftover {
   /** When it was put aside, as an ISO time. */
   at: string;
   doc: RuneDocument;
+  /** Which copy of the project it changed (`ProjectSummary.copy`). */
+  copy?: string;
 }
 
 /** False when it does not fit or the browser refuses. */
-export function putAside(doc: RuneDocument, now = new Date()): boolean {
+export function putAside(doc: RuneDocument, copy?: string, now = new Date()): boolean {
   try {
-    localStorage.setItem(key(doc.id), JSON.stringify({ at: now.toISOString(), doc }));
+    localStorage.setItem(key(doc.id), JSON.stringify({ at: now.toISOString(), copy, doc }));
     return true;
   } catch {
     return false;
@@ -35,7 +37,8 @@ export function readLeftover(id: string): Leftover | null {
     const raw = JSON.parse(localStorage.getItem(key(id)) ?? "null") as Partial<Leftover> | null;
     if (typeof raw?.at !== "string") return null;
     const loaded = loadDocument(raw.doc);
-    return loaded.ok && loaded.doc.id === id ? { at: raw.at, doc: loaded.doc } : null;
+    if (!loaded.ok || loaded.doc.id !== id) return null;
+    return { at: raw.at, doc: loaded.doc, ...(raw.copy && { copy: raw.copy }) };
   } catch {
     return null;
   }

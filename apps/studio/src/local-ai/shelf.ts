@@ -2,7 +2,11 @@
  * The model files on this computer, in the browser's own file area (which the Windows app has
  * too). Named by their hash, so a file cannot pass for another. Never part of a project.
  */
+
 import { LocalAiError, MODELS, type Model, type ModelFile, type ModelShelf } from "@rune/local-ai";
+import { isTauri } from "@tauri-apps/api/core";
+import { createDownloadStore, createWebStore } from "../downloads/store.ts";
+import { privateFiles } from "../platform/private-file.ts";
 
 const FOLDER = "models";
 
@@ -12,6 +16,25 @@ export type Root = Pick<FileSystemDirectoryHandle, "getDirectoryHandle">;
 /** The release with the model files, by the names in the list. */
 export const MODEL_RELEASE =
   "https://github.com/AbdullahXS/project-rune/releases/download/models-1/";
+
+/**
+ * Whether that release is there. `published` in public/models.json is set once each file was uploaded
+ * and downloaded again; until then nothing is offered that would lead nowhere.
+ */
+let asked: Promise<boolean> | null = null;
+export const published = (): Promise<boolean> => {
+  asked ??= fetch("/models.json")
+    .then(async (answer) => answer.ok && (await answer.json()).published === true)
+    .catch(() => false);
+  return asked;
+};
+
+/** Where a person can get a file by hand: from Rune's release, or before that from its makers. */
+export const linkTo = (file: ModelFile, isPublished: boolean): string | null => {
+  if (isPublished) return MODEL_RELEASE + file.name;
+  // This one was made from its makers' file, which Rune cannot read.
+  return file.origin.endsWith(".pth") ? null : file.origin;
+};
 
 interface Watch {
   signal?: AbortSignal;
@@ -218,14 +241,59 @@ export function createDownloadShelf(downloads: Downloads): Store {
   };
 }
 
-const own = createStore(async () => {
-  if (!navigator.storage?.getDirectory) throw new LocalAiError("unsupported");
-  return navigator.storage.getDirectory();
-});
+/**
+ * Two places as one: downloads go to the first, files chosen by hand to the second. Whoever had chosen
+ * files before Rune could download keeps them.
+ */
+export function joinShelves(loaded: Store, chosen: Store): Store {
+  const get = async (file: ModelFile) => (await loaded.get(file)) ?? (await chosen.get(file));
+  const has = async (model: Model) => {
+    if ((await loaded.has(model)) || (await chosen.has(model))) return true;
+    for (const file of model.files) if ((await get(file))?.size !== file.bytes) return false;
+    return true;
+  };
+  return {
+    get,
+    has,
+    add: (files) => chosen.add(files),
+    ...(loaded.fetch && {
+      fetch: async (model, watch) => {
+        if (!(await has(model))) await loaded.fetch?.(model, watch);
+      },
+    }),
+    async remove(model) {
+      await loaded.remove(model);
+      await chosen.remove(model);
+    },
+    onChange(listener) {
+      const off = [loaded.onChange(listener), chosen.onChange(listener)];
+      return () => {
+        for (const stop of off) stop();
+      };
+    },
+  };
+}
 
-let current: Store = own;
-export const store = (): Store => current;
-/** For the lead: `connectDownloads(createDownloadStore("models"))`, once, before the first use. */
-export const connectDownloads = (downloads: Downloads): void => {
-  current = createDownloadShelf(downloads);
+/**
+ * Safari before 26 cannot write its private files from a page, and its private windows have none.
+ * The database holds the models there.
+ */
+const byHand = async (): Promise<Store> => {
+  const root = await privateFiles();
+  const writes =
+    typeof FileSystemFileHandle !== "undefined" &&
+    "createWritable" in FileSystemFileHandle.prototype;
+  return root && writes
+    ? createStore(async () => root)
+    : createDownloadShelf(createWebStore("models"));
+};
+let placed: Promise<Store> | null = null;
+/** The one shelf of this computer. It can download in the app, once the files are published. */
+export const shelf = (): Promise<Store> => {
+  placed ??= (async () => {
+    const chosen = await byHand();
+    if (!isTauri() || !(await published())) return chosen;
+    return joinShelves(createDownloadShelf(createDownloadStore("models")), chosen);
+  })();
+  return placed;
 };

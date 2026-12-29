@@ -1,6 +1,6 @@
 import { createDocument, type RuneDocument, type RuneNode, sequentialIds } from "@rune/document";
 import { describe, expect, it } from "vitest";
-import { exportLosses, missingFiles } from "./check.ts";
+import { exportLosses, licencesOf, missingFiles } from "./check.ts";
 import { defaultSettings, type ExportSettings } from "./formats.ts";
 
 /** A page with one element of each kind that a picture cannot keep, and one inside a hidden box. */
@@ -43,12 +43,12 @@ describe("what a format loses", () => {
       ["motion", "moves"],
       ["states", "hovers"],
     ];
-    const flat = expect.arrayContaining(["flat"]);
     // That a picture is flat is no news.
     expect(lost({ format: "png" })).toEqual([...still, ["links", "links"]]);
     expect(lost({ format: "svg" })).toEqual([...still, ["links", "links"], ["blur", "blurs"]]);
-    expect(lost({ format: "pdf" }).filter(([id]) => id !== "flat")).toEqual(still);
-    expect(lost({ format: "pdf" })).toContainEqual(flat);
+    // Of a PDF only what it cannot say becomes a picture.
+    expect(lost({ format: "pdf" })).toEqual([["flat", "blurs"], ...still]);
+    expect(lost({ format: "print" })).toEqual([["flat", "blurs"]]);
     expect(lost({ format: "website" })).toEqual([]);
     expect(lost({ format: "rune" })).toEqual([]);
   });
@@ -74,6 +74,30 @@ describe("what a format loses", () => {
     expect(size([1])).toBeUndefined();
     expect(size([1, 2, 3])?.fix?.settings).toEqual({ scales: [1] });
     expect(size([3])?.fix).toBeUndefined();
+  });
+
+  it("names licences of what is exported, and of what a corrected picture was made from", () => {
+    const own = structuredClone(doc);
+    const today = "2026-12-29";
+    const find = (format: ExportSettings["format"]) =>
+      licencesOf(own, settings({ format }), today).map((f) => [f.assetId, f.kind]);
+    expect(find("png")).toEqual([["a_shown", "unknown"]]);
+    expect(find("website").map(([id]) => id)).toEqual(["a_shown", "a_shared"]);
+    expect(find("rune")).toEqual([]);
+    Object.assign(own.assets.a_shown!, {
+      credit: { license: "Stock", until: "2026-12-01" },
+      edit: { source: "a_source", adjust: {} },
+    });
+    own.assets.a_source = {
+      id: "a_source",
+      kind: "image",
+      name: "Source",
+      credit: { license: "Stock", until: "2027-01-10" },
+    } as never;
+    expect(find("png")).toEqual([
+      ["a_shown", "ended"],
+      ["a_source", "ending"],
+    ]);
   });
 
   it("finds files that are not on this device", async () => {

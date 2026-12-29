@@ -2,6 +2,7 @@ import { AudioSample, AudioSampleSource, canEncodeAudio, Quality } from "mediabu
 import { clipsBetween, openSoundtrack, SAMPLE_RATE, type Soundtrack } from "../audio/offline.ts";
 import { maxWavFrames, type WavDepth, wavHeader, wavSamples } from "../audio/wav.ts";
 import { ExportError, type ExportQuality, type ExportRequest } from "../types.ts";
+import { type FileOut, inMemory, Writer } from "./out.ts";
 
 const BITRATE: Record<ExportQuality, number> = {
   standard: 128_000,
@@ -34,6 +35,29 @@ async function soundtrack(
   return sound;
 }
 
+/** Sound in a video. Uncompressed only where this browser has no encoder at all: then in a MOV. */
+export type FilmSound = "aac" | "opus" | "pcm-s16";
+
+/**
+ * What the sound of a video becomes here, or null when it cannot have any. AAC plays everywhere an
+ * MP4 does; Opus is the fallback where the browser has no AAC encoder. WebM holds only Opus.
+ */
+export async function filmSound(
+  mp4: boolean,
+  quality: ExportQuality = "high",
+): Promise<FilmSound | null> {
+  for (const codec of mp4 ? (["aac", "opus"] as const) : (["opus"] as const)) {
+    if (await canEncodeAudio(codec, soundConfig(quality)).catch(() => false)) return codec;
+  }
+  return mp4 ? "pcm-s16" : null;
+}
+
+const soundConfig = (quality: ExportQuality) => ({
+  numberOfChannels: 2,
+  sampleRate: SAMPLE_RATE,
+  quality: new Quality({ bitrate: BITRATE[quality] }),
+});
+
 /**
  * The audio track of a video export, or null when nothing is heard in the range, so that a film
  * without sound is exactly as before. `add` it to the output, then call `until` alongside the
@@ -48,24 +72,14 @@ export async function videoSound(
   if (!clipsBetween(request.doc, request.compositionId, start, start + duration).length) {
     return null;
   }
-  const bitrate = BITRATE[request.quality];
-  const config = {
-    numberOfChannels: 2,
-    sampleRate: SAMPLE_RATE,
-    quality: new Quality({ bitrate }),
-  };
-  // AAC plays everywhere an MP4 does; Opus is the fallback where the device has no AAC encoder.
-  const wanted = mp4 ? (["aac", "opus"] as const) : (["opus"] as const);
-  let codec: "aac" | "opus" | undefined;
-  for (const candidate of wanted) {
-    if (await canEncodeAudio(candidate, config).catch(() => false)) {
-      codec = candidate;
-      break;
-    }
+  const codec = await filmSound(mp4, request.quality);
+  if (!codec) {
+    throw new ExportError("unsupported", "This browser cannot put sound in a WebM. Choose MP4.");
   }
-  if (!codec) throw new ExportError("unsupported", "This device cannot encode sound.");
   const sound = await soundtrack(request, start, duration);
-  const source = new AudioSampleSource({ codec, quality: config.quality });
+  const source = new AudioSampleSource(
+    codec === "pcm-s16" ? { codec } : { codec, quality: soundConfig(request.quality).quality },
+  );
   const chunks = sound.chunks();
   let written = 0;
   return {
@@ -99,10 +113,14 @@ export async function videoSound(
   };
 }
 
+type SoundRequest = ExportRequest & { rate?: 44100 | 48000 | 96000; depth?: WavDepth };
+
 /** The sound of a composition alone, as a stereo WAV file: 16-bit at 48 kHz unless asked. */
-export async function exportSound(
-  request: ExportRequest & { rate?: 44100 | 48000 | 96000; depth?: WavDepth },
-): Promise<Blob> {
+export const exportSound = (request: SoundRequest): Promise<Blob> =>
+  inMemory((out) => writeSound(request, out));
+
+/** Writes it to `out` a second at a time and returns its MIME type. */
+export async function writeSound(request: SoundRequest, out: FileOut): Promise<string> {
   const comp = request.doc.compositions?.[request.compositionId];
   if (!comp) throw new ExportError("missing", "This composition no longer exists.");
   const start = Math.max(0, request.range?.start ?? 0);
@@ -117,13 +135,14 @@ export async function exportSound(
         "This is too long for one WAV file. Export a shorter part.",
       );
     }
-    const parts: Blob[] = [new Blob([wavHeader(sound.frames, rate, depth) as BlobPart])];
+    const file = new Writer(out);
+    await file.write(wavHeader(sound.frames, rate, depth));
     for await (const { data, at } of sound.chunks()) {
-      // A Blob can live on disk; a list of arrays stays in memory.
-      parts.push(new Blob([wavSamples(data, depth) as BlobPart]));
+      await file.write(wavSamples(data, depth));
       request.onProgress?.(at + data[0].length, sound.frames);
+      await request.pause?.();
     }
-    return new Blob(parts, { type: "audio/wav" });
+    return "audio/wav";
   } finally {
     sound.close();
   }

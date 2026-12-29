@@ -237,6 +237,15 @@ export const toLinear = (v: number) =>
 export const toDisplay = (v: number) =>
   v <= 0.0031308 ? Math.max(v, 0) * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
 export const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/** From 0 to 255 a channel; what follows the third is left out. */
+export const toHex = (values: ArrayLike<number>): string =>
+  `#${[0, 1, 2]
+    .map((i) =>
+      Math.round(values[i] as number)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
 export const hexToRgb = (color: string): [number, number, number] => {
   const v = Number.parseInt(color.slice(1), 16);
   return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];

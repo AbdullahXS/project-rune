@@ -140,7 +140,7 @@ describe("editorial panels", () => {
     expect(host.textContent).toContain("Record 1 of 2");
     click("Name");
     expect(JSON.stringify(doc().nodes)).toContain("{{Name}}");
-    expect(named("Export 2")).toBeTruthy();
+    expect(named("Export 2 designs")).toBeTruthy();
   });
 });
 

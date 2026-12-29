@@ -17,6 +17,7 @@ export function PrintPanel({
   page,
   profileName,
   profileError,
+  inks = [],
   onChange,
   onProfile,
 }: {
@@ -25,6 +26,8 @@ export function PrintPanel({
   page: { width: number; height: number } | undefined;
   profileName: string | null;
   profileError: string | null;
+  /** Names of the spot colours and machine lines the pages hold. */
+  inks?: readonly string[];
   onChange: (patch: Partial<PrintSettings>) => void;
   onProfile: (file: File | null) => void;
 }) {
@@ -113,6 +116,22 @@ export function PrintPanel({
           ]}
           onChange={(colour) => onChange({ colour })}
         />
+        {inks.length ? (
+          <>
+            <Check
+              label="Spot colours and cutting lines as own inks"
+              checked={print.spots !== false}
+              onChange={(spots) => onChange({ spots })}
+            />
+            <ul className="xp-inks" aria-label="Own inks">
+              {inks.map((name) => (
+                <li key={name} className="xp-chip">
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         {print.colour === "cmyk" ? (
           <>
             <Amount

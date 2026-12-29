@@ -16,8 +16,10 @@ import {
   type CSSProperties,
   createContext,
   memo,
+  type ReactNode,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +27,7 @@ import {
 import {
   DropIndicator,
   type Key,
+  ListLayout,
   Popover,
   Button as RacButton,
   Menu as RacMenu,
@@ -32,8 +35,10 @@ import {
   TreeItem,
   TreeItemContent,
   useDragAndDrop,
+  Virtualizer,
 } from "react-aria-components";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
+import { useMoved } from "../../second-window/Movable.tsx";
 import { listenKeys } from "../../second-window/window.ts";
 import { MenuItem } from "../../ui/primitives.tsx";
 import { moveNode, renameNode, toggleHidden, toggleLocked } from "../commands.ts";
@@ -278,6 +283,33 @@ const LayerItem = memo(function LayerItem({ id }: { id: string }) {
   );
 });
 
+/**
+ * Draws only the rows in sight. All rows are as high as `--row`, which follows the density, the size
+ * of the targets and the kind of pointer.
+ */
+function InSight({ children }: { children: ReactNode }) {
+  const probe = useRef<HTMLSpanElement>(null);
+  const [rowSize, setRowSize] = useState(32);
+  useLayoutEffect(() => {
+    const el = probe.current;
+    if (!el) return;
+    const read = () => el.offsetHeight > 0 && setRowSize(el.offsetHeight);
+    read();
+    const seen = new ResizeObserver(read);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  const options = useMemo(() => ({ rowSize }), [rowSize]);
+  return (
+    <>
+      <span ref={probe} className="tree-probe" aria-hidden />
+      <Virtualizer layout={ListLayout} layoutOptions={options}>
+        {children}
+      </Virtualizer>
+    </>
+  );
+}
+
 export function LayerTree() {
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
@@ -419,7 +451,7 @@ export function LayerTree() {
   const dragging = useMemo(() => dragAndDropHooks, [renamingId !== null]);
   // An edit elsewhere must not rebuild the list: each row follows its own node.
   // biome-ignore lint/correctness/useExhaustiveDependencies: topKey stands for top
-  const tree = useMemo(
+  const list = useMemo(
     () => (
       <Tree
         aria-label="Layers"
@@ -449,6 +481,10 @@ export function LayerTree() {
     ),
     [store, topKey, selected, expanded, dragging],
   );
+
+  // What is in sight is worked out for the main window. The second one draws all rows.
+  const moved = useMoved("layers");
+  const tree = moved ? list : <InSight>{list}</InSight>;
 
   if (!rootNode || top.length === 0) {
     return <p className="hint">Empty page</p>;

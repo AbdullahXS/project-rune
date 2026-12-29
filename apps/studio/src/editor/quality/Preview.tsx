@@ -1,26 +1,12 @@
 /** A suggestion before and after, both laid out from the document. Nothing is changed here. */
-import { compileStylesheet, renderPage, toHtml } from "@rune/compiler";
 import { commit, createId, type RuneDocument } from "@rune/document";
 import type { Suggestion } from "@rune/engine/suggest";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 import { loadResources, type Resources } from "../export/layout.ts";
+import { pageHtml } from "./preview-html.ts";
 
 const HEIGHT = 900;
-
-function pageHtml(doc: RuneDocument, pageId: string, resources: Resources): string {
-  const assetUrl = (id: string) => resources.assetUrls.get(id);
-  const css = [
-    resources.fontCss,
-    compileStylesheet(doc, [pageId], { mode: "export", assetUrl, motion: false }),
-    "html,body{margin:0}html{overflow:hidden}",
-  ].join("\n");
-  const page = renderPage(doc, pageId, { mode: "export", assetUrl, classes: new Map() });
-  // No scripts, no network: the frame may only draw what it is given.
-  const policy =
-    "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:";
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}"><style>${css.replaceAll("</", "<\\/")}</style><body class="${page.className}">${toHtml(page.children)}`;
-}
 
 function Frame({ title, html, size }: { title: string; html: string; size: [number, number] }) {
   const [width, height] = size;

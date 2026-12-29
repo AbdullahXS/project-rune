@@ -2,12 +2,12 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Rune",
   "mainBinaryName": "rune",
-  "version": "0.4.0-alpha.1",
+  "version": "0.5.0-beta.1",
   "identifier": "dev.rune.desktop",
   "build": {
     "beforeDevCommand": "pnpm --filter @rune/studio dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "pnpm --filter @rune/studio build && pnpm --filter @rune/desktop build:service",
+    "beforeBuildCommand": "pnpm --filter @rune/studio build",
     "frontendDist": "../../studio/dist"
   },
   "app": {
@@ -24,16 +24,29 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com http://rune-fonts.localhost; font-src 'self' blob: data: https://fonts.gstatic.com http://rune-fonts.localhost; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost http://rune-fonts.localhost https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org https://collectionapi.metmuseum.org https://images.metmuseum.org https://images2.metmuseum.org https://api.iconify.design https://api.fontsource.org https://cdn.jsdelivr.net/fontsource/ https://api.polyhaven.com https://cdn.polyhaven.com https://dl.polyhaven.org https: http://localhost:8000 http://127.0.0.1:*; worker-src 'self' blob:; frame-src 'self' blob: http://rune-ext.localhost rune-ext:; object-src 'none'; base-uri 'none'; form-action 'none'"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com http://rune-fonts.localhost rune-fonts:; font-src 'self' blob: data: https://fonts.gstatic.com http://rune-fonts.localhost rune-fonts:; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost http://rune-fonts.localhost rune-fonts: https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org https://collectionapi.metmuseum.org https://images.metmuseum.org https://images2.metmuseum.org https://api.iconify.design https://api.fontsource.org https://cdn.jsdelivr.net/fontsource/ https://api.polyhaven.com https://cdn.polyhaven.com https://dl.polyhaven.org https: http://localhost:8000 http://127.0.0.1:*; worker-src 'self' blob:; frame-src 'self' blob: http://rune-ext.localhost rune-ext:; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {
     "active": false,
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "resources": {
-      "service": "service",
       "fonts": "fonts"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": ["rune"],
+        "name": "Rune Project",
+        "description": "Rune Project",
+        "role": "Editor",
+        "rank": "Owner",
+        "mimeType": "application/x-rune-project",
+        "exportedType": {
+          "identifier": "dev.rune.project",
+          "conformsTo": ["public.data", "public.content"]
+        }
+      }
+    ]
   },
   "plugins": {
     "updater": {

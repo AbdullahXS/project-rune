@@ -1,14 +1,24 @@
-import type { RuneDocument } from "@rune/document";
+import { createId, type RuneDocument } from "@rune/document";
 import { getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { localBase } from "../api/local.ts";
 import { reportError } from "../engine/errors.ts";
-import { createMediaFiles, saveInPieces } from "./desktop-media.ts";
+import { createMediaFiles, receivedFile, saveInPieces, writeProjectFile } from "./desktop-media.ts";
+import { device, isPhone } from "./device.ts";
 import { sha256Hex } from "./hash.ts";
-import type { BrandKit, PlatformAdapter, ProjectSummary, VersionInfo } from "./types.ts";
+import { assertValue, collectionsOf, keyIn, recordKey } from "./records.ts";
+import { newerRelease } from "./releases.ts";
+import type {
+  BrandKit,
+  PlatformAdapter,
+  ProjectFile,
+  ProjectSummary,
+  VersionInfo,
+} from "./types.ts";
 import { createVersionStore, versionKey } from "./versions.ts";
 import { openFile } from "./web.ts";
-import { referencedHashes } from "./web-blobs.ts";
+import { FILE_USERS, isWhole, keptBy } from "./web-blobs.ts";
 
 type Args = Record<string, unknown>;
 /** The Rust commands in apps/desktop/src-tauri/src/commands.rs. Injectable for tests. */
@@ -18,7 +28,24 @@ export type Call = (
   options?: { headers: Record<string, string> },
 ) => Promise<unknown>;
 
-const tauriCall: Call = (command, args, options) => invoke(command, args, options);
+/**
+ * Android's WebView passes text only: bytes would arrive as a list of numbers, four times the size.
+ * There they go as base64 (commands.rs).
+ */
+export const tauriCall: Call = (command, args, options) =>
+  invoke(
+    command,
+    args instanceof Uint8Array && device()?.system === "android" ? { base64: base64(args) } : args,
+    options,
+  );
+
+function base64(bytes: Uint8Array): string {
+  let text = "";
+  // In parts: a call takes only so many arguments.
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+}
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -51,6 +78,23 @@ function packBlob(bytes: Uint8Array, mime: string): Uint8Array {
   return out;
 }
 
+/** Where Rune cannot replace itself: it says that there is a newer version and opens its page. */
+function releasePage(call: Call): NonNullable<PlatformAdapter["updates"]> {
+  let page = "";
+  return {
+    byHand: true,
+    current: getVersion,
+    async check() {
+      const found = await newerRelease(device()?.system ?? "", await getVersion());
+      page = found?.page ?? "";
+      return found?.version ?? null;
+    },
+    async install() {
+      if (page) await call("plugin:opener|open_url", { url: page });
+    },
+  };
+}
+
 export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
   const get = async (collection: string, key: string) =>
     optional(await call("store_get", { collection, key }));
@@ -69,6 +113,27 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
       reportError(new Error("Damaged record"), collection);
       return undefined;
     }
+  };
+  /** Undefined for whatever cannot be read in full. */
+  const readWhole = async (collection: string, key: string): Promise<unknown> => {
+    try {
+      const bytes = await get(collection, key);
+      return bytes && JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    } catch {
+      return undefined;
+    }
+  };
+  /** Hands over everything that may name a file; answers with what cannot be read. */
+  const readAll = async (take: (value: unknown, collection: string) => void): Promise<string[]> => {
+    const unreadable: string[] = [];
+    for (const collection of FILE_USERS) {
+      for (const key of await keys(collection)) {
+        const value = await readWhole(collection, key);
+        if (isWhole(collection, value)) take(value, collection);
+        else unreadable.push(`${collection}/${key}`);
+      }
+    }
+    return unreadable;
   };
   const putJson = (collection: string, key: string, value: unknown) =>
     put(collection, key, encoder.encode(JSON.stringify(value)));
@@ -133,6 +198,8 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
       async has(sha256) {
         return (await keys("blobs")).includes(sha256) || (await media.has(sha256));
       },
+      keys: async () => [...new Set([...(await keys("blobs")), ...(await keys("media"))])],
+      unreadable: () => exclusive(() => readAll(() => {})),
       holdForEditor() {
         holders++;
         let done = false;
@@ -142,17 +209,14 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
           holders--;
         };
       },
-      collectGarbage: (keep = []) =>
+      collectGarbage: (keep = [], onlyListed) =>
         exclusive(async () => {
-          if (holders > 0) return 0;
+          if (holders > 0) return { removed: 0, unreadable: [] };
           const used = new Set<string>(keep);
-          for (const collection of ["documents", "backups", "history", "kits"]) {
-            for (const key of await keys(collection)) {
-              // Raw text, so even a record that no longer parses keeps its blobs.
-              const bytes = await get(collection, key);
-              if (bytes) referencedHashes(decoder.decode(bytes), used);
-            }
-          }
+          const unreadable = await readAll((value, collection) =>
+            keptBy(collection, value, used, onlyListed),
+          );
+          if (unreadable.length > 0) return { removed: 0, unreadable };
           let removed = 0;
           for (const collection of ["blobs", "media"]) {
             for (const key of await keys(collection)) {
@@ -161,7 +225,7 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
               removed++;
             }
           }
-          return removed;
+          return { removed, unreadable };
         }),
     },
     // Plain files in the user's profile: nothing evicts them.
@@ -203,7 +267,11 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
       put: (doc, options) =>
         exclusive(async () => {
           const existing = await getJson<ProjectSummary>("summaries", doc.id);
+          if (options?.when && !options.when(existing)) return false;
           const summary = summarise(doc);
+          if (!existing && options?.updatedAt) summary.updatedAt = options.updatedAt;
+          const copy = options?.cloud ? createId("c") : existing?.copy;
+          if (copy) summary.copy = copy;
           const cloud =
             options?.cloud === undefined
               ? existing?.cloud && {
@@ -216,6 +284,7 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
           // Summary first: a crash in between can only cause an extra sync, never a lost edit.
           await putJson("summaries", doc.id, summary);
           await putJson("documents", doc.id, doc);
+          return true;
         }),
       getSummary: (id) => getJson<ProjectSummary>("summaries", id),
       updateCloud: (id, update) =>
@@ -233,11 +302,14 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
         exclusive(async () => {
           await remove("documents", id);
           await remove("backups", id);
+          await remove("records", `cloud-bases_${id}`);
           await remove("history", id);
           for (const key of await keys("versions")) {
             if (key.startsWith(versionKey(id, ""))) await remove("versions", key);
           }
           await remove("summaries", id);
+          // Its file stays with the person.
+          if (!isPhone()) await call("project_file_forget", { project: id });
         }),
     },
     backups: {
@@ -271,31 +343,88 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
         await exclusive(() => remove("kits", id));
       },
     },
+    records: {
+      collections: async () => collectionsOf(await keys("records")),
+      async list(collection) {
+        const all = await Promise.all(
+          (await keys("records")).map(async (stored) => {
+            const key = keyIn(collection, stored);
+            const value = key && (await getJson<unknown>("records", stored));
+            return key && value !== undefined ? [{ key, value }] : [];
+          }),
+        );
+        return all.flat();
+      },
+      get: async (collection, key) => getJson<unknown>("records", recordKey(collection, key)),
+      async put(collection, key, value) {
+        const stored = recordKey(collection, key);
+        assertValue(value);
+        await exclusive(() => putJson("records", stored, value));
+      },
+      async remove(collection, key) {
+        const stored = recordKey(collection, key);
+        await exclusive(() => remove("records", stored));
+      },
+    },
     beforeClose(ready) {
+      // A phone puts Rune away without asking; what is written by then is saved.
+      if (isPhone()) return () => {};
       const listening = getCurrentWindow().onCloseRequested(async (event) => {
-        if (await ready()) return;
+        if (await ready()) {
+          // In time or not: what is left behind is written at the next start.
+          await Promise.race([
+            import("../features/desktop/project-file.ts").then((m) =>
+              m.projectFiles.catchUp(false),
+            ),
+            new Promise((done) => setTimeout(done, 5000)),
+          ]).catch(() => {});
+          return;
+        }
         if (!window.confirm("The last changes could not be saved. Close anyway?")) {
           event.preventDefault();
         }
       });
       return () => void listening.then((stop) => stop());
     },
-    updates: {
-      current: getVersion,
-      check: async () => (await call("update_check")) as string | null,
-      async install(onPercent) {
-        const percent = new Channel<number>();
-        percent.onmessage = onPercent;
-        await call("update_install", { percent });
+    ...(device()?.updates === false &&
+      ["android", "macos"].includes(device()?.system ?? "") && {
+        updates: releasePage(call),
+      }),
+    ...(device()?.updates !== false && {
+      updates: {
+        current: getVersion,
+        check: async () => (await call("update_check")) as string | null,
+        async install(onPercent: (percent: number) => void) {
+          const percent = new Channel<number>();
+          percent.onmessage = onPercent;
+          await call("update_install", { percent });
+        },
       },
-    },
+    }),
+    ...(!isPhone() && {
+      projectFiles: {
+        list: async () => (await call("project_file_list")) as Record<string, ProjectFile>,
+        choose: async (project: string, name: string) =>
+          (await call("project_file_choose", { project, name })) as string | null,
+        write: (project: string, file: Blob, version: string, over = false) =>
+          writeProjectFile(call, { project, file, version, over }),
+        forget: async (project: string) => void (await call("project_file_forget", { project })),
+      },
+    }),
+    ...(localBase() !== null && {
+      workspaceFolder: {
+        kept: async () => (await call("service_kept")) === true,
+        show: async () => void (await call("service_show")),
+      },
+    }),
     files: {
       async save(blob, suggestedName) {
         await saveInPieces(call, blob, hex(suggestedName));
       },
       async open(accept) {
         // Project files can be far larger than one message: the WebView's own picker streams them.
-        if (accept.includes(".rune")) return openFile(accept);
+        // On a phone it does so for every file, and offers the photos too.
+        if (isPhone() || accept.some((a) => a.startsWith(".rune"))) return openFile(accept);
         const extensions = accept.flatMap((a) =>
           a.split(",").map((part) => part.trim().replace(/^(?:image|font)\//, "")),
         );
@@ -305,6 +434,15 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
   };
 }
 
-/** Next project file Windows asked the app to open, or null. */
-export const takeOpenedFile = async (call: Call = tauriCall) =>
-  decodeFile(await call("take_opened_files"));
+/**
+ * Next project file the system asked the app to open, or null. A project that is kept in the file is
+ * named by its id instead: it is in the library already.
+ */
+export async function takeOpenedFile(
+  call: Call = tauriCall,
+): Promise<File | { project: string } | null> {
+  const reply = await call("take_opened_files");
+  const bytes = new Uint8Array(reply as ArrayBuffer);
+  if (bytes[0] === 3) return { project: decoder.decode(bytes.subarray(1)) };
+  return decodeFile(reply) ?? receivedFile(call, reply);
+}

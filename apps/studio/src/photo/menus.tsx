@@ -2,6 +2,7 @@
 import {
   ADJUST_NAMES,
   type AdjustType,
+  EFFECT_TYPES,
   FILTER_NAMES,
   type FilterType,
   neutral,
@@ -78,9 +79,14 @@ export function Menus({
         await client.call("addAdjust", made);
       })(),
     );
+  const isEffectType = (type: string) => (EFFECT_TYPES as readonly string[]).includes(type);
   const filter = (type: FilterType) => {
     if (layer?.kind !== "pixels") {
-      void session.attempt(Promise.reject(new Error("Filters need a picture layer.")));
+      void session.attempt(
+        Promise.reject(
+          new Error(`${isEffectType(type) ? "Effects" : "Filters"} need a picture layer.`),
+        ),
+      );
       return;
     }
     client.send(
@@ -108,6 +114,9 @@ export function Menus({
         </MenuItem>
         <MenuItem id="save-png" onAction={() => save("image/png", "png")}>
           Save as PNG…
+        </MenuItem>
+        <MenuItem id="save-png16" onAction={() => save("png16", "png")}>
+          Save as PNG, 16 bits…
         </MenuItem>
         <MenuItem id="save-jpeg" onAction={() => save("image/jpeg", "jpg")}>
           Save as JPEG…
@@ -137,6 +146,18 @@ export function Menus({
       <Menu trigger={<Trigger>Layer</Trigger>}>
         <MenuItem id="copy" hint="Ctrl+J" onAction={() => client.send("layerFromSelection")}>
           {selected ? "Layer from selection" : "Duplicate"}
+        </MenuItem>
+        {EFFECT_TYPES.map((type) => (
+          <MenuItem key={type} id={type} onAction={() => filter(type)}>
+            {FILTER_NAMES[type]}
+          </MenuItem>
+        ))}
+        <MenuItem
+          id="nest"
+          isDisabled={!layer || layer.kind === "adjust"}
+          onAction={() => client.send("nest", active)}
+        >
+          Nest
         </MenuItem>
         <MenuItem id="stamp" onAction={() => client.send("layerFromSelection", true)}>
           Layer from everything seen
@@ -229,11 +250,13 @@ export function Menus({
         </MenuItem>
       </Menu>
       <Menu trigger={<Trigger>Filter</Trigger>}>
-        {(Object.keys(FILTER_NAMES) as FilterType[]).map((type) => (
-          <MenuItem key={type} id={type} onAction={() => filter(type)}>
-            {FILTER_NAMES[type]}
-          </MenuItem>
-        ))}
+        {(Object.keys(FILTER_NAMES) as FilterType[])
+          .filter((t) => !isEffectType(t))
+          .map((type) => (
+            <MenuItem key={type} id={type} onAction={() => filter(type)}>
+              {FILTER_NAMES[type]}
+            </MenuItem>
+          ))}
       </Menu>
       {ask === "picture-size" || ask === "canvas-size" ? (
         <SizeDialog kind={ask} onClose={() => setAsk(null)} />

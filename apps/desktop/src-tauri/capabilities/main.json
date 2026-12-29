@@ -6,7 +6,6 @@
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "core:window:allow-destroy",
     {
       "identifier": "opener:allow-open-url",
       "allow": [{ "url": "https://*" }, { "url": "mailto:*" }]
@@ -15,7 +14,6 @@
     "allow-store-put",
     "allow-store-delete",
     "allow-store-keys",
-    "allow-file-open",
     "allow-media-begin",
     "allow-media-commit",
     "allow-media-size",
@@ -28,15 +26,13 @@
     "allow-secret-get",
     "allow-secret-set",
     "allow-secret-delete",
-    "allow-service-start",
     "allow-download-fetch",
     "allow-download-stop",
     "allow-download-list",
     "allow-download-read",
     "allow-download-keep",
     "allow-download-remove",
-    "allow-update-check",
-    "allow-update-install",
+    "allow-films-from",
     "allow-ai-connect",
     "allow-ai-connection",
     "allow-ai-forget",

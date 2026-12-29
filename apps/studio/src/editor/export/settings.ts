@@ -1,6 +1,7 @@
 /** What can be chosen for an export: the formats, their groups and every setting. */
 import { outputPages, type RuneDocument } from "@rune/document";
 import type { Chroma } from "@rune/print";
+import { canWrite } from "../../platform/web-canvas.ts";
 import { workspaceOf } from "../../workspaces/registry.ts";
 import { DEFAULT_PRINT, type PrintSettings } from "./print-settings.ts";
 import type { RasterFormat } from "./raster.ts";
@@ -96,12 +97,9 @@ export function suitedTo(doc: RuneDocument): ExportFormat[] {
   return SUITED[workspaceOf(doc).id] ?? ["png", "jpeg", "pdf"];
 }
 
-/** AVIF is offered only where this browser can write it. */
-export function canAvif(): boolean {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 2;
-  return canvas.toDataURL("image/avif").startsWith("data:image/avif");
-}
+/** WebP and AVIF are offered only where this browser can write them. */
+export const writable = (format: string): boolean =>
+  (format !== "webp" && format !== "avif") || canWrite(`image/${format}`);
 
 export interface ExportSettings {
   format: ExportFormat;
@@ -135,6 +133,8 @@ export interface ExportSettings {
   metadata?: boolean;
   tiffColour?: "rgb" | "grey" | "cmyk";
   print?: PrintSettings;
+  /** Each in its own folder when there are several; none means the language of the design. */
+  languages?: string[] | undefined;
 }
 
 export const DEFAULT_PATTERN = "{project}/{page}@{scale}x";
@@ -142,6 +142,9 @@ export const DEFAULT_PATTERN = "{project}/{page}@{scale}x";
 export const isRaster = (f: ExportFormat): f is PictureFormat =>
   f === "png" || f === "jpeg" || f === "webp" || f === "avif" || f === "tiff" || f === "bmp";
 export const usesPages = (f: ExportFormat) => !["website", "react", "tokens", "rune"].includes(f);
+
+/** Formats that hold every language of a design at once, or no words at all. */
+export const holdsLanguages = (f: ExportFormat) => ["website", "tokens", "rune"].includes(f);
 
 /** `1-3, 5` as positions from zero, in order and without repeats. Null when it cannot be read. */
 export function parseRange(text: string, count: number): number[] | null {
@@ -244,8 +247,8 @@ export function quickExports(doc: RuneDocument): QuickExport[] {
         {
           id: "small",
           label: "Small for the web",
-          hint: "WebP",
-          settings: { format: "webp", scales: [1], pageIds: all },
+          hint: writable("webp") ? "WebP" : "JPEG",
+          settings: { format: writable("webp") ? "webp" : "jpeg", scales: [1], pageIds: all },
         },
       ];
   }

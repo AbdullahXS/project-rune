@@ -6,8 +6,10 @@ edition = "2021"
 publish = false
 
 [lib]
-name = "rune_desktop"
-crate-type = ["rlib"]
+# Not the name of the program: on Windows both would write the same debug file.
+name = "rune_app"
+# iOS takes the first, Android the second, the program on a computer the third.
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -16,16 +18,43 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-single-instance = "2"
-tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# These four are part of Tauri and its updater already.
-reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
+# These three are part of Tauri already.
+base64 = "0.23"
 sha2 = "0.11"
 tokio = { version = "1", features = ["time"] }
+
+# Only what differs from one system to another. The code for it is in src/device.
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "system-proxy"] }
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+keyring = { version = "3", default-features = false, features = ["apple-native"] }
+
+# Part of Tauri already.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+tauri-plugin-fs = "2"
+
+# The system's own encryption, without a library in C.
+[target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
+
+# Android's is only there for Java, and OpenSSL would have to be built along.
+[target.'cfg(target_os = "android")'.dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-root-certs = "1"
+tauri-plugin-rune-android = { path = "android" }
 
 [dev-dependencies]
 tempfile = "3"

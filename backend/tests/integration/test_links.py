@@ -96,3 +96,18 @@ async def test_too_large_is_refused(client, web, monkeypatch):
     replies["/a.png"] = httpx.Response(200, content=PNG)
     reply = await ask(client, headers, "/a.png")
     assert reply.json()["error"]["code"] == "link_too_large"
+
+
+async def test_no_connection_is_held_while_the_other_side_answers(app, client, web, monkeypatch):
+    _, replies, _ = web
+    headers = await signed_in(client)
+    replies["/a.png"] = httpx.Response(200, content=PNG)
+    held: list[int] = []
+
+    async def resolve(host: str, port: int) -> list[str]:
+        held.append(app.state.engine.pool.checkedout())
+        return [PUBLIC]
+
+    monkeypatch.setattr(outbound, "resolve", resolve)
+    assert (await ask(client, headers, "/a.png")).status_code == 200
+    assert held == [0]

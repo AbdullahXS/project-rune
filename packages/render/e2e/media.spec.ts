@@ -1,7 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { MediaHarness } from "../harness/media.ts";
 import type { FileSpec } from "../harness/media-files.ts";
-import { composition, document, layer, v } from "./scene.ts";
+import { normalGrey } from "../src/footage/hdr.ts";
+import { composition, document, layer, shape, v } from "./scene.ts";
 
 declare global {
   interface Window {
@@ -131,6 +132,120 @@ test("a variable frame rate: each frame from its own start until the next", asyn
   expect(got).toEqual(probes.map(([, n]) => n));
 });
 
+/** Forwards for a second, still for half a one, back at double speed, and on slowly. */
+const winding = {
+  v: 0.5,
+  keys: [
+    { t: 0, v: 0.5 },
+    { t: 1, v: 1.5 },
+    { t: 1.5, v: 1.5 },
+    { t: 2, v: 0.5 },
+    { t: 4, v: 1.5 },
+  ],
+};
+const windingAt = (t: number) =>
+  t < 1 ? 0.5 + t : t < 1.5 ? 1.5 : t < 2 ? 1.5 - (t - 1.5) * 2 : 0.5 + (t - 2) / 2;
+
+test("footage along a curve: still, backwards and slow, the same in the preview and the film", async () => {
+  await make("v_wind", { container: "mp4", video: { codec: "avc", times: steady(30, 90) } });
+  const comp = stage([media("video", "v_wind", {}, { time: winding })], { fps: 30, duration: 4 });
+  const doc = scene(comp, { v_wind: { kind: "video", duration: 3, fps: 30 } });
+  // Half a frame on, so that no rounding of a boundary decides.
+  const times = Array.from({ length: 120 }, (_, n) => n / 30);
+  const want = times.map((t) => Math.floor(windingAt(t) * 30 + 0.02));
+  const got = await page.evaluate((a) => window.media.numbers(a.doc as never, a.id, a.times), {
+    doc,
+    id,
+    times,
+  });
+  expect(got).toEqual(want);
+  const film = await page.evaluate((a) => window.media.watched(a.doc as never, a.id), { doc, id });
+  expect(film.numbers).toEqual(want);
+});
+
+test("backwards through a long group of pictures takes a few passes, not one for each frame", async () => {
+  await make("v_back", {
+    container: "mp4",
+    video: { codec: "avc", times: steady(30, 300), width: 1280, height: 720, group: 10 },
+  });
+  const time = {
+    v: 9.9,
+    keys: [
+      { t: 0, v: 9.9 },
+      { t: 9, v: 0.9 },
+    ],
+  };
+  const comp = stage([media("video", "v_back", { scale: [0.25, 0.25] }, { time })], {
+    fps: 30,
+    duration: 9,
+  });
+  const doc = scene(comp, {
+    v_back: { kind: "video", duration: 10, fps: 30, width: 1280, height: 720 },
+  });
+  const times = Array.from({ length: 240 }, (_, n) => (n + 0.5) / 30);
+  const began = Date.now();
+  const got = await page.evaluate((a) => window.media.numbers(a.doc as never, a.id, a.times), {
+    doc,
+    id,
+    times,
+  });
+  const seconds = (Date.now() - began) / 1000;
+  console.log(`240 frames backwards in ${seconds.toFixed(1)} s`);
+  expect(got).toEqual(times.map((t) => Math.floor((9.9 - t) * 30 + 1e-6)));
+  expect(seconds).toBeLessThan(40);
+});
+
+test("sound follows the curve: a click is heard whenever the curve passes it", async () => {
+  await make("a_wind", {
+    container: "wav",
+    sound: { codec: "pcm-s16", seconds: 3, clicks: [1] },
+  });
+  const file = { a_wind: { kind: "audio" as const, duration: 3 } };
+  const heard = async (props: object) => {
+    const comp = stage([media("audio", "a_wind", {}, { time: winding, ...props })], {
+      duration: 4,
+    });
+    const out = await page.evaluate((a) => window.media.wav(a.doc as never, a.id), {
+      doc: scene(comp, file),
+      id,
+    });
+    if ("error" in out) throw new Error(out.error);
+    return out.clicks;
+  };
+  for (const keepPitch of [undefined, true]) {
+    const clicks = await heard({ keepPitch });
+    // Forwards at 0.5, backwards at 1.75 and slowly at 3.
+    expect(clicks).toHaveLength(3);
+    [0.5, 1.75, 3].forEach((t, i) => {
+      expect(Math.abs((clicks[i] ?? -9) - t), `${clicks}`).toBeLessThan(keepPitch ? 0.045 : 0.03);
+    });
+  }
+});
+
+test("along a curve the preview plays what the film gets, sample by sample", async () => {
+  await make("a_tone", {
+    container: "wav",
+    sound: { codec: "pcm-s16", seconds: 3, tone: 440 },
+  });
+  for (const keepPitch of [undefined, true]) {
+    const comp = stage([media("audio", "a_tone", {}, { time: winding, keepPitch })], {
+      duration: 4,
+    });
+    const doc = scene(comp, { a_tone: { kind: "audio" as const, duration: 3 } });
+    const heard = await page.evaluate((a) => window.media.play(a.doc as never, a.id, 0.7, 1), {
+      doc,
+      id,
+    });
+    console.log(
+      `preview against film, pitch ${keepPitch ? "kept" : "follows"}: ${heard.seconds.toFixed(2)} s, ` +
+        `loudest ${heard.loudest.toFixed(3)}, largest difference ${heard.apart.toExponential(1)}`,
+    );
+    expect(heard.seconds).toBeGreaterThan(1);
+    expect(heard.loudest).toBeGreaterThan(0.1);
+    expect(heard.apart).toBeLessThan(1e-4);
+  }
+});
+
 test("trim, speed and looping pick the frames the schedule says", async () => {
   await make("v_trim", { container: "mp4", video: { codec: "avc", times: steady(30, 30) } });
   const doc = scene(
@@ -190,6 +305,85 @@ test("rotated footage is shown upright", async () => {
   // The first columns of the number (all 0 in frame 0) run down the right side.
   expect(got.colours[1]?.[0]).toBeLessThan(20);
 });
+
+test("see-through footage lets what lies below it through, softly at its edge", async () => {
+  await make("v_clear", {
+    container: "webm",
+    video: { codec: "vp9", times: steady(30, 8), width: 320, height: 180, clear: true },
+  });
+  const under = shape([320, 180], "#0040ff", { position: [160, 90] });
+  const doc = scene(stage([under, media("video", "v_clear")]), {
+    v_clear: { kind: "video", duration: 8 / 30 },
+  });
+  const got = await page.evaluate((a) => window.media.colours(a.doc as never, a.id, a.points), {
+    doc,
+    id,
+    points: [
+      [160, 90],
+      [20, 20],
+      [300, 160],
+    ] as [number, number][],
+  });
+  const near = (seen: number[] | undefined, want: number[]) =>
+    want.forEach((n, i) => {
+      expect(Math.abs((seen?.[i] ?? -99) - n), `${seen} is not ${want}`).toBeLessThan(6);
+    });
+  // Half of the disc over blue, and blue alone where the footage has nothing.
+  near(got.colours[0], [128, 72, 128]);
+  near(got.colours[1], [0, 64, 255]);
+  near(got.colours[2], [0, 64, 255]);
+});
+
+for (const { transfer, codec, bits } of [
+  { transfer: "pq", codec: "vp9", bits: 8 },
+  { transfer: "hlg", codec: "vp9", bits: 8 },
+  { transfer: "hlg", codec: "vp9", bits: 10 },
+  { transfer: "pq", codec: "av1", bits: 10 },
+] as const) {
+  const kind = transfer === "pq" ? "PQ" : "HLG";
+  // The page keeps open files by name.
+  const name = `v_${transfer}_${bits}`;
+  test(`HDR footage has normal brightness: ${kind}, ${bits} bits`, async () => {
+    // Black, a dark grey, skin, white paper, a lamp and the sun.
+    const signals =
+      transfer === "pq" ? [0, 0.3, 0.45, 0.58, 0.7, 0.9] : [0, 0.2, 0.5, 0.75, 0.9, 1];
+    try {
+      await make(name, {
+        container: codec === "av1" ? "mp4" : "webm",
+        video: {
+          codec,
+          times: steady(30, 6),
+          width: 384,
+          height: 180,
+          hdr: { transfer, signals, bits },
+        },
+      });
+    } catch (error) {
+      test.skip(true, `This device does not encode it: ${(error as Error).message}`);
+    }
+    expect(await page.evaluate((n) => window.media.hdr(n), name)).toBe(kind);
+    const doc = scene(stage([media("video", name, { position: [192, 90] })], { width: 384 }), {
+      [name]: { kind: "video", duration: 0.2, width: 384 },
+    });
+    const got = await page.evaluate((a) => window.media.colours(a.doc as never, a.id, a.points), {
+      doc,
+      id,
+      points: signals.map((_, i) => [32 + i * 64, 90] as [number, number]),
+    });
+    signals.forEach((signal, i) => {
+      const want = normalGrey(signal, kind) * 255;
+      for (const seen of got.colours[i] ?? [-99]) {
+        expect(Math.abs(seen - want), `${signal}: ${seen} is not ${want}`).toBeLessThan(5);
+      }
+    });
+    const [black = 99, , , paper = 0, lamp = 0, sun = 0] = got.colours.map((c) => c[0]);
+    expect(black).toBeLessThan(4);
+    // Paper is nearly white, and what is brighter can still be told apart.
+    expect(paper).toBeGreaterThan(225);
+    expect(lamp).toBeGreaterThan(paper + 5);
+    expect(sun).toBeGreaterThan(250);
+  });
+}
 
 const offsets = (a: number[], b: number[]) => a.map((t, i) => t - (b[i] as number));
 
@@ -524,13 +718,17 @@ for (const change of [false, true]) {
     await killer.goto("chrome://gpucrash").catch(() => {});
     // Killed before the end, or this proves nothing.
     expect(await page.evaluate(() => window.media.progress)).toBeLessThan(180);
-    const { numbers, times, back, encoders, sound } = await done;
+    const { numbers, times, back, encoders, sound, restarts, whole, boxes } = await done;
     await killer.close();
     expect(numbers).toEqual(Array.from({ length: 180 }, (_, n) => n));
     expect(times.filter((t, n) => Math.abs(t - n / 30) > 2e-3)).toEqual([]);
     // Another encoder cannot continue the file, so that one begins again.
     expect(back).toBe(change);
     if (change) expect(encoders).toBe(3);
+    // The same file is begun again, and what the longer first film left in it is gone.
+    expect(restarts).toBe(change ? 1 : 0);
+    expect(whole, boxes.join(" ")).toBe(true);
+    expect(boxes.slice(0, 2)).toEqual(["ftyp", "moov"]);
     expect(sound).toBeGreaterThan(5.9);
   });
 }

@@ -41,6 +41,9 @@
   font-size: 11px;
 }
 .lai-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
@@ -98,10 +101,12 @@
 .lai-stage {
   display: grid;
   place-items: center;
+  overflow: clip;
+  touch-action: none;
 }
 .lai-canvas {
   position: relative;
-  width: min(100%, calc(56vh * var(--shape)));
+  width: min(100%, calc(56dvh * var(--shape)));
   overflow: hidden;
   background: repeating-conic-gradient(#8c8c8c 0 25%, #b4b4b4 0 50%) 0 0 / 20px 20px;
   cursor: crosshair;
@@ -128,7 +133,7 @@
 .lai-cues {
   display: grid;
   gap: 4px;
-  max-height: 50vh;
+  max-height: 50dvh;
   margin: 8px 0;
   padding: 0;
   overflow: auto;

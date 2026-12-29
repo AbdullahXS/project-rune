@@ -13,7 +13,7 @@ from app.email.jobs import app_link, queue_email
 from app.models import Delivery, Review, Reviewer, ShareLink
 from app.repositories import base as repo
 from app.repositories import review as review_repo
-from app.services import access
+from app.services import access, security_events
 from app.services.access import OrgContext
 from app.services.activity_service import record_activity
 from app.services.security_events import security_event
@@ -160,3 +160,6 @@ async def revoke_link(
     )
     if link.revoked_at is None:
         await repo.update(session, link, {"revoked_at": datetime.now(UTC)})
+        await security_events.record(
+            session, org_id, user_id, "share_link.revoked", "share_link", link.id
+        )

@@ -7,6 +7,8 @@ import type { Matte } from "@rune/local-ai";
 import { Brush, Eraser, MousePointerClick, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Amount } from "../editor/vector/Amount.tsx";
+import { canCompile } from "../platform/compiled.ts";
+import { useTouchSurface } from "../touch/use-surface.ts";
 import { Button, Dialog, IconButton, Segmented } from "../ui/primitives.tsx";
 import { useJob } from "./ai.ts";
 import { between, type Dab, fileOf, matteOf, play, replay, type Step } from "./cut.ts";
@@ -15,6 +17,12 @@ import { Progress } from "./Progress.tsx";
 import "./local-ai.css";
 
 type Tool = "click" | "keep" | "erase";
+/** Clicking asks a model; the brush needs none. */
+const TOOLS = [
+  { id: "click", label: "Click", icon: MousePointerClick },
+  { id: "keep", label: "Keep", icon: Brush },
+  { id: "erase", label: "Erase", icon: Eraser },
+] as const;
 /** Longest side of the view, in pixels of the screen. */
 const VIEW = 1100;
 
@@ -31,13 +39,14 @@ export function CutoutDialog({
   onDone: (mask: OffscreenCanvas | null) => Promise<void>;
   onClose: () => void;
 }) {
+  const able = canCompile();
   const { width, height } = source.storage;
   const scale = Math.min(1, VIEW / Math.max(width, height));
   const view = useRef<HTMLCanvasElement>(null);
   const picture = useRef<{ file: Blob; small: ImageBitmap } | null>(null);
   const cut = useRef<OffscreenCanvasRenderingContext2D | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
-  const [tool, setTool] = useState<Tool>("click");
+  const [tool, setTool] = useState<Tool>(able ? "click" : "erase");
   const [size, setSize] = useState(Math.max(4, Math.round(Math.max(width, height) / 20)));
   const [shown, setShown] = useState<"cut" | "both">("both");
   const [choices, setChoices] = useState<{ mattes: Matte[]; at: number; how: "add" | "take" }>();
@@ -208,6 +217,36 @@ export function CutoutDialog({
     }
   };
 
+  /** Two fingers bring the picture nearer; the dialog itself stays. */
+  const stage = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState({ k: 1, x: 0, y: 0 });
+  const held = useRef(near);
+  useTouchSurface(stage, {
+    view: {
+      start: () => {
+        held.current = near;
+      },
+      move: ({ k, from, at }) => {
+        const r = (stage.current as HTMLDivElement).getBoundingClientRect();
+        const middle = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        const was = held.current;
+        const next = Math.max(1, Math.min(12, was.k * k));
+        const by = next / was.k;
+        setNear(
+          next === 1
+            ? { k: 1, x: 0, y: 0 }
+            : {
+                k: next,
+                x: at.x - middle.x - (from.x - middle.x - was.x) * by,
+                y: at.y - middle.y - (from.y - middle.y - was.y) * by,
+              },
+        );
+      },
+    },
+    undo: () => undo(),
+    draws: () => tool !== "click",
+  });
+
   const undo = () => {
     setChoices(undefined);
     // The step that only set the ground goes with the first real one.
@@ -233,16 +272,14 @@ export function CutoutDialog({
               label="Tool"
               value={tool}
               onChange={setTool}
-              options={[
-                { id: "click", label: "Click", icon: MousePointerClick },
-                { id: "keep", label: "Keep", icon: Brush },
-                { id: "erase", label: "Erase", icon: Eraser },
-              ]}
+              options={TOOLS.filter((t) => able || t.id !== "click")}
             />
-            <Button isDisabled={job.working !== null} onPress={() => void subject(kind)}>
-              Find subject
-            </Button>
-            {here?.has("anything") && here.has("people") ? (
+            {able ? (
+              <Button isDisabled={job.working !== null} onPress={() => void subject(kind)}>
+                Find subject
+              </Button>
+            ) : null}
+            {able && here?.has("anything") && here.has("people") ? (
               <Button isDisabled={job.working !== null} onPress={() => void subject("people")}>
                 Find people
               </Button>
@@ -267,7 +304,7 @@ export function CutoutDialog({
               ]}
             />
           </div>
-          <div className="lai-stage" data-tool={tool}>
+          <div ref={stage} className="lai-stage" data-tool={tool}>
             {/* biome-ignore lint/a11y/useSemanticElements: a drawing surface with keys of its own */}
             <div
               className="lai-canvas"
@@ -283,6 +320,9 @@ export function CutoutDialog({
                 {
                   aspectRatio: `${width} / ${height}`,
                   "--shape": width / height,
+                  ...(near.k > 1 && {
+                    transform: `translate(${near.x}px, ${near.y}px) scale(${near.k})`,
+                  }),
                 } as React.CSSProperties
               }
               onPointerDown={down}

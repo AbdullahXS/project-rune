@@ -9,6 +9,8 @@ export interface PanelView {
   pages: "pictures" | "names";
   /** Layers show their own colour or picture instead of a general icon. */
   swatches: boolean;
+  /** Words the browser does not know are marked while writing on the canvas. */
+  spelling: boolean;
   /** Sections of the inspector that were opened or closed by hand. */
   sections: Readonly<Record<string, boolean>>;
 }
@@ -25,6 +27,7 @@ export function readView(text: string | null): PanelView {
     density: raw.density === "compact" ? "compact" : "comfortable",
     pages: raw.pages === "names" ? "names" : "pictures",
     swatches: raw.swatches !== false,
+    spelling: raw.spelling !== false,
     sections: Object.fromEntries(
       Object.entries(sections).filter((e): e is [string, boolean] => typeof e[1] === "boolean"),
     ),

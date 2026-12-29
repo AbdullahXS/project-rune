@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Button as RacButton } from "react-aria-components";
+import { useTouchSurface } from "../touch/use-surface.ts";
 import { IconButton, Menu, MenuItem } from "../ui/primitives.tsx";
 import * as act from "./actions.ts";
 import { CurveEditor } from "./CurveEditor.tsx";
@@ -18,9 +19,10 @@ import { eventTimes, groupKeys, moveKeys, moveLayers, trimLayers } from "./edits
 import { CutBar } from "./film/CutBar.tsx";
 import { cut } from "./film/cut.ts";
 import { stepName } from "./film/cut-actions.ts";
+import { EntryMarks } from "./film/entry-marks.tsx";
 import { RecordButton } from "./film/RecordButton.tsx";
 import { TransitionMark } from "./film/TransitionMark.tsx";
-import { drag } from "./gesture.ts";
+import { drag, isFree } from "./gesture.ts";
 import { LayerHead } from "./LayerRow.tsx";
 import { layersTopDown, type Prop, propAt } from "./properties.ts";
 import type { Session } from "./session.ts";
@@ -166,7 +168,7 @@ export function Timeline() {
   const [drop, setDrop] = useState<number | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [rowHeight] = useState(() => (coarse() ? 40 : 26));
+  const [rowHeight] = useState(() => (coarse() ? 44 : 26));
 
   useEffect(() => {
     const el = list.current;
@@ -247,6 +249,32 @@ export function Timeline() {
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [session, zoom]);
+
+  /** Two fingers move and stretch the time; over the names one finger scrolls, as in any list. */
+  const held = useRef({ left: 0, pps: 1, top: 0 });
+  useTouchSurface(body, {
+    view: {
+      start() {
+        held.current = { ...latest.current.axis, top: list.current?.scrollTop ?? 0 };
+      },
+      move({ k, from, at }) {
+        const { left, pps, top } = held.current;
+        const limits = { width, duration: comp.duration, fps: comp.fps };
+        const next = zoomAt({ left, pps }, trackX(from.x), k, limits);
+        const moved = next.left - (at.x - from.x) / next.pps;
+        session.view.getState().set({
+          pps: next.pps <= fit * 1.001 ? 0 : next.pps,
+          left: clampLeft(moved, next.pps, limits),
+        });
+        if (list.current) list.current.scrollTop = top - (at.y - from.y);
+      },
+    },
+    undo: () => session.editor.getState().undo(),
+    redo: () => session.editor.getState().redo(),
+    own: (target) => !target.closest(".tl-track, .tl-ruler"),
+    grips: ".tl-key, .tl-clip[data-selected] > .tl-trim",
+    points: ".tl-key",
+  });
 
   // While playing zoomed in, the view turns the page with the playhead.
   useEffect(
@@ -380,7 +408,7 @@ export function Timeline() {
           move(ev, dx) {
             const now = latest.current.axis;
             let t = ref.t + dx / now.pps;
-            if (latest.current.snap && !ev.ctrlKey) t = snapTime(t, times, now.pps);
+            if (latest.current.snap && !isFree(ev)) t = snapTime(t, times, now.pps);
             // No key may move before the start.
             const earliest = Math.min(...from.map((k) => k.t));
             const result = moveKeys(comp, from, Math.max(t - ref.t, -earliest));
@@ -428,7 +456,7 @@ export function Timeline() {
       move(ev, dx) {
         const now = latest.current.axis;
         let t = anchor + dx / now.pps;
-        if (latest.current.snap && !ev.ctrlKey) {
+        if (latest.current.snap && !isFree(ev)) {
           if (part === "move") {
             // Either end of the grabbed bar may catch.
             const byStart = snapTime(t, times, now.pps);
@@ -473,7 +501,7 @@ export function Timeline() {
       move(ev, dx) {
         const { pps: zoomed } = latest.current.axis;
         let t = anchor + dx / zoomed;
-        if (tool !== "slip" && latest.current.snap && !ev.ctrlKey) t = snapTime(t, times, zoomed);
+        if (tool !== "slip" && latest.current.snap && !isFree(ev)) t = snapTime(t, times, zoomed);
         const { ops, by } = cut(doc, comp, { tool, edge, id, ids }, t - anchor);
         edit.update(ops);
         set({ cutBy: Math.round(by * comp.fps) });
@@ -695,6 +723,7 @@ export function Timeline() {
               <span data-testid="work-start" onPointerDown={(e) => dragWork(e, 0)} />
               <span data-testid="work-end" onPointerDown={(e) => dragWork(e, 1)} />
             </div>
+            <EntryMarks axis={axis} />
             <Playhead axis={axis} className="tl-head-marker" />
           </div>
         </div>

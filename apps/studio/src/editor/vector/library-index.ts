@@ -1,5 +1,12 @@
 /** Finding shapes and icons by what people call them. */
-import { ICONS, type IconInfo, SHAPES, type ShapeDefinition, searchIcons } from "@rune/graphics";
+import {
+  ICONS,
+  type IconInfo,
+  SHAPES,
+  type ShapeDefinition,
+  type SolidIcon,
+  searchIcons,
+} from "@rune/graphics";
 
 /** Words that mean the same here. Looking for one also finds the others. */
 const SAME: string[][] = [
@@ -79,6 +86,26 @@ export function findIcons(query: string): IconInfo[] {
   return [...own, ...more];
 }
 
+/** The same for the solid and two-tone icons, which have names and words of their own. */
+export function findSolid(all: readonly SolidIcon[], query: string): SolidIcon[] {
+  const called = alsoCalled(query);
+  const q = query.trim().toLowerCase().replace(/\s+/g, "-");
+  if (!q) return [...all];
+  const score = ([name, words]: SolidIcon) => {
+    if (name === q) return 0;
+    if (name.startsWith(q)) return 1;
+    if (name.includes(q)) return 2;
+    const known = words.split(",");
+    if (known.some((w) => w.startsWith(query.trim().toLowerCase()))) return 3;
+    return called.some((w) => name.split("-").includes(w) || known.includes(w)) ? 4 : 5;
+  };
+  return all
+    .map((icon) => [score(icon), icon] as const)
+    .filter(([s]) => s < 5)
+    .sort((a, b) => a[0] - b[0])
+    .map(([, icon]) => icon);
+}
+
 export const SHAPE_GROUPS: [string, string[]][] = [
   [
     "Basic",
@@ -94,35 +121,108 @@ export const SHAPE_GROUPS: [string, string[]][] = [
       "parallelogram",
       "trapezoid",
       "semicircle",
+      "quarter-circle",
       "arch",
+      "squircle",
+      "lens",
+      "leaf",
+      "egg",
+      "quatrefoil",
     ],
   ],
-  ["Stars and badges", ["star", "burst", "shield", "heart"]],
-  ["Arrows and signs", ["arrow", "double-arrow", "chevron", "plus", "speech-bubble"]],
-  ["Charts", ["ring", "pie", "gauge"]],
-  ["Organic", ["blob", "cloud", "drop"]],
-  ["Lines and dividers", ["line", "squiggle", "curve-divider", "slant-divider"]],
+  [
+    "Stars and badges",
+    [
+      "star",
+      "burst",
+      "scallop",
+      "sparkle",
+      "asterisk",
+      "flower",
+      "shield",
+      "banner",
+      "bookmark",
+      "pennant",
+      "ticket",
+      "tag",
+      "crown",
+      "heart",
+    ],
+  ],
+  [
+    "Arrows and signs",
+    [
+      "arrow",
+      "double-arrow",
+      "turn-arrow",
+      "chevron",
+      "plus",
+      "cross",
+      "tick",
+      "speech-bubble",
+      "thought-bubble",
+      "pin",
+      "bolt",
+      "gear",
+      "house",
+      "sheet",
+    ],
+  ],
+  ["Charts", ["ring", "pie", "gauge", "stairs", "rings", "dot-grid"]],
+  ["Organic", ["blob", "cloud", "drop", "flame", "sun", "crescent"]],
+  [
+    "By hand",
+    ["hand-circle", "hand-underline", "hand-arrow", "squiggle", "spiral", "brackets", "brace"],
+  ],
+  [
+    "Lines and dividers",
+    [
+      "line",
+      "wave-divider",
+      "curve-divider",
+      "slant-divider",
+      "zigzag-divider",
+      "hills-divider",
+      "torn-divider",
+    ],
+  ],
 ];
 
 const ICON_GROUPS: [string, RegExp][] = [
   ["Arrows", /^(arrow|chevron|move|corner|undo|redo|rotate|refresh)/],
   ["People", /user|person|people|baby|hand|smile|face|accessibility|contact/],
-  ["Business", /business|money|payment|bank|chart|briefcase|wallet|currency|shop|cart|price/],
-  ["Contact", /mail|phone|message|chat|send|map|location|globe|calendar|clock/],
+  [
+    "Business",
+    /business|commerce|finance|money|payment|bank|chart|briefcase|wallet|currency|shop|cart|price/,
+  ],
+  ["Contact", /mail|communication|phone|message|chat|send|map|location|globe|calendar|clock/],
   ["Media", /camera|image|photo|video|music|play|film|mic|speaker|volume/],
   ["Nature", /weather|sun|moon|cloud|leaf|tree|flower|animal|water|snow|bird|fish/],
   ["Food", /food|drink|coffee|kitchen|fruit|restaurant|cake|wine|beer|meal/],
   ["Travel", /travel|car|plane|train|bus|ship|bike|truck|hotel|luggage|transport/],
 ];
-const groupOf = new Map<string, string>();
-for (const icon of ICONS) {
-  const text = [icon.name, ...icon.keywords];
-  const group = ICON_GROUPS.find(([, r]) => text.slice(0, 5).some((w) => r.test(w)))?.[0];
-  groupOf.set(icon.name, group ?? "Other");
-}
+const groupFor = (text: readonly string[]) =>
+  ICON_GROUPS.find(([, r]) => text.slice(0, 5).some((w) => r.test(w)))?.[0] ?? "Other";
+const groupOf = new Map(ICONS.map((icon) => [icon.name, groupFor([icon.name, ...icon.keywords])]));
 export const CATEGORIES = ["All", "Shapes", ...ICON_GROUPS.map(([name]) => name), "Other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 export const iconGroup = (icon: IconInfo) => groupOf.get(icon.name) ?? "Other";
+/** The makers' own classes that hold nearly everything, and so say nothing. */
+const WIDE = /^(commerce|objects|communication|maps & travel|finances)$/;
+const WHOLE = ICON_GROUPS.map(
+  ([name, r]) => [name, new RegExp(`\\b(?:${r.source})s?\\b`)] as const,
+);
+const FOOD = /^(food|drinks?|beverages|fruit|kitchen)$/;
+export const solidGroup = ([name, list]: SolidIcon): Category => {
+  const words = list.split(",");
+  if (words.some((w) => FOOD.test(w))) return "Food";
+  const own = [name, ...words.filter((w) => !WIDE.test(w))];
+  for (const word of own) {
+    const found = WHOLE.find(([, r]) => r.test(word));
+    if (found) return found[0];
+  }
+  return "Other";
+};
 
 const KEY = "rune.library.recent";
 export function recentPicks(): string[] {

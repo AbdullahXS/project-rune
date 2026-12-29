@@ -18,7 +18,7 @@ import {
   Select,
 } from "../ui.tsx";
 import { ExtensionFrame } from "./Frame.tsx";
-import { describeScope } from "./scopes.ts";
+import { describeScope, reachOf } from "./scopes.ts";
 
 type Installed = components["schemas"]["ExtensionOut"];
 
@@ -48,7 +48,10 @@ function Consent({
           <p>It will be able to:</p>
           <ul className="bz-plain" aria-label="Permissions">
             {permissions.map((s) => (
-              <li key={s}>{describeScope(s)}</li>
+              <li key={s}>
+                {describeScope(s)}
+                {reachOf(s) ? <small>{reachOf(s)}</small> : null}
+              </li>
             ))}
           </ul>
         </>

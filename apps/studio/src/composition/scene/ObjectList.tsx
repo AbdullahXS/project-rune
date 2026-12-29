@@ -170,7 +170,8 @@ export function ObjectList({
   };
   const group = () => {
     const made = groupObjects(layer, scene, session.view.getState().objects);
-    if (made.id && !session.run(made.ops, "Group objects")) pick([made.id]);
+    if (made.problem) session.view.getState().set({ notice: made.problem });
+    else if (made.id && !session.run(made.ops, "Group objects")) pick([made.id]);
   };
   const fold = (id: string, closed: boolean) => {
     if (closed) collapsed.add(id);
@@ -237,8 +238,7 @@ export function ObjectList({
   const inRow = (e: MouseEvent) => e.stopPropagation();
   const names = rows.filter((r) => r.object.type === "camera").map((r) => r.object);
   const roots = selectionRoots(scene, picked);
-  const canGroup =
-    roots.length > 0 && roots.every((o) => !o.locked && o.parentId === roots[0]?.parentId);
+  const canGroup = roots.length > 0 && roots.every((o) => !o.locked);
 
   const add = (id: string, label: string, content: Content, Icon: LucideIcon) => (
     <MenuItem key={id} id={id} icon={Icon} onAction={() => insert3d(session, content, layer.id)}>

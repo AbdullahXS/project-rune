@@ -52,6 +52,9 @@ const WORKSPACES = [
   "print",
   "document",
   "packaging",
+  "video",
+  "motion",
+  "three-d",
 ];
 
 describe("blocks", () => {
@@ -68,7 +71,7 @@ describe("blocks", () => {
         .sort(),
     );
     for (const [i, set] of sets.entries())
-      expect(set.length, WORKSPACES[i]).toBeGreaterThanOrEqual(8);
+      expect(set.length, WORKSPACES[i]).toBeGreaterThanOrEqual(10);
     expect(new Set(sets.map(String)).size).toBe(WORKSPACES.length);
   });
 

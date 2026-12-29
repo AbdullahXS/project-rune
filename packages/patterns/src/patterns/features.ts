@@ -31,7 +31,10 @@ export const featuresGrid: PatternDefinition = {
     return k.section({ name: "Features" }, [
       k.intro(
         c.title ?? "Everything you need to get started",
-        c.body ?? "A short overview of the main things your product helps people do.",
+        c.body ??
+          (c.title
+            ? undefined
+            : "A short overview of the main things your product helps people do."),
         { align: "center", eyebrow: c.eyebrow ?? "Features" },
       ),
       k.grid(

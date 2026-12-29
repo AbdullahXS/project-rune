@@ -1,17 +1,16 @@
 //! The whole surface the web layer can call. Binary data travels as raw IPC bodies, not JSON.
 
+use std::borrow::Cow;
+#[cfg(desktop)]
 use std::path::Path;
 
+use base64::{prelude::BASE64_STANDARD, Engine};
 use tauri::{
     ipc::{InvokeBody, Request, Response},
     AppHandle, State,
 };
-use tauri_plugin_dialog::DialogExt;
 
-use crate::{
-    opened::{read_limited, Opened},
-    store::Store,
-};
+use crate::{device, secrets, store::Store};
 
 const SECRET_NAMES: [&str; 1] = ["refresh-token"];
 
@@ -29,10 +28,20 @@ pub fn header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str> {
         .ok_or_else(|| format!("missing {name}"))
 }
 
-fn raw_body<'a>(request: &'a Request<'_>) -> Result<&'a [u8]> {
-    match request.body() {
-        InvokeBody::Raw(bytes) => Ok(bytes),
-        InvokeBody::Json(_) => Err("expected a binary body".into()),
+pub fn raw_body<'a>(request: &'a Request<'_>) -> Result<Cow<'a, [u8]>> {
+    bytes_of(request.body())
+}
+
+/// Android's WebView cannot send bytes, only text: there they arrive as `{ "base64": "…" }`
+/// (apps/studio/src/platform/desktop.ts).
+fn bytes_of(body: &InvokeBody) -> Result<Cow<'_, [u8]>> {
+    match body {
+        InvokeBody::Raw(bytes) => Ok(Cow::Borrowed(bytes)),
+        InvokeBody::Json(value) => value
+            .get("base64")
+            .and_then(|text| BASE64_STANDARD.decode(text.as_str()?).ok())
+            .map(Cow::Owned)
+            .ok_or_else(|| "expected a binary body".into()),
     }
 }
 
@@ -48,7 +57,8 @@ fn optional(bytes: Option<Vec<u8>>) -> Response {
 }
 
 /// A file on the wire: 1, name length (u32 LE), UTF-8 name, content. Nothing: a single 0.
-fn frame_file(path: &Path, content: Vec<u8>) -> Vec<u8> {
+#[cfg(desktop)]
+pub fn frame_file(path: &Path, content: Vec<u8>) -> Vec<u8> {
     let name = path
         .file_name()
         .unwrap_or_default()
@@ -72,7 +82,7 @@ pub fn store_put(store: State<'_, Store>, request: Request<'_>) -> Result<()> {
     let collection = header(&request, "x-collection")?;
     let key = header(&request, "x-key")?;
     store
-        .put(collection, key, raw_body(&request)?)
+        .put(collection, key, &raw_body(&request)?)
         .map_err(text)
 }
 
@@ -87,6 +97,7 @@ pub fn store_keys(store: State<'_, Store>, collection: String) -> Result<Vec<Str
 }
 
 /// Extensions come from the web layer, so they are limited to plain letters and digits.
+#[cfg(desktop)]
 fn clean_extensions(extensions: &[String]) -> Vec<String> {
     extensions
         .iter()
@@ -95,7 +106,7 @@ fn clean_extensions(extensions: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Turn a suggested name into a safe Windows file name.
+/// Turn a suggested name into one that is safe on every system, of which Windows is the strictest.
 pub fn clean_file_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -116,9 +127,12 @@ pub fn clean_file_name(name: &str) -> String {
     }
 }
 
-/// The user picks the file; the web layer only ever sees its name and content.
+/// The user picks the file; the web layer only ever sees its name and content. On phones the
+/// WebView's own picker does this, which also offers the photos.
+#[cfg(desktop)]
 #[tauri::command(async)]
 pub fn file_open(app: AppHandle, extensions: Vec<String>) -> Result<Response> {
+    use tauri_plugin_dialog::DialogExt;
     let extensions = clean_extensions(&extensions);
     let filter: Vec<&str> = extensions.iter().map(String::as_str).collect();
     let mut dialog = app.dialog().file();
@@ -129,7 +143,7 @@ pub fn file_open(app: AppHandle, extensions: Vec<String>) -> Result<Response> {
         return Ok(Response::new(vec![0]));
     };
     let path = picked.into_path().map_err(text)?;
-    let content = read_limited(&path).map_err(text)?;
+    let content = crate::opened::read_limited(&path).map_err(text)?;
     Ok(Response::new(frame_file(&path, content)))
 }
 
@@ -144,43 +158,39 @@ pub fn decode_hex(hex: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// Next project file Windows asked us to open, if any. Call until it returns nothing.
+/// Next project file the system asked us to open, if any. Call until it returns nothing.
 #[tauri::command(async)]
-pub fn take_opened_files(opened: State<'_, Opened>) -> Result<Response> {
-    let Some(path) = opened.pop() else {
-        return Ok(Response::new(vec![0]));
-    };
-    let content = read_limited(&path).map_err(text)?;
-    Ok(Response::new(frame_file(&path, content)))
+pub fn take_opened_files(app: AppHandle) -> Result<Response> {
+    device::next_opened(&app).map(Response::new)
 }
 
-fn secret(name: &str) -> Result<keyring::Entry> {
+/// A piece of the file named last, where files are not handed over whole.
+#[cfg(mobile)]
+#[tauri::command(async)]
+pub fn opened_read(app: AppHandle, offset: u64, length: usize) -> Result<Response> {
+    device::read_opened(&app, offset, length).map(Response::new)
+}
+
+fn known(name: &str) -> Result<&str> {
     if !SECRET_NAMES.contains(&name) {
         return Err("unknown secret".into());
     }
-    keyring::Entry::new(crate::ID, name).map_err(text)
+    Ok(name)
 }
 
 #[tauri::command(async)]
 pub fn secret_get(name: String) -> Result<Option<String>> {
-    match secret(&name)?.get_password() {
-        Ok(value) => Ok(Some(value)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(text(e)),
-    }
+    secrets::get(known(&name)?)
 }
 
 #[tauri::command(async)]
 pub fn secret_set(name: String, value: String) -> Result<()> {
-    secret(&name)?.set_password(&value).map_err(text)
+    secrets::set(known(&name)?, &value)
 }
 
 #[tauri::command(async)]
 pub fn secret_delete(name: String) -> Result<()> {
-    match secret(&name)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(text(e)),
-    }
+    secrets::delete(known(&name)?)
 }
 
 #[cfg(test)]
@@ -202,6 +212,21 @@ mod tests {
     }
 
     #[test]
+    fn bytes_arrive_as_they_are_or_as_text() {
+        let bytes = |body| bytes_of(&body).map(Cow::into_owned);
+        assert_eq!(bytes(InvokeBody::Raw(vec![0, 255])).unwrap(), [0, 255]);
+        let text = serde_json::json!({ "base64": "AP8=" });
+        assert_eq!(bytes(InvokeBody::Json(text)).unwrap(), [0, 255]);
+        for bad in [
+            serde_json::json!({}),
+            serde_json::json!({ "base64": "?" }),
+            serde_json::json!({ "base64": 1 }),
+        ] {
+            assert!(bytes(InvokeBody::Json(bad)).is_err());
+        }
+    }
+
+    #[test]
     fn hex_names_decode_or_fail_cleanly() {
         assert_eq!(decode_hex("436166c3a9").unwrap(), "Café");
         for bad in ["4", "zz", "ff", "é1"] {
@@ -217,6 +242,7 @@ mod tests {
 
     #[test]
     fn unknown_secret_names_are_refused() {
-        assert!(secret("anything-else").is_err());
+        assert!(known("anything-else").is_err());
+        assert!(secret_get("anything-else".into()).is_err());
     }
 }

@@ -1,8 +1,6 @@
 """Reviews pin an immutable snapshot (ADR-0016 item 8). The outcome is decided in one place,
 `_evaluate`, under a lock on the review row."""
 
-import hashlib
-import json
 import uuid
 from datetime import UTC, date, datetime
 from typing import Any
@@ -11,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.hashing import content_hash
 from app.models import (
     Job,
     Review,
@@ -25,19 +24,19 @@ from app.repositories import base as repo
 from app.repositories import orgs as org_repo
 from app.repositories import review as review_repo
 from app.repositories import snapshots as snapshot_repo
-from app.services import access, asset_service, job_service, link_service, live, members
+from app.services import (
+    access,
+    asset_service,
+    client_view,
+    film_service,
+    job_service,
+    link_service,
+    live,
+    members,
+)
 from app.services.access import OrgContext
 from app.services.activity_service import notify, record_activity
 from app.services.pagination import decode_cursor, page
-
-
-def content_hash(document: dict[str, Any]) -> str:
-    """Identity of what was reviewed: the document minus its save timestamp."""
-    meta = {k: v for k, v in (document.get("meta") or {}).items() if k != "updatedAt"}
-    body = json.dumps(
-        {**document, "meta": meta}, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
-    return hashlib.sha256(body.encode()).hexdigest()
 
 
 async def _log(
@@ -208,6 +207,8 @@ async def create_review(
     visible = await members.who_can_see(session, ctx, review.workspace_id, wanted, guests=True)
     if wanted - visible:
         raise access.not_found("Member not found")
+    await film_service.take_in(session, ctx, review, data["film_ids"])
+    await client_view.take_in(session, ctx, review, data["view_id"])
     names = {m.user_id: m.display_name for m in await org_repo.list_members(session, org_id)}
     for member_id in dict.fromkeys(data["member_ids"]):
         session.add(
@@ -244,6 +245,8 @@ async def new_round(
     review_id: uuid.UUID,
     due_date: date | None,
     days: int,
+    film_ids: list[uuid.UUID],
+    view_id: uuid.UUID | None,
 ) -> tuple[Review, list[dict[str, Any]]]:
     ctx = await _context(session, user_id, org_id)
     access.require_staff(ctx)
@@ -261,6 +264,8 @@ async def new_round(
         round=previous.round + 1,
         previous_id=previous.id,
     )
+    await film_service.take_in(session, ctx, review, film_ids)
+    await client_view.take_in(session, ctx, review, view_id)
     previous.status = "superseded"
     external = []
     for old in await review_repo.reviewers(session, previous.id):
@@ -349,6 +354,8 @@ async def get_review(
             for r in reviewers
         ],
         "history": history,
+        "films": await film_service.of_review(session, review),
+        "shown_pages": await client_view.page_ids(session, review),
     }
 
 
@@ -482,13 +489,26 @@ async def comment_in(
     return comment
 
 
+async def _with_changes(session: AsyncSession, rows: list[ReviewComment]) -> list[dict[str, Any]]:
+    """With what was changed for them, where that was written down."""
+    found = await review_repo.comment_changes(session, [c.id for c in rows if c.resolved_at])
+    out = []
+    for comment in rows:
+        fields = comment_fields(comment)
+        if (change := found.get(comment.id)) is not None:
+            keys = ("objects", "total", "created_at")
+            fields["changed"] = {k: getattr(change, k) for k in keys}
+        out.append(fields)
+    return out
+
+
 async def list_comments(
     session: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID, review_id: uuid.UUID
 ) -> list[dict[str, Any]]:
     ctx = await _context(session, user_id, org_id)
     review = await review_for(session, ctx, review_id)
     rows = await visible_comments(session, review, internal=not ctx.is_guest)
-    out = [comment_fields(c) for c in rows]
+    out = await _with_changes(session, rows)
     if ctx.is_guest:  # guests do not get other people's addresses
         for fields in out:
             fields["author_email"] = ""
@@ -509,6 +529,7 @@ async def add_comment(
     if data["parent_id"] is not None:
         parent = await comment_in(session, review, data["parent_id"], internal=not ctx.is_guest)
         data["internal"] = data["internal"] or parent.internal
+    await film_service.check_time(session, review, data)
     comment = await repo.add(
         session,
         ReviewComment(
@@ -574,7 +595,16 @@ async def resolve_comment(
     comment_id: uuid.UUID,
     resolved: bool,
 ) -> dict[str, Any]:
-    _, comment = await _member_comment(session, user_id, org_id, review_id, comment_id)
+    ctx, comment = await _member_comment(session, user_id, org_id, review_id, comment_id)
+    if resolved and comment.resolved_at is None:
+        from app.services import review_changes  # it needs this module itself
+
+        review = await review_for(session, ctx, review_id, "comment")
+        await review_changes.record(session, review, comment, user_id)
+        # Comparing took a while without a transaction: is all of that still so?
+        _, comment = await _member_comment(session, user_id, org_id, review_id, comment_id)
+    elif not resolved:
+        await review_repo.drop_comment_change(session, comment.id)
     await repo.update(
         session,
         comment,
@@ -584,4 +614,4 @@ async def resolve_comment(
         },
     )
     await _comment_changed(session, comment)
-    return comment_fields(comment)
+    return (await _with_changes(session, [comment]))[0]

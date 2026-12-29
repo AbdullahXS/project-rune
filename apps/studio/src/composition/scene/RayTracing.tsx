@@ -1,7 +1,7 @@
-/** Ray tracing in the export dialog: its settings, and the picture as it grows. */
+/** Ray tracing in the export dialog. */
 import { compositionContents, type RuneDocument } from "@rune/document";
 import type { ExportQuality, TraceOptions } from "@rune/render";
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 
 /** Rays per pixel: the same numbers as `TRACE_SAMPLES`, which the page must not load an engine for. */
 const RAYS: Record<ExportQuality, number> = { standard: 64, high: 256, master: 1024 };
@@ -21,16 +21,14 @@ export interface RayTracing {
   without: string[];
   change(to: Partial<Pick<RayTracing, "on" | "quality" | "clean">>): void;
   /** What to hand to an export. */
-  request: () => { traced?: TraceOptions; onPreview?: (picture: ImageBitmap) => void };
-  canvas: (el: HTMLCanvasElement | null) => void;
+  request: () => { traced?: TraceOptions };
 }
 
+/** As it was last chosen, until Rune is closed. */
+let last = { on: false, quality: "high" as ExportQuality, clean: true };
+
 export function useRayTracing(doc: RuneDocument, compositionId: string): RayTracing {
-  const [set, setSet] = useState({ on: false, quality: "high" as ExportQuality, clean: true });
-  const canvas = useRef<HTMLCanvasElement | null>(null);
-  const hold = useCallback((el: HTMLCanvasElement | null) => {
-    canvas.current = el;
-  }, []);
+  const [set, setSet] = useState(last);
   const scenes = [...compositionContents(doc, compositionId).scenes].flatMap(
     (id) => doc.scenes?.[id] ?? [],
   );
@@ -39,27 +37,16 @@ export function useRayTracing(doc: RuneDocument, compositionId: string): RayTrac
     ...set,
     possible,
     without: scenes.filter((s) => s.haze).map((s) => s.name),
-    change: (to) => setSet((old) => ({ ...old, ...to })),
+    change(to) {
+      last = { ...set, ...to };
+      setSet(last);
+    },
     request: () =>
-      possible && set.on
-        ? {
-            traced: { samples: RAYS[set.quality], clean: set.clean },
-            onPreview(picture) {
-              const el = canvas.current;
-              if (el) {
-                el.width = picture.width;
-                el.height = picture.height;
-                el.getContext("2d")?.drawImage(picture, 0, 0);
-              }
-              picture.close();
-            },
-          }
-        : {},
-    canvas: hold,
+      possible && set.on ? { traced: { samples: RAYS[set.quality], clean: set.clean } } : {},
   };
 }
 
-export function RayTracingFields({ rays, working }: { rays: RayTracing; working: boolean }) {
+export function RayTracingFields({ rays }: { rays: RayTracing }) {
   if (!rays.possible) return null;
   return (
     <>
@@ -68,7 +55,6 @@ export function RayTracingFields({ rays, working }: { rays: RayTracing; working:
         <input
           type="checkbox"
           checked={rays.on}
-          disabled={working}
           onChange={(e) => rays.change({ on: e.target.checked })}
         />
       </label>
@@ -80,7 +66,6 @@ export function RayTracingFields({ rays, working }: { rays: RayTracing; working:
               className="input"
               aria-label="Ray tracing quality"
               value={rays.quality}
-              disabled={working}
               onChange={(e) => rays.change({ quality: e.target.value as ExportQuality })}
             >
               {(Object.keys(QUALITY) as ExportQuality[]).map((q) => (
@@ -95,7 +80,6 @@ export function RayTracingFields({ rays, working }: { rays: RayTracing; working:
             <input
               type="checkbox"
               checked={rays.clean}
-              disabled={working}
               onChange={(e) => rays.change({ clean: e.target.checked })}
             />
           </label>
@@ -103,14 +87,6 @@ export function RayTracingFields({ rays, working }: { rays: RayTracing; working:
             <p className="comp-loses">
               {`Drawn without ray tracing because of haze: ${rays.without.join(", ")}`}
             </p>
-          ) : null}
-          {working ? (
-            <canvas
-              ref={rays.canvas}
-              className="comp-rays"
-              aria-label="Picture so far"
-              role="img"
-            />
           ) : null}
         </>
       ) : null}

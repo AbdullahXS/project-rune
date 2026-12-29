@@ -1,6 +1,7 @@
 /** The document as it is drawn: parent pages, linked text and tables written out. */
 import { type Composition, compose, onMeasuresChanged } from "@rune/compiler";
 import { useCallback, useSyncExternalStore } from "react";
+import { shownDoc } from "../../store/editor-store.ts";
 import { useEditorStore } from "../store-context.tsx";
 import { installMeasurer } from "./measurer.ts";
 
@@ -18,5 +19,5 @@ export function useShown<T>(select: (shown: Composition) => T): T {
     },
     [store],
   );
-  return useSyncExternalStore(subscribe, () => select(compose(store.getState().doc)));
+  return useSyncExternalStore(subscribe, () => select(compose(shownDoc(store.getState()))));
 }

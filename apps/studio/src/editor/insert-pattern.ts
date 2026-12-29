@@ -8,6 +8,7 @@ import {
 import { createAssetSink, getPattern } from "@rune/patterns";
 import type { BlockDefinition } from "@rune/patterns/blocks";
 import type { EditorStore } from "../store/editor-store.ts";
+import { placeForNew } from "./structure.ts";
 
 /**
  * Where a new section goes: right after the top-level section that contains the selection,
@@ -65,18 +66,6 @@ export function insertPattern(store: EditorStore, patternId: string) {
   );
 }
 
-/** The frame or section that should receive a part: the selected container, or the nearest one. */
-function targetContainer(doc: RuneDocument, rootId: string, selection: string | null) {
-  let id = selection;
-  while (id && id !== rootId) {
-    const node = doc.nodes[id];
-    if (!node) break;
-    if (node.type === "section" || node.type === "frame") return node.id;
-    id = node.parentId;
-  }
-  return doc.nodes[rootId]?.children.at(-1);
-}
-
 /**
  * Inserts an interface part or graphic element. On a free artboard it is placed in the middle of
  * the frame; on a responsive page it joins the selected section in flow.
@@ -99,8 +88,11 @@ export function insertBlock(store: EditorStore, block: BlockDefinition) {
     ...(artboard && { maxWidth: Math.max(80, artboard.width - 32) }),
   });
   // On an artboard the parent is the artboard itself unless a frame inside it is selected.
-  const container = targetContainer(s.doc, page.rootId, s.selection);
-  const parentId = artboard ? (s.doc.nodes[page.rootId]?.children[0] ?? page.rootId) : container;
+  const sections = s.doc.nodes[page.rootId]?.children ?? [];
+  const selection = s.selection === page.rootId ? null : s.selection;
+  const near = placeForNew({ ...s, selection: selection ?? sections.at(-1) ?? null }, [node.type]);
+  const parentId = artboard ? (sections[0] ?? page.rootId) : near?.parentId;
+  const index = artboard ? undefined : near?.index;
 
   if (artboard && node.style?.base) {
     const width = Math.min(Math.round(block.width * scale), artboard.width - 32);
@@ -117,7 +109,8 @@ export function insertBlock(store: EditorStore, block: BlockDefinition) {
 
   const ops: Operation[] = assets.operations();
   if (parentId) {
-    ops.push({ type: "node.insert", params: { parentId, node } });
+    const at = { parentId, ...(index !== undefined && { index }) };
+    ops.push({ type: "node.insert", params: { ...at, node } });
   } else {
     ops.push({
       type: "node.insert",

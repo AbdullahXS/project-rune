@@ -6,6 +6,7 @@ import { Chain, hasFx } from "./fx/chain.ts";
 import { FRAME, NoiseProfile } from "./fx/denoise.ts";
 import { bare, mixReady, mixSegment, type Stereo, segments, sourceRange, stereo } from "./mix.ts";
 import { PcmReader } from "./reader.ts";
+import { isWarped, Warper } from "./warp.ts";
 
 /** Seconds of each part listened to for noise, and how many there are at most. */
 const LISTEN = 1.5;
@@ -19,6 +20,7 @@ export class Mixer {
   private readonly chains = new Map<string, { key: string; chain: Chain }>();
   /** Steady noise of a file at a speed and rate. */
   private readonly noises = new Map<string, Promise<Float64Array | null>>();
+  private readonly warpers = new Map<string, Warper>();
   private readonly host: RenderAssets;
 
   constructor(host: RenderAssets) {
@@ -82,6 +84,14 @@ export class Mixer {
         mixReady(out, from, rate, clip, await chain.render(dry, first, last), first);
         continue;
       }
+      if (isWarped(clip)) {
+        const first = Math.max(from, Math.ceil(clip.start * rate - 1e-6));
+        const last = Math.min(from + frames, Math.ceil(clip.end * rate - 1e-6));
+        const { duration } = asset.storage;
+        const ready = await this.warper(clip).render(clip, duration, reader, rate, first, last);
+        mixReady(out, from, rate, clip, ready, first);
+        continue;
+      }
       for (const part of parts) {
         const range = sourceRange(clip, part, rate, reader.rate);
         const pcm = await reader.read(range.from, range.to);
@@ -89,6 +99,15 @@ export class Mixer {
       }
     }
     return out;
+  }
+
+  private warper({ id }: AudioClip): Warper {
+    let warper = this.warpers.get(id);
+    if (!warper) {
+      warper = new Warper();
+      this.warpers.set(id, warper);
+    }
+    return warper;
   }
 
   private async dry(
@@ -100,6 +119,7 @@ export class Mixer {
     to: number,
   ): Promise<Stereo> {
     const whole = bare(clip, duration);
+    if (isWarped(whole)) return this.warper(clip).render(whole, duration, reader, rate, from, to);
     const out = stereo(to - from);
     for (const part of segments(whole, duration, from, to, rate)) {
       const range = sourceRange(whole, part, rate, reader.rate);
@@ -116,8 +136,12 @@ export class Mixer {
     reader: PcmReader,
     rate: number,
   ): Promise<Chain> {
-    const { sound = {}, start, offset, speed } = clip;
-    const key = JSON.stringify([sha, start, offset, speed, rate, sound]);
+    const { sound = {}, start, offset, place, keepPitch } = clip;
+    const speed = isWarped(clip) ? 1 : clip.speed;
+    const way = place
+      ? Array.from({ length: 33 }, (_, i) => place(start + ((clip.end - start) * i) / 32))
+      : clip.speed;
+    const key = JSON.stringify([sha, start, offset, way, keepPitch, rate, sound]);
     const kept = this.chains.get(clip.id);
     if (kept?.key === key) return kept.chain;
     let noise: Float64Array | null = null;
@@ -138,7 +162,10 @@ export class Mixer {
 
   /** Listens to the whole file, or to parts spread evenly over a long one. */
   private async learn(clip: AudioClip, duration: number, reader: PcmReader, rate: number) {
-    const file = { ...clip, start: 0, end: duration / clip.speed, offset: 0, loop: false };
+    const { place: _, keepPitch: __, ...rest } = clip;
+    // Along a curve the file is heard at every speed; its noise is learned at its own.
+    const speed = isWarped(clip) ? 1 : clip.speed;
+    const file = { ...rest, start: 0, end: duration / speed, offset: 0, speed, loop: false };
     const profile = new NoiseProfile();
     const all = Math.floor(file.end * rate);
     const piece = Math.max(FRAME, Math.round(rate * LISTEN));

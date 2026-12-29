@@ -7,7 +7,7 @@ body > #root:has(.sp) {
   overflow: visible;
 }
 .sp {
-  min-height: 100vh;
+  min-height: 100dvh;
   font-size: 14px;
   line-height: 1.5;
 }
@@ -75,7 +75,7 @@ body > #root:has(.sp) {
   display: block;
   color: var(--text-muted);
 }
-.sp main button:not(.th button):not(.dv button) {
+.sp main button:not(:is(.th, .dv, .fr, .pp, .ea) button) {
   min-height: 40px;
   padding: 0 18px;
   border: 0;
@@ -85,7 +85,7 @@ body > #root:has(.sp) {
   font: inherit;
   font-weight: 500;
 }
-.sp main button.sp-primary:not(.th button):not(.dv button) {
+.sp main button.sp-primary:not(:is(.th, .dv, .fr, .pp, .ea) button) {
   background: var(--accent-fill);
   color: var(--on-accent);
 }
@@ -124,6 +124,14 @@ body > #root:has(.sp) {
   gap: 10px;
   margin-top: 12px;
 }
+/* Only a button: nothing above it to set apart. */
+.sp-receipt {
+  margin-top: 8px;
+  border-top: 0;
+}
+.sp-receipt > div {
+  justify-content: flex-start;
+}
 .sp-files {
   margin: 20px 0 0;
   padding: 0;
@@ -138,7 +146,56 @@ body > #root:has(.sp) {
   border-bottom: 1px solid var(--border);
 }
 .sp-files li > div {
+  flex: 1;
   min-width: 0;
+}
+.sp main .sp-thumb.sp-thumb.sp-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 66px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.sp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sp-look {
+  max-width: min(1200px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg-raised);
+  color: var(--text);
+}
+.sp-look::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.sp-look img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 120px);
+  margin: 0 auto;
+}
+.sp-look div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+.sp-look span {
+  overflow-wrap: anywhere;
 }
 .sp-files strong {
   display: block;
@@ -148,15 +205,34 @@ body > #root:has(.sp) {
   color: var(--text-muted);
   font-size: 12px;
 }
+.sp-files .sp-new {
+  display: block;
+  margin-top: 2px;
+  color: var(--text);
+  font-weight: 600;
+}
 .sp-gate {
   max-width: 380px;
-  margin: 8vh auto 0;
+  margin: 8dvh auto 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 .sp-gate p {
   margin: 0;
+}
+.sp-wait {
+  max-width: 60ch;
+  padding: 20px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+.sp-wait p {
+  margin: 0;
+}
+.sp-wait p + p {
+  margin-top: 6px;
+  color: var(--text-muted);
 }
 .sp-error {
   color: var(--danger);
@@ -181,9 +257,16 @@ body > #root:has(.sp) {
   }
 }
 .sp-badge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
   padding: 12px var(--gutter);
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.sp-badge a {
+  color: inherit;
 }
 
 .sp-replaced {
@@ -193,4 +276,11 @@ body > #root:has(.sp) {
   gap: 12px;
   margin-bottom: 16px;
   font-weight: 600;
+}
+.sp-earlier {
+  max-width: 860px;
+  margin: 0 0 28px;
+}
+.sp-earlier h2 {
+  margin: 0 0 4px;
 }

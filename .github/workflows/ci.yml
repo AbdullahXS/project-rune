@@ -71,6 +71,8 @@ jobs:
           - { part: studio 3, args: --shard=3/4, no-backend: "1" }
           - { part: studio 4, args: --shard=4/4, no-backend: "1" }
           - { part: business, args: --project=business, no-backend: "" }
+          # The production build under exactly the policy of infrastructure/Caddyfile.
+          - { part: hosted, args: "", no-backend: "1", engine: chromium }
     steps:
       - uses: actions/checkout@v4
 
@@ -105,6 +107,7 @@ jobs:
       - name: Run end-to-end tests
         env:
           RUNE_E2E_NO_BACKEND: ${{ matrix.no-backend }}
+          RUNE_E2E_ENGINE: ${{ matrix.engine }}
         run: pnpm --filter @rune/studio exec playwright test ${{ matrix.args }}
 
       - name: Upload Playwright report
@@ -115,6 +118,86 @@ jobs:
           path: |
             apps/studio/playwright-report/
             apps/studio/test-results/
+          retention-days: 7
+
+  engines:
+    # The production build under the production policy in the other two engines (ADR-0039). WebKit runs
+    # on a Mac: only there does it have film, sound and drawing in a worker, as Safari does.
+    name: ${{ matrix.engine }} (${{ matrix.shard }}/3)
+    runs-on: ${{ matrix.engine == 'webkit' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firefox, webkit]
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the browser
+        run: pnpm --filter @rune/studio exec playwright install --with-deps ${{ matrix.engine }}
+
+      - name: Run its tests
+        env:
+          RUNE_E2E_NO_BACKEND: "1"
+          RUNE_E2E_ENGINE: ${{ matrix.engine }}
+        run: pnpm --filter @rune/studio exec playwright test --shard=${{ matrix.shard }}/3
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.engine }}-${{ matrix.shard }}
+          path: |
+            apps/studio/playwright-report/
+            apps/studio/test-results/
+          retention-days: 7
+
+  render:
+    # Films, 3D and effects, picture by picture. Without a graphics chip the processor draws them.
+    name: Renderer (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --filter @rune/render exec playwright install --with-deps chromium
+
+      - name: Run the renderer's tests
+        run: pnpm --filter @rune/render e2e --shard=${{ matrix.shard }}/4
+
+      - name: Keep what they drew
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-${{ matrix.shard }}
+          path: packages/render/test-results/
+          include-hidden-files: true
           retention-days: 7
 
   backend:
@@ -171,33 +254,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Throwaway values for this job only.
+      # Throwaway values for this job only. Something on GitHub's machines now and then holds port 443.
+      # `sites.localhost` gets a certificate from Caddy's own authority.
       - name: Start the production stack
         working-directory: infrastructure
         run: |
           rnd() { python3 -c "import secrets; print(secrets.token_urlsafe(48))"; }
           {
             echo "SITE_ADDRESS=:80"
+            echo "HTTPS_PORT=8443"
             echo "PUBLIC_APP_URL=http://localhost"
             echo 'CORS_ORIGINS=["http://localhost"]'
+            echo "PUBLISH_URL=https://sites.localhost:8443"
+            echo "PUBLISH_ADDRESS=sites.localhost"
             echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
             echo "JWT_SECRET=$(rnd)"
             echo "ENCRYPTION_KEY=$(rnd)"
           } > .env
-          docker compose up --build --detach --wait --wait-timeout 180 web worker
+          docker compose up --build --detach --wait --wait-timeout 180 web worker publish
 
-      - name: Smoke test
+      - name: Look at it from outside
+        working-directory: infrastructure
         run: |
-          curl -fsS http://localhost/ | grep -q '/site/forward.js'
-          curl -fsS http://localhost/studio | grep -q 'id="root"'
-          # Emailed links point at "/"; this script carries them to /studio.
-          curl -fsS -D site-headers.txt http://localhost/site/forward.js | grep -q '/studio'
-          grep -qi '^cache-control: no-cache' site-headers.txt
-          curl -fsS http://localhost/api/health/ready
-          curl -fsS -D headers.txt -o /dev/null -H 'Content-Type: application/json' -H 'X-Rune-CSRF: 1' \
-            -d '{"email":"smoke@example.com","password":"correct-horse-battery","display_name":"Smoke"}' \
-            http://localhost/api/auth/register
-          grep -qi 'path=/api/auth' headers.txt
+          # Made when the first page is asked for.
+          for _ in $(seq 30); do
+            docker compose cp web:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt" && break
+            sleep 1
+          done
+          sh scripts/check-deployed.sh http://localhost https://sites.localhost:8443 "$RUNNER_TEMP/root.crt"
 
       - name: Backup and restore
         working-directory: infrastructure
@@ -261,13 +345,28 @@ jobs:
         run: uv run pytest -q tests/integration/test_local_service.py
 
       - name: Rust checks
+        # PowerShell would go on after a line that failed.
+        shell: bash
         working-directory: apps/desktop/src-tauri
         run: |
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
+      # A shell of its own, named extension-check.exe. As administrator WebView2 follows only a policy
+      # of the whole machine, which this throwaway one may have.
+      - name: Extensions cannot reach the app
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'extension-check.exe' -Value '--remote-debugging-port=9333' | Out-Null
+          pnpm --filter "@rune/desktop" check:extensions
+          exit $LASTEXITCODE
+
       - name: Installer checks
+        # PowerShell would go on after a line that failed.
+        shell: bash
         working-directory: apps/desktop/setup
         env:
           CARGO_TARGET_DIR: ${{ env.SETUP_TARGET }}
@@ -275,6 +374,8 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+          node --test ../scripts/setup-format.test.mjs ../scripts/own-folders.test.mjs
+          uv run --no-project python -m unittest discover -s ../scripts -p "test_*.py"
 
   desktop:
     name: Desktop (Windows installer)
@@ -317,6 +418,9 @@ jobs:
 
       - name: Build installers
         run: pnpm --filter @rune/desktop desktop:build
+
+      - name: Every program starts on a new Windows
+        run: pnpm --filter @rune/desktop check:libraries
 
       # From alpha 2, whose installer was another one, and from the newest released version.
       - name: Install, update and remove Rune
@@ -365,6 +469,104 @@ jobs:
             .tmp/desktop-check/*.png
             .tmp/desktop-check/*.txt
           include-hidden-files: true
+          retention-days: 7
+
+  desktop-tried:
+    # A copy under another name, which asks servers on this machine instead of Rune's own. Each check
+    # has its own result, so that one round shows every fault.
+    name: Desktop (Windows app against servers)
+    runs-on: windows-latest
+    env:
+      COPY: ${{ github.workspace }}\apps\desktop\src-tauri\target\check\release\rune.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target/check
+          key: cargo-copy-${{ hashFiles('apps/desktop/**/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: cargo-copy-
+
+      - name: Build the studio
+        run: pnpm --filter @rune/studio build
+
+      - name: Put the workspace service together
+        run: pnpm --filter @rune/desktop build:service
+
+      - name: Build the copy
+        id: copy
+        run: pnpm --filter @rune/desktop build:check
+
+      - name: Let the checks reach the app's window
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'rune.exe' -Value '--remote-debugging-port=9334' | Out-Null
+
+      - name: Film, 3D, photo, RAW and print
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        run: node apps/desktop/scripts/check-studios.mjs --exe $env:COPY --id dev.rune.check
+
+      - name: A project in a file of one's choice
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        run: node apps/desktop/scripts/check-project-file.mjs --exe $env:COPY --id dev.rune.check
+
+      - name: Content packs
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        run: node apps/desktop/scripts/check-packs.mjs --exe $env:COPY --id dev.rune.check
+
+      - name: AI models
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        run: node apps/desktop/scripts/check-models.mjs --exe $env:COPY --id dev.rune.check
+
+      - name: A newer version
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        run: node apps/desktop/scripts/check-update.mjs
+
+      - name: Sign in to a server
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        shell: bash
+        run: |
+          mkdir -p .tmp
+          uv sync --locked --project backend
+          PUBLIC_APP_URL=https://studio.example.com uv run --no-sync --project backend \
+            python apps/studio/e2e/business-backend.py 8000 > .tmp/backend.log 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:8000/health/ready \
+            || { cat .tmp/backend.log; exit 1; }
+          node apps/desktop/scripts/check-sign-in.mjs --exe "$COPY" --id dev.rune.check
+
+      - name: Keep what the checks saw
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-tried
+          path: |
+            .tmp/studios-check/*.png
+            .tmp/studios-check/*.txt
+            .tmp/project-file-check/*.png
+            .tmp/desktop-sign-in/*.png
+            .tmp/update check/*.png
+          include-hidden-files: true
+          if-no-files-found: ignore
           retention-days: 7
 
   dependencies:

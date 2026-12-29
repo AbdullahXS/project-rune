@@ -61,7 +61,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.hy > .segmented {
+  align-self: flex-start;
+}
 .hy-time {
+  flex: none;
   color: var(--text-faint);
   font-size: 12px;
   font-weight: 400;
@@ -110,7 +114,7 @@
 .hy-sides figure > div {
   display: grid;
   place-items: center;
-  height: min(56vh, 720px);
+  height: min(56dvh, 720px);
   padding: 16px;
   border-radius: 10px;
   background: var(--bg-canvas);
@@ -136,6 +140,6 @@
     grid-template-columns: 1fr;
   }
   .hy-sides figure > div {
-    height: 34vh;
+    height: 34dvh;
   }
 }

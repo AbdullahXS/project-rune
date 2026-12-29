@@ -3,19 +3,24 @@ import { createDocument, type RuneDocument } from "@rune/document";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import caddy from "../../../../../infrastructure/Caddyfile?raw";
 import tauri from "../../../../desktop/src-tauri/tauri.conf.json?raw";
+import { api } from "../../api/client.ts";
+import { writeZip } from "../../features/zip.ts";
 import { createEditorStore } from "../../store/editor-store.ts";
+import { colourMap, searchAmbient } from "./ambientcg.ts";
 import { checkPicture, checkSvg } from "./check.ts";
-import { searchCommons } from "./commons.ts";
+import { searchCleveland } from "./cleveland.ts";
+import { mediaFile, searchCommons, searchDrawings, searchFilms, searchSounds } from "./commons.ts";
 import { creditsText } from "./credits.ts";
 import { fontFile, forgetFonts, searchFonts } from "./fontsource.ts";
 import { packGlb } from "./glb-pack.ts";
 import { searchIconify } from "./iconify.ts";
 import { licenceOf, warningFor } from "./licence.ts";
 import { searchMet } from "./met.ts";
+import { searchNasa } from "./nasa.ts";
 import { allowed, getBytes, getJson } from "./net.ts";
 import { forgetPolyHaven, searchScene, searchTextures } from "./polyhaven.ts";
 import { searchOnline } from "./search.ts";
-import { hasOnline, SOURCES } from "./sources.ts";
+import { afterSignIn, hasOnline, SOURCES, setPassedOn, sourcesFor } from "./sources.ts";
 import { take } from "./take.ts";
 import type { Result } from "./types.ts";
 
@@ -37,8 +42,30 @@ beforeEach(() => {
   vi.stubGlobal("location", { hostname: "tauri.localhost" });
   forgetFonts();
   forgetPolyHaven();
+  setPassedOn([]);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** A server that is signed in to and passes on what `routes` holds; returns what it was asked. */
+function passOn(routes: Record<string, unknown>) {
+  const asked: { source: string; url: string; kind: string }[] = [];
+  setPassedOn(["nasa", "cleveland", "ambientcg", "polyhaven"]);
+  vi.spyOn(api, "isSignedIn").mockReturnValue(true);
+  vi.spyOn(api.http.client, "POST").mockImplementation((async (
+    path: string,
+    { body }: { body: (typeof asked)[number] },
+  ) => {
+    expect(path).toBe("/relay");
+    asked.push(body);
+    const answer = Object.entries(routes).find(([key]) => body.url.includes(key))?.[1];
+    const whole = answer instanceof Uint8Array ? answer : JSON.stringify(answer);
+    return { data: new Response(whole as BodyInit).body, response: new Response() };
+  }) as never);
+  return asked;
+}
 
 const commonsPage = (index: number, name: string, licence: string, code: string) => ({
   index,
@@ -111,6 +138,13 @@ const store = () =>
     doc: createDocument({ name: "Test", kind: "website" }),
     save: async () => {},
     mode: "advanced",
+  });
+
+const bytesOf = (blob: Blob) =>
+  new Promise<Uint8Array>((done) => {
+    const reader = new FileReader();
+    reader.onload = () => done(new Uint8Array(reader.result as ArrayBuffer));
+    reader.readAsArrayBuffer(blob);
   });
 
 describe("licences", () => {
@@ -303,6 +337,215 @@ describe("downloads", () => {
   });
 });
 
+describe("footage, sound and drawings from Commons", () => {
+  const file = (title: string, info: object) => ({
+    query: {
+      pages: [
+        {
+          index: 1,
+          title,
+          imageinfo: [
+            {
+              thumburl: "https://thumb.wikimedia.org/a.jpg",
+              descriptionurl: "https://commons.wikimedia.org/wiki/File:A",
+              extmetadata: { LicenseShortName: { value: "CC BY 4.0" } },
+              ...info,
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  it("finds each by its own file type, with its length", async () => {
+    const calls = serve({
+      "filetype%3Avideo": file("File:River.webm", { mime: "video/webm", duration: 28.02 }),
+      "filetype%3Aaudio": file("File:Rain.mp3", { mime: "audio/mpeg", duration: 90 }),
+      "filetype%3Adrawing": file("File:Loaf.svg", { mime: "image/svg+xml", size: 9000 }),
+    });
+    expect(await searchFilms("river", ask)).toMatchObject([
+      { kind: "film", name: "River", seconds: 28.02, licence: { use: "credit" } },
+    ]);
+    const [rain] = await searchSounds("rain", ask);
+    expect(rain).toMatchObject({ kind: "sound", seconds: 90 });
+    // Commons gives an emblem of the file type there, which shows nothing.
+    expect(rain?.preview).toBeUndefined();
+    expect(await searchDrawings("bread", ask)).toMatchObject([{ kind: "drawing", name: "Loaf" }]);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("leaves out notes without sound and drawings that are too large", async () => {
+    serve({
+      "filetype%3Aaudio": file("File:Tune.mid", { mime: "audio/midi" }),
+      "filetype%3Adrawing": file("File:Map.svg", { mime: "image/svg+xml", size: 40_000_000 }),
+    });
+    expect(await searchSounds("tune", ask)).toEqual([]);
+    expect(await searchDrawings("map", ask)).toEqual([]);
+  });
+
+  const copy = (name: string, type: string, width: number, bandwidth: number) => ({
+    src: `https://upload.wikimedia.org/${name}`,
+    type,
+    width,
+    bandwidth,
+  });
+  const river = (extra: object) => ({
+    query: {
+      pages: [
+        {
+          title: "File:River.webm",
+          videoinfo: [
+            {
+              url: "https://upload.wikimedia.org/river.webm",
+              mime: "video/webm",
+              size: 900_000_000,
+              width: 3840,
+              duration: 28,
+              derivatives: [
+                copy("360.mov", 'video/quicktime; codecs="mp4v"', 640, 900_000),
+                copy("480.webm", 'video/webm; codecs="vp9, opus"', 854, 1_300_000),
+                copy("1080.webm", 'video/webm; codecs="vp9, opus"', 1920, 5_200_000),
+              ],
+              ...extra,
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  it("takes the largest copy that is small enough", async () => {
+    serve({ "api.php": river({}) });
+    const at = (max?: number) => mediaFile("File:River.webm", "film", ask, max);
+    expect(await at()).toBe("https://upload.wikimedia.org/1080.webm");
+    expect(await at(6_000_000)).toBe("https://upload.wikimedia.org/480.webm");
+    await expect(at(1_000_000)).rejects.toThrow("too large");
+  });
+
+  it("takes the original when it is no larger than it needs to be", async () => {
+    serve({ "api.php": river({ size: 8_000_000, width: 1920 }) });
+    expect(await mediaFile("File:River.webm", "film", ask)).toBe(
+      "https://upload.wikimedia.org/river.webm",
+    );
+  });
+});
+
+describe("sources through the server", () => {
+  const work = {
+    id: 7,
+    title: "Bread mold",
+    share_license_status: "CC0",
+    url: "https://clevelandart.org/art/7",
+    creators: [{ description: "Unknown baker" }],
+    images: {
+      web: {
+        url: "https://openaccess-cdn.clevelandart.org/7_web.jpg",
+        width: "900",
+        height: "800",
+        filesize: "600000",
+      },
+      print: {
+        url: "https://openaccess-cdn.clevelandart.org/7_print.jpg",
+        width: "3400",
+        height: "3000",
+        filesize: "7600000",
+      },
+    },
+  };
+  const moon = (creator: string) => ({
+    data: [{ nasa_id: creator, title: "Moon", center: "JPL", secondary_creator: creator }],
+    links: [
+      { href: "http://images-assets.nasa.gov/image/A/A b~thumb.jpg", rel: "preview", width: 640 },
+      { href: "https://images-assets.nasa.gov/image/A/A~large.jpg", width: 1920, height: 1080 },
+      { href: "https://images-assets.nasa.gov/image/A/A~orig.tif", width: 9000 },
+    ],
+  });
+
+  it("are offered only when signed in to a server that has them", async () => {
+    vi.stubGlobal("location", { hostname: "studio.example" });
+    const names = (kind: "pictures" | "textures") => sourcesFor(kind).map((s) => s.id);
+    expect(names("pictures")).toEqual(["commons", "met"]);
+    expect(afterSignIn("pictures").map((s) => s.id)).toEqual(["cleveland", "nasa"]);
+    await expect(getBytes("nasa", "https://images-api.nasa.gov/x", 10)).rejects.toThrow("offered");
+    setPassedOn(["cleveland", "polyhaven"]);
+    expect(names("pictures")).toEqual(["commons", "met", "cleveland"]);
+    expect(names("textures")).toEqual(["polyhaven"]);
+  });
+
+  it("the acceptance test of the specification: bread, from three sources", async () => {
+    serve({ "api.php": commons, "/search": metSearch, "objects/": metWork(true) });
+    const asked = passOn({ clevelandart: { data: [work] }, "images-api": { collection: {} } });
+    const got: Record<string, number> = {};
+    await searchOnline("pictures", "bread", new AbortController().signal, (source, answer) => {
+      got[source.id] = answer.state === "done" ? answer.results.length : -1;
+    });
+    expect(got).toEqual({ commons: 2, met: 2, cleveland: 1, nasa: 0 });
+    expect(asked.map((a) => [a.source, a.kind])).toEqual([
+      ["cleveland", "json"],
+      ["nasa", "json"],
+    ]);
+  });
+
+  it("Cleveland: works given to the public, in the size for print", async () => {
+    passOn({ clevelandart: { data: [work, { ...work, share_license_status: "Copyrighted" }] } });
+    expect(await searchCleveland("bread", ask)).toMatchObject([
+      {
+        name: "Bread mold",
+        author: "Unknown baker",
+        licence: { use: "free" },
+        file: "https://openaccess-cdn.clevelandart.org/7_print.jpg",
+        size: { width: 3400, height: 3000 },
+      },
+    ]);
+  });
+
+  it("NASA: the largest picture a browser reads, and care with the work of partners", async () => {
+    passOn({ "images-api": { collection: { items: [moon("NASA/JPL"), moon("ESA/Hubble")] } } });
+    const [own, shared] = await searchNasa("moon", ask);
+    expect(own).toMatchObject({
+      preview: "https://images-assets.nasa.gov/image/A/A%20b~thumb.jpg",
+      file: "https://images-assets.nasa.gov/image/A/A~large.jpg",
+      licence: { use: "credit" },
+    });
+    expect(own?.caution).toContain("logos");
+    expect(shared?.licence.use).toBe("unknown");
+  });
+
+  it("ambientCG: takes the colour picture out of the material, with its credit", async () => {
+    // The browser of the tests cannot read a file; every real one can.
+    Blob.prototype.arrayBuffer ??= function (this: Blob) {
+      return new Promise((done) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result as ArrayBuffer);
+        reader.readAsArrayBuffer(this);
+      });
+    };
+    const zip = await writeZip([
+      { name: "Wood_1K_Color.jpg", data: jpeg(1024, 1024) },
+      { name: "Wood_1K_Normal.jpg", data: jpeg(8, 8) },
+    ] as never);
+    const downloads = [
+      { attribute: "1K-JPG", downloadLink: "https://ambientcg.com/get?file=Wood_1K-JPG.zip" },
+    ];
+    passOn({
+      full_json: {
+        foundAssets: [
+          {
+            assetId: "Wood099",
+            displayName: "Wood 099",
+            previewImage: {},
+            downloadFolders: { default: { downloadFiletypeCategories: { zip: { downloads } } } },
+          },
+        ],
+      },
+      "get?file": await bytesOf(zip),
+    });
+    const [wood] = await searchAmbient("wood", ask);
+    expect(wood).toMatchObject({ name: "Wood 099", licence: { use: "free" } });
+    expect(checkPicture(await colourMap(wood?.file as string, ask))).toBe("image/jpeg");
+  });
+});
+
 describe("models", () => {
   it("packs a .gltf and its files into one .glb", () => {
     const png = new Uint8Array(32);
@@ -360,7 +603,9 @@ describe("registry", () => {
     const studio = caddy
       .split("\n")
       .find((l) => l.includes("Content-Security-Policy") && l.includes("worker-src"));
-    for (const host of SOURCES.flatMap((s) => s.hosts)) {
+    // What the server asks for, the page never does.
+    const own = SOURCES.filter((s) => s.relay !== "always");
+    for (const host of own.flatMap((s) => s.hosts)) {
       expect(studio).toContain(`https://${host}`);
       expect(tauri).toContain(`https://${host}`);
     }

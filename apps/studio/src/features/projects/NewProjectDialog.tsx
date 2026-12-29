@@ -1,13 +1,17 @@
 import type { RuneDocument } from "@rune/document";
+import { getEntry } from "@rune/patterns/catalog";
 import { resolveTheme } from "@rune/patterns/theme";
 import { ArrowLeft, Plus, Type } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Form, Radio, RadioGroup } from "react-aria-components";
 import { navigate } from "../../app/router.ts";
+import { storeBundled } from "../../create/pictures.ts";
 import { validKitDna } from "../../editor/dna/kit-file.ts";
 import { NO_WORDS } from "../../editor/generate/ContentForm.tsx";
 import { reportError } from "../../engine/errors.ts";
+import { Region } from "../../engine/Region.tsx";
 import { useEngineSettings } from "../../engine/settings.ts";
+import { entriesOf } from "../../entries/index.ts";
 import { type BrandKit, getPlatform } from "../../platform/index.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
 import { markFresh } from "../../workspaces/fresh.ts";
@@ -74,7 +78,7 @@ function GalleryThumb({ workspace, id }: { workspace: WorkspaceId; id: string })
   return (
     <div ref={ref} className="template-preview" data-kind={kind} aria-hidden>
       {doc?.compositions && Object.keys(doc.compositions).length ? (
-        <FilmThumb doc={doc} />
+        <FilmThumb doc={doc} at={getEntry(id)?.still} />
       ) : doc ? (
         pages.map((pageId) => <FrameThumb key={pageId} doc={doc} pageId={pageId} />)
       ) : null}
@@ -104,7 +108,8 @@ export function NewProjectDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<RuneDocument | null>(null);
-  const [fromWords, setFromWords] = useState(false);
+  /** Another way to begin than from a template: `words`, or one of the entry files. */
+  const [source, setSource] = useState<string | null>(null);
   const [words, setWords] = useState(NO_WORDS);
   const [composed, setComposed] = useState<RuneDocument | null>(null);
   const designing = !useEngineSettings().off.includes("generate");
@@ -113,7 +118,14 @@ export function NewProjectDialog({
   // Words compose pages; films, photos and drawings start from pictures.
   const wordy =
     designing && !films && !["photo", "logo", "illustration", "pattern"].includes(state.workspace);
-  const composing = fromWords && wordy;
+  const others = entriesOf("newProject").filter((e) => e.suits?.(state.workspace) ?? true);
+  const other = others.find((e) => e.id === source);
+  const composing = other !== undefined || (source === "words" && wordy);
+  const begin = (id: string) => {
+    setState((s) => choose(s, { templateId: BLANK }));
+    setComposed(null);
+    setSource(id);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -185,6 +197,9 @@ export function NewProjectDialog({
     };
   }, [open, signature, sizeOk]);
 
+  // Pictures of templates are stored just before the project that needs them.
+  useEffect(() => (open ? getPlatform().blobs.holdForEditor() : undefined), [open]);
+
   // The dialog goes when the project opens.
   useEffect(() => resumeStills, []);
 
@@ -200,8 +215,13 @@ export function NewProjectDialog({
       // The chosen composition, as a project of its own with its own id and name.
       const doc: RuneDocument =
         composing && composed
-          ? { ...structuredClone(composed), id: made.id, meta: made.meta }
+          ? {
+              ...structuredClone(composed),
+              id: made.id,
+              meta: { ...made.meta, lang: composed.meta.lang },
+            }
           : made;
+      await storeBundled(doc);
       await getPlatform().projects.put(doc);
       markFresh(doc.id);
       navigate({ name: "editor", id: doc.id });
@@ -261,27 +281,33 @@ export function NewProjectDialog({
                   variant="ghost"
                   className="np-back"
                   onPress={() => {
-                    setFromWords(false);
+                    setSource(null);
                     setComposed(null);
                   }}
                 >
                   <ArrowLeft size={14} aria-hidden /> Templates
                 </Button>
                 <Suspense fallback={<p className="hint">Loading…</p>}>
-                  <FromWords
-                    words={words}
-                    onWords={setWords}
-                    onChosen={setComposed}
-                    options={{
-                      target: state.kind,
-                      width: size?.width ?? 1280,
-                      height: size?.height ?? 800,
-                      paletteId: look.paletteId,
-                      pairingId: look.pairingId,
-                      mode: look.mode,
-                      dna: look.kit?.dna,
-                    }}
-                  />
+                  {other ? (
+                    <Region key={other.id} name={other.label}>
+                      <other.Component workspace={state.workspace} onChosen={setComposed} />
+                    </Region>
+                  ) : (
+                    <FromWords
+                      words={words}
+                      onWords={setWords}
+                      onChosen={setComposed}
+                      options={{
+                        target: state.kind,
+                        width: size?.width ?? 1280,
+                        height: size?.height ?? 800,
+                        paletteId: look.paletteId,
+                        pairingId: look.pairingId,
+                        mode: look.mode,
+                        dna: look.kit?.dna,
+                      }}
+                    />
+                  )}
                 </Suspense>
               </>
             ) : (
@@ -325,16 +351,15 @@ export function NewProjectDialog({
                   }}
                 >
                   {wordy ? (
-                    <Button
-                      className="np-words"
-                      onPress={() => {
-                        setState((s) => choose(s, { templateId: BLANK }));
-                        setFromWords(true);
-                      }}
-                    >
+                    <Button className="np-words" onPress={() => begin("words")}>
                       <Type size={14} aria-hidden /> Design from your words
                     </Button>
                   ) : null}
+                  {others.map(({ id, label, icon: Icon }) => (
+                    <Button key={id} className="np-words" onPress={() => begin(id)}>
+                      <Icon size={14} aria-hidden /> {label}
+                    </Button>
+                  ))}
                   <RadioGroup
                     aria-label="Start from"
                     value={state.templateId}

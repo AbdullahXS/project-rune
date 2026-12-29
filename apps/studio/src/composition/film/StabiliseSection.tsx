@@ -35,7 +35,9 @@ export function StabiliseSection({
   );
   const asset = doc.assets[layer.props.assetId];
   if (asset?.kind !== "video") return null;
-  const { stabilise } = layer.props;
+  const camera = asset.cameraPaths?.[layer.props.stabilise?.path ?? ""];
+  // Without the path nothing is taken back yet; the settings wait for it.
+  const stabilise = camera && layer.props.stabilise;
   const locked = Boolean(layer.locked);
   const start = () => {
     setShare(0);
@@ -87,11 +89,11 @@ export function StabiliseSection({
       {field("strength", "Strength", "%", 100, 1)}
       {field("smoothness", "Smoothing", "s", 1, 0.1)}
       {field("zoom", "Most zoom", "%", 100, 1)}
-      {stabilise ? (
+      {stabilise && camera ? (
         <Line label="Zoom">
           <output aria-label="Zoom used">
             {Math.round(
-              correction(stabilise, asset.storage.width, asset.storage.height).zoom * 100,
+              correction(stabilise, camera, asset.storage.width, asset.storage.height).zoom * 100,
             )}
             %
           </output>

@@ -6,6 +6,7 @@ import {
   VectorAssetSchema,
 } from "@rune/document";
 import { describe, expect, it } from "vitest";
+import { SOLID_ICON_DATA } from "../src/icons.solid.data.ts";
 import {
   alignRects,
   assetBounds,
@@ -23,6 +24,7 @@ import {
   searchIcons,
   shapeSegments,
   snapRect,
+  solidIconAsset,
   toPathNode,
   vectorToSvg,
 } from "../src/index.ts";
@@ -35,8 +37,9 @@ const valid = (asset: ReturnType<typeof createShape>) => {
 };
 
 describe("shapes", () => {
-  it("offers at least 24 shapes that fit their view box", () => {
-    expect(SHAPES.length).toBeGreaterThanOrEqual(24);
+  it("offers at least 60 shapes that fit their view box", () => {
+    expect(SHAPES.length).toBeGreaterThanOrEqual(60);
+    expect(new Set(SHAPES.map((s) => s.name)).size).toBe(SHAPES.length);
     for (const shape of SHAPES) {
       const asset = shape.create({}, { ids: sequentialIds() });
       valid(asset);
@@ -75,6 +78,25 @@ describe("icons", () => {
       expect(assetBounds(asset), icon.name).not.toBeNull();
     }
     valid(iconAsset("heart"));
+  });
+
+  it("has solid and two-tone icons that stay on their grid", () => {
+    expect(SOLID_ICON_DATA.length).toBeGreaterThan(1000);
+    for (const row of SOLID_ICON_DATA) {
+      for (const twoTone of [false, true]) {
+        const asset = solidIconAsset(row, { ids: sequentialIds(), twoTone });
+        expect(VectorAssetSchema.safeParse(asset).success, row[0]).toBe(true);
+        const box = assetBounds(asset);
+        expect(box, row[0]).not.toBeNull();
+        expect(Math.min(box!.x, box!.y), row[0]).toBeGreaterThanOrEqual(-1);
+        expect(Math.max(box!.x + box!.width, box!.y + box!.height), row[0]).toBeLessThanOrEqual(
+          257,
+        );
+      }
+    }
+    const two = solidIconAsset(SOLID_ICON_DATA[0]!, { twoTone: true });
+    expect(two.rootIds.map((id) => two.nodes[id]?.opacity)).toEqual([0.2, undefined]);
+    valid(two);
   });
 
   it("searches names and keywords", () => {

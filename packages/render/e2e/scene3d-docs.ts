@@ -10,6 +10,7 @@ import {
   type SceneObject,
   type Vec3,
 } from "@rune/document";
+import { naturalDistance } from "@rune/motion";
 import { composition, document, layer, v } from "./scene.ts";
 
 let count = 0;
@@ -195,3 +196,38 @@ export const studio = (preset: "soft" | "contrast" | "rim" | "daylight", intensi
 export const dark = {
   environment: { source: { kind: "none" as const }, intensity: v(0), rotation: v(0) },
 };
+
+/** A tall box on a ground, lit as the Studio lights a new scene: a panel at the left and a sky. */
+export function standing(
+  { shadow = 0.5, key = true, sky = true }: { shadow?: number; key?: boolean; sky?: boolean } = {},
+  width = 640,
+  height = 360,
+): RuneDocument {
+  const of = material("plastic");
+  const far = naturalDistance(width);
+  const tilt = (4 * Math.PI) / 180;
+  const eye = camera([0, Math.sin(tilt) * far, Math.cos(tilt) * far], { rotation: v([-4, 0, 0]) });
+  const at: Vec3 = [-width * 0.4, width * 0.45, width * 0.55];
+  const [x, y, z] = at.map((n) => -n / Math.hypot(...at)) as Vec3;
+  const deg = 180 / Math.PI;
+  const panel = light({
+    position: v(at),
+    rotation: v([Math.asin(y) * deg, Math.atan2(-x, -z) * deg, 0]),
+    intensity: v(5),
+    size: v([width * 0.35, width * 0.35]),
+  });
+  return single(
+    {
+      width,
+      height,
+      cameraId: eye.id,
+      materials: [of],
+      objects: [eye, solid("box", of, [0, 0, 0], [60, 200, 60]), ...(key ? [panel] : [])],
+      set: {
+        ...(sky ? studio("soft") : dark),
+        ground: { y: v(-100), shadow: v(shadow), softness: v(0.6), reflection: v(0.1) },
+      },
+    },
+    "#d8d6d0",
+  );
+}

@@ -17,6 +17,7 @@ import { isHelper } from "./canvas/tools.ts";
 import { run, styleOp } from "./commands.ts";
 import type { Point, Rect } from "./geometry/rect.ts";
 import { viewArtboard, viewRootId } from "./selection.ts";
+import { placeForNew, placeInSlot } from "./structure.ts";
 
 export type InsertKind = Exclude<Tool, "select" | "hand" | "scale" | "zoom" | "eyedropper">;
 
@@ -42,6 +43,8 @@ export interface Placement {
   containerId: string | null;
   /** Child position for flow layouts. */
   index?: number;
+  /** With an instance as the container: the slot. */
+  fills?: string;
   /** Page coordinates; for freeform pages this becomes left/top. */
   at: Point;
   /** Set when the user dragged out a size. */
@@ -132,22 +135,6 @@ function specFor(
   }
 }
 
-/** Picks the section or frame new content should go into when the pointer is not over one. */
-function fallbackContainer(store: EditorStore): string | null {
-  const state = store.getState();
-  const { doc, selection } = state;
-  let at = selection ? doc.nodes[selection] : undefined;
-  while (at) {
-    // A table or a form holds nothing else: what is added goes beside it.
-    const full = at.type === "frame" && (at.props.form || at.props.table || at.props.contents);
-    if ((at.type === "section" || at.type === "frame") && !full) return at.id;
-    at = at.parentId ? doc.nodes[at.parentId] : undefined;
-  }
-  const root = doc.nodes[viewRootId(state)];
-  if (root?.type === "frame" || root?.type === "section") return root.id;
-  return root?.children.find((id) => doc.nodes[id]?.type === "section") ?? null;
-}
-
 export function insertNode(
   store: EditorStore,
   kind: InsertKind,
@@ -181,9 +168,15 @@ export function insertNode(
   }
 
   const id = createId("n");
+  const free = kind !== "section" && !place.containerId;
+  const beside = free ? placeInSlot(state) : null;
+  const near = beside ?? (free ? placeForNew(state, [spec.type]) : null);
+  const fills = place.fills ?? beside?.fills;
   const containerId =
-    kind === "section" ? viewRootId(state) : (place.containerId ?? fallbackContainer(store));
-  const flowing = !freeform || kind === "section" || flows(store, containerId);
+    kind === "section" ? viewRootId(state) : (place.containerId ?? near?.parentId ?? null);
+  const flowing = !freeform || kind === "section" || Boolean(fills) || flows(store, containerId);
+  // Free elements go on top; in a flow, what a form or a table cannot take goes right after it.
+  const index = place.index ?? (flowing ? near?.index : undefined);
   const size = place.size ?? DEFAULT_SIZE[kind];
   const sized = Boolean(place.size);
   const shape = Boolean(asset);
@@ -214,6 +207,7 @@ export function insertNode(
   const node: NodeSpec = {
     ...spec,
     ...(options.name && { name: options.name }),
+    ...(fills && { fills }),
     ...(options.props && { props: { ...spec.props, ...options.props } as never }),
     id,
     style: { base: base as never },
@@ -234,7 +228,7 @@ export function insertNode(
       type: "node.insert",
       params: {
         parentId: containerId,
-        ...(place.index !== undefined && { index: place.index }),
+        ...(index !== undefined && { index }),
         node,
       },
     });

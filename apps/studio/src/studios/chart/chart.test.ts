@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { checkChart, describeChart, drawChart, newChart, readCsv, tableOf } from "@rune/charts";
+import {
+  checkChart,
+  describeChart,
+  drawChart,
+  newChart,
+  readCsv,
+  shapesOf,
+  tableOf,
+} from "@rune/charts";
 import {
   commit,
   createDocument,
@@ -13,7 +21,17 @@ import { createEditorStore } from "../../store/editor-store.ts";
 import { loadLetters } from "../lettering.ts";
 import { nodesShowing } from "../open.ts";
 import { lessColumn, withCells, withColumn, withRow } from "./DataGrid.tsx";
-import { distance, freshChart, mended, projectLook, resolver, updateOps } from "./model.ts";
+import {
+  changedCells,
+  distance,
+  freshChart,
+  mended,
+  projectLook,
+  resolver,
+  sourceOf,
+  today,
+  updateOps,
+} from "./model.ts";
 
 const blank = (text: string, size: number) => ({ d: "M0 0H1", width: text.length * size * 0.5 });
 
@@ -128,5 +146,45 @@ describe("words as shapes", () => {
     expect(VectorAssetSchema.safeParse(asset).error?.issues).toBeUndefined();
     letters.write("漢", 20, 400);
     expect([...letters.missing]).toEqual(["漢"]);
+  });
+});
+
+describe("where the numbers come from", () => {
+  it("is kept with the chart, written under it and said to those who cannot see it", () => {
+    const { source } = sourceOf({ name: "Census", url: "", date: "2021-03-01" });
+    const chart = newChart({ source });
+    const asset = drawChart(chart, blank);
+    expect(VectorAssetSchema.parse(asset).chart?.source).toEqual({
+      name: "Census",
+      date: "2021-03-01",
+    });
+    const names = Object.values(asset.nodes).map((n) => n.name);
+    expect(names).toContain("Census, 2021-03-01");
+    expect(describeChart(chart)).toContain("Census, 2021-03-01.");
+    // Nothing of the plot lies on the line below it.
+    expect(shapesOf(asset)).not.toBe(shapesOf(drawChart(newChart(), blank)));
+  });
+
+  it("takes a name from the address, and only addresses that are safe to open", () => {
+    const url = "https://docs.example.org/a.csv";
+    expect(sourceOf({ name: "", url, date: "" })).toEqual({
+      source: { name: "docs.example.org", url },
+      wrong: false,
+    });
+    for (const bad of ["http://example.org/a.csv", "javascript:alert(1)", "table"]) {
+      const made = sourceOf({ name: "Mine", url: bad, date: "" });
+      expect(made).toEqual({ source: { name: "Mine" }, wrong: true });
+    }
+    expect(sourceOf({ name: " ", url: "", date: "2021-03-01" })).toEqual({ wrong: false });
+  });
+
+  it("counts what a new table changes", () => {
+    const { table } = newChart();
+    const next = structuredClone(table);
+    expect(changedCells(table, next)).toBe(0);
+    next.rows[0]!.values[1] = 29;
+    next.rows.push({ label: "Q5", values: [1, 2] });
+    expect(changedCells(table, next)).toBe(4);
+    expect(today(new Date(2026, 0, 5))).toBe("2026-01-05");
   });
 });

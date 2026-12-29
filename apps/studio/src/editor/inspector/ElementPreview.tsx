@@ -129,6 +129,8 @@ ${own}${own}${own}{position:relative;inset:auto;margin:0;flex:none;min-width:0;m
       ref={host}
       className="ep"
       aria-hidden
+      // The copy of a button or a link cannot be reached with Tab.
+      inert
       // A picture of the design, judged like the canvas: not as our interface.
       data-look-skip
       style={{ height: proportional ? 40 : height, ...(behind && { background: behind }) }}

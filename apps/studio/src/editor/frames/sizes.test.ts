@@ -1,10 +1,13 @@
-import { commit, createId, loadDocument, type Operation } from "@rune/document";
+import { commit, createId, type ImageAsset, loadDocument, type Operation } from "@rune/document";
 import { describe, expect, it, vi } from "vitest";
 import { createGraphic } from "../../features/projects/artboards.ts";
 import { createEditorStore } from "../../store/editor-store.ts";
+import { shapeAsset } from "../canvas/live-shape.ts";
+import { editShapes } from "../canvas/shape-ops.ts";
 import { serialize } from "../clipboard.ts";
 import { defaultSettings } from "../export/settings.ts";
 import { wrappedLines } from "../inspector/line-count.ts";
+import { showOps } from "../picture/develop.ts";
 import { addSizes, exceptionRows, resetSize } from "./size-commands.ts";
 
 function start() {
@@ -91,6 +94,78 @@ describe("a set of sizes in the editor", () => {
     expect(serialize(before, [heading]).items[0]!.spec.rules).toEqual({
       size: { min: 60, max: 90 },
     });
+  });
+});
+
+describe("changing artwork that a size shows too", () => {
+  /** The master with one more element, and one size of it. */
+  function withArt(type: "vector" | "image", assets: object[], assetId: string) {
+    const { store, master, heading } = start();
+    const id = createId("n");
+    const parentId = store.getState().doc.nodes[heading]!.parentId!;
+    const run = (ops: unknown[]) => {
+      const r = store.getState().dispatch(ops as Operation[], { label: "x" });
+      if (!r.ok) throw new Error(r.error.message);
+    };
+    run([
+      ...assets.map((asset) => ({ type: "asset.add", params: { asset } })),
+      { type: "node.insert", params: { parentId, node: { id, type, props: { assetId } } } },
+    ]);
+    const [size] = addSizes(store, new Map(), master, [SIZES[1]!]);
+    const copy = store.getState().doc.pages[size!]!.size!.links[id]!;
+    const shown = (nodeId: string) =>
+      (store.getState().doc.nodes[nodeId]!.props as { assetId: string }).assetId;
+    return { store, id, copy, run, shown };
+  }
+
+  it("leaves no unused drawings behind", () => {
+    const shape = shapeAsset({ kind: "rectangle", radius: 1 }, 100, 50, {
+      fill: "#ff0000",
+      stroke: "none",
+      strokeWidth: 0,
+    });
+    const { store, id, copy, shown } = withArt("vector", [shape], shape.id);
+    const round = (nodeId: string, radius: number) =>
+      editShapes(store, [nodeId], () => ({ kind: "rectangle", radius }), "Corners");
+    round(id, 5);
+    round(id, 9);
+    expect(Object.keys(store.getState().doc.assets)).toEqual([shape.id]);
+    // Changed in the size itself it is a drawing of its own.
+    round(copy, 20);
+    expect(shown(copy)).not.toBe(shape.id);
+    round(id, 3);
+    expect(Object.keys(store.getState().doc.assets)).toHaveLength(2);
+    expect(shown(id)).toBe(shape.id);
+  });
+
+  it("leaves no unused pictures behind", () => {
+    const storage = {
+      key: "local/x",
+      mime: "image/png",
+      bytes: 9,
+      width: 4,
+      height: 4,
+      sha256: "a".repeat(64),
+    } as const;
+    const source: ImageAsset = {
+      id: "a_source01",
+      kind: "image",
+      name: "Photo",
+      origin: "upload",
+      storage,
+    };
+    const { store, id, copy, run, shown } = withArt("image", [source], source.id);
+    const develop = (made: typeof storage | null) => {
+      const { doc } = store.getState();
+      run(showOps(doc, doc.nodes[id] as never, source, {}, made));
+    };
+    develop(storage);
+    develop({ ...storage, key: "local/y" } as never);
+    expect(Object.keys(store.getState().doc.assets)).toHaveLength(2);
+    expect(shown(copy)).toBe(shown(id));
+    develop(null);
+    expect(Object.keys(store.getState().doc.assets)).toEqual([source.id]);
+    expect(shown(copy)).toBe(source.id);
   });
 });
 

@@ -1,10 +1,11 @@
-import { outputPages } from "@rune/document";
+import { languagesOf, outputPages } from "@rune/document";
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportError } from "../../engine/errors.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
+import { languageName } from "../languages/names.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { ExportCheck } from "./ExportCheck.tsx";
 import { FormatList } from "./FormatList.tsx";
@@ -15,17 +16,20 @@ import { type ExportPreset, loadPresets, removePreset, savePreset } from "./pres
 import { DEFAULT_PRINT } from "./print-settings.ts";
 import { SettingsPanel } from "./SettingsPanel.tsx";
 import {
-  canAvif,
   defaultSettings,
   type ExportFormat,
   type ExportSettings,
   FORMATS,
+  holdsLanguages,
   isRaster,
   parseRange,
   quickExports,
   suitedTo,
   usesPages,
+  writable,
 } from "./settings.ts";
+import { ownInks } from "./spots.ts";
+import { useProfile } from "./use-profile.ts";
 import "./export.css";
 
 type Run =
@@ -60,16 +64,18 @@ export function ExportDialog({
   const doc = useEditor((s) => s.doc);
   const activePageId = useEditor((s) => s.activePageId);
   const selection = useEditor((s) => s.selected);
+  const languages = languagesOf(doc);
   const [settings, setSettings] = useState<ExportSettings>(() => {
-    const usual = defaultSettings(doc, activePageId);
+    const usual = {
+      ...defaultSettings(doc, activePageId),
+      languages: [store.getState().lang ?? doc.meta.lang],
+    };
     return only ? { ...usual, format: "png", scales: [1], pageIds: [...only] } : usual;
   });
   const [run, setRun] = useState<Run>({ state: "idle" });
   const [presets, setPresets] = useState<ExportPreset[]>(loadPresets);
   const [presetName, setPresetName] = useState("");
-  const [profile, setProfile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
-  const [profileError, setProfileError] = useState<string | null>(null);
-  const [avif] = useState(canAvif);
+  const { profile, error: profileError, load } = useProfile();
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -95,6 +101,7 @@ export function ExportDialog({
       ? ranged.map((i) => order[i]!)
       : settings.pageIds.filter((id) => pages.some((p) => p.id === id));
   const custom = Boolean(settings.width || settings.height);
+  const spoken = (settings.languages ?? []).filter((l) => languages.includes(l));
   const chosenKey = chosen.join();
   // The check looks at what will be exported; the same object as long as that stays the same.
   const checked = useMemo(
@@ -106,25 +113,29 @@ export function ExportDialog({
     }),
     [settings, selectionOnly, chosenKey],
   );
-  const blocked = !paged
-    ? null
-    : format === "svg" && pages.length === 0
-      ? "SVG export works for artboards. This project has none; choose an image format instead."
-      : range && !ranged
-        ? "Write the pages as 1-3, 5."
-        : chosen.length === 0
-          ? "Choose at least one page."
-          : isRaster(format) && !custom && settings.scales.length === 0
-            ? "Choose at least one size."
-            : null;
+  const mute = !holdsLanguages(format) && spoken.length === 0;
+  const blocked = mute
+    ? "Choose at least one language."
+    : !paged
+      ? null
+      : format === "svg" && pages.length === 0
+        ? "SVG export works for artboards. This project has none; choose an image format instead."
+        : range && !ranged
+          ? "Write the pages as 1-3, 5."
+          : chosen.length === 0
+            ? "Choose at least one page."
+            : isRaster(format) && !custom && settings.scales.length === 0
+              ? "Choose at least one size."
+              : null;
   const working = run.state === "working";
   const noun = doc.meta.kind === "website" ? "page" : "frame";
   const one = ["pdf", "print", "pptx", "contact", "icons", "sprite"].includes(format);
-  const count = one
+  const each = one
     ? 1
     : isRaster(format) && !custom
       ? chosen.length * settings.scales.length
       : chosen.length;
+  const count = each * Math.max(1, spoken.length);
   const summary = blocked
     ? blocked
     : run.state === "sized"
@@ -173,19 +184,9 @@ export function ExportDialog({
     }
   };
 
-  const loadProfile = async (file: File | null) => {
-    setProfile(null);
-    setProfileError(null);
+  const loadProfile = (file: File | null) => {
     setRun({ state: "idle" });
-    if (!file) return;
-    try {
-      if (file.size > 8 * 1024 * 1024) throw new Error("This ICC profile is larger than 8 MB.");
-      const { parseIcc } = await import("@rune/print");
-      const icc = parseIcc(new Uint8Array(await file.arrayBuffer()));
-      setProfile({ name: icc.name, bytes: icc.bytes });
-    } catch (error) {
-      setProfileError(error instanceof Error ? error.message : "The profile could not be read.");
-    }
+    return load(file);
   };
 
   const close = () => {
@@ -237,9 +238,7 @@ export function ExportDialog({
             <FormatList
               value={format}
               suited={suitedTo(doc)}
-              available={(f) =>
-                (f !== "avif" || avif) && (f !== "svg" || !frameless || format === f)
-              }
+              available={(f) => writable(f) && (f !== "svg" || !frameless || format === f)}
               disabled={working}
               onChange={(f) =>
                 set({ format: f, also: (settings.also ?? []).filter((a) => a !== f) })
@@ -291,6 +290,20 @@ export function ExportDialog({
                 </fieldset>
               ) : null}
 
+              {languages.length > 1 && !holdsLanguages(format) ? (
+                <fieldset className="xp-group">
+                  <legend>Languages</legend>
+                  {languages.map((lang) => (
+                    <Check
+                      key={lang}
+                      label={languageName(lang)}
+                      checked={spoken.includes(lang)}
+                      onChange={() => set({ languages: toggle(spoken, lang) })}
+                    />
+                  ))}
+                </fieldset>
+              ) : null}
+
               <SettingsPanel settings={settings} selected={selection.length} onChange={set} />
 
               {format === "print" ? (
@@ -299,6 +312,7 @@ export function ExportDialog({
                   page={firstFrame}
                   profileName={profile?.name ?? null}
                   profileError={profileError}
+                  inks={ownInks(doc, chosen).map((ink) => ink.name)}
                   onChange={(patch) => set({ print: { ...print, ...patch } })}
                   onProfile={(file) => void loadProfile(file)}
                 />
@@ -306,13 +320,20 @@ export function ExportDialog({
               {format === "email" ? (
                 <p className="xp-note">
                   Tables and inline styles, 600 px wide at most, with pictures in their own folder.
+                  Background pictures, gradients and shadows are left out.
+                </p>
+              ) : null}
+              {format === "rune" ? (
+                <p className="xp-note">
+                  Everything, to reopen in Rune. Holds whole pictures, also what was cropped off,
+                  and where photos were taken.
                 </p>
               ) : null}
 
               <details className="xp-more">
                 <summary>Also export as</summary>
                 <div className="xp-group">
-                  {FORMATS.filter((f) => f.id !== format && (f.id !== "avif" || avif)).map((f) => (
+                  {FORMATS.filter((f) => f.id !== format && writable(f.id)).map((f) => (
                     <Check
                       key={f.id}
                       label={`and ${f.label}`}

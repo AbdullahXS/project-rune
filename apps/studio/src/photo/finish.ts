@@ -41,16 +41,18 @@ export async function bringBack(
   const original = before.layers?.original ?? before.storage;
   let next: ImageAsset;
   if (made.untouched) {
-    const { layers: _, ...rest } = before;
+    const { layers: _, wide: _wide, ...rest } = before;
     if (!before.layers) return null;
-    next = { ...rest, storage: original };
+    next = { ...rest, storage: original, ...(made.wide && { wide: true as const }) };
   } else {
     const [file, layers] = await Promise.all([
       store(made.file, made.file.type),
       store(made.layers, "application/vnd.rune.layers"),
     ]);
+    const { wide: _, ...rest } = before;
     next = {
-      ...before,
+      ...rest,
+      ...(made.wide && { wide: true as const }),
       storage: {
         ...file,
         mime: made.file.type as ImageAsset["storage"]["mime"],

@@ -34,7 +34,7 @@ export function SaveDialog({
   comp: Composition;
   layer: Layer;
   selected: readonly KeyRef[];
-  onSave: (preset: OwnPreset) => string | null;
+  onSave: (preset: OwnPreset) => Promise<string | null>;
   onClose: () => void;
 }) {
   const has = available(layer, selected);
@@ -55,10 +55,10 @@ export function SaveDialog({
   const chosen = kind && kinds.includes(kind) ? kind : kinds.includes(guess) ? guess : kinds[0];
   const nothing = !PARTS.some(([key]) => take[key]);
 
-  const save = () => {
+  const save = async () => {
     if (!name.trim() || !chosen) return;
     const made = capturePreset(comp, layer, { name: name.trim(), kind: chosen, take, selected });
-    const refused = made.ok ? onSave(made.preset) : made.message;
+    const refused = made.ok ? await onSave(made.preset) : made.message;
     if (refused) setProblem(refused);
     else onClose();
   };
@@ -69,7 +69,7 @@ export function SaveDialog({
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          void save();
         }}
       >
         <label className="comp-line">

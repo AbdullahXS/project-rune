@@ -244,7 +244,7 @@ async def finish(
         raise _signed_in()
     await _check_may_sign_in(session, user, org_id)
     security_event("sso_sign_in", org_id=org_id, user_id=user.id)
-    return await auth_service.start_session(session, settings, user, user_agent, sso_org_id=org_id)
+    return await auth_service.start_session(session, settings, user, user_agent, org_id, "sso")
 
 
 def _signed_in() -> AppError:

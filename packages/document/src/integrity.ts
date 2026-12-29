@@ -2,14 +2,15 @@ import { instanceComponents } from "./components.ts";
 import { sourceLayers } from "./composition.ts";
 import { editorialIssues, tableNodeIssues } from "./editorial/issues.ts";
 
-import { interactionIssues, variableIssues } from "./interactions.ts";
+import { interactionIssues, isScreen, variableIssues } from "./interactions.ts";
+import { languageIssues, visitWords } from "./languages.ts";
 import { modeIssues, nodeModeIssues } from "./modes.ts";
 import { modifierIssues, objectMaterials, sceneCompositions } from "./scene.ts";
 
 import type { Asset, VectorAsset } from "./schema/assets.ts";
 import type { Composition, Layer } from "./schema/composition.ts";
 import type { RuneDocument } from "./schema/document.ts";
-import { canContain, type RuneNode } from "./schema/nodes.ts";
+import { canContain, fillsSlot, type RuneNode } from "./schema/nodes.ts";
 import type { TokenRef } from "./schema/primitives.ts";
 import type { Scene } from "./schema/scene.ts";
 import { STYLE_TARGETS, styleAssetIds } from "./schema/style.ts";
@@ -494,18 +495,24 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
     out.push({ code: "breakpoints", message: "Tablet breakpoint must be larger than mobile" });
   }
 
+  const start = doc.settings.prototype?.startPageId;
+  if (start && !isScreen(doc, start)) {
+    out.push({ code: "prototype", message: "The first screen of the prototype is not a page" });
+  }
+
   // Tree: DFS from every page root. Each node must be reached exactly once.
   const reached = new Set<string>();
   let anchors = new Set<string>();
-  const walk = (id: string, expectedParent: string | null, parentType: RuneNode["type"] | null) => {
+  type Step = [id: string, expectedParent: string | null, parentType: RuneNode["type"] | null];
+  const visit = ([id, expectedParent, parentType]: Step): Step[] => {
     const node = has(doc.nodes, id) ? doc.nodes[id] : undefined;
     if (!node) {
       out.push({ code: "missing-node", message: `Node ${id} does not exist` });
-      return;
+      return [];
     }
     if (reached.has(id)) {
       out.push({ code: "tree", message: `Node ${id} has more than one parent or forms a cycle` });
-      return;
+      return [];
     }
     reached.add(id);
     if (node.anchor !== undefined) {
@@ -521,10 +528,15 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
     if (node.parentId !== expectedParent) {
       out.push({ code: "tree", message: `Node ${id} parentId does not match its parent` });
     }
-    if (parentType && !canContain(parentType, node.type)) {
+    if (parentType && !canContain(parentType, node.type) && !fillsSlot(parentType, node)) {
       out.push({ code: "containment", message: `${node.type} cannot be inside ${parentType}` });
     }
-    for (const child of node.children) walk(child, node.id, node.type);
+    return node.children.map((child) => [child, node.id, node.type]);
+  };
+  // Without recursion, so that no depth is too much for it.
+  const walk = (rootId: string) => {
+    const stack: Step[] = [[rootId, null, null]];
+    for (let step = stack.pop(); step; step = stack.pop()) stack.push(...visit(step).reverse());
   };
   for (const page of Object.values(doc.pages)) {
     const root = has(doc.nodes, page.rootId) ? doc.nodes[page.rootId] : undefined;
@@ -533,7 +545,7 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
       continue;
     }
     anchors = new Set();
-    walk(page.rootId, null, null);
+    walk(page.rootId);
   }
   for (const [key, component] of Object.entries(doc.components ?? {})) {
     if (component.id !== key) {
@@ -545,7 +557,7 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
       continue;
     }
     anchors = new Set();
-    walk(component.rootId, null, null);
+    walk(component.rootId);
   }
   for (const id of Object.keys(doc.nodes)) {
     if (!reached.has(id)) out.push({ code: "orphan", message: `Node ${id} is not on any page` });
@@ -590,6 +602,8 @@ export function checkIntegrity(doc: RuneDocument): Issue[] {
     if (asset.kind === "vector") out.push(...vectorAssetIssues(doc, asset));
   }
   out.push(...componentSetIssues(doc), ...modeIssues(doc), ...variableIssues(doc));
+  out.push(...languageIssues(doc));
+  visitWords(doc, (words, { lang }) => tokenIssues(doc, words.runs, `languages.${lang}`, out));
   for (const [key, comp] of Object.entries(doc.compositions ?? {})) {
     if (comp.id !== key) {
       out.push({ code: "id-mismatch", message: `Composition key ${key} ≠ id ${comp.id}` });

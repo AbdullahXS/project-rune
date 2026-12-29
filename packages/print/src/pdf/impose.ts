@@ -1,5 +1,7 @@
 /** Which page lies where on which sheet. Lengths in points; sheets have y going up. */
 
+import type { PathOp } from "./scene.ts";
+
 export interface Placement {
   page: number;
   /** Bottom left corner of the trimmed page. */
@@ -7,6 +9,8 @@ export interface Placement {
   y: number;
   /** How much of the bleed each side may keep, so that neighbours do not paint over each other. */
   bleed: { left: number; right: number; top: number; bottom: number };
+  /** Only of copies placed by hand: a quarter turn to the right or more. */
+  turn?: 0 | 90 | 180 | 270;
 }
 
 export interface Sheet {
@@ -21,6 +25,17 @@ export type Layout =
   | { type: "spreads" }
   /** Copies on larger paper, to be cut apart. */
   | { type: "nup"; sheet: { width: number; height: number }; gap: number; repeat: boolean }
+  /**
+   * Copies of the first page wherever they were put. `x` and `y` are where its top left corner
+   * lands, measured from the top left of the sheet.
+   */
+  | {
+      type: "placed";
+      sheet: { width: number; height: number };
+      copies: readonly { x: number; y: number; turn: 0 | 90 | 180 | 270 }[];
+      /** What of a copy is printed, in its own pixels. */
+      clip?: PathOp[] | undefined;
+    }
   /** Sheets to be folded once and stapled through the fold. */
   | { type: "booklet" };
 
@@ -45,6 +60,15 @@ export function impose(
   layout: Layout,
 ): Sheet[] {
   const { width: w, height: h } = trim;
+  if (layout.type === "placed") {
+    const none = { left: 0, right: 0, top: 0, bottom: 0 };
+    return [
+      {
+        ...layout.sheet,
+        placements: layout.copies.map((copy) => ({ page: 0, bleed: none, ...copy })),
+      },
+    ];
+  }
   const edge = bleed + margin;
   const all = { left: bleed, right: bleed, top: bleed, bottom: bleed };
   const pair = (left: number, right: number): Sheet => ({

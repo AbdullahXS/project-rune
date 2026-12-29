@@ -10,7 +10,14 @@ import { composeDocument } from "./editorial/compose.ts";
 import { classOf, EDITORIAL_PRELUDE, madeOf, nodeClass } from "./editorial/made.ts";
 import { fontFaceCss } from "./fonts.ts";
 import { FORM_PRELUDE } from "./form.ts";
-import { isInteractive, LIVE_CSS, overlayCss } from "./interactive/live.ts";
+import {
+  hasScreenMoves,
+  isInteractive,
+  LIVE_CSS,
+  overlayCss,
+  PAGE_MOVES_CSS,
+} from "./interactive/live.ts";
+import { staysCss } from "./interactive/stays.ts";
 import { modeDeclarations, siteModesCss } from "./modes-css.ts";
 import { compileMotion } from "./motion.ts";
 import { pictureBox, pictureFit, pictureGeometry, pictureRules, pictureShape } from "./picture.ts";
@@ -130,8 +137,18 @@ export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssPart
   // node.motion is compiled separately (motion.ts).
   const base: string[] = node.modes ? (ctx.modes?.(node) ?? []) : [];
   if (node.type === "root") base.push("min-height:100%");
-  // Buttons with an href render as <a>; never inherit link underlines (user styles still win).
-  if (node.type === "button") base.push("text-decoration:none");
+  // Buttons with an href render as <a>, which has neither the shape nor the centred label that
+  // browsers give a <button>. It may become one in an instance (user styles still win).
+  // The middle needs `align-content` on a plain block: Chrome 123, Firefox 125, Safari 17.4.
+  // An older browser puts the label at the top.
+  if (node.type === "button") {
+    base.push(
+      "text-decoration:none",
+      "display:inline-block",
+      "align-content:center",
+      "text-align:center",
+    );
+  }
   const size = node.type === "image" && node.props.assetId && ctx.assetSize?.(node.props.assetId);
   const picture = node.type === "image" && size ? pictureGeometry(node.props, size) : null;
   if (picture) base.push(...pictureBox(picture));
@@ -319,9 +336,11 @@ export function compileStylesheet(
     const { width, height } = page.artboard;
     const selector = options.bodySelector?.(page.rootId) ?? "body";
     return [
-      `${selector}{width:${width}px;height:${height}px;min-height:0;overflow:hidden;position:relative;margin:0 auto;}`,
+      `${selector}{width:${width}px;height:${height}px;min-height:0;overflow:${options.live ? "clip" : "hidden"};position:relative;margin:0 auto;}`,
     ];
   });
+  // What the body hides, the window would hide too, and then a tall page could not be scrolled.
+  if (options.live && artboards.length > 0) artboards.push("html{overflow:auto;}");
 
   const motion =
     options.motion === false ? "" : compileMotion(doc, ids, { mode: options.mode }).css;
@@ -339,12 +358,14 @@ export function compileStylesheet(
       : siteModesCss(options.live === "site" ? doc : withoutSystemModes(doc)),
     live ? LIVE_CSS : "",
     live ? overlayDefaults(doc.dna) : "",
+    options.live === "site" && hasScreenMoves(doc) ? PAGE_MOVES_CSS : "",
     ...base,
     ...artboards,
     ...(live ? overlayCss(doc, options.overlays ?? [], nodeClass) : []),
     ...hover,
     ...media(tabletPx, tablet),
     ...media(mobilePx, mobile),
+    ...(options.live ? staysCss(doc, ids, options.overlays ?? [], nodeClass) : []),
     motion,
   ];
   return `${sections.filter((s): s is string => s !== null && s !== "").join("\n")}\n`;

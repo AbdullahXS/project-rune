@@ -3,14 +3,18 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
     sync::LazyLock,
 };
 
 use tauri::http::{header, Response, StatusCode, Uri};
 
 pub const SCHEME: &str = "rune-fonts";
-const ORIGIN: &str = "http://rune-fonts.localhost/";
+/// Where the page finds the scheme: Apple keeps its name, the others make a web address of it.
+const ORIGIN: &str = if cfg!(target_vendor = "apple") {
+    "rune-fonts://localhost/"
+} else {
+    "http://rune-fonts.localhost/"
+};
 const GOOGLE: &str = "https://fonts.googleapis.com/css2";
 
 /// Family, weight, `@font-face` rules. A source without `https:` is a file in the folder.
@@ -33,25 +37,44 @@ fn decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Whether a part of the address can be written into a stylesheet.
+fn safe(value: &str) -> bool {
+    value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "+:@;,.%-".contains(c))
+}
+
 /// The stylesheet for `family=Name:wght@400;700&family=…`.
 fn stylesheet(query: &str) -> String {
     let mut own = String::new();
+    let mut plain = String::new();
     let mut elsewhere = Vec::new();
     for part in query.split('&') {
         let Some(value) = part.strip_prefix("family=") else {
             continue;
         };
         let text = decode(value);
-        let (family, weights) = text.split_once(":wght@").unwrap_or((&text, "400"));
+        let (family, wanted) = text.split_once(':').unwrap_or((&text, "wght@400"));
+        let weights = wanted.strip_prefix("wght@").unwrap_or_default();
+        // The files here are of fixed weights: Google has the axes. Without a connection the
+        // letters are still those of the family.
+        let axes = wanted.contains("..");
         let Some(known) = INDEX.get(family) else {
-            if value
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "+:@;,.%-".contains(c))
-            {
+            if safe(value) {
                 elsewhere.push(part);
             }
             continue;
         };
+        if axes {
+            let name = family.replace(' ', "+");
+            plain.push_str(&format!(
+                "@import url(\"{ORIGIN}css2?family={name}:wght@all\");"
+            ));
+            if safe(value) {
+                elsewhere.push(part);
+            }
+            continue;
+        }
         let wanted: BTreeSet<u16> = weights.split(';').filter_map(|w| w.parse().ok()).collect();
         let mut found = known.iter().filter(|(w, _)| wanted.contains(w)).peekable();
         if found.peek().is_some() {
@@ -65,22 +88,22 @@ fn stylesheet(query: &str) -> String {
         .replace("url(", &format!("url({ORIGIN}"))
         .replace("url\u{0}", "url(https://");
     if elsewhere.is_empty() {
-        return own;
+        return plain + &own;
     }
     let rest = elsewhere.join("&");
-    format!("@import url(\"{GOOGLE}?{rest}&display=swap\");{own}")
+    // What comes later counts more.
+    format!("{plain}@import url(\"{GOOGLE}?{rest}&display=swap\");{own}")
 }
 
-pub fn respond(uri: &Uri, folder: &Path) -> Response<Vec<u8>> {
+/// `read` gives the content of a file in the `fonts` folder.
+pub fn respond(uri: &Uri, read: impl Fn(&str) -> Option<Vec<u8>>) -> Response<Vec<u8>> {
     let name = uri.path().trim_start_matches('/');
     let file = || {
         let plain = name
             .strip_suffix(".woff2")?
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-');
-        plain
-            .then(|| std::fs::read(folder.join(name)).ok())
-            .flatten()
+        plain.then(|| read(name)).flatten()
     };
     let (status, kind, body) = if name == "css2" {
         let css = stylesheet(uri.query().unwrap_or_default());
@@ -104,10 +127,12 @@ mod tests {
     use super::*;
 
     fn folder() -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts")
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts")
     }
     fn get(uri: &str) -> Response<Vec<u8>> {
-        respond(&uri.parse().unwrap(), &folder())
+        respond(&uri.parse().unwrap(), |name| {
+            std::fs::read(folder().join(name)).ok()
+        })
     }
 
     #[test]
@@ -146,6 +171,21 @@ mod tests {
             "@import url(\"https://fonts.googleapis.com/css2?family=Lobster:wght@400&display=swap\");"
         ));
         assert!(!stylesheet("family=x\");body{}").contains("body"));
+    }
+
+    #[test]
+    fn asks_google_for_the_axes_of_its_own_families_and_keeps_the_plain_weights() {
+        let asked = "family=DM+Sans:opsz,wght@9..40,100..1000";
+        let css = stylesheet(asked);
+        let own = format!("@import url(\"{ORIGIN}css2?family=DM+Sans:wght@all\");");
+        assert_eq!(
+            css,
+            format!("{own}@import url(\"{GOOGLE}?{asked}&display=swap\");")
+        );
+        let plain = stylesheet("family=DM+Sans:wght@all");
+        assert!(plain.contains("font-weight: 400") && !plain.contains("@import"));
+        let text = stylesheet("family=DM+Sans:opsz@9..40\");body{}");
+        assert!(!text.contains("body"));
     }
 
     #[test]

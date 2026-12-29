@@ -34,6 +34,7 @@ import {
   OpError,
   plainCopy,
 } from "./core.ts";
+import { copyWords } from "./language-ops.ts";
 
 const Name = z.string().min(1).max(60);
 
@@ -278,6 +279,7 @@ export const componentSetAddVariant = defineOp({
         twins.set(originalId, copy.id);
       },
     });
+    copyWords(draft, twins);
     const made: ComponentVariant = {
       componentId: id,
       values: { ...plainCopy(variant.values), ...p.values },
@@ -319,12 +321,12 @@ export const componentSetSetVariant = defineOp({
 export const componentSetAddProperty = defineOp({
   type: "componentSet.addProperty",
   summary:
-    "Add a property that instances can set: a choice between variants, or a switch, text or swap bound to parts of the component.",
+    "Add a property that instances can set: a choice between variants, or a switch, text, swap or slot (a frame that instances fill) bound to parts of the component.",
   params: z.strictObject({
     setId: ComponentSetIdSchema,
     propertyId: ComponentPropertyIdSchema.optional(),
     name: Name,
-    kind: z.enum(["choice", "switch", "text", "swap"]),
+    kind: z.enum(["choice", "switch", "text", "swap", "slot"]),
     /** Choices only. Every variant so far gets the first one. */
     options: z.array(Name).min(1).max(50).optional(),
     /** The elements the others control. */
@@ -485,6 +487,15 @@ export const instanceChoose = defineOp({
       next.componentId,
       overrides,
     );
+    if (node.children.length > 0) {
+      const doc = asDoc(draft);
+      const twins = matchParts(doc, variant, next);
+      // As with changes: what has no slot in this variant is kept aside for the old one.
+      for (const id of node.children) {
+        const child = getNode(draft, id);
+        child.fills = twins.get(child.fills ?? "") ?? child.fills;
+      }
+    }
     node.props.componentId = next.componentId;
     if (Object.keys(carried).length > 0) node.props.overrides = carried;
     else delete node.props.overrides;
@@ -510,6 +521,9 @@ export const instanceSetProperty = defineOp({
     const property = getProperty(set, p.propertyId);
     if (!isPartProperty(property)) {
       throw new OpError("INVALID_TARGET", `"${property.name}" is set with instance.choose`);
+    }
+    if (property.kind === "slot") {
+      throw new OpError("INVALID_TARGET", `"${property.name}" is filled with elements`);
     }
     const doc = asDoc(draft);
     const parts = partsOf(doc, node.props.componentId).filter((n) => property.parts.includes(n.id));

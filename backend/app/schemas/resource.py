@@ -8,7 +8,11 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.schemas.org import FromRow, Name, Patch
 
-ResourceKind = Literal["image", "vector", "font", "document", "other"]
+RuneKind = Literal["template", "part", "kit"]
+ResourceKind = Literal[
+    "image", "vector", "font", "document", "other",
+    "video", "audio", "model", "light", "look", "template", "part", "kit",
+]  # fmt: skip
 Tag = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True, min_length=1, max_length=50)
 ]
@@ -39,6 +43,8 @@ class ResourceMeta(BaseModel):
     description: str = Field(default="", max_length=5000)
     license: str = Field(default="", max_length=200)
     source_url: str = Field(default="", max_length=2000)
+    kind: RuneKind | None = None  # what a .rune file is
+    seconds: float | None = Field(default=None, gt=0, le=86_400)
 
     _url = field_validator("source_url")(check_source_url)
 
@@ -48,6 +54,12 @@ class ResourceMeta(BaseModel):
         if isinstance(value, str):
             return [t for t in value.split(",") if t.strip()]
         return value
+
+
+class ResourceFromUpload(ResourceMeta):
+    """`tags` may also be a list here."""
+
+    upload_id: uuid.UUID
 
 
 class ResourceUpdate(Patch):
@@ -85,6 +97,7 @@ class ResourceOut(BaseModel):
     bytes: int
     width: int | None
     height: int | None
+    seconds: float | None
     has_thumbnail: bool
     created_at: datetime
     updated_at: datetime

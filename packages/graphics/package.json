@@ -10,7 +10,8 @@
     "./boolean": "./src/boolean.ts",
     "./regions": "./src/regions.ts",
     "./icon-data": "./src/icons.data.ts",
-    "./icons-more-data": "./src/icons.more.data.ts"
+    "./icons-more-data": "./src/icons.more.data.ts",
+    "./icons-solid-data": "./src/icons.solid.data.ts"
   },
   "scripts": {
     "test": "vitest run",

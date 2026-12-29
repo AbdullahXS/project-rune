@@ -10,7 +10,7 @@ const MENU: TabItem[] = [
 ];
 
 const frame = (u: Ui, active: string, content: ReturnType<Ui["main"]>) =>
-  u.desktop([u.sidebar("Kestrel", "briefcase", MENU, active), content]);
+  u.desktop([u.sidebar("Dunnock", "briefcase", MENU, active, ["Rafael Okafor", "Sales"]), content]);
 
 const button = (u: Ui, label: string, icon: string, primary = false, key?: string) =>
   u.action(label, key, {
@@ -42,6 +42,34 @@ function deal(u: Ui, company: string, value: string, owner: string) {
   });
 }
 
+/** What is to do, for whom, until when, and whether it is done. */
+const TASKS: readonly [string, readonly [string, string, string, boolean][]][] = [
+  [
+    "Today",
+    [
+      ["Call Jonah back about the invoice", "Brindlecote Dental", "Done", true],
+      ["Send Gurnard the contract", "Gurnard Logistics", "16:00", false],
+      ["Read the security questions once more", "Sorbus Health", "17:30", false],
+    ],
+  ],
+  [
+    "Tomorrow",
+    [
+      ["Sample data for the demo", "Halden Rail", "10:00", true],
+      ["Demo with Henrik and two engineers", "Halden Rail", "14:00", false],
+      ["Ask Mei for a reference", "Brackenhob", "Any time", false],
+    ],
+  ],
+  [
+    "By Friday",
+    [
+      ["Quote for eleven hotels", "Ostlerby Hotels", "Thursday", false],
+      ["Merge the two Windlebeck records", "Windlebeck", "Done", true],
+      ["Forecast for the first quarter", "Ours", "Friday", false],
+    ],
+  ],
+];
+
 export const crm: Screens = {
   contacts: (u) =>
     frame(
@@ -57,14 +85,18 @@ export const crm: Screens = {
           "Contacts",
           ["Name", "Company", "Stage", "Last contact", "Owner"],
           [
-            ["Priya Nair", "Bluefin Logistics", "Customer", "Today", "R. Okafor"],
-            ["Jonah Weiss", "Oakridge Dental", "Customer", "Yesterday", "M. Silva"],
-            ["Sara Lindgren", "Paloma Studio", "Lead", "18 Dec", "J. Novak"],
-            ["Diego Ramos", "Verdant Farms", "Trial", "17 Dec", "A. Haas"],
-            ["Mei Tanaka", "Cinder & Co", "Customer", "15 Dec", "T. Mori"],
-            ["Ola Nowak", "Larkspur School", "Partner", "12 Dec", "F. Iqbal"],
+            ["Priya Nair", "Gurnard Logistics", "Customer", "Today", "R. Okafor"],
+            ["Jonah Weiss", "Brindlecote Dental", "Customer", "Yesterday", "M. Silva"],
+            ["Sara Lindgren", "Velanda Studio", "Lead", "18 Dec", "J. Novak"],
+            ["Diego Ramos", "Sallowfield Farms", "Trial", "17 Dec", "A. Haas"],
+            ["Mei Tanaka", "Brackenhob", "Customer", "15 Dec", "T. Mori"],
+            ["Ola Nowak", "Tansy Hill School", "Partner", "12 Dec", "F. Iqbal"],
             ["Felix Braun", "Mosswood Press", "Lead", "9 Dec", "E. Laurent"],
-            ["Amal Farouk", "Juniper Health", "Customer", "4 Dec", "R. Okafor"],
+            ["Amal Farouk", "Sorbus Health", "Customer", "4 Dec", "R. Okafor"],
+            ["Henrik Solum", "Halden Rail", "Lead", "3 Dec", "T. Mori"],
+            ["Lucille Ostler", "Ostlerby Hotels", "Lead", "2 Dec", "J. Novak"],
+            ["Tariq Bensaid", "Windlebeck", "Trial", "28 Nov", "A. Haas"],
+            ["Greta Holm", "Turnipson Foods", "Lead", "26 Nov", "M. Silva"],
           ],
         ),
       ]),
@@ -75,7 +107,7 @@ export const crm: Screens = {
       u,
       "contact",
       u.main([
-        u.topbar("Priya Nair", "Operations director at Bluefin Logistics", [
+        u.topbar("Priya Nair", "Operations director at Gurnard Logistics", [
           button(u, "Back to contacts", "arrow-left", false, "contacts"),
           button(u, "Send email", "mail", true),
         ]),
@@ -87,8 +119,8 @@ export const crm: Screens = {
               "Profile",
               [
                 s.vec(avatar(3), 88, 88),
-                u.input("Email", "priya@bluefin.example", "mail"),
-                u.input("Phone", "+31 20 555 0188", "phone"),
+                u.input("Email", "priya@gurnard.example", "mail"),
+                u.input("Phone", "+49 30 23125 188", "phone"),
                 u.input("City", "Rotterdam", "map-pin"),
               ],
               { width: 320, flexShrink: 0, alignItems: "stretch" },
@@ -118,7 +150,16 @@ export const crm: Screens = {
               { flexGrow: 1, alignItems: "stretch", minWidth: 0 },
             ),
           ],
-          { alignItems: "flex-start" },
+          { alignItems: "flex-start", flexShrink: 0 },
+        ),
+        u.table(
+          "Deals",
+          ["Deal", "Value", "Stage", "Closes", "Owner"],
+          [
+            ["Tracking for the Rotterdam depot", "€31,000", "Proposal", "16 January", "R. Okafor"],
+            ["Twelve more seats", "€11,800", "Negotiation", "9 January", "M. Silva"],
+            ["Renewal 2025", "€38,400", "Won", "4 February 2025", "R. Okafor"],
+          ],
         ),
       ]),
     );
@@ -128,36 +169,42 @@ export const crm: Screens = {
     const stages: [string, string, [string, string, string][]][] = [
       [
         "Qualified",
-        "€36k",
+        "€67.7k",
         [
-          ["Juniper Health", "€12,400", "R. Okafor"],
-          ["Fable Foods", "€9,800", "M. Silva"],
+          ["Sorbus Health", "€12,400", "R. Okafor"],
+          ["Turnipson Foods", "€9,800", "M. Silva"],
           ["Halden Rail", "€14,000", "T. Mori"],
+          ["Fennickby Tools", "€22,300", "A. Haas"],
+          ["Larkmoss Clinic", "€9,200", "R. Okafor"],
         ],
       ],
       [
         "Proposal",
-        "€58k",
+        "€85.5k",
         [
-          ["Bluefin Logistics", "€31,000", "R. Okafor"],
-          ["Sable Hotels", "€27,200", "J. Novak"],
+          ["Gurnard Logistics", "€31,000", "R. Okafor"],
+          ["Ostlerby Hotels", "€27,200", "J. Novak"],
+          ["Pellworthy Glass", "€15,800", "E. Laurent"],
+          ["Mosswood Press", "€11,500", "E. Laurent"],
         ],
       ],
       [
         "Negotiation",
-        "€44k",
+        "€76.1k",
         [
-          ["Larkspur School", "€18,500", "F. Iqbal"],
-          ["Northwind", "€25,900", "A. Haas"],
+          ["Tansy Hill School", "€18,500", "F. Iqbal"],
+          ["Windlebeck", "€25,900", "A. Haas"],
+          ["Quillbarrow", "€31,700", "M. Silva"],
         ],
       ],
       [
         "Won",
-        "€72k",
+        "€89.2k",
         [
-          ["Cinder & Co", "€40,100", "T. Mori"],
-          ["Paloma Studio", "€11,800", "J. Novak"],
-          ["Oakridge Dental", "€20,300", "M. Silva"],
+          ["Brackenhob", "€40,100", "T. Mori"],
+          ["Velanda Studio", "€11,800", "J. Novak"],
+          ["Brindlecote Dental", "€20,300", "M. Silva"],
+          ["Sallowfield Farms", "€17,000", "A. Haas"],
         ],
       ],
     ];
@@ -165,7 +212,7 @@ export const crm: Screens = {
       u,
       "pipeline",
       u.main([
-        u.topbar("Pipeline", "Closing this quarter: €210,000", [
+        u.topbar("Pipeline", "Closing this quarter: €318,500", [
           button(u, "Filter", "list-filter"),
           button(u, "New deal", "plus", true),
         ]),
@@ -206,56 +253,71 @@ export const crm: Screens = {
   },
   tasks: (u) => {
     const { s } = u;
+    const task = ([what, who, due, done]: (typeof TASKS)[number][1][number], i: number) =>
+      s.row(
+        what,
+        14,
+        [
+          s.box(
+            done ? "Done" : "To do",
+            {
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 22,
+              height: 22,
+              flexShrink: 0,
+              borderRadius: 9999,
+              borderWidth: 2,
+              borderStyle: "solid",
+              borderColor: token(done ? "accent" : "muted"),
+              ...(done && { backgroundColor: token("accent") }),
+            },
+            done ? [s.icon("check", 14, "bg")] : [],
+          ),
+          s.text(what, {
+            size: 15,
+            weight: 600,
+            ink: done ? "muted" : "text",
+            style: { flexGrow: 1, ...(done && { textDecoration: "line-through" as const }) },
+          }),
+          s.text(who, { size: 14, ink: "muted", style: { width: 170, flexShrink: 0 } }),
+          s.text(due, { size: 14, ink: "muted", style: { width: 90, flexShrink: 0 } }),
+        ],
+        {
+          ...padding(13, 0),
+          ...(i > 0 && {
+            borderTopWidth: 1,
+            borderTopStyle: "solid" as const,
+            borderTopColor: token("border"),
+          }),
+        },
+      );
+    const all = TASKS.flatMap(([, list]) => list);
+    const done = all.filter((t) => t[3]).length;
     return frame(
       u,
       "tasks",
       u.main([
-        u.topbar("Tasks", "6 due this week", [button(u, "New task", "plus", true)]),
+        u.topbar("Tasks", `${all.length - done} left this week`, [
+          button(u, "New task", "plus", true),
+        ]),
         s.row(
-          "Task columns",
+          "Week",
           20,
           [
-            s.col(
-              "Today",
-              8,
-              [
-                u.label("Today"),
-                u.toggle("Send Bluefin the contract", "Before 16:00 · High", false),
-                u.toggle("Call Jonah back", "Billing question", true),
-                u.toggle("Prepare demo data", "For Friday", false),
-              ],
-              { flexGrow: 1, alignItems: "stretch" },
-            ),
-            s.col(
-              "Later",
-              8,
-              [
-                u.label("Later this week"),
-                u.toggle("Renewal forecast", "Due Wednesday", false),
-                u.toggle("Clean up duplicate leads", "Due Thursday", false),
-                u.toggle("Plan January outreach", "Due Friday", false),
-              ],
-              { flexGrow: 1, alignItems: "stretch" },
-            ),
-            s.col(
-              "Week",
-              14,
-              [
-                s.text("This week", { size: 13, ink: "muted", weight: 600 }),
-                s.text("4 of 10", { size: 36, weight: 700, font: "display" }),
-                u.progress(40),
-                s.text("Finished tasks count toward the team goal.", { size: 13, ink: "muted" }),
-              ],
-              {
-                width: 260,
-                flexShrink: 0,
-                ...padding(20),
-                borderRadius: u.radius,
-                backgroundColor: token("surface"),
-              },
-            ),
+            s.text(`${done} of ${all.length}`, { size: 36, weight: 700, font: "display" }),
+            s.box("How far", { flexGrow: 1 }, [
+              u.progress(Math.round((done / all.length) * 100), "accent", "border", 12),
+            ]),
           ],
-          { alignItems: "flex-start" },
+          { flexShrink: 0 },
+        ),
+        ...TASKS.map(([day, list]) =>
+          s.col(day, 8, [
+            u.label(day),
+            s.card(day, list.map(task), { ...padding(4, 20), alignItems: "stretch" }, 0),
+          ]),
         ),
       ]),
     );

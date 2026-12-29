@@ -1,11 +1,13 @@
 /** Builds a composition from cues: what appears, where, when and how it arrives. */
 import {
+  type BezierPath,
   type Composition,
   commit,
   createComposition,
   createDocument,
   createId,
   createLayer,
+  createTextAnimator,
   type IdFactory,
   type Layer,
   type LayerProps,
@@ -15,8 +17,12 @@ import {
   type Vec2,
 } from "@rune/document";
 import { type Art, artAsset, type Ink } from "../art.ts";
+import { lineWidth } from "../measure.ts";
+import { pictureAsset } from "../picture-asset.ts";
+import { PICTURES, type PictureKey } from "../pictures.ts";
 import { token } from "../scene.ts";
 import { buildDNA, nearestWeight, type Theme } from "../theme.ts";
+import type { Stage } from "./stage.ts";
 
 export interface FilmSettings {
   name: string;
@@ -63,6 +69,48 @@ export const steady = <T>(t0: number, a: T, t1: number, b: T): { v: T; keys: Key
   ],
 });
 
+/** Points become one smooth line through all of them. */
+export function curve(points: readonly Vec2[], closed = false): BezierPath {
+  const n = points.length;
+  const at = (i: number): Vec2 =>
+    points[closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))] as Vec2;
+  return {
+    closed,
+    points: points.map((p, i) => {
+      const [ax, ay] = at(i - 1);
+      const [bx, by] = at(i + 1);
+      const h: Vec2 = [(bx - ax) / 6, (by - ay) / 6];
+      return { p, i: [-h[0], -h[1]] as Vec2, o: h };
+    }),
+  };
+}
+/** Straight from point to point. */
+export const corners = (points: readonly Vec2[], closed = false): BezierPath => ({
+  closed,
+  points: points.map((p) => ({ p })),
+});
+
+/** The same going round and round: a whole number of turns until the end. */
+export const loops = <T>(seconds: number, times: number, values: readonly T[]) => {
+  const steps = times * values.length;
+  return {
+    v: values[0] as T,
+    keys: Array.from({ length: steps + 1 }, (_, i) => ({
+      t: (i / steps) * seconds,
+      v: values[i % values.length] as T,
+      out: [0.4, 0] as [number, number],
+      in: [0.6, 1] as [number, number],
+    })),
+  };
+};
+
+export interface PictureOptions {
+  /** Point of the picture that is kept in the middle, 0 to 1. */
+  focus?: Vec2;
+  /** Zoom at the start and at the end; 1 just fills the box. */
+  zoom?: Vec2;
+}
+
 export class Reel {
   readonly comp: Composition;
   readonly W: number;
@@ -74,6 +122,7 @@ export class Reel {
   private readonly settings: FilmSettings;
   private readonly ops: Operation[] = [];
   private readonly layers: Layer[] = [];
+  private readonly pictures = new Map<PictureKey, string>();
 
   constructor(theme: Theme, settings: FilmSettings, background: Ink = "bg") {
     this.theme = theme;
@@ -136,22 +185,26 @@ export class Reel {
     };
   }
 
-  add<T extends "shape" | "text" | "vector" | "null">(
+  add<T extends "shape" | "text" | "vector" | "image" | "particles" | "adjustment" | "null">(
     type: T,
     cue: Cue,
     props: Partial<LayerProps<T>>,
-    transform: Partial<LayerTransform>,
-  ): void {
-    this.layers.push(
-      createLayer(this.comp, type, {
-        ids: this.ids,
-        name: cue.name,
-        start: this.frame(cue.in),
-        end: this.frame(cue.out ?? this.comp.duration),
-        props,
-        transform,
-      } as never) as unknown as Layer,
-    );
+    transform: Partial<LayerTransform> = {},
+    more: Partial<
+      Pick<Layer, "blend" | "effects" | "matte" | "parentId" | "transitionIn" | "motionBlur">
+    > = {},
+  ): string {
+    const layer = createLayer(this.comp, type, {
+      ids: this.ids,
+      name: cue.name,
+      start: this.frame(cue.in),
+      end: this.frame(cue.out ?? this.comp.duration),
+      props,
+      transform,
+      ...more,
+    } as never) as unknown as Layer;
+    this.layers.push(layer);
+    return layer.id;
   }
 
   block(cue: Cue, ink: Ink, b: Box, radius = 0, opacity = 1): void {
@@ -206,9 +259,219 @@ export class Reel {
     );
   }
 
+  private pictureId(key: PictureKey): string {
+    const known = this.pictures.get(key);
+    if (known) return known;
+    const asset = pictureAsset(key, this.ids);
+    this.ops.push({ type: "asset.add", params: { asset } });
+    this.pictures.set(key, asset.id);
+    return asset.id;
+  }
+
+  /** A square cut from a photograph, for a layer that moves with another one. */
+  print(
+    cue: Cue,
+    key: PictureKey,
+    side: number,
+    transform: Partial<LayerTransform>,
+    more: Parameters<Reel["add"]>[4],
+  ): void {
+    const { width, height } = PICTURES[key];
+    const k = side / Math.min(width, height);
+    this.add(
+      "image",
+      cue,
+      { assetId: this.pictureId(key) },
+      { scale: { v: [k, k] }, ...transform },
+      more,
+    );
+  }
+
+  /** A photograph that fills its box and moves a little inside it. */
+  picture(cue: Cue, key: PictureKey, b: Box, o: PictureOptions = {}): void {
+    const { width, height } = PICTURES[key];
+    const asset = this.pictureId(key);
+    const start = this.frame(cue.in);
+    const end = this.frame(cue.out ?? this.comp.duration);
+    const cover = Math.max(b.w / width, b.h / height);
+    const [z0, z1] = o.zoom ?? [1, 1.1];
+    const [fx, fy] = o.focus ?? [0.5, 0.5];
+    // Never so far to one side that the edge of the picture shows.
+    const place = (zoom: number): { at: Vec2; scale: Vec2 } => {
+      const k = cover * zoom;
+      const slack: Vec2 = [(width * k - b.w) / 2, (height * k - b.h) / 2];
+      const shift = (focus: number, side: number, room: number) =>
+        Math.max(-room, Math.min(room, (0.5 - focus) * side * k));
+      return {
+        at: [
+          b.x + b.w / 2 + shift(fx, width, slack[0]),
+          b.y + b.h / 2 + shift(fy, height, slack[1]),
+        ],
+        scale: [k, k],
+      };
+    };
+    const from = place(z0);
+    const to = place(z1);
+    const whole = b.x <= 0 && b.y <= 0 && b.x + b.w >= this.W && b.y + b.h >= this.H;
+    // The frame arrives; the picture behind it only moves on.
+    const frame = this.motion({ move: "cut", ...cue }, [b.x + b.w / 2, b.y + b.h / 2], [1, 1]);
+    const wipe = cue.move === "wipe";
+    const matte =
+      whole && !wipe
+        ? undefined
+        : this.add(
+            "shape",
+            { ...cue, name: `${cue.name}, frame` },
+            { size: { v: [b.w, b.h] }, fill: { v: "#ffffff" } },
+            wipe
+              ? this.motion(cue, [b.x, b.y + b.h / 2], [1, 1], [-b.w / 2, 0])
+              : { ...frame, opacity: { v: 1 } },
+          );
+    this.add(
+      "image",
+      cue,
+      { assetId: asset },
+      {
+        position: steady(start, from.at, end, to.at),
+        scale: steady(start, from.scale, end, to.scale),
+        ...(frame.opacity && { opacity: frame.opacity }),
+      },
+      matte ? { matte: { layerId: matte, mode: "alpha" } } : {},
+    );
+  }
+
+  /** A line whose letters, words or lines arrive one after another within `over` seconds. */
+  letters(
+    cue: Cue,
+    text: string,
+    at: Vec2,
+    o: {
+      size: number;
+      ink?: Ink;
+      weight?: number;
+      centre?: boolean;
+      right?: boolean;
+      font?: "display" | "body";
+      unit?: "letter" | "word" | "line";
+      over?: number;
+      tracking?: number;
+      leading?: number;
+      /** Where a letter comes from, in shares of its size. */
+      from?: Vec2;
+      scale?: number;
+      rotate?: number;
+      width?: number;
+      /** Letter by letter at an even pace, as if somebody typed. */
+      typed?: boolean;
+    },
+  ): void {
+    const font = o.font ?? "display";
+    const start = this.frame(cue.in);
+    const done = this.frame(Math.min(start + (o.over ?? 0.8), cue.out ?? this.comp.duration));
+    const [dx, dy] = o.from ?? [0, 0.6];
+    this.add(
+      "text",
+      cue,
+      {
+        text,
+        font: { token: `font.${font}` },
+        weight: nearestWeight(o.weight ?? 700, this.theme.fonts[font]),
+        size: { v: Math.round(o.size) },
+        align: o.centre ? "center" : o.right ? "right" : "left",
+        fill: { v: token(o.ink ?? "text") },
+        tracking: { v: o.tracking ?? -0.02 },
+        leading: { v: o.leading ?? 1.05 },
+        ...(o.width && { width: Math.round(o.width) }),
+        animators: [
+          createTextAnimator(
+            {
+              name: "Arrive",
+              position: { v: [dx * o.size, dy * o.size] },
+              opacity: { v: 0 },
+              ...(o.scale !== undefined && { scale: { v: [o.scale, o.scale] as Vec2 } }),
+              ...(o.rotate !== undefined && { rotation: { v: o.rotate } }),
+              selector: {
+                unit: o.unit ?? "letter",
+                shape: o.typed ? "square" : "ramp-up",
+                offset: o.typed
+                  ? steady(start, 0, done, 1)
+                  : {
+                      v: 1,
+                      keys: [
+                        { t: start, v: -1, out: [0.3, 0.4] },
+                        { t: done, v: 1, in: [0.4, 1] },
+                      ],
+                    },
+              },
+            },
+            this.ids,
+          ),
+        ],
+      },
+      this.motion({ ...cue, move: "cut" }, [at[0], at[1] + o.size * 0.8], [1, 1]),
+    );
+  }
+
+  /** A line that draws itself between `in` and `in + over`. */
+  stroke(
+    cue: Cue,
+    path: BezierPath,
+    o: { ink: Ink; width: number; over?: number; fill?: Ink; from?: number },
+    transform: Partial<LayerTransform> = {},
+  ): string {
+    const start = this.frame(cue.in);
+    const end = this.frame(Math.min(start + (o.over ?? 1), cue.out ?? this.comp.duration));
+    return this.add(
+      "shape",
+      cue,
+      {
+        shape: "path",
+        path: { v: path },
+        fill: o.fill ? { v: token(o.fill) } : null,
+        stroke: { v: token(o.ink) },
+        strokeWidth: { v: o.width },
+        strokeCap: "round",
+        strokeJoin: "round",
+        trim: {
+          start: { v: 0 },
+          end: {
+            v: 1,
+            keys: [
+              { t: start, v: o.from ?? 0, out: [0.4, 0] },
+              { t: end, v: 1, in: [0.3, 1] },
+            ],
+          },
+          offset: { v: 0 },
+        },
+      },
+      { position: { v: [0, 0] }, ...transform },
+    );
+  }
+
+  /** Shows a 3D scene over the whole picture. */
+  stage(made: Stage, name: string): void {
+    const { layer, ops } = made.layer(this.comp, name);
+    this.ops.push(...ops);
+    this.layers.push(layer);
+  }
+
+  /** Largest size at which every line fits, from the widths of the real font. */
+  most(lines: readonly string[], width: number, ideal: number, weight = 700, ls = -0.02): number {
+    const { family } = this.theme.fonts.display;
+    return Math.min(
+      ideal,
+      ...lines.map((l) => width / Math.max(0.01, lineWidth(l, family, weight, ls))),
+    );
+  }
+
   /** Largest size at which the line fits. */
   fit(text: string, width: number, ideal: number, em = 0.6): number {
     return Math.min(ideal, width / (text.length * em));
+  }
+
+  /** What was made so far, to go into a film that exists. */
+  made(): { ops: Operation[]; layers: Layer[] } {
+    return { ops: this.ops, layers: this.layers };
   }
 
   document(): RuneDocument {

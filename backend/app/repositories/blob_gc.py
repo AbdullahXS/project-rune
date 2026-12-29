@@ -17,20 +17,24 @@ from app.models import (
     RequestAttachment,
     Resource,
     ReviewAsset,
+    ReviewFilm,
+    ReviewViewFile,
 )
 
 
-def _no_rows_refer(cutoff: datetime) -> list:
-    """Foreign-key references. A soft-deleted resource stops counting after the grace period."""
+def _no_rows_refer() -> list:
+    """Foreign-key references. Something deleted still counts: it can be brought back until
+    `bin_service` removes it for good."""
     return [
         ~exists().where(ProjectAsset.blob_id == Blob.id),
-        ~exists().where(
-            Resource.blob_id == Blob.id,
-            or_(Resource.deleted_at.is_(None), Resource.deleted_at >= cutoff),
-        ),
+        ~exists().where(Resource.blob_id == Blob.id),
+        ~exists().where(Resource.preview_blob_id == Blob.id),
         ~exists().where(RequestAttachment.blob_id == Blob.id),
         ~exists().where(ReviewAsset.blob_id == Blob.id),
+        ~exists().where(ReviewFilm.blob_id == Blob.id),
+        ~exists().where(ReviewViewFile.blob_id == Blob.id),
         ~exists().where(DeliveryItem.blob_id == Blob.id),
+        ~exists().where(DeliveryItem.preview_blob_id == Blob.id),
         ~exists().where(Delivery.archive_blob_id == Blob.id),
         ~exists().where(PublishedFile.blob_id == Blob.id),
     ]
@@ -39,7 +43,7 @@ def _no_rows_refer(cutoff: datetime) -> list:
 async def candidates(
     session: AsyncSession, cutoff: datetime, after: uuid.UUID | None, limit: int
 ) -> list[uuid.UUID]:
-    stmt = select(Blob.id).where(Blob.touched_at < cutoff, *_no_rows_refer(cutoff))
+    stmt = select(Blob.id).where(Blob.touched_at < cutoff, *_no_rows_refer())
     if after is not None:
         stmt = stmt.where(Blob.id > after)
     return list((await session.scalars(stmt.order_by(Blob.id).limit(limit))).all())
@@ -61,7 +65,7 @@ async def is_unreferenced(session: AsyncSession, blob: Blob, cutoff: datetime) -
 
     Documents and snapshots name files by hash, so their text is searched too.
     """
-    if not await session.scalar(select(Blob.id).where(Blob.id == blob.id, *_no_rows_refer(cutoff))):
+    if not await session.scalar(select(Blob.id).where(Blob.id == blob.id, *_no_rows_refer())):
         return False
     mine = (
         Project.org_id == blob.org_id

@@ -2,9 +2,10 @@
 
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import Date, DateTime, Double, Index, String, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, created_at_col, uuid_pk
@@ -44,6 +45,76 @@ class ReviewAsset(Base):
     org_id: Mapped[uuid.UUID] = org_fk()
     review_id: Mapped[uuid.UUID] = ref("reviews")
     blob_id: Mapped[uuid.UUID] = ref("blobs", "RESTRICT")
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class ReviewFilm(Base):
+    """The rendered film of one round. Waits without a review until that is opened."""
+
+    __tablename__ = "review_films"
+    __table_args__ = (
+        UniqueConstraint("review_id", "composition_id", name="uq_review_films_review_composition"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    review_id: Mapped[uuid.UUID | None] = ref("reviews")
+    project_id: Mapped[uuid.UUID] = ref("projects", index=True)
+    blob_id: Mapped[uuid.UUID] = ref("blobs", "RESTRICT", index=True)
+    added_by: Mapped[uuid.UUID] = ref("users")
+    composition_id: Mapped[str] = text_field(64)
+    name: Mapped[str] = text_field(200)
+    width: Mapped[int]
+    height: Mapped[int]
+    fps: Mapped[float] = mapped_column(Double)
+    duration_ms: Mapped[int]
+    subtitles: Mapped[str] = text_field(None, "")  # WebVTT
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class ReviewView(Base):
+    """The pages of one round as a client sees them. Waits without a review until it is opened."""
+
+    __tablename__ = "review_views"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    review_id: Mapped[uuid.UUID | None] = ref("reviews", unique=True)
+    project_id: Mapped[uuid.UUID] = ref("projects", index=True)
+    added_by: Mapped[uuid.UUID] = ref("users")
+    content_hash: Mapped[str] = text_field(64)
+    pages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    nodes: Mapped[list[str]] = mapped_column(JSONB)  # the elements that can be seen
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class ReviewViewFile(Base):
+    """A picture or font of such a view: with the pages, all that a link can fetch."""
+
+    __tablename__ = "review_view_files"
+    __table_args__ = (UniqueConstraint("view_id", "name", name="uq_review_view_files_view_name"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    view_id: Mapped[uuid.UUID] = ref("review_views")
+    blob_id: Mapped[uuid.UUID] = ref("blobs", "RESTRICT", index=True)
+    name: Mapped[str] = text_field(40)
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class PlayTicket(Base):
+    """Lets a player read one film in one round for a short time, for a link or for a member."""
+
+    __tablename__ = "play_tickets"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    film_id: Mapped[uuid.UUID] = ref("review_films")
+    review_id: Mapped[uuid.UUID] = ref("reviews")
+    link_id: Mapped[uuid.UUID | None] = ref("share_links")
+    user_id: Mapped[uuid.UUID | None] = ref("users")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = created_at_col()
 
 
@@ -116,6 +187,9 @@ class ReviewComment(Base):
     node_id: Mapped[str | None] = mapped_column(String(64))
     x: Mapped[float | None] = mapped_column(Double)
     y: Mapped[float | None] = mapped_column(Double)
+    composition_id: Mapped[str | None] = mapped_column(String(64))
+    start_ms: Mapped[int | None]
+    end_ms: Mapped[int | None]
     body: Mapped[str] = text_field()
     internal: Mapped[bool] = mapped_column(default=False, server_default="false")
     author_id: Mapped[uuid.UUID | None] = ref("users")
@@ -128,3 +202,19 @@ class ReviewComment(Base):
     edited_at: Mapped[datetime | None] = stamp()
     deleted_at: Mapped[datetime | None] = stamp()
     created_at: Mapped[datetime] = moment(clock=True)
+
+
+class CommentChange(Base):
+    """What was changed for a comment, compared when it was resolved."""
+
+    __tablename__ = "comment_changes"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    comment_id: Mapped[uuid.UUID] = ref("review_comments", unique=True)
+    from_snapshot_id: Mapped[uuid.UUID] = ref("project_snapshots")
+    to_revision: Mapped[int]
+    objects: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    total: Mapped[int]
+    created_by: Mapped[uuid.UUID | None] = ref("users", "SET NULL")
+    created_at: Mapped[datetime] = created_at_col()

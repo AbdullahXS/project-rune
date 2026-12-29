@@ -5,11 +5,15 @@
  */
 import {
   baselineOf,
-  canContain,
   createId,
+  isContainerType,
   type NodeType,
   type Operation,
+  placeFor,
+  type RuneNode,
   type StyleProps,
+  slotContents,
+  slotsOf,
 } from "@rune/document";
 import type { EditorStore } from "../../store/editor-store.ts";
 import type { LayoutBox } from "../bridge.ts";
@@ -31,6 +35,8 @@ export interface Modifiers {
   shiftKey: boolean;
   altKey: boolean;
   ctrlKey: boolean;
+  /** Command on a Mac, which means the same. */
+  metaKey?: boolean;
   /** Characters typed since the gesture began. */
   typed?: string;
   /** Space held: move what is being drawn. */
@@ -604,7 +610,7 @@ export function containerAt(
   const { doc } = env.store.getState();
   const viewRoot = viewRootId(env.store.getState());
   const fits = (id: string) =>
-    !doc.nodes[id]!.locked && types.every((t) => canContain(doc.nodes[id]!.type, t));
+    !doc.nodes[id]!.locked && placeFor(doc, types, { parentId: id }, [...exclude])?.parentId === id;
   const excluded = [...exclude].flatMap((id) => nodeElement(env.frame, id) ?? []);
   let el = env.frame.elementFromPoint(point.x, point.y)?.closest("[data-rune-id]");
   while (el) {
@@ -613,6 +619,58 @@ export function containerAt(
     el = el.parentElement?.closest("[data-rune-id]");
   }
   return doc.nodes[viewRoot] && fits(viewRoot) ? viewRoot : null;
+}
+
+export interface SlotSpot {
+  instanceId: string;
+  slot: string;
+  el: Element;
+}
+
+/** The slot of an instance under the point, unless a container of the page lies deeper there. */
+export function slotAt(
+  env: GestureEnv,
+  point: Point,
+  types: readonly NodeType[],
+  exclude: ReadonlySet<string> = new Set(),
+): SlotSpot | null {
+  if (types.includes("section")) return null;
+  const { doc } = env.store.getState();
+  const parts = "[data-rune-part], [data-rune-inner], [data-rune-id]";
+  const excluded = [...exclude].flatMap((id) => nodeElement(env.frame, id) ?? []);
+  let el = env.frame.elementFromPoint(point.x, point.y)?.closest(parts);
+  for (; el; el = el.parentElement?.closest(parts)) {
+    const at = el;
+    if (excluded.some((x) => x.contains(at))) continue;
+    const slot = at.getAttribute("data-rune-part") ?? at.getAttribute("data-rune-inner");
+    const instanceId = at.closest("[data-rune-id]")?.getAttribute("data-rune-id") ?? "";
+    const node = doc.nodes[instanceId];
+    if (!slot) {
+      if (node && isContainerType(node.type)) return null;
+      continue;
+    }
+    if (node?.type !== "instance" || node.locked) continue;
+    if (slotsOf(doc, node.props.componentId).some((s) => s.id === slot)) {
+      return { instanceId, slot, el: at };
+    }
+  }
+  return null;
+}
+
+/** The place in a slot for a point: an index among everything the instance holds. */
+export function slotPlace(
+  env: GestureEnv,
+  { instanceId, slot, el }: SlotSpot,
+  point: Point,
+  exclude: ReadonlySet<string> = new Set(),
+) {
+  const { doc } = env.store.getState();
+  const node = doc.nodes[instanceId] as RuneNode;
+  const all = node.children.filter((id) => !exclude.has(id));
+  const here = (slotContents(doc, node).get(slot) ?? []).filter((id) => !exclude.has(id));
+  const { index, bar } = placeAmong(env, el, here, point);
+  const next = here[index];
+  return { index: next ? all.indexOf(next) : all.length, bar };
 }
 
 /** Children of auto layout take their place in the row; elsewhere on an artboard they are free. */
@@ -634,11 +692,15 @@ export function flowPlace(
   const isRoot =
     containerId === viewRootId(env.store.getState()) && !nodeElement(env.frame, containerId);
   const el = isRoot ? env.frame.body : nodeElement(env.frame, containerId)!;
+  const children = (doc.nodes[containerId]?.children ?? []).filter((id) => !exclude.has(id));
+  return placeAmong(env, el, children, point);
+}
+
+function placeAmong(env: GestureEnv, el: Element, children: readonly string[], point: Point) {
   const style = env.frame.defaultView!.getComputedStyle(el);
   const row =
     (style.display.includes("flex") && style.flexDirection.startsWith("row")) ||
     style.display.includes("grid");
-  const children = (doc.nodes[containerId]?.children ?? []).filter((id) => !exclude.has(id));
   const index = children.length > 20 ? nodeIndex(env.frame) : null;
   const rects = children.flatMap((id) => {
     const child = index ? index.get(id) : nodeElement(env.frame, id);
@@ -649,16 +711,22 @@ export function flowPlace(
 
 export function reorderGesture(env: GestureEnv, id: string): Gesture {
   const exclude = new Set([id]);
-  let drop: { parentId: string; index: number } | null = null;
+  let drop: { parentId: string; index: number; fills?: string } | null = null;
   const el = nodeElement(env.frame, id);
   const restore = el ? inline(el) : () => {};
   return {
     move(p, mods) {
       const node = env.store.getState().doc.nodes[id];
-      const parentId = node ? containerAt(env, p, [node.type], exclude) : null;
+      const slot = node ? slotAt(env, p, [node.type], exclude) : null;
+      const parentId = node && !slot ? containerAt(env, p, [node.type], exclude) : null;
       restore();
       // Alt leaves the original where it is and drops a copy.
       if (el && !mods.altKey) el.style.opacity = "0.4";
+      if (slot) {
+        const { index, bar } = slotPlace(env, slot, p, mods.altKey ? undefined : exclude);
+        drop = { parentId: slot.instanceId, index, fills: slot.slot };
+        return { lines: NO_LINES, bar };
+      }
       if (!parentId) {
         drop = null;
         return NO_PREVIEW;
@@ -685,7 +753,8 @@ export function reorderGesture(env: GestureEnv, id: string): Gesture {
         return;
       }
       const at = doc.nodes[node?.parentId ?? ""]?.children.indexOf(id);
-      if (!node || (node.parentId === drop.parentId && at === drop.index)) return;
+      const stays = node?.parentId === drop.parentId && node.fills === drop.fills;
+      if (!node || (stays && at === drop.index)) return;
       run(env.store, [{ type: "node.move", params: { nodeId: id, ...drop } }], "Move");
     },
     cancel: restore,

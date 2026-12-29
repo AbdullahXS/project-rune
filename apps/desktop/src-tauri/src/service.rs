@@ -100,6 +100,33 @@ pub fn service_start(service: State<'_, Service>) -> Result<Owner, String> {
     service.start()
 }
 
+impl Service {
+    /// Nothing when no port was free.
+    pub fn port(&self) -> Option<u16> {
+        (self.port > 0).then_some(self.port)
+    }
+}
+
+/// Whether there is a workspace on this computer: its database was made at some time.
+fn is_kept(data: &Path) -> bool {
+    data.join("pgdata").join("PG_VERSION").is_file()
+}
+
+#[tauri::command(async)]
+pub fn service_kept(service: State<'_, Service>) -> bool {
+    is_kept(&service.data)
+}
+
+/// Opens the folder that holds the one of the workspace, with that one picked. The page never learns
+/// or chooses the path.
+#[tauri::command(async)]
+pub fn service_show(service: State<'_, Service>) -> Result<(), String> {
+    if !is_kept(&service.data) {
+        return Err("There is no workspace on this computer.".into());
+    }
+    tauri_plugin_opener::reveal_item_in_dir(&service.data).map_err(|e| e.to_string())
+}
+
 /// Tells the page the port before it loads: the address of the service is then known without waiting.
 pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
     let data = dirs_data();
@@ -141,6 +168,17 @@ mod tests {
             fs::write(data.path().join("port"), bad).unwrap();
             assert!(choose_port(data.path()).unwrap() >= 1024);
         }
+    }
+
+    #[test]
+    fn a_workspace_is_there_once_its_database_was_made() {
+        let data = tempfile::tempdir().unwrap();
+        // Looked at before it was ever opened: only the port is in the folder.
+        fs::write(data.path().join("port"), "5000").unwrap();
+        assert!(!is_kept(data.path()));
+        fs::create_dir(data.path().join("pgdata")).unwrap();
+        fs::write(data.path().join("pgdata/PG_VERSION"), "16").unwrap();
+        assert!(is_kept(data.path()));
     }
 
     #[test]

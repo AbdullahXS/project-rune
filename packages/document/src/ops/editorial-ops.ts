@@ -18,6 +18,7 @@ import {
   PageNumberingSchema,
   ParentOverrideSchema,
 } from "../schema/editorial.ts";
+import type { Languages } from "../schema/languages.ts";
 import type { RuneNode } from "../schema/nodes.ts";
 import { NodeIdSchema, PageIdSchema } from "../schema/primitives.ts";
 import { TableSchema } from "../schema/table.ts";
@@ -27,7 +28,9 @@ import {
   ALL_ACTORS,
   asDoc,
   assertEditable,
+  assertFlowsEditable,
   assertInstancesFit,
+  assertPlace,
   assertValidNode,
   type DocDraft,
   defineOp,
@@ -38,6 +41,7 @@ import {
   subtreeIds,
 } from "./core.ts";
 import { dropOverlay } from "./interaction-ops.ts";
+import { detachWords, moveCellWords } from "./language-ops.ts";
 
 const getPage = (draft: DocDraft, id: string) => {
   const page = Object.hasOwn(draft.pages, id) ? draft.pages[id] : undefined;
@@ -173,10 +177,13 @@ export const pageLocalise = defineOp({
       if (page.artboard ? above.type === "section" : above.id === from.rootId) break;
       unit = above;
     }
+    assertPlace(draft, section.id, unit);
     const overrides = plainCopy(page.parent.overrides ?? {});
+    const copies = new Map<string, string>();
     const copyId = cloneSubtree(draft, unit.id, section.id, ctx, {
       rootId: p.newId,
       edit(copy, originalId) {
+        copies.set(originalId, copy.id);
         const next = applyOverride(copy, overrides[originalId]);
         copy.props = next.props;
         if (next.hidden) copy.hidden = true;
@@ -185,6 +192,9 @@ export const pageLocalise = defineOp({
     });
     delete getNode(draft, copyId).hidden;
     section.children.unshift(copyId);
+    const said = Object.entries(overrides).filter(([, o]) => o.text !== undefined);
+    const words = (l: Languages, lang: string) => l.pages?.[lang]?.[page.id]?.parts;
+    detachWords(draft, words, copies, new Set(said.map(([id]) => id)));
     page.parent.overrides ??= {};
     for (const id of subtreeIds(draft, unit.id)) delete page.parent.overrides[id];
     page.parent.overrides[unit.id] = { hidden: true };
@@ -194,8 +204,10 @@ export const pageLocalise = defineOp({
 });
 
 /** Before a page goes: nothing may follow it any more, and one real page has to stay. */
-export function releasePage(draft: DocDraft, pageId: string): void {
-  releaseBoxes(draft, subtreeIds(draft, getPage(draft, pageId).rootId));
+export function releasePage(draft: DocDraft, pageId: string, ctx: OpContext): void {
+  const inside = subtreeIds(draft, getPage(draft, pageId).rootId);
+  assertFlowsEditable(draft, inside, ctx);
+  releaseBoxes(draft, inside);
   if (draft.pages[pageId]?.role === "parent") {
     const parent = draft.pages[pageId].parent?.pageId;
     for (const page of Object.values(draft.pages)) {
@@ -245,6 +257,7 @@ export const flowLink = defineOp({
       if (!page) throw new OpError("INVALID_TARGET", "Boxes in a component cannot be linked");
       if (page.role) throw new OpError("INVALID_TARGET", "Boxes on a parent page cannot be linked");
     }
+    assertFlowsEditable(draft, [from.id, to.id], ctx);
     const flow = flowOf(draft, from.id);
     const head = flow ? getNode(draft, flow.boxes[0]!) : from;
     const kind = flowKind(head as RuneNode);
@@ -271,13 +284,13 @@ export const flowLink = defineOp({
       }
     }
     const next = other ? [...other.boxes] : [to.id];
+    if ((flow?.boxes.length ?? 1) + next.length > MAX_FLOW_BOXES) {
+      throw new OpError("LIMIT", `At most ${MAX_FLOW_BOXES} boxes can be linked`);
+    }
     if (other) delete draft.flows![other.id];
     draft.flows ??= {};
     if (flow) {
       flow.boxes.splice(flow.boxes.indexOf(from.id) + 1, 0, ...next);
-      if (flow.boxes.length > MAX_FLOW_BOXES) {
-        throw new OpError("LIMIT", `At most ${MAX_FLOW_BOXES} boxes can be linked`);
-      }
       return;
     }
     const id = p.flowId ?? ctx.ids("w");
@@ -297,6 +310,7 @@ export const flowUnlink = defineOp({
     assertEditable(draft, node.id, ctx);
     const flow = flowOf(draft, node.id);
     if (!flow) throw new OpError("NOT_FOUND", "This box is not linked");
+    assertFlowsEditable(draft, [node.id], ctx);
     releaseBoxes(draft, p.rest ? flow.boxes.slice(flow.boxes.indexOf(node.id) + 1) : [node.id]);
   },
 });
@@ -316,6 +330,7 @@ export const tableSet = defineOp({
     assertEditable(draft, node.id, ctx);
     const next = structuredClone(p.table);
     const old = node.props.table;
+    if (old) moveCellWords(draft, node.id, plainCopy(old), next);
     if (!old) node.props.table = next;
     else {
       // Only what differs is written, so that a step of a large table stays small.

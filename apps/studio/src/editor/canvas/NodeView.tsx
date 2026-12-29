@@ -62,6 +62,9 @@ function ButtonContent({ node }: { node: Extract<RuneNode, { type: "button" }> }
 interface Instance {
   id: string;
   overrides: Record<string, InstanceOverride> | undefined;
+  /** What it puts into slots of the component, and the instance around that. */
+  slots: ReadonlyMap<string, readonly string[]>;
+  outer: Instance | undefined;
   /** Components already being rendered, so a cycle cannot recurse forever. */
   seen: readonly string[];
 }
@@ -150,7 +153,10 @@ const PLACEHOLDER: React.CSSProperties = {
 };
 
 function Children({ node, instance }: { node: RuneNode; instance?: Instance | undefined }) {
-  return node.children.map((id) => <NodeView key={id} id={id} instance={instance} />);
+  const filled = instance?.slots.get(node.id);
+  return (filled ?? node.children).map((id) => (
+    <NodeView key={id} id={id} instance={filled ? instance?.outer : instance} />
+  ));
 }
 
 /**
@@ -382,10 +388,23 @@ function InstanceView({
   const { componentId, overrides } = node.props;
   const component = useEditor((s) => s.doc.components?.[componentId]);
   const seen = scope?.seen;
-  const instance = useMemo<Instance>(
-    () => ({ id: node.id, overrides, seen: [...(seen ?? []), componentId] }),
-    [node.id, overrides, seen, componentId],
+  // An element that goes from one slot to another leaves the list of children as it was.
+  const filling = useEditor((s) =>
+    node.children.map((id) => `${s.doc.nodes[id]?.fills}:${id}`).join(" "),
   );
+  const instance = useMemo<Instance>(() => {
+    const slots = new Map<string, string[]>();
+    for (const [slot = "", id = ""] of filling.split(" ").map((f) => f.split(":"))) {
+      if (id) slots.set(slot, [...(slots.get(slot) ?? []), id]);
+    }
+    return {
+      id: node.id,
+      overrides,
+      slots,
+      outer: scope,
+      seen: [...(seen ?? []), componentId],
+    };
+  }, [node.id, overrides, filling, scope, seen, componentId]);
   const own = nodeClass(node.id);
   const label = node.a11y?.label;
   const classes = host ? `${own} ${host.classes}` : own;

@@ -225,6 +225,8 @@ function Room({ asset, onClose }: { asset: RawAsset; onClose: () => void }) {
                     part={shown.part}
                     view={view}
                     picking={picking}
+                    undo={undo}
+                    redo={redo}
                     onView={change}
                     onPick={(u, v) => {
                       open?.session.greyAt(u, v).then((light) => {

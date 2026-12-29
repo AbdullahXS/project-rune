@@ -2,9 +2,9 @@
 
 import uuid
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 from app.schemas.org import FromRow, Name
 from app.schemas.production import Body
@@ -20,6 +20,65 @@ class ExternalReviewer(BaseModel):
     email: EmailStr
 
 
+MAX_FILM_MS = 24 * 60 * 60 * 1000
+
+
+class FilmCreate(BaseModel):
+    """What the uploaded file shows. The film itself arrived in pieces (`/uploads`)."""
+
+    upload_id: uuid.UUID
+    project_id: uuid.UUID
+    composition_id: str = Field(min_length=1, max_length=64)
+    name: Name
+    width: int = Field(ge=1, le=16384)
+    height: int = Field(ge=1, le=16384)
+    fps: float = Field(gt=0, le=240)
+    duration_ms: int = Field(ge=1, le=MAX_FILM_MS)
+    subtitles: str = Field(default="", max_length=1_000_000)  # WebVTT
+
+
+class TicketIn(BaseModel):
+    """The ticket the player has now. It goes on if it is still good."""
+
+    ticket: str | None = Field(default=None, max_length=100)
+
+
+class TicketOut(BaseModel):
+    ticket: str  # for GET /play/{ticket}
+    seconds: int
+
+
+class FilmAdded(BaseModel):
+    id: uuid.UUID
+
+
+class FilmOut(FromRow):
+    id: uuid.UUID
+    composition_id: str
+    name: str
+    width: int
+    height: int
+    fps: float
+    duration_ms: int
+    subtitles: str
+    bytes: int
+    mime: str
+    round: int  # the round it was made for
+
+
+class ViewCreate(BaseModel):
+    """`project_id` and its `revision` for a review about to be opened, or an open `review_id`."""
+
+    upload_id: uuid.UUID
+    project_id: uuid.UUID | None = None
+    revision: int | None = None
+    review_id: uuid.UUID | None = None
+
+
+class ViewAdded(BaseModel):
+    id: uuid.UUID
+
+
 class ReviewCreate(BaseModel):
     project_id: uuid.UUID
     job_id: uuid.UUID | None = None
@@ -29,10 +88,14 @@ class ReviewCreate(BaseModel):
     member_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
     external: list[ExternalReviewer] = Field(default_factory=list, max_length=20)
     link_expires_in_days: int = Field(default=14, ge=1, le=365)
+    film_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    view_id: uuid.UUID | None = None  # without one, links wait until it is added
 
 
 class RoundCreate(BaseModel):
     due_date: date | None = None
+    film_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    view_id: uuid.UUID | None = None
     link_expires_in_days: int = Field(default=14, ge=1, le=365)
 
 
@@ -87,6 +150,8 @@ class DecisionOut(FromRow):
 class ReviewDetail(ReviewOut):
     reviewers: list[ReviewerOut]
     history: list[DecisionOut]
+    films: list[FilmOut]
+    shown_pages: list[str] | None  # what links show; null: nothing until it is prepared
 
 
 class ReviewPage(BaseModel):
@@ -104,6 +169,18 @@ class Anchor(BaseModel):
     node_id: str | None = Field(default=None, max_length=64)
     x: float | None = Field(default=None, ge=0, le=100)  # percent of the page
     y: float | None = Field(default=None, ge=0, le=100)
+    # In a film: a moment, or a range with an end.
+    composition_id: str | None = Field(default=None, max_length=64)
+    start_ms: int | None = Field(default=None, ge=0, le=MAX_FILM_MS)
+    end_ms: int | None = Field(default=None, ge=0, le=MAX_FILM_MS)
+
+    @model_validator(mode="after")
+    def time_in_a_film(self) -> Self:
+        if (self.composition_id is None) != (self.start_ms is None):
+            raise ValueError("composition_id and start_ms go together")
+        if self.end_ms is not None and (self.start_ms is None or self.end_ms <= self.start_ms):
+            raise ValueError("end_ms has to be after start_ms")
+        return self
 
 
 class CommentIn(Anchor):
@@ -116,6 +193,30 @@ class CommentEdit(BaseModel):
     body: Body
 
 
+class ObjectChange(BaseModel):
+    """One element, page or film layer that differs between two versions."""
+
+    page_id: str | None
+    composition_id: str | None
+    node_id: str | None
+    start_ms: int | None = None  # when a layer of a film is seen
+    end_ms: int | None = None
+    kind: str = ""  # page, film, or the type of the element or layer; empty in old records
+    label: str
+    change: Literal["changed", "added", "removed"]
+    what: list[str]  # words, content, place, size, colour, look, motion, order
+    before: str  # its words, when they differ
+    after: str
+
+
+class ChangeRecord(BaseModel):
+    """What was changed for a comment when it was resolved."""
+
+    objects: list[ObjectChange]
+    total: int
+    created_at: datetime
+
+
 class CommentOut(BaseModel):
     id: uuid.UUID
     parent_id: uuid.UUID | None
@@ -123,6 +224,9 @@ class CommentOut(BaseModel):
     node_id: str | None
     x: float | None
     y: float | None
+    composition_id: str | None
+    start_ms: int | None
+    end_ms: int | None
     body: str
     internal: bool
     author_id: uuid.UUID | None
@@ -131,12 +235,13 @@ class CommentOut(BaseModel):
     verified: bool
     resolved: bool
     deleted: bool
+    changed: ChangeRecord | None = None
     created_at: datetime
     edited_at: datetime | None
 
 
 class EarlierComment(BaseModel):
-    """A comment of an earlier round, and whether its part differs in this one."""
+    """A comment of an earlier round, and what differs in this one about its part."""
 
     id: uuid.UUID
     review_id: uuid.UUID
@@ -147,6 +252,21 @@ class EarlierComment(BaseModel):
     resolved: bool
     part: str
     state: Literal["changed", "unchanged", "removed", "unplaced"]
+    page_id: str | None
+    node_id: str | None
+    x: float | None
+    y: float | None
+    composition_id: str | None
+    start_ms: int | None
+    end_ms: int | None
+    changes: list[ObjectChange]
+
+
+class EarlierOut(BaseModel):
+    since: int | None  # the round `others` is compared with; null: there is none to compare with
+    entries: list[EarlierComment]
+    others: list[ObjectChange]  # belongs to none of the comments; at most 200
+    total: int  # of the others
 
 
 class ResolveIn(BaseModel):
@@ -192,7 +312,9 @@ class SharedItem(BaseModel):
     height: int | None
     bytes: int
     sha256: str
+    has_preview: bool
     approval_status: str
+    renewed_at: datetime | None  # when a new version of this file was sent; null: the first
 
 
 class SharedReview(BaseModel):
@@ -201,6 +323,7 @@ class SharedReview(BaseModel):
     round: int
     status: ReviewStatus
     due_date: date | None
+    films: list[FilmOut]  # of this round, then of the earlier rounds this person was asked in
 
 
 class SharedDelivery(BaseModel):
@@ -218,6 +341,8 @@ class SharedOut(BaseModel):
     permissions: list[Permission]
     expires_at: datetime
     recipient_name: str
+    contact_email: str
+    privacy_url: str
     show_platform_badge: bool
     review: SharedReview | None = None
     delivery: SharedDelivery | None = None
@@ -225,6 +350,28 @@ class SharedOut(BaseModel):
 
 class SharedDocument(BaseModel):
     document: dict[str, Any]
+
+
+class SharedFont(BaseModel):
+    family: str
+    weights: list[int]
+
+
+class SharedPage(BaseModel):
+    id: str
+    name: str
+    width: int
+    height: int
+    fixed: bool  # otherwise as long as its content
+    dir: Literal["", "ltr", "rtl"]
+    root: str  # classes of its body
+    fonts: list[SharedFont]
+    css: str
+    html: str  # its files are named `rune:…`
+
+
+class SharedPages(BaseModel):
+    pages: list[SharedPage]
 
 
 class Identity(BaseModel):
@@ -246,6 +393,9 @@ class SharedCommentOut(BaseModel):
     node_id: str | None
     x: float | None
     y: float | None
+    composition_id: str | None
+    start_ms: int | None
+    end_ms: int | None
     body: str
     author_name: str
     verified: bool

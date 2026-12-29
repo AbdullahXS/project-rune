@@ -22,6 +22,19 @@ export interface Session {
 export const abortReason = (signal: AbortSignal): unknown =>
   signal.reason ?? new DOMException("The export was cancelled.", "AbortError");
 
+let offPage: boolean | undefined;
+/** Safari before 17 gives WebGL only to a canvas of the page, which then is in no document. */
+function drawing(): HTMLCanvasElement | OffscreenCanvas {
+  if (offPage === undefined) {
+    const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
+    offPage = gl !== null;
+    // Browsers keep only a few of these at a time.
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  if (offPage || typeof document === "undefined") return new OffscreenCanvas(1, 1);
+  return document.createElement("canvas");
+}
+
 /**
  * A renderer of its own for an export, with the size checked and everything loaded. It never
  * touches the preview's canvas. `even` rounds the size down to even numbers for 4:2:0 video.
@@ -52,7 +65,7 @@ export async function openSession(request: ExportRequest, even: boolean): Promis
   }
   const first = Math.round(start * fps);
   const frames = Math.round(end * fps) - first;
-  const canvas = new OffscreenCanvas(1, 1);
+  const canvas = drawing();
   const renderer = new CompositionRenderer(canvas, request.assets);
   const close = () => {
     renderer.release();
@@ -103,6 +116,12 @@ export const yieldToPage = () =>
     };
     channel.port2.postMessage(null);
   });
+
+/** Between two frames: the page first, then whatever the host wants to wait for. */
+export async function breathe({ pause }: ExportRequest): Promise<void> {
+  await yieldToPage();
+  await pause?.();
+}
 
 /** Times one frame is drawn before giving up, and how long the graphics chip may take to return. */
 const TRIES = 4;

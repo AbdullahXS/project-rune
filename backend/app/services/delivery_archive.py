@@ -4,8 +4,10 @@ import asyncio
 import hashlib
 import json
 import tempfile
+import time
 import uuid
 import zipfile
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -17,12 +19,30 @@ from app.services import events, live, queue
 from app.services.delivery_service import BUILD_ARCHIVE, manifest_text
 from app.storage import blob_key, create_storage
 
-_STORED = (".png", ".jpg", ".webp", ".avif", ".gif", ".zip", ".rune", ".woff", ".woff2")
+# Already compressed.
+_STORED = (".png", ".jpg", ".webp", ".avif", ".gif", ".zip", ".rune", ".woff", ".woff2", ".mp4")
+_STORED += (".webm", ".mov", ".mkv", ".mp3", ".m4a", ".aac", ".ogg", ".flac", ".pptx", ".docx")
+
+
+def _how(path: str) -> int:
+    # A .rune file keeps its files as they are: Rune reads footage straight out of the package.
+    stored = path.endswith(_STORED) or path.startswith("assets/")
+    return zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
 
 
 def _add(archive: zipfile.ZipFile, path: str, data: bytes) -> None:
-    stored = path.endswith(_STORED)  # already compressed
-    archive.writestr(path, data, zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
+    archive.writestr(path, data, _how(path))
+
+
+async def copy_into(
+    archive: zipfile.ZipFile, path: str, size: int, chunks: AsyncIterator[bytes]
+) -> None:
+    """One stored file, a piece at a time: a film never has to fit in memory."""
+    info = zipfile.ZipInfo(path, time.gmtime()[:6])
+    info.compress_type = _how(path)
+    with archive.open(info, "w", force_zip64=size > 1 << 31) as member:
+        async for chunk in chunks:
+            await asyncio.to_thread(member.write, chunk)
 
 
 def _hash(path: Path) -> tuple[str, int]:
@@ -48,8 +68,8 @@ async def build_archive(ctx: queue.JobContext, payload: dict[str, Any]) -> None:
             target = Path(folder) / "delivery.zip"
             with zipfile.ZipFile(target, "w") as archive:
                 for item, blob in await delivery_repo.items(session, delivery.id):
-                    data = await storage.get(blob.storage_key)
-                    await asyncio.to_thread(_add, archive, item.path, data)
+                    chunks = storage.stream(blob.storage_key)
+                    await copy_into(archive, item.path, blob.bytes, chunks)
                 _add(archive, "manifest.json", json.dumps(delivery.manifest, indent=2).encode())
                 _add(archive, "manifest.txt", manifest_text(delivery.manifest).encode())
             sha, size = await asyncio.to_thread(_hash, target)

@@ -9,6 +9,7 @@ import { getSyncEngine } from "../sync/instance.ts";
 import { Button, Dialog, Segmented, TextField } from "../ui/primitives.tsx";
 import { type Change, publishing, refusal, type Site, type Status } from "./api.ts";
 import { buildSite } from "./build.ts";
+import { FORM_WARNING, formWithoutPrivacy } from "./form-privacy.ts";
 import { Messages } from "./Messages.tsx";
 import { SiteStatus } from "./SiteStatus.tsx";
 import { Visits } from "./Visits.tsx";
@@ -135,21 +136,25 @@ function Ready({ id, initial, onClose }: { id: string; initial: Status; onClose:
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
+  /** The earlier version that waits for a second answer, and to what. */
+  const [asked, setAsked] = useState<{ number: number; to: "restore" | "delete" } | null>(null);
   const [tab, setTab] = useState<Tab>("site");
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
-  /** One call at a time; what the server answers is what is shown. */
-  const run = async (call: () => Promise<ApiResult<Status>>) => {
+  /** One call at a time; what the server answers is what is shown. An address or password typed
+   * but not yet sent stays in its field. */
+  const run = async (call: () => Promise<ApiResult<Status>>, sent = false) => {
+    const shown = sent ? name : (site?.name ?? "");
     setBusy(true);
     setError(null);
     try {
       const r = await call();
       if (!r.ok) return setError(refusal(r.error));
       setSite(r.data.site);
-      setName(r.data.site?.name ?? "");
+      setName((typed) => (typed === shown ? (r.data.site?.name ?? "") : typed));
       setIndexable(r.data.site?.indexable ?? false);
-      setPassword("");
+      if (sent) setPassword((typed) => (typed === password ? "" : typed));
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === "AbortError")) {
         setError(cause instanceof Error ? cause.message : "Publishing failed.");
@@ -157,6 +162,7 @@ function Ready({ id, initial, onClose }: { id: string; initial: Status; onClose:
     } finally {
       setBusy(false);
       setConfirming(false);
+      setAsked(null);
     }
   };
 
@@ -166,7 +172,7 @@ function Ready({ id, initial, onClose }: { id: string; initial: Status; onClose:
       await store.getState().flush();
       const { doc, activePageId } = store.getState();
       const built = await buildSite(doc, activePageId, controller.current.signal);
-      setWarnings(built.warnings);
+      setWarnings([...built.warnings, ...(formWithoutPrivacy(doc) ? [FORM_WARNING] : [])]);
       return publishing.publish(id, {
         archive: built.archive,
         home: built.home,
@@ -174,9 +180,10 @@ function Ready({ id, initial, onClose }: { id: string; initial: Status; onClose:
         password,
         indexable,
       });
-    });
+    }, true);
 
   const live = site?.state === "up" || site?.state === "unreachable";
+  const old = live && site?.versions.some((v) => v.live && v.before_repair);
   const published = site && site.versions.length > 0;
 
   const tabs = site ? (
@@ -235,6 +242,12 @@ function Ready({ id, initial, onClose }: { id: string; initial: Status; onClose:
           </Button>
         </div>
       ) : null}
+      {old ? (
+        <p className="publish-note">
+          Publish again: this version is from an older Rune. Cropped pictures in it may still
+          contain their hidden parts, and photos the places where they were taken.
+        </p>
+      ) : null}
       {site?.reports ? (
         <p className="field-error">{`Reported ${site.reports === 1 ? "once" : `${site.reports} times`}`}</p>
       ) : null}
@@ -291,16 +304,68 @@ function Ready({ id, initial, onClose }: { id: string; initial: Status; onClose:
               <span>{[`Version ${v.number}`, ...by(v.created_at, v.created_by)].join(" · ")}</span>
               {v.live ? (
                 <small>Live</small>
-              ) : site.state === "blocked" ? null : (
-                <Button
-                  variant="ghost"
-                  isDisabled={busy}
-                  aria-label={`Restore version ${v.number}`}
-                  onPress={() => void run(() => publishing.restore(id, v.number))}
-                >
-                  Restore
-                </Button>
+              ) : (
+                <span className="publish-actions">
+                  {site.state === "blocked" ? null : (
+                    <Button
+                      variant="ghost"
+                      isDisabled={busy}
+                      aria-label={`Restore version ${v.number}`}
+                      onPress={() =>
+                        v.before_repair
+                          ? setAsked({ number: v.number, to: "restore" })
+                          : void run(() => publishing.restore(id, v.number))
+                      }
+                    >
+                      Restore
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    isDisabled={busy}
+                    aria-label={`Delete version ${v.number}`}
+                    onPress={() => setAsked({ number: v.number, to: "delete" })}
+                  >
+                    Delete
+                  </Button>
+                </span>
               )}
+              {asked?.number === v.number ? (
+                <div className="publish-ask" role="alert">
+                  <p>
+                    {asked.to === "delete"
+                      ? "Delete this version? It cannot be restored after that."
+                      : "This version is from an older Rune. Cropped pictures in it may still contain their hidden parts, and photos the places where they were taken."}
+                  </p>
+                  <div className="publish-actions">
+                    <Button variant="ghost" isDisabled={busy} onPress={() => setAsked(null)}>
+                      Cancel
+                    </Button>
+                    {asked.to === "delete" ? (
+                      <Button
+                        variant="danger"
+                        isDisabled={busy}
+                        onPress={() => void run(() => publishing.removeVersion(id, v.number))}
+                      >
+                        Delete version
+                      </Button>
+                    ) : (
+                      <>
+                        <Button
+                          variant="ghost"
+                          isDisabled={busy}
+                          onPress={() => void run(() => publishing.restore(id, v.number))}
+                        >
+                          Restore anyway
+                        </Button>
+                        <Button variant="primary" isDisabled={busy} onPress={() => void publish()}>
+                          Publish again instead
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>

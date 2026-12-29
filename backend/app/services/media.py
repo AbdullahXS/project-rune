@@ -5,10 +5,14 @@ The client's filename, extension and Content-Type are never consulted.
 
 import hashlib
 import io
+import json
 import re
 import warnings
 import zipfile
+import zlib
 from dataclasses import dataclass
+from pathlib import Path
+from typing import BinaryIO
 
 from defusedxml import ElementTree
 from PIL import Image, ImageOps, ImageSequence
@@ -20,6 +24,7 @@ MAX_DIMENSION = 20_000  # matches the document contract
 MAX_FRAMES = 300
 MAX_ANIMATION_PIXELS = 100_000_000
 THUMB_SIZE = (320, 320)
+PREVIEW_SIZE = (1200, 1200)
 
 # Safe to render inline from the API origin; everything else is forced to download.
 INLINE_MIMES = frozenset(
@@ -62,6 +67,31 @@ _SAFE_DATA_URI = re.compile(r"^data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+
 _CSS_URL = re.compile(r"url\s*\(\s*(['\"]?)\s*(.)", re.IGNORECASE)
 
 
+ZIP = b"PK\x03\x04"
+RUNE = "application/vnd.rune+zip"  # a project
+RUNE_LIBRARY = "application/vnd.rune.library+zip"  # somebody's own templates, presets and kits
+RUNE_ARCHIVES = (RUNE, RUNE_LIBRARY)
+MAX_ENTRIES = 20_000
+MAX_DIRECTORY_BYTES = 8 * 1024 * 1024
+MAX_MANIFEST_BYTES = 64 * 1024  # as in the Studio
+# Well packed text shrinks to a fortieth; what claims to grow more than this was made to do harm.
+MAX_UNPACK_RATIO = 200
+MIN_UNPACKED = 64 * 1024 * 1024
+
+# What kind of library item a file is, where its type does not say so by itself.
+_KINDS = {
+    "application/pdf": "document",
+    "model/gltf-binary": "model",
+    "application/x-rune-mesh": "model",
+    "image/vnd.radiance": "light",
+    "image/x-exr": "light",
+    "application/x-cube": "look",
+    RUNE: "template",
+}
+# Pictures no browser shows: stored as sent.
+_PRINT_PICTURES = ("image/tiff", "image/bmp", "image/x-icon", "image/vnd.adobe.photoshop")
+
+
 @dataclass(frozen=True)
 class ProcessedFile:
     data: bytes
@@ -70,17 +100,28 @@ class ProcessedFile:
     width: int | None = None
     height: int | None = None
     thumbnail: bytes | None = None
+    # A large file stays on disk: `data` is empty then.
+    path: Path | None = None
+    size: int = -1
+
+    @property
+    def bytes(self) -> int:
+        return len(self.data) if self.path is None else self.size
 
     @property
     def kind(self) -> str:
+        if self.mime in _KINDS:
+            return _KINDS[self.mime]
+        if self.mime.startswith(("video/", "audio/")):
+            return self.mime.partition("/")[0]
+        if self.mime in _PRINT_PICTURES:
+            return "other"
         if self.mime == "image/svg+xml":
             return "vector"
         if self.mime.startswith("image/"):
             return "image"
         if self.mime.startswith("font/"):
             return "font"
-        if self.mime == "application/pdf":
-            return "document"
         return "other"
 
 
@@ -217,7 +258,21 @@ def _save_raster(image: Image.Image, fmt: str) -> tuple[bytes, int, int, Image.I
     return out.getvalue(), first.width, first.height, first
 
 
-def _raster(data: bytes, mime: str) -> ProcessedFile:
+def preview_of(file: ProcessedFile) -> ProcessedFile | None:
+    """A picture small enough to look at on a page, and too small to be taken for the file."""
+    if file.mime not in _RASTER_FORMATS or not file.data:
+        return None
+    with Image.open(io.BytesIO(file.data), formats=[_RASTER_FORMATS[file.mime]]) as image:
+        first = ImageOps.exif_transpose(image)
+        first = first.convert("RGBA" if first.has_transparency_data else "RGB")
+        first.thumbnail(PREVIEW_SIZE)
+        out = io.BytesIO()
+        first.save(out, format="WEBP", quality=80)
+    data = out.getvalue()
+    return ProcessedFile(data, "image/webp", _sha(data), first.width, first.height)
+
+
+def _raster(data: bytes, mime: str, *, as_sent: bool = False) -> ProcessedFile:
     fmt = _RASTER_FORMATS[mime]
     try:
         with warnings.catch_warnings():
@@ -237,28 +292,139 @@ def _raster(data: bytes, mime: str) -> ProcessedFile:
     thumb.thumbnail(THUMB_SIZE)
     out = io.BytesIO()
     thumb.save(out, format="WEBP", quality=80)
-    return ProcessedFile(clean, mime, _sha(clean), width, height, out.getvalue())
+    kept = data if as_sent else clean
+    return ProcessedFile(kept, mime, _sha(kept), width, height, out.getvalue())
 
 
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def sniff_deliverable(data: bytes, filename: str) -> str | None:
-    """Extra formats allowed only as delivery items; always served as attachments."""
+class _Bounded:
+    """A file for `ZipFile`, which reads the directory of an archive in one piece, however large
+    the archive says it is."""
+
+    def __init__(self, file: BinaryIO) -> None:
+        self._file = file
+        self.seek, self.tell, self.seekable = file.seek, file.tell, file.seekable
+
+    def read(self, size: int = -1) -> bytes:
+        most = MAX_DIRECTORY_BYTES + 1
+        data = self._file.read(most if size < 0 else min(size, most))
+        if len(data) == most:
+            raise _reject("invalid_archive", "The archive holds too many files")
+        return data
+
+
+def _directory(archive: zipfile.ZipFile, size: int) -> set[str]:
+    """The names in an archive whose own account of itself adds up."""
+    entries = archive.infolist()
+    if len(entries) > MAX_ENTRIES:
+        raise _reject("invalid_archive", "The archive holds too many files")
+    unpacked = sum(e.file_size for e in entries)
+    if unpacked > max(MAX_UNPACK_RATIO * size, MIN_UNPACKED):
+        raise _reject("invalid_archive", "The archive would unpack to far more than it is")
+    return {e.filename for e in entries}
+
+
+def _rune_format(archive: zipfile.ZipFile, names: set[str]) -> str | None:
+    """What a file of Rune says it is. Nothing but the manifest is unpacked, and that in part."""
+    if "manifest.json" not in names:
+        return None
+    # The other methods unpack as much as they like, whatever is asked of them.
+    if archive.getinfo("manifest.json").compress_type not in (
+        zipfile.ZIP_STORED,
+        zipfile.ZIP_DEFLATED,
+    ):
+        return None
+    with archive.open("manifest.json") as entry:
+        text = entry.read(MAX_MANIFEST_BYTES + 1)
+    if len(text) > MAX_MANIFEST_BYTES:
+        return None
+    try:
+        manifest = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    found = manifest.get("format") if isinstance(manifest, dict) else None
+    if found == "rune-package" and "document.json" in names:
+        return RUNE
+    return RUNE_LIBRARY if found == "rune-library" else None
+
+
+def _sniff_archive(source: bytes | Path) -> str:
+    """Only the directory and the manifest are read; an archive is never unpacked here."""
+    size = len(source) if isinstance(source, bytes) else source.stat().st_size
+    try:
+        with (
+            io.BytesIO(source) if isinstance(source, bytes) else source.open("rb") as file,
+            zipfile.ZipFile(_Bounded(file)) as archive,  # type: ignore[arg-type]
+        ):
+            names = _directory(archive, size)
+            rune = _rune_format(archive, names)
+    except (
+        zipfile.BadZipFile, zlib.error, EOFError, ValueError, OSError, RuntimeError,
+    ) as exc:  # fmt: skip
+        raise _reject("invalid_archive", "The archive is damaged") from exc
+    if rune is not None:
+        return rune
+    office = "application/vnd.openxmlformats-officedocument."
+    if "[Content_Types].xml" in names:
+        for member, kind in (
+            ("ppt/presentation.xml", "presentationml.presentation"),
+            ("word/document.xml", "wordprocessingml.document"),
+            ("xl/workbook.xml", "spreadsheetml.sheet"),
+        ):
+            if member in names:
+                return office + kind
+    return "application/zip"
+
+
+# Plain text is recognised by its name, once it is known to be nothing but text.
+_TEXT_TYPES = {
+    ".txt": "text/plain",
+    ".md": "text/markdown",
+    ".csv": "text/csv",
+    ".json": "application/json",
+    ".srt": "application/x-subrip",
+    ".vtt": "text/vtt",
+    ".eml": "message/rfc822",
+}
+
+
+def _sniff_text(head: bytes, filename: str) -> str | None:
+    wanted = _TEXT_TYPES.get(Path(filename.lower()).suffix)
+    if wanted is None or b"\x00" in head:
+        return None
+    try:
+        head.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if exc.start < len(head) - 3:  # not merely cut in the middle of a letter
+            return None
+    return wanted
+
+
+def sniff_deliverable(data: bytes, filename: str, path: Path | None = None) -> str | None:
+    """Extra formats allowed only as delivery items; always served as attachments. For a file on
+    disk `data` is its beginning."""
     if data.startswith(b"PK\x03\x04"):
-        try:
-            with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                names = archive.namelist()
-        except (zipfile.BadZipFile, ValueError, OSError) as exc:
-            raise _reject("invalid_archive", "The archive is damaged") from exc
-        if filename.lower().endswith(".rune") and "document.json" in names:
-            return "application/vnd.rune+zip"
-        return "application/zip"
+        return _sniff_archive(path or data)
+    if data.startswith((b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")):
+        return "image/tiff"
+    if data.startswith(b"\x00\x00\x01\x00"):
+        return "image/x-icon"
+    if data.startswith(b"BM") and data[6:10] == b"\x00" * 4:
+        return "image/bmp"
+    if data.startswith((b"8BPS\x00\x01", b"8BPS\x00\x02")):
+        return "image/vnd.adobe.photoshop"
+    if data.startswith((b"%!PS", b"\xc5\xd0\xd3\xc6")):
+        return "application/postscript"
     start = data[:1024].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
     if start.startswith((b"<!doctype html", b"<html")):
         return "text/html"
-    return None
+    return _sniff_text(data[:65536], filename)
+
+
+_LUT_SIZE = re.compile(rb"^[ \t]*LUT_[13]D_SIZE[ \t]+\d+[ \t\r]*$", re.MULTILINE)
 
 
 def sniff_media(data: bytes) -> str | None:
@@ -295,8 +461,8 @@ def sniff_media(data: bytes) -> str | None:
     if head.startswith(b"ID3"):
         return "audio/mpeg"
     # A .cube colour look is plain text that says how many steps it has.
-    if b"LUT_3D_SIZE" in data[:4096] or b"LUT_1D_SIZE" in data[:4096]:
-        return "application/x-cube" if b"\x00" not in data[:4096] else None
+    if _LUT_SIZE.search(data[:4096]) and b"\x00" not in data[:4096]:
+        return "application/x-cube"
     if len(head) >= 2 and head[0] == 0xFF:
         if head[1] & 0xF6 == 0xF0:
             return "audio/aac"
@@ -306,21 +472,69 @@ def sniff_media(data: bytes) -> str | None:
 
 
 def process(
-    data: bytes, *, filename: str = "", deliverable: bool = False, playable: bool = False
+    data: bytes,
+    *,
+    filename: str = "",
+    deliverable: bool = False,
+    playable: bool = False,
+    library: bool = False,
 ) -> ProcessedFile:
-    """Blocking and CPU-bound: call through asyncio.to_thread."""
+    """Blocking and CPU-bound: call through asyncio.to_thread. `library` also takes Rune's own."""
     if not data:
         raise _reject("empty_file", "The file is empty")
     mime = sniff(data)
     if deliverable:
         # HTML may contain an inline <svg>, so it is recognised first.
         mime = sniff_deliverable(data, filename) or mime
-    if mime is None and playable:
+    elif library and data.startswith(ZIP):
+        found = _sniff_archive(data)
+        mime = found if found in RUNE_ARCHIVES else None
+    if mime is None and (playable or library):
         mime = sniff_media(data)
     if mime is None:
         raise _reject("unsupported_type", "This file type is not allowed", 415)
     if mime in _RASTER_FORMATS:
-        return _raster(data, mime)
+        # A final file reaches the client bit for bit: it is only ever handed out as a download.
+        return _raster(data, mime, as_sent=deliverable)
     if mime == "image/svg+xml":
         check_svg(data)
     return ProcessedFile(data, mime, _sha(data))
+
+
+# Judged by their beginning and stored as sent, so they may be larger than what fits in memory.
+_STREAMED = ("video/", "audio/", "model/", "image/tiff", "image/x-exr", "image/vnd.")
+_STREAMED += ("application/", "text/csv")
+
+
+def _size_of(path: Path, mime: str) -> tuple[int, int]:
+    """From the header: the pixels of a file this large are not decoded here."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(path, formats=[_RASTER_FORMATS[mime]]) as image:
+                return image.size
+    except Exception as exc:
+        raise _reject("invalid_image", "Image could not be decoded") from exc
+
+
+def process_large(
+    path: Path, size: int, sha256: str, *, filename: str = "", deliverable: bool = False
+) -> ProcessedFile:
+    """A file on disk that is not read as a whole. Pictures, vectors and fonts, which have to be
+    looked at from end to end, are refused at this size."""
+    with path.open("rb") as handle:
+        head = handle.read(65536)
+    mime = None
+    if deliverable or head.startswith(ZIP):
+        mime = sniff_deliverable(head, filename, path)
+    if not deliverable and mime not in RUNE_ARCHIVES:
+        mime = None
+    mime = mime or sniff_media(head) or sniff(head)
+    if mime is None:
+        raise _reject("unsupported_type", "This file type is not allowed", 415)
+    if deliverable and mime in _RASTER_FORMATS:
+        width, height = _size_of(path, mime)
+        return ProcessedFile(b"", mime, sha256, width, height, path=path, size=size)
+    if not mime.startswith(_STREAMED) and not (deliverable and mime.startswith("font/")):
+        raise _reject("payload_too_large", "A picture or font of this size is not accepted", 413)
+    return ProcessedFile(b"", mime, sha256, path=path, size=size)

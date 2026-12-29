@@ -6,6 +6,8 @@ import {
   commit,
   createDocument,
   createHistory,
+  createTable,
+  DEFAULT_FORM,
   type HistoryState,
   type Operation,
   type RuneDocument,
@@ -15,7 +17,7 @@ import {
   undo,
   validateDocument,
 } from "../src/index.ts";
-import { NOW } from "./helpers.ts";
+import { insert, mustCommit, NOW } from "./helpers.ts";
 
 const KINDS = [
   "insertSection",
@@ -47,10 +49,51 @@ const KINDS = [
   "componentDelete",
   "anchor",
   "garbage",
+  "insertFull",
+  "fill",
+  "link",
+  "unlink",
+  "pageLayout",
+  "artboard",
+  "sizeAdd",
 ] as const;
+type Kind = (typeof KINDS)[number];
+
+/** Frames that hold only their own content, linked boxes, parent pages and sizes: often, together. */
+const CONTAINERS: Kind[] = [
+  "insertSection",
+  "insertTree",
+  "insertFrame",
+  "insertText",
+  "insertFull",
+  "insertFull",
+  "fill",
+  "fill",
+  "link",
+  "link",
+  "link",
+  "unlink",
+  "move",
+  "move",
+  "move",
+  "delete",
+  "duplicate",
+  "style",
+  "setLocked",
+  "anchor",
+  "componentCreate",
+  "componentInstance",
+  "componentDetach",
+  "pageAdd",
+  "pageDuplicate",
+  "pageDelete",
+  "pageLayout",
+  "artboard",
+  "sizeAdd",
+];
 
 interface Intent {
-  kind: (typeof KINDS)[number];
+  kind: Kind;
   a: number;
   b: number;
   c: number;
@@ -58,14 +101,15 @@ interface Intent {
   actor: Actor;
 }
 
-const intentArb: fc.Arbitrary<Intent> = fc.record({
-  kind: fc.constantFrom(...KINDS),
-  a: fc.nat(1000),
-  b: fc.nat(1000),
-  c: fc.nat(1000),
-  d: fc.nat(1000),
-  actor: fc.constantFrom<Actor>("user", "user", "ai", "system"),
-});
+const intentOf = (kinds: readonly Kind[]): fc.Arbitrary<Intent> =>
+  fc.record({
+    kind: fc.constantFrom(...kinds),
+    a: fc.nat(1000),
+    b: fc.nat(1000),
+    c: fc.nat(1000),
+    d: fc.nat(1000),
+    actor: fc.constantFrom<Actor>("user", "user", "ai", "system"),
+  });
 
 const STYLE_CANDIDATES: [string, unknown][] = [
   ["paddingTop", 12],
@@ -99,6 +143,14 @@ function nodesOf(doc: RuneDocument) {
 }
 const pick = <T>(arr: readonly T[], n: number): T | undefined =>
   arr.length ? arr[n % arr.length] : undefined;
+
+/** Properties of a frame that draws something of its own instead of children. */
+const full = (doc: RuneDocument, n: number): Record<string, unknown> =>
+  [
+    { form: DEFAULT_FORM },
+    { table: createTable([["A", "B"], ["1"]], doc.dna) },
+    { contents: { levels: [{ style: { token: "text.h1" } }] } },
+  ][n % 3] as Record<string, unknown>;
 
 /** Turn an abstract intent into concrete ops against the current doc. */
 function toOps(doc: RuneDocument, it: Intent): Operation[] {
@@ -304,6 +356,80 @@ function toOps(doc: RuneDocument, it: Intent): Operation[] {
       if (it.d % 4 === 0) order.pop();
       return [{ type: "page.reorder", params: { pageOrder: order } }];
     }
+    case "insertFull":
+      return [
+        insert(parent, {
+          type: "frame",
+          props: full(doc, it.d),
+          ...(it.c % 7 === 0 && { children: [{ type: "text" }] }),
+        }),
+      ];
+    case "fill": {
+      const frames = ids.filter((i) => doc.nodes[i]?.type === "frame");
+      return [
+        {
+          type: "node.updateProps",
+          params: {
+            nodeId: pick(frames, it.a) ?? target,
+            ...(it.b % 4 ? { props: full(doc, it.d) } : { unset: ["form", "table", "contents"] }),
+          },
+        },
+      ];
+    }
+    case "link": {
+      const from = ids.filter((i) =>
+        it.d % 2 ? doc.nodes[i]?.type === "text" : "table" in (doc.nodes[i]?.props ?? {}),
+      );
+      const to = ids.filter((i) => doc.nodes[i]?.type === (it.d % 2 ? "text" : "frame"));
+      return [
+        {
+          type: "flow.link",
+          params: { fromId: pick(from, it.a) ?? target, toId: pick(to, it.b) ?? target },
+        },
+      ];
+    }
+    case "unlink": {
+      const linked = Object.values(doc.flows ?? {}).flatMap((flow) => flow.boxes);
+      return [
+        {
+          type: "flow.unlink",
+          params: { nodeId: pick(linked, it.a) ?? target, rest: it.d % 2 === 0 },
+        },
+      ];
+    }
+    case "pageLayout":
+      return [
+        {
+          type: "page.layout",
+          params: {
+            pageId: pick(doc.pageOrder, it.a),
+            ...(it.d % 3 ? { role: it.d % 3 === 1 ? "parent" : null } : {}),
+            ...(it.c % 3 ? { parent: it.c % 3 === 1 ? pick(doc.pageOrder, it.b) : null } : {}),
+          },
+        },
+      ];
+    case "artboard":
+      return [
+        {
+          type: "page.update",
+          params: {
+            pageId: pick(doc.pageOrder, it.a),
+            artboard: it.d % 4 ? { width: 400 + it.d, height: 300 + it.c } : null,
+          },
+        },
+      ];
+    case "sizeAdd":
+      return [
+        {
+          type: "sizes.add",
+          params: {
+            pageId: pick(doc.pageOrder, it.a),
+            name: "Size",
+            slug: `s${it.d % 6}`,
+            artboard: { width: 400 + it.d, height: 300 + it.c },
+          },
+        },
+      ];
     case "garbage":
       return [
         {
@@ -327,94 +453,158 @@ function lockedProtected(doc: RuneDocument): Set<string> {
   return out;
 }
 
-const stats = { ok: 0, failed: 0, aiOk: 0, nodes: 0 };
+/** What is on sizes whose master changed: a size follows, even into what is locked only there. */
+function following(before: RuneDocument, after: RuneDocument): Set<string> {
+  const tree = (doc: RuneDocument, id: string): string[] => [
+    id,
+    ...(doc.nodes[id]?.children ?? []).flatMap((child) => tree(doc, child)),
+  ];
+  return new Set(
+    Object.values(before.pages).flatMap((page) => {
+      const master = before.pages[page.size?.of ?? ""]?.rootId;
+      const changed =
+        master && tree(before, master).some((id) => before.nodes[id] !== after.nodes[id]);
+      return changed ? tree(before, page.rootId) : [];
+    }),
+  );
+}
+
+/** A sheet with a form, a table that runs on, a list of contents, an empty frame and two texts. */
+function sheet(doc: RuneDocument): RuneDocument {
+  const pageId = doc.pageOrder[0]!;
+  const id = (n: number) => `n_begin${n}`.padEnd(12, "0");
+  const frame = (n: number, props = {}) => ({ id: id(n), type: "frame", props });
+  const text = (n: number) => ({ id: id(n), type: "text", props: { text: `Words ${n}` } });
+  const children = [
+    ...[0, 1, 2].map((n) => frame(n, full(doc, n))),
+    ...[3, 4].map((n) => frame(n)),
+    ...[5, 6].map(text),
+  ];
+  return mustCommit(doc, [
+    { type: "page.update", params: { pageId, artboard: { width: 800, height: 600 } } },
+    insert(doc.pages[pageId]!.rootId, { id: id(7), type: "section", children }),
+    { type: "flow.link", params: { fromId: id(1), toId: id(3), flowId: "w_begin00001" } },
+  ]);
+}
+
+async function sessions(
+  kinds: readonly Kind[],
+  numRuns: number,
+  begin = (doc: RuneDocument) => doc,
+) {
+  // The last three: accepted steps while there are such frames, linked boxes or sizes.
+  const stats = { ok: 0, failed: 0, aiOk: 0, nodes: 0, full: 0, flows: 0, sizes: 0 };
+  await fc.assert(
+    fc.property(
+      fc.array(fc.array(intentOf(kinds), { minLength: 1, maxLength: 3 }), {
+        minLength: 8,
+        maxLength: 30,
+      }),
+      (steps) => {
+        const ids = sequentialIds("m");
+        const initial = begin(createDocument({ name: "M", ids, now: NOW }));
+        let doc = initial;
+        let history: HistoryState = createHistory(1000);
+        const snapshots: RuneDocument[] = [];
+        for (const group of steps) {
+          const actor = (group[0] as Intent).actor;
+          const ops = group.flatMap((it) => toOps(doc, it));
+          const before = structuredClone(doc);
+          const protectedIds = lockedProtected(doc);
+          const result = commit(doc, ops, { actor, ids });
+          if (!result.ok) {
+            // guarantee 2
+            expect(doc).toEqual(before);
+            stats.failed++;
+            expect(result.error.opIndex).toBeGreaterThanOrEqual(0);
+            continue;
+          }
+          stats.ok++;
+          if (actor === "ai") stats.aiOk++;
+          const props = Object.values(doc.nodes).map((n) => n.props);
+          if (props.some((p) => "form" in p || "table" in p || "contents" in p)) stats.full++;
+          if (doc.flows) stats.flows++;
+          if (Object.values(doc.pages).some((page) => page.size)) stats.sizes++;
+          stats.nodes = Math.max(stats.nodes, Object.keys(result.doc.nodes).length);
+          // guarantee 1
+          const v = validateDocument(result.doc);
+          if (!v.ok)
+            throw new Error(
+              `invalid: ${JSON.stringify(v.issues.slice(0, 3))} ops=${JSON.stringify(ops)}`,
+            );
+          // guarantee 3 (per step)
+          expect(applyPatches(result.doc, result.inversePatches)).toEqual(before);
+          expect(applyPatches(before, result.patches)).toEqual(result.doc);
+          // guarantee 4
+          if (actor === "ai") {
+            const followed = following(doc, result.doc);
+            for (const id of protectedIds) {
+              if (!followed.has(id)) expect(result.doc.nodes[id]).toEqual(before.nodes[id]);
+            }
+            // A new size of a page takes over the locks of its master.
+            const masters = new Map(
+              Object.values(result.doc.pages).flatMap((page) =>
+                Object.entries(page.size?.links ?? {}).map(([master, id]) => [id, master]),
+              ),
+            );
+            for (const [id, n] of Object.entries(result.doc.nodes)) {
+              const from = before.nodes[id] ?? before.nodes[masters.get(id) ?? ""];
+              if (n.locked) expect(from?.locked).toBe(true);
+            }
+          }
+          history = record(history, {
+            label: "x",
+            actor,
+            patches: result.patches,
+            inversePatches: result.inversePatches,
+            at: snapshots.length * 10_000,
+          });
+          if (result.patches.length > 0) snapshots.push(doc);
+          doc = result.doc;
+        }
+        // undo everything in reverse
+        const final = doc;
+        let cur = doc;
+        for (let i = snapshots.length - 1; i >= 0; i--) {
+          const u = undo(history, cur);
+          if (!u) throw new Error("history exhausted");
+          expect(u.doc).toEqual(snapshots[i]);
+          cur = u.doc;
+          history = u.history;
+        }
+        expect(cur).toEqual(initial);
+        // redo everything
+        for (let i = 0; i < snapshots.length; i++) {
+          const r = redo(history, cur);
+          if (!r) throw new Error("redo exhausted");
+          cur = r.doc;
+          history = r.history;
+        }
+        expect(cur).toEqual(final);
+        expect(validateDocument(cur).ok).toBe(true);
+      },
+    ),
+    { numRuns },
+  );
+  console.info(JSON.stringify(stats));
+  return stats;
+}
 
 describe("model-based random edit sessions", () => {
   it("keeps every guarantee over random commit sequences with undo/redo", async () => {
-    await fc.assert(
-      fc.property(
-        fc.array(fc.array(intentArb, { minLength: 1, maxLength: 3 }), {
-          minLength: 8,
-          maxLength: 30,
-        }),
-        (steps) => {
-          const ids = sequentialIds("m");
-          const initial = createDocument({ name: "M", ids, now: NOW });
-          let doc = initial;
-          let history: HistoryState = createHistory(1000);
-          const snapshots: RuneDocument[] = [];
-          for (const group of steps) {
-            const actor = (group[0] as Intent).actor;
-            const ops = group.flatMap((it) => toOps(doc, it));
-            const before = structuredClone(doc);
-            const protectedIds = lockedProtected(doc);
-            const result = commit(doc, ops, { actor, ids });
-            if (!result.ok) {
-              // guarantee 2
-              expect(doc).toEqual(before);
-              stats.failed++;
-              expect(result.error.opIndex).toBeGreaterThanOrEqual(0);
-              continue;
-            }
-            stats.ok++;
-            if (actor === "ai") stats.aiOk++;
-            stats.nodes = Math.max(stats.nodes, Object.keys(result.doc.nodes).length);
-            // guarantee 1
-            const v = validateDocument(result.doc);
-            if (!v.ok)
-              throw new Error(
-                `invalid: ${JSON.stringify(v.issues.slice(0, 3))} ops=${JSON.stringify(ops)}`,
-              );
-            // guarantee 3 (per step)
-            expect(applyPatches(result.doc, result.inversePatches)).toEqual(before);
-            expect(applyPatches(before, result.patches)).toEqual(result.doc);
-            // guarantee 4
-            if (actor === "ai") {
-              for (const id of protectedIds) {
-                expect(result.doc.nodes[id]).toEqual(before.nodes[id]);
-              }
-              for (const [id, n] of Object.entries(result.doc.nodes)) {
-                if (n.locked) expect(before.nodes[id]?.locked).toBe(true);
-              }
-            }
-            history = record(history, {
-              label: "x",
-              actor,
-              patches: result.patches,
-              inversePatches: result.inversePatches,
-              at: snapshots.length * 10_000,
-            });
-            if (result.patches.length > 0) snapshots.push(doc);
-            doc = result.doc;
-          }
-          // undo everything in reverse
-          const final = doc;
-          let cur = doc;
-          for (let i = snapshots.length - 1; i >= 0; i--) {
-            const u = undo(history, cur);
-            if (!u) throw new Error("history exhausted");
-            expect(u.doc).toEqual(snapshots[i]);
-            cur = u.doc;
-            history = u.history;
-          }
-          expect(cur).toEqual(initial);
-          // redo everything
-          for (let i = 0; i < snapshots.length; i++) {
-            const r = redo(history, cur);
-            if (!r) throw new Error("redo exhausted");
-            cur = r.doc;
-            history = r.history;
-          }
-          expect(cur).toEqual(final);
-          expect(validateDocument(cur).ok).toBe(true);
-        },
-      ),
-      { numRuns: 600 },
-    );
+    const stats = await sessions(KINDS, 600);
     // the generator must actually exercise success paths, not just failures
     expect(stats.ok).toBeGreaterThan(500);
     expect(stats.aiOk).toBeGreaterThan(50);
     expect(stats.failed).toBeGreaterThan(200);
-    console.info(JSON.stringify(stats));
   }, 60_000);
+
+  it("keeps them around forms, tables, linked boxes, parent pages and sizes", async () => {
+    const stats = await sessions(CONTAINERS, 400, sheet);
+    expect(stats.ok).toBeGreaterThan(500);
+    expect(stats.aiOk).toBeGreaterThan(50);
+    expect(stats.full).toBeGreaterThan(500);
+    expect(stats.flows).toBeGreaterThan(200);
+    expect(stats.sizes).toBeGreaterThan(200);
+  }, 120_000);
 });

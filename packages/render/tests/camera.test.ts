@@ -1,9 +1,107 @@
-import { correction } from "@rune/motion";
-import { describe, expect, it } from "vitest";
+import {
+  cameraPathId,
+  commit,
+  createComposition,
+  createDocument,
+  createLayer,
+  type Layer,
+  type LayerOf,
+  packCameraPath,
+  type VideoAsset,
+} from "@rune/document";
+import { apply, correction, frameAt, steadyOf } from "@rune/motion";
+import { describe, expect, it, vi } from "vitest";
+import { Footage } from "../src/footage/footage.ts";
+import { cameraPath, evenSteps } from "../src/track/camera.ts";
+import { followPoint } from "../src/track/footage.ts";
 import { CameraTracker, consensus } from "../src/track/motion.ts";
 import type { Grey } from "../src/track/track.ts";
 
 /** Footage whose camera movement is known exactly. */
+
+/** Stands for a file: when each of its frames begins, and what is on it. */
+const file = vi.hoisted(() => ({
+  times: [] as number[],
+  picture: (_: number): { data: Float32Array; width: number; height: number } => {
+    throw new Error("no file");
+  },
+}));
+
+interface FakeContext {
+  shown: number;
+  moved: number[];
+}
+
+vi.mock("mediabunny", async (original) => {
+  const sample = (i: number) => ({
+    timestamp: file.times[i] as number,
+    displayWidth: W,
+    displayHeight: H,
+    format: null,
+    draw: (context: FakeContext) => {
+      context.shown = i;
+    },
+    close: () => {},
+  });
+  const showing = (t: number) => file.times.findLastIndex((x) => x <= t);
+  return {
+    ...(await original<object>()),
+    EncodedPacketSink: class {
+      getKeyPacket = async () => ({ timestamp: file.times[0] });
+    },
+    VideoSampleSink: class {
+      async *samples(from = Number.NEGATIVE_INFINITY, to = Number.POSITIVE_INFINITY) {
+        for (let i = Math.max(0, showing(from)); (file.times[i] ?? to) < to; i++) yield sample(i);
+      }
+      async *samplesAtTimestamps(times: number[]) {
+        for (const t of times) yield showing(t) < 0 ? null : sample(showing(t));
+      }
+    },
+  };
+});
+
+vi.mock("../src/media/open.ts", () => ({
+  startOf: async () => 0,
+  openInput: () => ({
+    dispose: () => {},
+    getPrimaryVideoTrack: async () => ({
+      canDecode: async () => true,
+      getDisplayWidth: async () => W,
+      getDisplayHeight: async () => H,
+      getColorSpace: async () => ({}),
+      getTimeResolution: async () => 90000,
+      getFirstTimestamp: async () => file.times[0],
+      computePacketStats: async (n: number) => {
+        const part = file.times.slice(0, n);
+        const span = (part.at(-1) as number) - (part[0] as number);
+        return { averagePacketRate: (part.length - 1) / span };
+      },
+    }),
+  }),
+}));
+
+vi.mock("../src/canvas.ts", () => ({
+  createCanvas: (width: number, height: number) => ({ width, height }),
+  context2d: (canvas: object) => ({
+    canvas,
+    shown: -1,
+    moved: [1, 0, 0, 1, 0, 0],
+    getImageData() {
+      const { data } = file.picture(this.shown);
+      const rgba = new Float32Array(data.length * 4);
+      for (let i = 0; i < data.length; i++) rgba.fill((data[i] as number) * 255, i * 4, i * 4 + 4);
+      return { data: rgba };
+    },
+    transform(...m: number[]) {
+      this.moved = m;
+    },
+    ...Object.fromEntries(
+      ["clearRect", "save", "restore", "beginPath", "rect", "clip", "translate", "scale"].map(
+        (name) => [name, () => {}],
+      ),
+    ),
+  }),
+}));
 
 const W = 480;
 const H = 270;
@@ -160,8 +258,9 @@ describe("the camera's movement", { timeout: 120_000 }, () => {
     expect(got.place).toBeLessThan(0.15);
     expect(got.angle).toBeLessThan(0.05);
     expect(got.scale).toBeLessThan(0.001);
-    const settings = { strength: 1, smoothness: 1, zoom: 1.3, from: 0, step: 1 / 25 };
-    const { fixes, zoom } = correction({ ...settings, ...got.sum }, W, H);
+    const settings = { strength: 1, smoothness: 1, zoom: 1.3 };
+    const camera = packCameraPath({ from: 0, step: 1 / 25, ...got.sum });
+    const { fixes, zoom } = correction(settings, camera, W, H);
     // What is seen after the correction: the same poses, moved back.
     const still = poses.map((p, i) => {
       const f = fixes[i] as (typeof fixes)[number];
@@ -201,4 +300,189 @@ describe("the camera's movement", { timeout: 120_000 }, () => {
     expect(tracker.next(plain).trust).toBe(0);
     expect(consensus([]).trust).toBe(0);
   });
+});
+
+const drawn = new Map<number, Grey>();
+
+/** A film of 30 pictures a second that shows the file, stabilised by what was read out of it. */
+async function stabilised(times: number[], poses: Pose[], count: number) {
+  file.times = times;
+  file.picture = (i) => {
+    const picture = drawn.get(i) ?? frame(poses[i] as Pose, i);
+    drawn.set(i, picture);
+    return picture;
+  };
+  const length = count / 30;
+  const path = await cameraPath({ file: new Blob(), from: 0, to: length });
+  const base = createDocument({ name: "T" });
+  const sha256 = "0".repeat(64);
+  const asset = {
+    id: "a_shaky00001",
+    kind: "video",
+    name: "Shaky.mp4",
+    storage: {
+      ...{ key: sha256, sha256, mime: "video/mp4", bytes: 1000, width: W, height: H },
+      ...{ duration: length, fps: 30, hasAudio: true },
+    },
+    origin: "upload",
+    cameraPaths: { [cameraPathId(path)]: path },
+  } as VideoAsset;
+  base.assets[asset.id] = asset;
+  const composition = createComposition({ name: "Film", duration: length, fps: 30 });
+  const clip = createLayer(composition, "video", {
+    start: 0,
+    end: length,
+    props: {
+      assetId: asset.id,
+      stabilise: { strength: 1, smoothness: 1, zoom: 1.3, path: cameraPathId(path) },
+    } as Partial<LayerOf<"video">["props"]>,
+  }) as Layer;
+  const made = commit(
+    base,
+    [
+      { type: "composition.add", params: { composition } },
+      { type: "layer.add", params: { compositionId: composition.id, layers: [clip] } },
+    ],
+    { actor: "user" },
+  );
+  if (!made.ok) throw new Error(made.error.message);
+  const { doc } = made;
+  const comp = doc.compositions?.[composition.id] as typeof composition;
+  const footage = new Footage(
+    { media: async () => new Blob() } as unknown as ConstructorParameters<typeof Footage>[0],
+    { limits: { maxSize: 4096 }, three: { initTexture() {} } } as unknown as ConstructorParameters<
+      typeof Footage
+    >[1],
+  );
+  expect(await footage.prepare(doc, comp.id)).toEqual([]);
+  const filmed: Pose[] = [];
+  const seen: Pose[] = [];
+  for (let n = 0; n < count; n++) {
+    const now = frameAt(doc, comp, n / 30);
+    const content = now.layers[0]?.content;
+    if (content?.type !== "video") throw new Error("no footage");
+    await footage.ready(doc, now);
+    const [part] = footage.parts(doc, content, { width: W, height: H } as never, [1, 1]);
+    if (!part) throw new Error("no picture");
+    const decoders = (footage as unknown as { decoders: { picture: { context: FakeContext } }[] })
+      .decoders;
+    const { shown, moved } = (decoders[0] as (typeof decoders)[number]).picture.context;
+    const [a, b, c, d, e, f] = moved as [number, number, number, number, number, number];
+    const p = poses[shown] as Pose;
+    filmed.push(p);
+    seen.push({
+      x: a * p.x + c * p.y + e,
+      y: b * p.x + d * p.y + f,
+      angle: p.angle + Math.atan2(b, a),
+      size: p.size * Math.hypot(a, b),
+    });
+  }
+  return { before: jerk(filmed), after: jerk(seen) };
+}
+
+it("a point followed on stabilised footage is told where it is seen", async () => {
+  const poses = shot(32, 6);
+  file.times = poses.slice(0, 8).map((_, i) => 0.01 + i / 30);
+  file.picture = (i) => frame(poses[i] as Pose, i);
+  const sums = shot(8, 9).map((p) => p.x);
+  const still = sums.map(() => 0);
+  const steady = steadyOf(
+    { strength: 1, smoothness: 1, zoom: 1.3, path: "f_moved00001" },
+    packCameraPath({
+      ...{ from: 0.01, step: 1 / 30 },
+      ...{ x: sums, y: sums, angle: still, scale: still },
+    }),
+    W,
+    H,
+  );
+  /** Where a place in the file's picture i is seen, and back. */
+  const seen = (i: number, { x, y }: { x: number; y: number }) => {
+    const m = steady.at(0.01 + i / 30);
+    const [u, v] = apply(m, [x + 0.5 - W / 2, y + 0.5 - H / 2]);
+    return { x: u + W / 2 - 0.5, y: v + H / 2 - 0.5 };
+  };
+  const point = { x: 200, y: 140 };
+  for (const order of [
+    [1, 2, 3, 4, 5, 6],
+    [6, 5, 4, 3, 2, 1],
+  ]) {
+    // A film's moments: the picture that shows then began up to a frame before.
+    const times = order.map((i) => (i + 1) / 30);
+    const request = { file: new Blob(), times, radius: 14 };
+    const plain = await followPoint({ ...request, ...point });
+    const told = await followPoint({ ...request, ...seen(order[0] as number, point), steady });
+    if ("plain" in plain || "plain" in told) throw new Error("nothing to follow");
+    expect(told.tracked).toHaveLength(plain.tracked.length);
+    for (const [n, p] of plain.tracked.entries()) {
+      const at = seen(order[n] as number, p);
+      expect(told.tracked[n]?.x).toBeCloseTo(at.x, 3);
+      expect(told.tracked[n]?.y).toBeCloseTo(at.y, 3);
+    }
+  }
+}, 60_000);
+
+describe("the steps of a camera's path", () => {
+  const next = random(5);
+  /** Every frame has an entry of its own, and there are no more than about as many as frames. */
+  const apart = (begins: number[], most: number) => {
+    const { from, step, at } = evenSteps(begins);
+    expect(new Set(at).size).toBe(begins.length);
+    expect(at.at(-1)).toBeLessThan(begins.length * most);
+    expect(begins.filter((t, i) => Math.round((t - from) / step) !== at[i])).toEqual([]);
+  };
+
+  it("fit files that keep their rate, wander, drift or leave frames out", () => {
+    const even = Array.from({ length: 5000 }, (_, i) => 1.25 + i / 30);
+    apart(even, 1);
+    expect(evenSteps(even).step).toBeCloseTo(1 / 30, 9);
+    apart(
+      even.map((t) => t + next() * 2e-4),
+      1,
+    );
+    // Twentieths of a tick with a longer one now and then: 29.98 frames a second.
+    let t = 0;
+    apart(
+      even.map((_, i) => (t += (i % 75 ? 20 : 21) / 600)),
+      1,
+    );
+    // A dark scene at 24 between two at 30, and frames that are missing.
+    t = 0;
+    apart(
+      even.map((_, i) => (t += i > 2000 && i < 3000 ? 1 / 24 : 1 / 30)),
+      1.1,
+    );
+    apart(
+      even.map((t) => t + next() * 2e-4).filter((_, i) => i % 40),
+      1.05,
+    );
+  });
+
+  it("stay within what a project may hold", () => {
+    const { step, at } = evenSteps(Array.from({ length: 50000 }, (_, i) => i / 60));
+    expect(step).toBeGreaterThan(1 / 60);
+    expect(at.at(-1)).toBeLessThan(40000);
+    expect(evenSteps([3]).at).toEqual([0]);
+    expect(evenSteps([]).step).toBeGreaterThanOrEqual(0.001);
+  });
+});
+
+describe("a stabilised clip in a film", { timeout: 120_000 }, () => {
+  const next = random(11);
+  const even = Array.from({ length: 32 }, (_, i) => i / 30);
+  for (const [name, times] of [
+    ["at an even rate", even],
+    ["whose picture starts after its sound", even.map((t) => t + 0.01)],
+    ["whose times wander a little, as a phone writes them", even.map((t) => t + next() * 2e-4)],
+    [
+      "with frames left out",
+      even.map((t) => t + next() * 2e-4).filter((_, i) => i % 11 !== 7 && i !== 17),
+    ],
+  ] as const) {
+    it(`stands still, ${name}`, async () => {
+      const { before, after } = await stabilised([...times], shot(32, 6), 30);
+      console.log(name, "jitter before", before, "after", after);
+      expect(after.place).toBeLessThan(before.place / 5);
+      expect(after.turn).toBeLessThan(before.turn / 5);
+    });
+  }
 });

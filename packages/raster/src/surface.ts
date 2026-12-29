@@ -3,6 +3,8 @@
  * that shares every tile it did not touch. Undo is therefore keeping the old surface, and costs the
  * changed tiles only.
  */
+import { anyFine, copyTiles, sameTile } from "./shelf.ts";
+
 export const TILE = 256;
 const HALF = 4096;
 
@@ -148,7 +150,7 @@ export class Writer {
     this.from = from;
     this.channels = from.channels;
     this.fill = from.fill;
-    this.tiles = new Map(from.tiles);
+    this.tiles = copyTiles(from);
   }
 
   /** The surface as it is now. Its own tiles still change while the writer is in use. */
@@ -245,6 +247,54 @@ export function fromPixels(
   return { channels, fill, tiles };
 }
 
+// ── 16 bits ──────────────────────────────────────────────────────────────────
+/**
+ * The finer values some tiles were made from. A tool that writes on a tile makes a new one, which
+ * has none: painted places are 8 bits, everything untouched keeps its 16.
+ */
+const finer = new WeakMap<Tile, Uint16Array>();
+export const fineOf = (tile: Tile): Uint16Array | undefined => finer.get(tile);
+export const setFine = (tile: Tile, values: Uint16Array): void => void finer.set(tile, values);
+export const isFine = (s: Surface): boolean => s.channels === 4 && anyFine(s);
+
+/** RGBA from 0 to 65535, tightly packed. */
+export function fromPixels16(pixels: Uint16Array, rect: Rect): Surface {
+  const tiles = new Map<number, Tile>();
+  for (const [tx, ty] of tilesIn(rect)) {
+    const part = intersect(rect, tileRect(tx, ty));
+    const fine = new Uint16Array(TILE * TILE * 4);
+    const tile = newTile(4);
+    for (let row = part.y; row < part.y + part.height; row++) {
+      const from = ((row - rect.y) * rect.width + part.x - rect.x) * 4;
+      const to = ((row - ty * TILE) * TILE + part.x - tx * TILE) * 4;
+      fine.set(pixels.subarray(from, from + part.width * 4), to);
+    }
+    for (let i = 0; i < fine.length; i++) tile[i] = (fine[i] as number) / 257;
+    if (isPlain(tile, 4, 0)) continue;
+    finer.set(tile, fine);
+    tiles.set(tileKey(tx, ty), tile);
+  }
+  return { channels: 4, fill: 0, tiles };
+}
+
+/** RGBA from 0 to 1, as fine as it is known. */
+export function readFloat(s: Surface, rect: Rect): Float32Array {
+  const out = new Float32Array(rect.width * rect.height * 4);
+  for (const [tx, ty] of tilesIn(rect)) {
+    const tile = s.tiles.get(tileKey(tx, ty));
+    if (!tile) continue;
+    const from: ArrayLike<number> = finer.get(tile) ?? tile;
+    const by = from === tile ? 1 / 255 : 1 / 65535;
+    const part = intersect(rect, tileRect(tx, ty));
+    for (let row = part.y; row < part.y + part.height; row++) {
+      let i = ((row - ty * TILE) * TILE + part.x - tx * TILE) * 4;
+      let o = ((row - rect.y) * rect.width + part.x - rect.x) * 4;
+      for (let n = part.width * 4; n > 0; n--) out[o++] = (from[i++] as number) * by;
+    }
+  }
+  return out;
+}
+
 /** The rectangle around all tiles. */
 export function tileBounds(s: Surface): Rect {
   let out = NOWHERE;
@@ -289,8 +339,8 @@ export function contentBounds(s: Surface): Rect {
 export function changed(a: Surface, b: Surface): Rect[] {
   if (a === b) return [];
   const out: Rect[] = [];
-  for (const [key, tile] of a.tiles) {
-    if (b.tiles.get(key) !== tile) out.push(tileRect(...tileAt(key)));
+  for (const key of a.tiles.keys()) {
+    if (!sameTile(a, b, key)) out.push(tileRect(...tileAt(key)));
   }
   for (const key of b.tiles.keys()) if (!a.tiles.has(key)) out.push(tileRect(...tileAt(key)));
   return out;

@@ -107,11 +107,29 @@ function transformProps({ type, transform: f }: Layer): Prop[] {
 
 const percent = { min: 0, max: 1, scale: 100, unit: "%" } as const;
 
+/** The moment of the source, once it runs along a curve of its own. */
+const timeProps = (time: Animated<number> | undefined): Prop[] =>
+  time
+    ? [
+        prop("props.time", "Time", "number", time, {
+          group: "Source",
+          min: 0,
+          max: 360000,
+          unit: "s",
+          step: 0.1,
+        }),
+      ]
+    : [];
+
 function typeProps(layer: Layer): Prop[] {
   if (layer.type === "video" || layer.type === "audio") {
     const extra = { group: "Sound", min: 0, max: 8, scale: 100, unit: "%" };
-    return [prop("props.volume", "Volume", "number", layer.props.volume, extra)];
+    return [
+      ...timeProps(layer.props.time),
+      prop("props.volume", "Volume", "number", layer.props.volume, extra),
+    ];
   }
+  if (layer.type === "comp" || layer.type === "scene") return timeProps(layer.props.time);
   if (layer.type !== "shape" && layer.type !== "text") return [];
   const out: Prop[] = [];
   const add = (

@@ -20,6 +20,10 @@ One server with Docker runs everything: Postgres, API, worker, the public page a
 
 In the Windows app, enter `https://<your domain>` as the server, without `/studio`.
 
+If something else on the server holds port 80 or 443, set `HTTP_PORT` and `HTTPS_PORT` in `infrastructure/.env`. Certificates are only given out through the usual two, so whatever holds them must pass them on.
+
+`infrastructure/scripts/check-deployed.sh <app> <sites>` looks at a server as a browser would: the pages, Studio, the API, and a website that it publishes and reads. It leaves an account and a project behind, so use it on a server made for testing.
+
 ## Optional services
 
 Leave these empty and the app says "not configured" where they would be used.
@@ -51,6 +55,16 @@ docker compose run --rm --entrypoint sh backup /scripts/backup.sh
 git pull && docker compose up --build --detach
 ```
 Migrations run before the new API starts.
+
+**Make the backup first when updating to 0.5.0** (the first command above does it), and keep it: from this version on, deleted work is really erased. See the next section.
+
+## Deleted work
+
+A deleted project, library item or organisation can be brought back for 30 days ("Recently deleted"). Each one shows the day it goes. After that a daily job erases it for good; the files go too, unless a delivery, a published version, another project or the library still uses them. An organisation goes with all its files. Erased things stay in your backups until those are rotated.
+
+- `DELETED_KEEP_DAYS=30` sets the days for what is deleted from now on.
+- `DELETED_KEEP_DAYS=0` switches the erasing off: nothing goes by itself, and what is deleted meanwhile never gets a day. If you switch it on again, things whose day has passed go with the next run.
+- What was deleted before the update to 0.5.0 gets 30 days from the day of the update, whatever the setting says. With 0 it stays.
 
 ## Backups
 

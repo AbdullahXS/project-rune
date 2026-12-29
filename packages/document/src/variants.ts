@@ -28,6 +28,10 @@ export const isPartProperty = (p: ComponentProperty): p is PartProperty => p.kin
 /** Which kinds of element a property can control. */
 export function canBind(kind: PartProperty["kind"], node: RuneNode): boolean {
   if (kind === "switch") return true;
+  if (kind === "slot") {
+    // What draws something of its own holds no elements.
+    return node.type === "frame" && !node.props.table && !node.props.contents && !node.props.form;
+  }
   if (kind === "text") return ["text", "heading", "link", "button"].includes(node.type);
   return ["instance", "vector", "icon", "image"].includes(node.type);
 }
@@ -43,6 +47,36 @@ export function partsOf(doc: Doc, componentId: string): RuneNode[] {
   };
   const root = doc.components?.[componentId]?.rootId;
   if (root) visit(root);
+  return out;
+}
+
+export interface Slot {
+  /** The frame of the component whose contents an instance may replace. */
+  id: string;
+  /** Of the property. */
+  name: string;
+}
+
+/** The slots of one component, in the order of its properties. */
+export function slotsOf(doc: Doc, componentId: string): Slot[] {
+  const slots = (setOf(doc, componentId)?.properties ?? []).filter(
+    (p): p is PartProperty => p.kind === "slot",
+  );
+  if (slots.length === 0) return [];
+  const own = partsOf(doc, componentId).filter((n) => canBind("slot", n));
+  return slots.flatMap(({ name, parts }) =>
+    own.flatMap(({ id }) => (parts.includes(id) ? [{ id, name }] : [])),
+  );
+}
+
+/** What an instance puts into its slots, by slot. Of the others the component's own content shows. */
+export function slotContents(doc: Pick<Doc, "nodes">, node: RuneNode): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  if (node.type !== "instance") return out;
+  for (const id of node.children) {
+    const slot = doc.nodes[id]?.fills;
+    if (slot) out.set(slot, [...(out.get(slot) ?? []), id]);
+  }
   return out;
 }
 
@@ -67,7 +101,7 @@ export function matchParts(
   return matchTrees(old, next, new Map(a && b ? [[a.id, b.id]] : []), 1);
 }
 
-/** What a property writes into the overrides of a part. */
+/** What a property writes into the overrides of a part. Slots are filled with elements instead. */
 export function propertyOverride(
   kind: PartProperty["kind"],
   part: RuneNode,
@@ -76,10 +110,11 @@ export function propertyOverride(
   if (kind === "switch") return typeof value === "boolean" ? { hidden: !value } : null;
   if (typeof value !== "string") return null;
   if (kind === "text") return { text: value };
+  if (kind === "slot") return null;
   return part.type === "instance" ? { componentId: value } : { assetId: value };
 }
 
-/** The value a property has on an instance: its override, or what the component shows. */
+/** The value a property has on an instance: its override, or what the component shows. A slot has none. */
 export function propertyValue(
   doc: Doc,
   property: PartProperty,
@@ -87,7 +122,7 @@ export function propertyValue(
   overrides: Overrides | undefined,
 ): { value: string | boolean | null; changed: boolean; part: RuneNode } | null {
   const part = partsOf(doc, componentId).find((n) => property.parts.includes(n.id));
-  if (!part) return null;
+  if (!part || property.kind === "slot") return null;
   const own = overrides?.[part.id];
   const shown = applyOverride(part, own);
   if (property.kind === "switch") {

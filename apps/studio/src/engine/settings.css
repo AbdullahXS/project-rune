@@ -16,7 +16,7 @@
   color: var(--text-muted);
 }
 .settings {
-  max-height: min(68vh, 640px);
+  max-height: min(68dvh, 640px);
   padding-right: 4px;
   overflow: auto;
 }

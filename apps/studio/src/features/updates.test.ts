@@ -54,6 +54,19 @@ describe("updates", () => {
     expect(install).toHaveBeenCalledTimes(2);
   });
 
+  it("stays offered where only its page can be opened", async () => {
+    const install = vi.fn(async () => {});
+    const updates = createUpdates(() => ({
+      ...source(async () => "2.0.0", install),
+      byHand: true,
+    }));
+    await updates.look();
+    await updates.install();
+    expect(updates.store.getState()).toMatchObject({ step: "found", version: "2.0.0" });
+    await updates.install();
+    expect(install).toHaveBeenCalledTimes(2);
+  });
+
   it("does nothing where the app is not installed", async () => {
     const updates = createUpdates(() => undefined);
     await updates.look();

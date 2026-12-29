@@ -36,7 +36,12 @@ async def _can_edit(session: AsyncSession, ctx: OrgContext, project: Project) ->
 
 
 async def here(
-    session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID, tab_id: str, page_id: str
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    project_id: uuid.UUID,
+    tab_id: str,
+    page_id: str,
+    selected: list[str],
 ) -> list[dict[str, Any]]:
     """Says "I am here" and returns everyone else, one entry per person."""
     project, ctx = await access.authorize_project(session, user_id, project_id)
@@ -44,7 +49,7 @@ async def here(
         return []  # a personal project is nobody else's
     await presence_repo.purge(session, project.id, TTL)
     before = await presence_repo.find(session, project.id, user_id, tab_id)
-    changed = before is None or before.page_id != page_id
+    changed = before is None or before.page_id != page_id or before.selected != selected
     await presence_repo.upsert(
         session,
         org_id=ctx.org_id,
@@ -52,6 +57,7 @@ async def here(
         user_id=user_id,
         tab_id=tab_id,
         page_id=page_id,
+        selected=selected,
         can_edit=await _can_edit(session, ctx, project),
     )
     if changed:
@@ -62,7 +68,9 @@ async def here(
             row.user_id, {"user_id": row.user_id, "name": name or "Member", "pages": []}
         )
         if row.page_id and not any(p["page_id"] == row.page_id for p in person["pages"]):
-            person["pages"].append({"page_id": row.page_id, "can_edit": row.can_edit})
+            person["pages"].append(
+                {"page_id": row.page_id, "can_edit": row.can_edit, "selected": row.selected}
+            )
     return list(people.values())
 
 

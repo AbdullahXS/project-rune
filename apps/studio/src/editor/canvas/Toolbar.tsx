@@ -12,7 +12,7 @@ import {
   PanelLeftOpen,
   PenTool,
 } from "lucide-react";
-import { lazy, memo, Suspense, useEffect } from "react";
+import { lazy, memo, Suspense, useEffect, useState } from "react";
 import {
   Header,
   MenuSection,
@@ -31,6 +31,8 @@ import {
 import { Region } from "../../engine/Region.tsx";
 import { useEngineSettings } from "../../engine/settings.ts";
 import type { Tool } from "../../store/editor-store.ts";
+import { usePhone } from "../../touch/media.ts";
+import { writtenKeys } from "../../ui/keys.ts";
 import { MenuItem } from "../../ui/primitives.tsx";
 import { setNames, useNames } from "../../workspaces/arrangement.ts";
 import { workspaceOf } from "../../workspaces/registry.ts";
@@ -38,6 +40,7 @@ import { type ColumnItem, setupOf } from "../../workspaces/setup.ts";
 import { useWorkspaceView, workspaceView } from "../../workspaces/view-state.ts";
 import "../../workspaces/marks.css";
 import { placeArmedTool, placeArtwork, startDrawing } from "../insert.ts";
+import { keysNow, useOwnKeys } from "../own-keys.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { actionsFor, type Hue, type ToolAction } from "./tool-actions.ts";
 import { toolState, useToolState } from "./tool-state.ts";
@@ -51,9 +54,11 @@ const OWN = ["rectangle", "ellipse", "circle", "line", "polygon", "star"];
 const LIBRARY = SHAPES.filter((s) => !OWN.includes(s.id));
 
 function Tip({ label, shortcut }: { label: string; shortcut?: string | undefined }) {
+  useOwnKeys();
+  const keys = shortcut && writtenKeys(keysNow(shortcut));
   return (
     <Tooltip className="tooltip" placement="right" offset={8}>
-      {label} {shortcut ? <span className="tooltip-key">{shortcut}</span> : null}
+      {label} {keys ? <span className="tooltip-key">{keys}</span> : null}
     </Tooltip>
   );
 }
@@ -123,6 +128,7 @@ function ActionSlot({ action }: { action: ToolAction }) {
 
 /** What the workspace leaves out of the column, by family. */
 function AllTools({ slots, actions }: { slots: SlotInfo[]; actions: ToolAction[] }) {
+  useOwnKeys();
   const store = useEditorStore();
   return (
     <MenuTrigger>
@@ -130,7 +136,7 @@ function AllTools({ slots, actions }: { slots: SlotInfo[]; actions: ToolAction[]
         <Ellipsis size={20} strokeWidth={1.5} aria-hidden />
         <span className="tool-name">All tools</span>
       </RacButton>
-      <Popover className="tool-popover" placement="right top" offset={10}>
+      <Popover className="tool-popover" placement={useSide()} offset={10}>
         <RacMenu className="menu tool-menu all-tools" aria-label="All tools">
           {slots.map(({ family, tools }) => (
             <MenuSection key={family.id} className="hued" data-hue={family.hue}>
@@ -140,7 +146,7 @@ function AllTools({ slots, actions }: { slots: SlotInfo[]; actions: ToolAction[]
                   key={t.id}
                   id={t.id}
                   icon={t.icon}
-                  hint={t.key}
+                  hint={keysNow(t.key)}
                   onAction={() => store.getState().setTool(t.id)}
                 >
                   {t.label}
@@ -173,8 +179,14 @@ interface SlotInfo {
   tools: ToolInfo[];
 }
 
+/** The tools lie below the canvas on a phone, beside it elsewhere. */
+const useSide = () => (usePhone() ? "top" : "right top");
+
 function Slot({ family, tools }: SlotInfo) {
+  useOwnKeys();
   const store = useEditorStore();
+  const side = useSide();
+  const [open, setOpen] = useState(false);
   const tool = useEditor((s) => s.tool);
   const locked = useEditor((s) => s.toolLocked);
   const shapeId = useEditor((s) => s.shapeId);
@@ -196,6 +208,12 @@ function Slot({ family, tools }: SlotInfo) {
       onDoubleClick={(e) => {
         const on = (e.target as Element).closest("[data-tool-id]");
         if (on) store.getState().setTool(id, id !== "select");
+      }}
+      // The corner is small for a finger: the whole tool opens its family when it is held.
+      onContextMenu={(e) => {
+        if (!more || (e.nativeEvent as PointerEvent).pointerType !== "touch") return;
+        e.preventDefault();
+        setOpen(true);
       }}
     >
       <SharedElement name="tool" className="tool-marker" isVisible={active} />
@@ -228,7 +246,7 @@ function Slot({ family, tools }: SlotInfo) {
         </TooltipTrigger>
       </ToggleButtonGroup>
       {more ? (
-        <MenuTrigger>
+        <MenuTrigger isOpen={open} onOpenChange={setOpen}>
           <RacButton
             className="tool-caret"
             aria-label={
@@ -240,7 +258,7 @@ function Slot({ family, tools }: SlotInfo) {
               <path d="M7 1v5a1 1 0 0 1-1 1H1z" />
             </svg>
           </RacButton>
-          <Popover className="tool-popover" placement="right top" offset={10}>
+          <Popover className="tool-popover" placement={side} offset={10}>
             <RacMenu className="menu tool-menu" aria-label={family.label}>
               {family.id === "draw" ? (
                 <MenuItem id="pen" icon={PenTool} hint="P" onAction={() => startDrawing(store)}>
@@ -252,7 +270,7 @@ function Slot({ family, tools }: SlotInfo) {
                   key={t.id}
                   id={t.id}
                   icon={t.icon}
-                  hint={t.key}
+                  hint={keysNow(t.key)}
                   onAction={() => store.getState().setTool(t.id)}
                 >
                   {t.label}
@@ -325,7 +343,8 @@ export const Toolbar = memo(function Toolbar() {
   const designing = !useEngineSettings().off.includes("generate");
   const library = useWorkspaceView((v) => v.dialog === "library");
   const closeLibrary = () => workspaceView.setState({ dialog: null });
-  const names = useNames();
+  const phone = usePhone();
+  const names = useNames() && !phone;
 
   // The slot keeps what was used last, however it was chosen.
   useEffect(() => {
@@ -371,7 +390,12 @@ export const Toolbar = memo(function Toolbar() {
         }
       }}
     >
-      <div className="toolbar" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+      <div
+        className="toolbar"
+        role="toolbar"
+        aria-label="Tools"
+        aria-orientation={phone ? "horizontal" : "vertical"}
+      >
         <SharedElementTransition>
           {groups.map((group) => (
             <div key={group.join()} className="tool-set">
@@ -392,11 +416,13 @@ export const Toolbar = memo(function Toolbar() {
             icon={Command}
             onPress={() => toolState.setState({ commands: true })}
           />
-          <Action
-            label={names ? "Hide names" : "Show names"}
-            icon={names ? PanelLeftClose : PanelLeftOpen}
-            onPress={() => setNames(!names)}
-          />
+          {phone ? null : (
+            <Action
+              label={names ? "Hide names" : "Show names"}
+              icon={names ? PanelLeftClose : PanelLeftOpen}
+              onPress={() => setNames(!names)}
+            />
+          )}
         </div>
       </div>
       {library ? (

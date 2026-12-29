@@ -9,6 +9,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
 import { compress, readPackage, writePackage } from "./setup-format.mjs";
+import { sign, signs } from "./sign.mjs";
 
 const [older, newer, folder] = process.argv.slice(2);
 if (!folder) throw new Error("make-update.mjs <older setup.exe> <newer setup.exe> <folder>");
@@ -36,7 +37,9 @@ await writePackage(file, {
   version: next.version,
   packed: await compress(changed),
   update: { base: base.version, kept },
+  toSign: signs,
 });
+sign(file);
 const mb = (bytes) => (bytes / 1e6).toFixed(1);
 console.log(
   `${file}\n${changed.length} files changed, ${kept.length} kept, ${mb(statSync(file).size)} MB instead of ${mb(statSync(newer).size)} MB`,

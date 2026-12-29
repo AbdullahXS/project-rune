@@ -1,0 +1,73 @@
+/* Exports: progress in the toolbar, the list behind it. */
+.ex-button {
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ex-button > svg {
+  flex: none;
+  color: var(--accent);
+}
+.ex-button[data-failed] > svg {
+  color: var(--danger);
+}
+.ex-ring {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2.5;
+}
+.ex-ring circle:first-child {
+  stroke: var(--border-strong);
+}
+.ex-ring circle:last-child {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+.ex-pop {
+  width: min(340px, calc(100vw - 16px));
+}
+.ex-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  max-height: 60dvh;
+  overflow: auto;
+}
+.ex-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.ex-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.ex-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-name small {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ex-name .field-error {
+  margin: 0;
+}
+.ex-float {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 30;
+  background: var(--pop);
+  backdrop-filter: var(--pop-blur);
+  border-radius: var(--pop-radius);
+  box-shadow: var(--shadow);
+}

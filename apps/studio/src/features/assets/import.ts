@@ -6,6 +6,7 @@ import {
   type MediaAsset,
 } from "@rune/document";
 import { getPlatform } from "../../platform/index.ts";
+import { pack, WORKERS_DRAW } from "../../platform/web-canvas.ts";
 import { isWideFile } from "../../raw/wide.ts";
 import { widthsOf } from "../../stock/font/widths.ts";
 import type { EncodeJob } from "./encode.worker.ts";
@@ -63,15 +64,13 @@ function encodeAside(job: EncodeJob): Promise<Blob | null> {
 }
 
 function encodeHere({ bitmap, width, height, type, colorSpace }: EncodeJob): Promise<Blob | null> {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext("2d", { colorSpace });
   if (!ctx) throw new Error("No 2d context");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
-  return new Promise((done) => canvas.toBlob(done, type, 0.9));
+  return pack(canvas, type, 0.9, colorSpace);
 }
 
 async function encode(
@@ -83,8 +82,7 @@ async function encode(
 ) {
   // JPEG stays JPEG; everything else becomes WebP, which keeps transparency.
   const type = mime === "image/jpeg" ? "image/jpeg" : "image/webp";
-  const aside = typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined";
-  const blob = await (aside ? encodeAside : encodeHere)({
+  const blob = await (WORKERS_DRAW ? encodeAside : encodeHere)({
     bitmap,
     width,
     height,
@@ -146,6 +144,8 @@ export async function importImage(
   }
   bitmap.close();
   const info = await getPlatform().blobs.put(bytes, mime);
+  // Asked of what is stored: a browser that cannot write Display P3 has made sRGB of it.
+  const wide = await isWideFile(new Blob([bytes]));
   return {
     ok: true,
     asset: {
@@ -153,6 +153,7 @@ export async function importImage(
       kind: "image",
       name: assetName(file.name),
       origin: "upload",
+      ...(wide && { wide: true as const }),
       storage: {
         key: `local/${info.sha256}`,
         mime,

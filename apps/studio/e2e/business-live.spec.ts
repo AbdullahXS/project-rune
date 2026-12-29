@@ -180,7 +180,7 @@ test("people see each other, comments arrive at once, and old links lead on", as
   await page.goto(`${org}/deliveries/${await prepare("Poster files v3", second.id)}`);
   await page.getByRole("button", { name: "Send…" }).click();
   const sending = page.getByRole("dialog");
-  await sending.getByLabel("Why send it without approval?").fill("test");
+  await sending.getByLabel("Why send it anyway?").fill("test");
   const oldLinks = sending.getByRole("checkbox", { name: "Old links open this version" });
   await expect(oldLinks).toBeChecked();
   await oldLinks.press("Space");

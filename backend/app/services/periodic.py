@@ -9,18 +9,27 @@ from app.core.logging import get_logger
 from app.models import Job, Procedure, Review
 from app.repositories import orgs as org_repo
 from app.repositories import platform as platform_repo
+from app.repositories import play as play_repo
 from app.repositories import production as production_repo
 from app.repositories import rate as rate_repo
 from app.repositories import review as review_repo
 from app.services import (
+    bin_service,
     blob_gc,
+    client_view,
+    delivery_licences,
+    film_service,
     job_states,
     procedure_service,
     recurrence,
+    security_events,
+    takeout_service,
+    upload_service,
     visitor_service,
 )
 from app.services.access import ROLE_RANK, OrgContext
 from app.services.activity_service import notify
+from app.storage import create_storage
 
 DUE_SOON = timedelta(days=2)
 
@@ -125,7 +134,15 @@ async def tick(
     async with factory() as session, session.begin():
         session.info["settings"] = settings
         await _remind(session, now)
+        await delivery_licences.remind(session, now)
         await blob_gc.schedule(settings, session, now)
+        await bin_service.schedule(settings, session, now)
+        await takeout_service.purge(session, create_storage(settings), now)
         await platform_repo.purge(session, now, now - timedelta(hours=24), now - timedelta(days=30))
         await rate_repo.purge(session, int(now.timestamp()) - 3600)
         await visitor_service.purge(session, now)
+        await security_events.purge(settings, session, now)
+        await upload_service.purge(session, now)
+        await film_service.purge(session, now)
+        await client_view.purge(session, now)
+        await play_repo.purge(session, now)

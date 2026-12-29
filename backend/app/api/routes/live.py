@@ -67,7 +67,7 @@ async def stream_events(request: Request, user: CurrentUser) -> StreamingRespons
 async def presence_here(
     project_id: uuid.UUID, body: HereIn, user: CurrentUser, session: SessionDep
 ) -> PeopleOut:
-    people = await presence_service.here(session, user.id, project_id, body.tab_id, body.page_id)
+    people = await presence_service.here(session, user.id, project_id, body.tab_id, body.page_id, body.selected)
     return PeopleOut.model_validate({"people": people})
 
 

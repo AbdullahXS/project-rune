@@ -1,59 +1,68 @@
-/** Comments of earlier rounds, sorted by whether the part they are on has changed since. */
+/** Comments of earlier rounds, what changed about their parts since, and what else changed. */
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { api } from "../../api/client.ts";
 import type { Org } from "../../api/endpoints.ts";
-import type { EarlierComment } from "../../api/production.ts";
+import { errorMessage } from "../../api/messages.ts";
+import type { ReviewDetail } from "../../api/production.ts";
+import { Earlier } from "../../share/viewer/Earlier.tsx";
+import { openDocument } from "../../share/viewer/page-html.ts";
+import { CannotShow, useDesign } from "../../share/viewer/use-design.ts";
 import { keys, production, unwrap } from "../query.ts";
 import { Load, Section } from "../ui.tsx";
 
-const GROUPS = [
-  { title: "Changed since", states: ["changed", "removed"] },
-  { title: "Unchanged", states: ["unchanged"] },
-  { title: "Not on a part", states: ["unplaced"] },
-] as const;
+/** The files of a project, by hash. */
+export const projectFile = (projectId: string) => async (sha256: string) => {
+  const r = await api.projects.getAsset(projectId, sha256);
+  return r.ok ? r.data : null;
+};
 
-export function EarlierComments({ org, reviewId }: { org: Org; reviewId: string }) {
+export function EarlierComments({ org, review }: { org: Org; review: ReviewDetail }) {
   const query = useQuery({
-    queryKey: keys.of(org.id, "review", reviewId, "earlier"),
-    queryFn: () => unwrap(production.reviews.earlierComments(org.id, reviewId)),
+    queryKey: keys.of(org.id, "review", review.id, "earlier"),
+    queryFn: () => unwrap(production.reviews.earlierComments(org.id, review.id)),
   });
+  const document = useQuery({
+    queryKey: keys.of(org.id, "review", review.id, "document"),
+    queryFn: () => unwrap(production.reviews.document(org.id, review.id)),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const source = useMemo(
+    () => ({
+      open: async (id: string) => {
+        const r = await production.reviews.document(org.id, id);
+        if (!r.ok) throw new CannotShow(errorMessage(r.error));
+        return openDocument(r.data.document, projectFile(review.project_id));
+      },
+    }),
+    [org.id, review.project_id],
+  );
+  const raw = document.data?.document;
+  const open = useMemo(
+    () => (raw ? () => openDocument(raw, projectFile(review.project_id)) : null),
+    [raw, review.project_id],
+  );
+  const { design } = useDesign(open);
   return (
     <Load query={query}>
-      {(comments) =>
-        comments.length === 0 ? null : (
-          <Section title="Earlier comments">
-            {GROUPS.map(({ title, states }) => {
-              const some = comments.filter((c) => (states as readonly string[]).includes(c.state));
-              return some.length ? <Group key={title} title={title} comments={some} /> : null;
-            })}
+      {({ since, entries, others, total }) =>
+        since === null ? null : (
+          <Section title={entries.length ? "Earlier comments" : `Since round ${since}`}>
+            <Earlier
+              entries={entries}
+              others={others}
+              total={total}
+              now={design ? { round: review.round, design } : null}
+              source={source}
+              detailsOf={(c) =>
+                [` · ${c.author_name}`, c.resolved && " · resolved", c.internal && " · internal"]
+                  .filter(Boolean)
+                  .join("")
+              }
+            />
           </Section>
         )
       }
     </Load>
-  );
-}
-
-function Group({ title, comments }: { title: string; comments: EarlierComment[] }) {
-  return (
-    <section aria-label={title}>
-      <h3>
-        {title} ({comments.length})
-      </h3>
-      <ul className="bz-grants">
-        {comments.map((c) => (
-          <li key={c.id}>
-            <span>
-              {c.body}
-              <small>
-                {c.author_name} · round {c.round}
-                {c.part ? ` · ${c.part}` : ""}
-                {c.state === "removed" ? " · removed" : ""}
-                {c.resolved ? " · resolved" : ""}
-                {c.internal ? " · internal" : ""}
-              </small>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

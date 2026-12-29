@@ -7,6 +7,7 @@ import {
 import { useSession } from "../context.tsx";
 import { setOp } from "../edits.ts";
 import { CaptionsSection } from "../film/CaptionsSection.tsx";
+import { SpeedSection } from "../film/SpeedSection.tsx";
 import { FluidSection } from "../simulation/FluidSection.tsx";
 import { ParticlesSection } from "../simulation/ParticlesSection.tsx";
 import { NumberField, type useEdit } from "../ValueFields.tsx";
@@ -107,41 +108,33 @@ export function TypeSection({
       (c) => !compositionReaches(doc, c.id, comp.id),
     );
     return (
-      <Section label="Source" title="Source">
-        <Select
-          label="Composition"
-          value={layer.props.compId}
-          options={others.map((c) => [c.id, c.name] as const)}
-          onChange={(id) => set("props.compId", id, "Replace source")}
-          disabled={layer.locked}
-        />
-        <Line label="Offset">
-          <NumberField
-            label="Time offset"
-            value={layer.props.offset}
-            min={-3600}
-            max={36000}
-            unit="s"
-            step={0.1}
-            onValue={(v, edit) =>
-              edit.apply([setOp(comp, layer.id, "props.offset", v)], `${layer.id}:offset`)
-            }
+      <>
+        <Section label="Source" title="Source">
+          <Select
+            label="Composition"
+            value={layer.props.compId}
+            options={others.map((c) => [c.id, c.name] as const)}
+            onChange={(id) => set("props.compId", id, "Replace source")}
+            disabled={layer.locked}
           />
-        </Line>
-        <Line label="Speed">
-          <NumberField
-            label="Speed"
-            value={layer.props.speed}
-            min={0.01}
-            max={100}
-            scale={100}
-            unit="%"
-            onValue={(v, edit) =>
-              edit.apply([setOp(comp, layer.id, "props.speed", v)], `${layer.id}:speed`)
-            }
-          />
-        </Line>
-      </Section>
+          {layer.props.time ? null : (
+            <Line label="Offset">
+              <NumberField
+                label="Time offset"
+                value={layer.props.offset}
+                min={-3600}
+                max={36000}
+                unit="s"
+                step={0.1}
+                onValue={(v, edit) =>
+                  edit.apply([setOp(comp, layer.id, "props.offset", v)], `${layer.id}:offset`)
+                }
+              />
+            </Line>
+          )}
+        </Section>
+        <SpeedSection doc={doc} layer={layer} />
+      </>
     );
   }
   return null;

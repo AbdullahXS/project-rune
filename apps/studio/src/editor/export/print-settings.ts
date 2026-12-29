@@ -18,6 +18,8 @@ export interface PrintSettings {
   colour: "rgb" | "cmyk";
   inkLimit: number;
   overprint: boolean;
+  /** Spot colours and cutting lines as inks of their own. Missing in settings saved earlier: yes. */
+  spots?: boolean | undefined;
 }
 
 export const DEFAULT_PRINT: PrintSettings = {
@@ -34,4 +36,5 @@ export const DEFAULT_PRINT: PrintSettings = {
   colour: "rgb",
   inkLimit: 300,
   overprint: true,
+  spots: true,
 };

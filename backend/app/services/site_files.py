@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.errors import AppError
-from app.services import site_forms
+from app.services import media, picture_notes, site_forms
 
 _RUNTIME = json.loads(
     (Path(__file__).resolve().parents[1] / "contracts" / "publish-runtime.json").read_text("utf-8")
@@ -29,6 +29,9 @@ INTERACTIONS_END: str = _RUNTIME["interactions"][1]
 # \Z, because `$` would allow a line break after the name.
 PAGE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.html\Z")
 _ASSET = re.compile(r"^(?:assets|fonts)/[a-z0-9]+(?:-[a-z0-9]+)*\.([a-z0-9]{2,5})\Z")
+# One for every language whose pages are set otherwise.
+_STYLES = re.compile(r"^styles(?:-[a-z0-9]+)*\.css\Z")
+_LANGUAGE = re.compile(r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*\Z")
 # Left out without complaint: the server writes its own, or has no use for them.
 _IGNORED = {"sitemap.xml", "robots.txt"}
 MAX_PATH = 100
@@ -139,9 +142,9 @@ def check_css(path: str, text: str) -> None:
             raise _refused(path, "a stylesheet must only load the site's own files")
 
 
-def _check_actions(path: str, raw: str) -> None:
+def _check_actions(path: str, raw: str, delayed: bool = False) -> None:
     try:
-        rules = json.loads(raw)
+        rules = json.loads(raw)["rules"] if delayed else json.loads(raw)
         for rule in rules:
             for action in rule["actions"]:
                 if action["do"] == "go" and not _link_allowed(str(action["href"])):
@@ -196,8 +199,8 @@ class _Rewriter(HTMLParser):
                     raise _refused(self.path, f"the address in {name} is not allowed")
             if name in _CSS_ATTRIBUTES:
                 check_css(self.path, value)
-            if name == "data-ix":
-                _check_actions(self.path, value)
+            if name in ("data-ix", "data-hover", "data-delay"):
+                _check_actions(self.path, value, delayed=name == "data-delay")
             kept.setdefault(name, value)  # a browser keeps the first of two
         if "data-form" in kept:
             if tag != "div":
@@ -205,9 +208,17 @@ class _Rewriter(HTMLParser):
             self._form(kept, closed)
             return
         if tag == "link":
-            if kept.get("rel") != "stylesheet" or kept.get("href") != "styles.css":
+            rel, href = kept.get("rel"), kept.get("href", "")
+            if rel == "stylesheet" and _STYLES.match(href):
+                kept = {"rel": rel, "href": href}
+            elif (
+                rel == "alternate"
+                and PAGE.match(href)
+                and _LANGUAGE.match(kept.get("hreflang", ""))
+            ):
+                kept = {"rel": rel, "hreflang": kept["hreflang"], "href": href}
+            else:
                 return  # canonical links and requests to other hosts are left out
-            kept = {"rel": "stylesheet", "href": "styles.css"}
         elif tag == "meta":
             named = kept.get("name") in ("viewport", "description")
             if not (named or "charset" in kept or kept.get("property", "").startswith("og:")):
@@ -286,6 +297,19 @@ def clean_interactions(path: str, text: str) -> str:
     return f"{INTERACTIONS_START}{safe}{INTERACTIONS_END}"
 
 
+# Written by `_Rewriter`, so the attributes stand in this order.
+_ELSEWHERE = re.compile(
+    rb'(<meta property="og:image" content="|<link rel="alternate" hreflang="[A-Za-z0-9-]+" href=")'
+    rb'(?=[a-z0-9/.-]+">)'
+)
+
+
+def with_address(page: bytes, address: str) -> bytes:
+    """What is read apart from the page needs its whole address: the picture beside a shared link,
+    and the same page in other languages."""
+    return _ELSEWHERE.sub(lambda found: found[1] + address.encode(), page)
+
+
 @dataclass(frozen=True)
 class SiteFile:
     path: str
@@ -293,16 +317,28 @@ class SiteFile:
     data: bytes
 
 
+def _without_notes(path: str, mime: str, data: bytes) -> bytes:
+    """Where a photo was taken is nobody's business, also when an older Studio sends it. A file
+    whose notes cannot be found for certain is drawn anew."""
+    clean = picture_notes.strip(data)
+    if clean is not None:
+        return clean
+    try:
+        return media.process(data).data
+    except AppError as exc:
+        raise _refused(path, "the picture is damaged") from exc
+
+
 def _clean(path: str, data: bytes, forms: Forms) -> SiteFile | None:
     extension = path.rsplit(".", 1)[-1]
-    if PAGE.match(path) or path in ("styles.css", "motion.js", "interactions.js"):
+    if PAGE.match(path) or _STYLES.match(path) or path in ("motion.js", "interactions.js"):
         if path == "motion.js":
             return SiteFile(path, TYPES["js"], MOTION.encode())
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise _refused(path, "not UTF-8 text") from exc
-        if path == "styles.css":
+        if extension == "css":
             check_css(path, text)
         elif path == "interactions.js":
             text = clean_interactions(path, text)
@@ -316,7 +352,10 @@ def _clean(path: str, data: bytes, forms: Forms) -> SiteFile | None:
         raise _refused(path[:MAX_PATH], "this file is not part of a website")
     if not _MAGIC[found[1]](data):
         raise _refused(path, "the file is not what its name says")
-    return SiteFile(path, TYPES[found[1]], data)
+    mime = TYPES[found[1]]
+    if mime.startswith("image/"):
+        data = _without_notes(path, mime, data)
+    return SiteFile(path, mime, data)
 
 
 @dataclass(frozen=True)

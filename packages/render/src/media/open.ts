@@ -12,6 +12,7 @@ import {
   WAVE,
   WEBM,
 } from "mediabunny";
+import { decodeStretches } from "./stretches.ts";
 
 /**
  * Only self-contained files: playlist formats could name other files or addresses, and nothing
@@ -20,6 +21,7 @@ import {
 const FORMATS = [MP4, QTFF, MATROSKA, WEBM, MP3, WAVE, OGG, FLAC, ADTS];
 
 export function openInput(file: Blob): Input {
+  decodeStretches();
   return new Input({ source: new BlobSource(file), formats: FORMATS });
 }
 

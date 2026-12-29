@@ -10,7 +10,7 @@ from starlette.formparsers import MultiPartException
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.services.media import INLINE_MIMES
-from app.storage.base import content_disposition
+from app.storage.base import Storage, content_disposition
 
 MULTIPART_OVERHEAD = 64 * 1024
 
@@ -82,11 +82,70 @@ def file_response(data: bytes, mime: str, filename: str, *, attachment: bool = F
     )
 
 
-def stream_attachment(chunks: AsyncIterator[bytes], mime: str, filename: str) -> Response:
+def wanted_range(header: str | None, size: int) -> tuple[int, int] | None:
+    """(first, last) byte of a single range; None: the whole file. Players ask for these when
+    somebody jumps to a place in a film."""
+    if not header or not header.startswith("bytes=") or "," in header or size == 0:
+        return None
+    first, dash, last = header[6:].strip().partition("-")
+    if not dash or not (first or last) or not (first + last).isdigit():
+        return None
+    if not first:
+        return max(size - int(last), 0), size - 1
+    start, end = int(first), min(int(last), size - 1) if last else size - 1
+    if start >= size or end < start:
+        raise AppError(
+            416,
+            "bad_range",
+            "That part is not in the file",
+            headers={"Content-Range": f"bytes */{size}"},
+        )
+    return start, end
+
+
+def ranged_response(
+    storage: Storage,
+    key: str,
+    size: int,
+    mime: str,
+    filename: str,
+    header: str | None,
+    *,
+    most: int | None = None,
+    inline: bool = False,
+) -> Response:
+    """A film or sound that is played from here: the whole file or the part asked for.
+    `most`: a part is never longer than this; the player asks for the next one."""
+    part = wanted_range(header, size)
+    if part and most:
+        part = part[0], min(part[1], part[0] + most - 1)
+    start, end = part or (0, size - 1)
+    headers = {
+        "Content-Disposition": content_disposition(filename, not inline),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cache-Control": "private, max-age=3600",
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(end - start + 1),
+    }
+    if part:
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    return StreamingResponse(
+        storage.stream(key, start, end),
+        status_code=206 if part else 200,
+        media_type=mime,
+        headers=headers,
+    )
+
+
+def stream_attachment(
+    chunks: AsyncIterator[bytes], mime: str, filename: str, size: int | None = None
+) -> Response:
     return StreamingResponse(
         chunks,
         media_type=mime,
         headers={
+            **({"Content-Length": str(size)} if size is not None else {}),
             "Content-Disposition": content_disposition(filename, True),
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; sandbox",

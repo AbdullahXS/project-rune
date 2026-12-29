@@ -41,7 +41,11 @@ export const StageBar = memo(function StageBar({
       {scale ? (
         <Menu
           trigger={
-            <RacButton className="btn btn-ghost comp-zoom-value" aria-label="Zoom">
+            // Begins with what is seen, so that it can be called by it.
+            <RacButton
+              className="btn btn-ghost comp-zoom-value"
+              aria-label={`${Math.round(scale * 100)}%, zoom`}
+            >
               {Math.round(scale * 100)}%
             </RacButton>
           }
@@ -80,7 +84,7 @@ export const StageBar = memo(function StageBar({
       />
       <Menu
         trigger={
-          <RacButton className="btn btn-ghost" aria-label="Preview quality">
+          <RacButton className="btn btn-ghost" aria-label={`${QUALITY[quality]}, preview quality`}>
             {QUALITY[quality]}
           </RacButton>
         }

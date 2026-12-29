@@ -2,7 +2,14 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type Browser, chromium, type Page } from "@playwright/test";
-import { commit, type Operation, type RuneDocument, sequentialIds } from "@rune/document";
+import {
+  commit,
+  createDocument,
+  type Operation,
+  type RuneDocument,
+  sequentialIds,
+} from "@rune/document";
+import { ICONS, iconAsset } from "@rune/graphics";
 import { createFromTemplate } from "@rune/patterns";
 import { build } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -170,7 +177,7 @@ describe.skipIf(browser === null)("exported site in Chromium", { timeout: 90_000
   const url = (name: string) => pathToFileURL(join(dir, name)).href;
 
   beforeAll(() => write(dir, exportSite(doc, { assets, googleFonts: false }).files));
-  afterAll(() => browser?.close());
+  afterAll(() => browser?.close(), 60_000);
 
   it.each(WIDTHS)("works from file:// at %ipx", async (width) => {
     const context = await (browser as Browser).newContext({ viewport: { width, height: 800 } });
@@ -195,6 +202,82 @@ describe.skipIf(browser === null)("exported site in Chromium", { timeout: 90_000
       expect(await invisible(page), JSON.stringify(options)).toEqual([]);
       await context.close();
     }
+  });
+
+  it("a button that is a link looks like the same button without one", async () => {
+    const start = createDocument({ name: "Buttons", ids: sequentialIds() });
+    const icon = iconAsset(ICONS[0]?.name as string);
+    const look = { backgroundColor: "#0a6d5a", color: "#ffffff", borderRadius: 8 };
+    // One after the other in each row: a button, and the same one with an address.
+    const kinds: [name: string, props: object, style: object][] = [
+      ["fixed", { label: "Order" }, { width: 220, height: 72 }],
+      ["wraps", { label: "Order bread for tomorrow" }, { width: 120, height: 96 }],
+      ["block", { label: "Order" }, { display: "block", width: 220, height: 72 }],
+      [
+        "icon",
+        { label: "Order", icon: { assetId: icon?.id, side: "end" } },
+        { width: 220, height: 72 },
+      ],
+      [
+        "plain",
+        { label: "Order" },
+        { paddingTop: 12, paddingRight: 24, paddingBottom: 12, paddingLeft: 24 },
+      ],
+      ["left", { label: "Order" }, { width: 220, height: 72, textAlign: "left" }],
+    ];
+    const made = commit(
+      start,
+      [
+        { type: "asset.add", params: { asset: icon } },
+        {
+          type: "node.insert",
+          params: {
+            parentId: start.pages[start.pageOrder[0] as string]?.rootId,
+            node: {
+              type: "section",
+              children: kinds.map(([, props, base]) => ({
+                type: "frame",
+                style: { base: { display: "flex", gap: 24, paddingTop: 16, paddingLeft: 16 } },
+                children: [{}, { href: "https://bread.example" }].map((link) => ({
+                  type: "button",
+                  props: { ...props, ...link },
+                  style: { base: { ...look, ...base } },
+                })),
+              })),
+            },
+          },
+        },
+      ] as Operation[],
+      { actor: "user" },
+    );
+    if (!made.ok) throw new Error(made.error.message);
+    const { files } = exportSite(made.doc, { googleFonts: false });
+    const css = files.get("styles.css") as string;
+    const page = await (browser as Browser).newPage({ viewport: { width: 540, height: 620 } });
+    const show = (styles: string) =>
+      page.setContent(
+        (files.get("index.html") as string).replace(
+          '<link rel="stylesheet" href="styles.css">',
+          // The border a browser draws around a <button> only.
+          `<style>button{border:0;padding:0}${styles}</style>`,
+        ),
+      );
+    // For the record: how it was before.
+    await show(css.replaceAll("display:inline-block;align-content:center;text-align:center;", ""));
+    await page.screenshot({ path: join(out, "linked-buttons-before.png") });
+    await show(css);
+    await page.screenshot({ path: join(out, "linked-buttons-after.png") });
+    const labels = (await page.evaluate(`[...document.querySelectorAll("section>div")].map((row) =>
+      [...row.children].map((el) => {
+        const box = el.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const label = range.getBoundingClientRect();
+        return [label.x - box.x, label.y - box.y, box.width, box.height].map(Math.round);
+      }))`)) as [number[], number[]][];
+    expect(labels).toHaveLength(kinds.length);
+    for (const [i, [button, link]] of labels.entries()) expect(link, kinds[i]?.[0]).toEqual(button);
+    await page.close();
   });
 
   it("scrolls to in-page and cross-page anchors", async () => {

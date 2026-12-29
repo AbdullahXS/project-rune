@@ -9,7 +9,7 @@
  * Footage and sound above the server's upload limit (or refused by it) stay on this device: the
  * project syncs without them, and the ledger remembers which they are.
  */
-import { type AssetFile, assetFiles, type RuneDocument } from "@rune/document";
+import { type Asset, type AssetFile, assetFiles, type RuneDocument } from "@rune/document";
 import type { Api } from "../api/client.ts";
 import type { ApiError } from "../api/errors.ts";
 import { sha256Hex } from "../platform/hash.ts";
@@ -150,6 +150,19 @@ export function createAssetSync(api: Api, platform: PlatformAdapter, ledger: Ass
         storage: moved(asset.storage),
         ...(layers && { layers: { ...layers, original: moved(layers.original) } }),
       } as StoredAsset;
+    }
+    for (const asset of Object.values(assets)) {
+      const proof = asset.credit?.proof;
+      const file = proof && ledger.file(remoteId, proof.sha256);
+      if (!file || file.sha256 === proof.sha256) continue;
+      changed = true;
+      const { sha256, bytes } = file;
+      const mime = file.mime as typeof proof.mime;
+      const credit = {
+        ...asset.credit,
+        proof: { ...proof, sha256, bytes, mime, key: `local/${sha256}` },
+      };
+      assets[asset.id] = { ...asset, credit } as Asset;
     }
     return changed ? { ...doc, assets } : doc;
   };

@@ -137,8 +137,3 @@ async def replace_document(
     )
     row = (await session.execute(stmt)).first()
     return (row[0], row[1]) if row else None
-
-
-async def soft_delete(session: AsyncSession, project: Project, now: datetime) -> None:
-    project.deleted_at = now
-    await session.flush()

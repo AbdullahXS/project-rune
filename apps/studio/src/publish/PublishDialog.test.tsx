@@ -12,6 +12,8 @@ const server = vi.hoisted(() => ({
   remoteId: "r1" as string | undefined,
   site: null as unknown,
   calls: [] as string[],
+  sent: [] as { name: string; password: string; indexable: boolean }[],
+  full: false,
 }));
 
 vi.mock("./api.ts", async (original) => {
@@ -30,11 +32,25 @@ vi.mock("./api.ts", async (original) => {
         server.calls.push(`restore ${number}`);
         return status();
       },
-      change: () => status(),
-      publish: () => status(),
+      removeVersion: (_: string, number: number) => {
+        server.calls.push(`delete ${number}`);
+        return status();
+      },
+      change: (_: string, change: object) => {
+        server.site = { ...(server.site as object), ...change };
+        return status();
+      },
+      publish: (_: string, site: (typeof server.sent)[number]) => {
+        server.sent.push(site);
+        return status();
+      },
+      messages: () => ok({ total: 1, full: server.full, keep_days: 90, messages: [] }),
     },
   };
 });
+vi.mock("./build.ts", () => ({
+  buildSite: async () => ({ archive: new Blob(), home: "index.html", warnings: [] }),
+}));
 vi.mock("../sync/hooks.ts", () => ({
   useSession: () => ({ status: server.signedIn ? "signedIn" : "signedOut" }),
 }));
@@ -61,6 +77,8 @@ beforeEach(() => {
     remoteId: "r1",
     site: null,
     calls: [],
+    sent: [],
+    full: false,
   });
   host = document.createElement("div");
   document.body.append(host);
@@ -96,7 +114,19 @@ const click = async (name: string) => {
   await act(async () => found.click());
 };
 
-const version = (number: number, live: boolean) => ({
+const field = (label: string) => {
+  const found = [...document.querySelectorAll("label")].find((l) => l.textContent === label);
+  return document.getElementById(found?.htmlFor ?? "") as HTMLInputElement;
+};
+const type = (label: string, value: string) =>
+  act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    set?.call(field(label), value);
+    field(label).dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+const version = (number: number, live: boolean, before_repair = false) => ({
+  before_repair,
   number,
   live,
   bytes: 1,
@@ -152,6 +182,82 @@ describe("publish dialog", () => {
     expect(server.calls).toEqual(["restore 1"]);
     await click("Confirm unpublish");
     expect(server.calls).toEqual(["restore 1", "unpublish"]);
+  });
+
+  it("warns of versions from an older Rune, and deletes one only when confirmed", async () => {
+    const site = {
+      name: "my-site",
+      address: "http://sites.test/my-site/",
+      state: "up",
+      password: false,
+      indexable: false,
+      published_at: "2026-12-02T10:00:00Z",
+      published_by: "Ada",
+      unpublished_at: null,
+      unpublished_by: "",
+      reports: 0,
+    };
+    server.site = { ...site, versions: [version(3, true, true), version(2, false, true)] };
+    await open();
+    expect(document.querySelector(".publish-note")?.textContent).toContain("Publish again");
+    await click("Restore version 2");
+    expect(text()).toContain("Cropped pictures in it may still contain their hidden parts");
+    await click("Restore anyway");
+    await click("Restore version 2");
+    await click("Publish again instead");
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(server.sent).toHaveLength(1);
+    await click("Delete version 2");
+    expect(server.calls).toEqual(["restore 2"]);
+    await click("Delete version");
+    expect(server.calls).toEqual(["restore 2", "delete 2"]);
+    expect(button("Delete version 3")).toBeUndefined();
+  });
+
+  it("keeps what was typed until it has been sent", async () => {
+    server.site = {
+      name: "my-site",
+      address: "http://sites.test/my-site/",
+      state: "up",
+      password: false,
+      indexable: true,
+      published_at: "2026-12-02T10:00:00Z",
+      published_by: "Ada",
+      unpublished_at: null,
+      unpublished_by: "",
+      reports: 0,
+      versions: [version(1, true)],
+    };
+    await open();
+    await type("Address", "new-name");
+    await type("Password", "open sesame");
+    await act(async () =>
+      document.querySelector<HTMLInputElement>(".publish-check input")?.click(),
+    );
+    expect(field("Address").value).toBe("new-name");
+    expect(field("Password").value).toBe("open sesame");
+    await click("Publish again");
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(server.sent).toEqual([
+      expect.objectContaining({ name: "new-name", password: "open sesame", indexable: false }),
+    ]);
+    // Sent: the fields show what the server answered.
+    expect(field("Address").value).toBe("my-site");
+    expect(field("Password").value).toBe("");
+  });
+
+  it("says when the box of messages is full", async () => {
+    server.site = { name: "x-y", state: "up", reports: 0, versions: [] };
+    await open();
+    await click("Messages");
+    expect(text()).toContain("Export CSV");
+    expect(text()).not.toContain("Full");
+    act(() => root.unmount());
+    root = createRoot(host);
+    server.full = true;
+    await open();
+    await click("Messages");
+    expect(text()).toContain("Full: new messages are refused until you delete some");
   });
 
   it("offers no way to publish a site the operator took down", async () => {

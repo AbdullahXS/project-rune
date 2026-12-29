@@ -42,11 +42,15 @@ export function resolveDirection(node: RuneNode, inherited: Inherited): Resolved
 
 /** What the elements around `node` hand down to it. */
 export function inheritedDirection(doc: Pick<RuneDocument, "nodes">, node: RuneNode): Inherited {
-  let parent = node.parentId ? doc.nodes[node.parentId] : undefined;
-  for (let depth = 0; parent && depth < 100; depth++) {
-    const own = ownOf(parent);
+  let at: RuneNode | undefined = node;
+  for (let depth = 0; at && depth < 100; depth++) {
+    // What fills a slot stands inside the component, which comes before the instance.
+    const slot: RuneNode | undefined = at.fills ? doc.nodes[at.fills] : undefined;
+    const within = slot && (ownOf(slot) ?? inheritedDirection(doc, slot));
+    if (within) return within;
+    at = at.parentId ? doc.nodes[at.parentId] : undefined;
+    const own = at && ownOf(at);
     if (own) return own;
-    parent = parent.parentId ? doc.nodes[parent.parentId] : undefined;
   }
   return undefined;
 }

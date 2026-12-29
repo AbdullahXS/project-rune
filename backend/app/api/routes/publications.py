@@ -34,7 +34,7 @@ async def status(
 @router.post(
     "",
     status_code=201,
-    openapi_extra=multipart_schema(("home", "name", "password", "indexable")),
+    openapi_extra=multipart_schema(("home", "name", "password", "indexable", "exporter")),
 )
 async def publish(
     project_id: uuid.UUID,
@@ -44,7 +44,8 @@ async def publish(
     settings: SettingsDep,
     storage: StorageDep,
 ) -> PublicationStatus:
-    """`file` is the ZIP of a website export and `home` the name of its first page."""
+    """`file` is the ZIP of a website export and `home` the name of its first page. `exporter` says
+    which exporter made it; without it the site counts as made by an old one."""
     publication_service.require_configured(settings)
     archive, _, fields = await read_upload(request, settings)
     return PublicationStatus.model_validate(
@@ -59,6 +60,7 @@ async def publish(
             name=fields.get("name") or None,
             password=fields.get("password"),
             indexable=None if "indexable" not in fields else fields["indexable"] == "true",
+            exporter=1 if fields.get("exporter") == "1" else 0,
         )
     )
 
@@ -97,6 +99,19 @@ async def restore(
 ) -> PublicationStatus:
     return PublicationStatus.model_validate(
         await publication_service.restore(session, settings, user.id, project_id, number)
+    )
+
+
+@router.delete("/versions/{number}")
+async def delete_version(
+    project_id: uuid.UUID,
+    number: int,
+    user: CurrentUser,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> PublicationStatus:
+    return PublicationStatus.model_validate(
+        await publication_service.delete_version(session, settings, user.id, project_id, number)
     )
 
 

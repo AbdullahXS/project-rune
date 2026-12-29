@@ -22,6 +22,7 @@ import { join, relative } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { compress, writePackage } from "./setup-format.mjs";
+import { sign, signs } from "./sign.mjs";
 
 /** Microsoft's addresses for the newest ones; what comes is checked by its signature. */
 const EDITIONS = [
@@ -64,6 +65,16 @@ function requireMicrosoft(file) {
     throw new Error(`${file} is not signed by Microsoft: ${said}`);
 }
 
+// Before anything is built: the service in the installer has to be that of today's backend.
+execFileSync(
+  join(tauri, "service/python/python.exe"),
+  [
+    join(desktop, "scripts/service_current.py"),
+    join(tauri, "service"),
+    join(desktop, "../../backend"),
+  ],
+  { stdio: "inherit" },
+);
 mkdirSync(cache, { recursive: true });
 for (const edition of EDITIONS) {
   edition.webview = join(cache, edition.name);
@@ -92,6 +103,8 @@ for (const part of ["service", "fonts"])
       files.push({ path: relative(tauri, from), from });
     }
 
+// The app itself first: it is what runs after the installation.
+sign(files[0].from);
 for (const file of files) file.bytes = readFileSync(file.from);
 const packed = await compress(files);
 
@@ -114,7 +127,15 @@ execFileSync(
 
 async function writeSetup({ end, webview }) {
   const file = join(folder, `Rune_${version}_x64-${end}.exe`);
-  const bytes = await writePackage(file, { program, version, packed, webview });
+  const bytes = await writePackage(file, {
+    program,
+    version,
+    packed,
+    webview,
+    toSign: signs,
+  });
+  sign(file);
+  if (!signs) console.log("Not signed: RUNE_SIGN_CERTIFICATE is not set");
   console.log(
     `${file}\n${files.length} files, ${mb(bytes)} MB, of which WebView2 ${mb(statSync(webview).size)} MB`,
   );

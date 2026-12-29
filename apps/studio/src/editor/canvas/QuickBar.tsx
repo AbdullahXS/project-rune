@@ -54,6 +54,7 @@ import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { IMAGE_ACCEPT, importImage } from "../../features/assets/import.ts";
 import { getPlatform } from "../../platform/index.ts";
 import type { EditorStore } from "../../store/editor-store.ts";
+import { COARSE, matches, PHONE } from "../../touch/media.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { getBridge } from "../bridge.ts";
 import {
@@ -155,23 +156,45 @@ export function QuickBar({
   const more = useRef(onMore);
   more.current = onMore;
   const openMore = useCallback((at: { x: number; y: number }) => more.current(at), []);
+  const inspecting = useEditor((s) => s.drawer === "right");
   const place = useRef(() => {});
   place.current = () => {
     const bar = ref.current;
     const area = bar?.offsetParent as HTMLElement | null;
     if (!bar || !area) return;
     const at = box && !hidden ? toArea(box) : null;
-    const to =
-      at &&
+    // With fingers there are bars along the lower edge, and this one is always at hand.
+    const touched = matches(COARSE);
+    const room = { w: area.clientWidth, h: area.clientHeight - (touched ? 60 : 0) };
+    const docked = {
+      left: Math.max(GAP, (room.w - bar.offsetWidth) / 2),
+      top: topInset + GAP,
+    };
+    // Under a page that leaves room for it, the bar lies on nothing at all.
+    const frame =
+      touched && area.closest('[data-view="page"]')
+        ? area.querySelector('iframe[title="Page preview"]')
+        : null;
+    const under = frame
+      ? frame.getBoundingClientRect().bottom - area.getBoundingClientRect().top + GAP
+      : Number.POSITIVE_INFINITY;
+    const free =
+      under >= docked.top && under + bar.offsetHeight <= room.h
+        ? { left: docked.left, top: under }
+        : null;
+    const near = (at: Parameters<typeof placeBar>[0]) =>
       placeBar(
         at,
         { w: bar.offsetWidth, h: bar.offsetHeight },
-        { w: area.clientWidth, h: area.clientHeight, top: topInset },
+        { ...room, top: topInset },
         ({ left, top }) =>
           [0, 0.25, 0.5, 0.75, 1].some((k) =>
             [0, 1].some((j) => contentAt(left + bar.offsetWidth * k, top + bar.offsetHeight * j)),
           ),
-      );
+      ) ?? (touched ? docked : null);
+    // An open inspector shows the same: then the bar stays only where it covers nothing.
+    const told = touched && !editing && inspecting;
+    const to = at && (told ? (matches(PHONE) ? null : free) : (free ?? near(at)));
     bar.style.visibility = to ? "" : "hidden";
     if (to) bar.style.transform = `translate(${Math.round(to.left)}px, ${Math.round(to.top)}px)`;
   };
@@ -641,6 +664,7 @@ function LinkButton({ node }: { node: Extract<RuneNode, { type: "button" | "link
     <Panel label="Link" icon={LinkIcon}>
       <LinkField
         label="Link"
+        empty={node.type === "button" ? "None" : undefined}
         value={node.props.href ?? ""}
         placeholder="https://"
         apply={(next) => {

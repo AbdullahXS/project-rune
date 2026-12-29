@@ -17,7 +17,7 @@ async def message_count(session: AsyncSession, publication_id: uuid.UUID) -> int
 
 async def message_since(session: AsyncSession, publication_id: uuid.UUID, since: datetime) -> bool:
     stmt = select(FormMessage.id).where(
-        FormMessage.publication_id == publication_id, FormMessage.created_at > since
+        FormMessage.publication_id == publication_id, FormMessage.created_at >= since
     )
     return await session.scalar(stmt.limit(1)) is not None
 

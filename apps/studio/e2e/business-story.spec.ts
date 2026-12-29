@@ -250,6 +250,7 @@ test("the agency answers and opens a new round", async () => {
   await expect(page.getByRole("button", { name: "Reopen" })).toBeVisible();
   await audit(page, "review");
   await page.getByRole("button", { name: "New round" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Start round" }).click();
   secondLink = await issuedLink(page);
   await expect(page.getByText("round 2", { exact: false }).first()).toBeVisible();
   await page.getByRole("combobox", { name: "Compare with" }).selectOption({ label: "Round 1" });

@@ -25,6 +25,7 @@ import {
   Tooltip,
   TooltipTrigger,
 } from "react-aria-components";
+import { writtenKeys } from "./keys.ts";
 
 export type ButtonVariant = "default" | "primary" | "danger" | "ghost";
 
@@ -60,7 +61,7 @@ export function IconButton({
       <Tooltip className="tooltip" offset={6}>
         {label}
         {shortcut ? (
-          <span style={{ color: "var(--text-faint)", marginLeft: 8 }}>{shortcut}</span>
+          <span style={{ color: "var(--text-faint)", marginLeft: 8 }}>{writtenKeys(shortcut)}</span>
         ) : null}
       </Tooltip>
     </TooltipTrigger>
@@ -191,7 +192,7 @@ export function MenuItem({
     >
       {Icon ? <Icon size={15} strokeWidth={1.5} aria-hidden /> : null}
       <span>{children}</span>
-      {hint ? <small>{hint}</small> : null}
+      {hint ? <small>{writtenKeys(hint)}</small> : null}
     </RacMenuItem>
   );
 }

@@ -17,7 +17,8 @@ async function openCache(): Promise<Cache | null> {
 
 /** Cache first. Only successful responses are kept. */
 export async function cachedFetch(url: string, signal?: AbortSignal): Promise<Response> {
-  const cache = await openCache();
+  // Only web addresses can be kept; the fonts of the app are on the device anyway.
+  const cache = url.startsWith("http") ? await openCache() : null;
   // An opaque copy (stored for a plain `<link>`) cannot be read back, so it does not count.
   const hit = await cache?.match(url, { ignoreVary: true });
   if (hit && hit.type !== "opaque") return hit;
@@ -59,10 +60,10 @@ export async function loadWebFonts(
     // Basic Latin is always kept: text typed later should not change typeface.
     const codes = new Set([32, 65, 97, ...Array.from(text, (c) => c.codePointAt(0)!)]);
     let all = await sheet.text();
-    // The Windows app's own stylesheet points on to Google for families it does not bring.
-    const more = /^@import url\("([^"]+)"\);/.exec(all)?.[1];
-    if (more) {
-      const rest = await cachedFetch(more, signal);
+    // The app's own stylesheet points on to Google for families and axes it does not bring.
+    const imports = /^(?:@import url\("[^"]+"\);)+/.exec(all)?.[0] ?? "";
+    for (const [, more] of imports.matchAll(/"([^"]+)"/g)) {
+      const rest = await cachedFetch(more!, signal);
       if (!rest.ok) return null;
       all += await rest.text();
     }
@@ -75,7 +76,9 @@ export async function loadWebFonts(
       .join("\n");
     const urls = [
       ...new Set(
-        css.match(/https?:\/\/(?:fonts\.gstatic\.com|rune-fonts\.localhost)\/[^)'"\s]+/g) ?? [],
+        css.match(
+          /(?:https?:\/\/(?:fonts\.gstatic\.com|rune-fonts\.localhost)|rune-fonts:\/\/localhost)\/[^)'"\s]+/g,
+        ) ?? [],
       ),
     ];
     const files = new Map(
@@ -107,9 +110,11 @@ export function selfHostFonts(files: Map<string, string | Uint8Array>, fonts: We
     files.set(path, bytes);
     css = css.replaceAll(url, path);
   }
-  const styles = files.get("styles.css");
-  if (typeof styles !== "string") return;
-  files.set("styles.css", `${css}\n${styles}`);
+  if (typeof files.get("styles.css") !== "string") return;
+  // Languages may have a stylesheet of their own.
+  for (const [path, styles] of files) {
+    if (/^styles(?:-[a-z0-9-]+)?\.css$/.test(path)) files.set(path, `${css}\n${styles}`);
+  }
   for (const [path, content] of files) {
     if (!path.endsWith(".html") || typeof content !== "string") continue;
     files.set(

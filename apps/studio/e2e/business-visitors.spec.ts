@@ -3,13 +3,13 @@
  * sent without any script, its message in Studio, page views and the status check.
  */
 import { expect, test } from "@playwright/test";
+import { SITES } from "./business-ports.ts";
 import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
 
 test.skip(!process.env.RUNE_BUSINESS_E2E, "needs the backend: use business.playwright.config.ts");
 
 const run = `v${Date.now().toString(36)}`;
 const PASSWORD = "correct horse battery";
-const SITES = "http://sites.localhost:8040";
 const HOSTILE = `<img src=x onerror="window.pwned=1"> =SUM(1) & "quotes"`;
 // The headless browser names itself a robot, and robots are not counted.
 const AGENT =

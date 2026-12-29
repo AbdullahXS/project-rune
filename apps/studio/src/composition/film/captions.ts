@@ -179,26 +179,43 @@ export function rippleCues(
   not: readonly string[],
   edit: { gone: readonly { start: number; end: number }[] } | { at: number; by: number },
 ): Operation[] {
-  const to = (t: number) => {
+  return mapCues(comp, not, (t) => {
     if ("at" in edit) return t >= edit.at - SAME_TIME ? t + edit.by : t;
     return t - edit.gone.reduce((sum, g) => sum + Math.max(0, Math.min(t, g.end) - g.start), 0);
-  };
+  });
+}
+
+/** Gives every subtitle the place that `to` names for its moments; one with no time left goes. */
+export function mapCues(
+  comp: Composition,
+  not: readonly string[],
+  /** `end` when it asks for where words end, which may go another way than what follows them. */
+  to: (t: number, end: boolean) => number,
+): Operation[] {
   return Object.values(comp.layers).flatMap((layer) => {
     if (layer.type !== "captions" || layer.locked || not.includes(layer.id)) return [];
     const base = zero(layer);
     // A layer that begins after the edit has moved as a whole.
-    const moved = base + to(layer.start) - layer.start;
+    const moved = base + to(layer.start, false) - layer.start;
     const cues = layer.props.cues.flatMap((c) => {
-      const start = clean(Math.max(0, to(c.start + base) - moved));
-      // One spoken over the edit keeps its beginning and gives way at its end.
-      const end = clean(to(c.end + base) - moved);
+      const [a, b] = [to(c.start + base, false), to(c.end + base, true)];
+      // One spoken over the edit keeps its beginning and gives way at its end. What runs backwards
+      // ends where it began.
+      const start = clean(Math.max(0, Math.min(a, b) - moved));
+      const end = clean(Math.max(a, b) - moved);
       return end - start > SAME_TIME ? [{ ...c, start, end }] : [];
     });
+    cues.sort((a, b) => a.start - b.start);
     const same =
       cues.length === layer.props.cues.length &&
       cues.every((c, i) => {
         const old = layer.props.cues[i] as CaptionCue;
-        return Math.abs(c.start - old.start) < SAME_TIME && Math.abs(c.end - old.end) < SAME_TIME;
+        // Turned round, others may lie where these were.
+        return (
+          c.text === old.text &&
+          Math.abs(c.start - old.start) < SAME_TIME &&
+          Math.abs(c.end - old.end) < SAME_TIME
+        );
       });
     return same ? [] : putCues(comp, layer, cues);
   });

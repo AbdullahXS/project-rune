@@ -4,29 +4,42 @@ import {
   exportModes,
   exportPageSvg,
   exportReact,
+  exportResolver,
   exportSite,
   googleFontsHref,
   slugify,
+  usedAxes,
   validateExport,
 } from "@rune/compiler";
-import { isMediaAsset, outputPages, type RuneDocument } from "@rune/document";
+import {
+  inLanguage,
+  isMediaAsset,
+  languagesOf,
+  outputPages,
+  type RuneDocument,
+} from "@rune/document";
 import { escapeText } from "@rune/graphics";
 import type { Raster } from "@rune/print";
 import { zipSync } from "fflate";
 import { runeFileOf } from "../../features/project-files.ts";
 import { runeFileName } from "../../features/rune-file.ts";
-import { getPlatform } from "../../platform/index.ts";
 import { canvasSpace } from "../../raw/wide.ts";
 import { encode } from "./encode.ts";
 import { loadWebFonts, selfHostFonts } from "./font-cache.ts";
 import {
   documentText,
+  exportFonts,
   layoutPage,
   loadResources,
   measureBoxes,
   measureLines,
   type Resources,
+  STILL,
+  toDataUrl,
+  today,
+  under,
 } from "./layout.ts";
+import { outgoing, outgoingFile, withParts } from "./outgoing.ts";
 import { DEFAULT_PRINT } from "./print-settings.ts";
 import { drawPage, renderPageImage } from "./raster.ts";
 import {
@@ -34,6 +47,7 @@ import {
   type ExportFormat,
   type ExportSettings,
   FORMATS,
+  holdsLanguages,
   isRaster,
   type PictureFormat,
   parseRange,
@@ -122,12 +136,12 @@ async function exportAssets(doc: RuneDocument, warnings: string[]) {
   for (const asset of Object.values(doc.assets)) {
     // Pages never show footage or sound.
     if (asset.kind === "vector" || isMediaAsset(asset)) continue;
-    const blob = await getPlatform().blobs.get(asset.storage.sha256);
-    if (!blob) {
+    const bytes = await outgoingFile(doc, asset);
+    if (!bytes) {
       warnings.push(`"${asset.name}" is not stored on this device and was left out.`);
       continue;
     }
-    out.set(asset.id, { bytes: blob.bytes, fileName: asset.name });
+    out.set(asset.id, { bytes, fileName: asset.name });
   }
   return out;
 }
@@ -272,7 +286,7 @@ async function makePictures(
   const scales = format === "svg" || custom ? [1] : settings.scales;
   const total = settings.pageIds.length * scales.length;
   const project = slugify(doc.meta.name, "project");
-  const date = new Date().toISOString().slice(0, 10);
+  const date = today();
   const resources = await loadResources(doc, settings.pageIds, context.signal);
   made.warnings.push(...resources.warnings);
   let done = 0;
@@ -295,18 +309,30 @@ async function makePictures(
         const layout = await layoutPage(doc, pageId, resources, settings.viewportWidth);
         try {
           const assets = await exportAssets(doc, made.warnings);
-          const result = exportPageSvg(doc, pageId, {
-            assets,
-            boxes: measureBoxes(layout.document),
-            lines: measureLines(layout.document),
-          });
+          const [boxes, lines] = under(layout.document, STILL, () => [
+            measureBoxes(layout.document),
+            measureLines(layout.document),
+          ]);
+          const result = await withParts(
+            doc,
+            (cut) => exportPageSvg(doc, pageId, { assets, boxes, lines, cut }),
+            toDataUrl,
+          );
           if (!result.ok) throw new Error(`${page.name}: ${result.reason}`);
           made.warnings.push(...result.warnings.map((w) => `${page.name}: ${w}`));
           // The fonts travel inside the file, so it looks the same where they are not installed.
-          const svg = resources.fontCss
+          const { refusedFonts } = await import("./fontbook.ts");
+          const refused = await refusedFonts(doc);
+          for (const [family, why] of refused) {
+            made.warnings.push(
+              `${family} is not in the SVG, because ${why}. Where it is not installed, another font is shown.`,
+            );
+          }
+          const fonts = exportFonts(doc, resources, refused);
+          const svg = fonts
             ? result.svg.replace(
                 /^<svg [^>]*>/,
-                (open) => `${open}<style>${escapeText(resources.fontCss)}</style>`,
+                (open) => `${open}<style>${escapeText(fonts)}</style>`,
               )
             : result.svg;
           const path = filePath(
@@ -333,41 +359,12 @@ async function makePictures(
   context.onProgress?.(done, total, "");
 }
 
-async function makePdf(
-  doc: RuneDocument,
-  settings: ExportSettings,
-  context: ExportContext,
-  warnings: string[],
-): Promise<Uint8Array> {
-  const { renderPdfPage } = await import("./pdf-page.ts");
-  const { writePdf } = await import("./pdf.ts");
-  const pageIds = settings.pageIds.filter((id) => doc.pages[id]);
-  const resources = await loadResources(doc, pageIds, context.signal);
-  warnings.push(...resources.warnings);
-  const pages = [];
-  for (const [i, pageId] of pageIds.entries()) {
-    context.signal?.throwIfAborted();
-    context.onProgress?.(i, pageIds.length, doc.pages[pageId]!.name);
-    await breathe();
-    pages.push(
-      await renderPdfPage(doc, pageId, {
-        pageIds,
-        viewportWidth: settings.viewportWidth,
-        resources,
-        ...(context.signal && { signal: context.signal }),
-      }),
-    );
-  }
-  context.onProgress?.(pageIds.length, pageIds.length, "");
-  return writePdf(pages, settings.metadata === false ? "" : doc.meta.name);
-}
-
 async function makeOne(
-  doc: RuneDocument,
+  source: RuneDocument,
   settings: ExportSettings,
   context: ExportContext,
 ): Promise<Made> {
-  const project = slugify(doc.meta.name, "project");
+  const project = slugify(source.meta.name, "project");
   const { format, pageIds } = settings;
   const made: Made = { files: new Map(), warnings: [], problems: [] };
   const { files, warnings } = made;
@@ -375,20 +372,25 @@ async function makeOne(
   context.signal?.throwIfAborted();
 
   if (format === "rune") {
-    const { file, missing } = await runeFileOf(doc);
+    const { file, missing } = await runeFileOf(source);
     if (missing) {
       warnings.push(`${missing} file(s) are not stored on this device and were left out.`);
     }
-    files.set(runeFileName(doc.meta.name), new Uint8Array(await file.arrayBuffer()));
+    files.set(runeFileName(source.meta.name), new Uint8Array(await file.arrayBuffer()));
     return made;
   }
 
   if (format === "tokens") {
-    for (const [name, content] of tokenFiles(doc.dna)) files.set(name, content);
-    const modes = exportModes(doc);
+    for (const [name, content] of tokenFiles(source.dna)) files.set(name, content);
+    const modes = exportModes(source);
     if (modes) files.set("modes.css", modes.css).set("modes.json", modes.json);
+    const resolver = exportResolver(source);
+    if (resolver) files.set("tokens.resolver.json", resolver);
     return made;
   }
+
+  // From here on nothing is read from the project itself, only from what may leave it.
+  const doc = await outgoing(source, warnings, context.signal);
 
   if (format === "website" || format === "react") {
     context.onProgress?.(0, 1, "Building files");
@@ -397,8 +399,12 @@ async function makeOne(
     const build = format === "website" ? exportSite : exportReact;
     const result = build(doc, { assets });
     warnings.push(...result.warnings);
+    const { refusedFonts } = await import("./fontbook.ts");
+    for (const [family, why] of await refusedFonts(doc)) {
+      warnings.push(`Check the licence of ${family} before you publish: ${why}.`);
+    }
     if (format === "website") {
-      const href = googleFontsHref(doc.dna);
+      const href = googleFontsHref(doc.dna, usedAxes(doc));
       const fonts = href ? await loadWebFonts(href, documentText(doc), context.signal) : null;
       if (fonts) selfHostFonts(result.files, fonts);
       else if (href) {
@@ -419,9 +425,25 @@ async function makeOne(
   }
   if (isRaster(format) || format === "svg") {
     await makePictures(doc, settings, context, made);
-  } else if (format === "pdf") {
-    files.set(`${project}.pdf`, await makePdf(doc, settings, context, warnings));
-  } else if (format === "print" || format === "pptx") {
+  } else if (format === "print") {
+    const print = settings.print ?? DEFAULT_PRINT;
+    const { exportPrintPdf } = await import("./print-export.ts");
+    const { markSpots } = await import("./spots.ts");
+    const marked = print.spots === false ? { doc } : markSpots(doc, pageIds);
+    const resources = await loadResources(marked.doc, pageIds, context.signal);
+    const result = await exportPrintPdf(marked.doc, pageIds, print, {
+      resources,
+      viewportWidth: settings.viewportWidth,
+      title: doc.meta.name,
+      signal: context.signal,
+      onPage,
+      profile: context.profile,
+      metadata: settings.metadata !== false,
+      ...("spots" in marked && { spots: marked }),
+    });
+    warnings.push(...resources.warnings, ...result.pictured);
+    files.set(`${project}-print.pdf`, result.bytes);
+  } else if (format === "pdf" || format === "pptx") {
     const resources = await loadResources(doc, pageIds, context.signal);
     warnings.push(...resources.warnings);
     const shared = {
@@ -431,15 +453,14 @@ async function makeOne(
       signal: context.signal,
       onPage,
     };
-    if (format === "print") {
-      const { exportPrintPdf } = await import("./print-export.ts");
-      const result = await exportPrintPdf(doc, pageIds, settings.print ?? DEFAULT_PRINT, {
+    if (format === "pdf") {
+      const { exportPlainPdf } = await import("./print-export.ts");
+      const result = await exportPlainPdf(doc, pageIds, {
         ...shared,
-        profile: context.profile,
         metadata: settings.metadata !== false,
       });
       warnings.push(...result.pictured);
-      files.set(`${project}-print.pdf`, result.bytes);
+      files.set(`${project}.pdf`, result.bytes);
     } else {
       const { exportPptx } = await import("./pptx-export.ts");
       const result = await exportPptx(doc, pageIds, shared);
@@ -500,31 +521,35 @@ export async function buildExport(
     pageIds = found.map((i) => outputPages(doc)[i]!);
   }
   const formats = [...new Set([settings.format, ...(settings.also ?? [])])];
-  const several = formats.length > 1;
+  const known = languagesOf(doc);
+  const languages = (settings.languages ?? []).filter((l) => known.includes(l));
+  const jobs = formats.flatMap((format) =>
+    (holdsLanguages(format) || languages.length === 0 ? [doc.meta.lang] : languages).map(
+      (lang) => ({ format, lang }),
+    ),
+  );
+  const several = jobs.length > 1;
   const files = new Map<string, Uint8Array | string>();
   const warnings: string[] = [];
   const problems: ExportOutcome["problems"] = [];
-  for (const [i, format] of formats.entries()) {
+  for (const [i, { format, lang }] of jobs.entries()) {
     const label = FORMATS.find((f) => f.id === format)?.label ?? format;
     const made = await makeOne(
-      doc,
+      inLanguage(doc, lang),
       { ...settings, pageIds, format },
       several
         ? {
             ...context,
             onProgress: (done, total, what) =>
-              context.onProgress?.(
-                i + done / Math.max(1, total),
-                formats.length,
-                `${label} ${what}`,
-              ),
+              context.onProgress?.(i + done / Math.max(1, total), jobs.length, `${label} ${what}`),
           }
         : context,
     );
     warnings.push(...made.warnings);
     problems.push(...made.problems);
     // A set keeps a folder of its own when several formats share the ZIP.
-    const own = several && SETS.includes(format) ? `${format}/` : "";
+    const set = formats.length > 1 && SETS.includes(format) ? `${format}/` : "";
+    const own = languages.length > 1 && !holdsLanguages(format) ? `${lang}/${set}` : set;
     for (const [path, content] of made.files) {
       files.set(uniquePath(own + path, new Set(files.keys())), content);
     }
@@ -542,6 +567,6 @@ export async function buildExport(
     const type = MIME[path.split(".").at(-1) ?? ""] ?? "application/octet-stream";
     return done(path.split("/").at(-1) ?? path, new Blob([bytesOf(content) as BlobPart], { type }));
   }
-  const suffix = several ? "export" : settings.format;
+  const suffix = formats.length > 1 ? "export" : settings.format;
   return done(`${project}-${suffix}.zip`, zip(files));
 }

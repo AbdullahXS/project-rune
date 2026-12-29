@@ -1,14 +1,18 @@
 /** Earlier versions of the project: look at one beside the design of today, and bring it back. */
 import { loadDocument, type RuneDocument } from "@rune/document";
 import { Ellipsis } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button as RacButton } from "react-aria-components";
+import { withoutLost } from "../../assets/old-versions.ts";
 import { reportError } from "../../engine/errors.ts";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
 import { FrameThumb } from "../../features/projects/FrameThumb.tsx";
 import { getPlatform } from "../../platform/index.ts";
 import type { VersionInfo } from "../../platform/types.ts";
-import { Button, Dialog, Menu, MenuItem, TextField } from "../../ui/primitives.tsx";
+import type { SyncResult } from "../../sync/engine.ts";
+import { useSession } from "../../sync/hooks.ts";
+import { getSyncEngine } from "../../sync/instance.ts";
+import { Button, Dialog, Menu, MenuItem, Segmented, TextField } from "../../ui/primitives.tsx";
 import { nodeLabel } from "../node-meta.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { lostElements } from "./lost.ts";
@@ -17,11 +21,40 @@ import "./history.css";
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
-const titleOf = (v: VersionInfo) =>
+/** A version on this device, or on the server with who made it. */
+interface Version {
+  id: string;
+  at: string;
+  label: string;
+  reason: VersionInfo["reason"];
+  author?: string | undefined;
+}
+type Place = "device" | "cloud";
+
+async function must<T>(answer: Promise<SyncResult<T>>): Promise<T> {
+  const result = await answer;
+  if (!result.ok) throw new Error(result.message);
+  return result.data;
+}
+
+async function versionsIn(place: Place, projectId: string): Promise<Version[]> {
+  if (place === "device") return getPlatform().versions.list(projectId);
+  const found = await must(getSyncEngine().cloudVersions(projectId));
+  return found.map((v) => ({
+    id: v.id,
+    at: v.created_at,
+    label: v.label,
+    reason: v.reason === "auto" ? "auto" : "manual",
+    // The server makes the others itself, while somebody saves.
+    author: v.reason === "auto" ? undefined : (v.author ?? undefined),
+  }));
+}
+
+const titleOf = (v: Version) =>
   v.label || (v.reason === "restore" ? "Before restoring" : TIME.format(new Date(v.at)));
 
-function byDay(versions: readonly VersionInfo[]): [string, VersionInfo[]][] {
-  const days = new Map<string, VersionInfo[]>();
+function byDay(versions: readonly Version[]): [string, Version[]][] {
+  const days = new Map<string, Version[]>();
   for (const v of versions) {
     const day = DAY.format(new Date(v.at));
     days.set(day, [...(days.get(day) ?? []), v]);
@@ -32,17 +65,24 @@ function byDay(versions: readonly VersionInfo[]): [string, VersionInfo[]][] {
 export default function HistoryPanel() {
   const store = useEditorStore();
   const projectId = useEditor((s) => s.doc.id);
-  const [versions, setVersions] = useState<VersionInfo[] | null>(null);
+  const signedIn = useSession().status === "signedIn";
+  const [linked, setLinked] = useState(false);
+  const [chosen, setPlace] = useState<Place>("device");
+  const place = linked && signedIn ? chosen : "device";
+  const [versions, setVersions] = useState<Version[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [renaming, setRenaming] = useState<VersionInfo | null>(null);
-  const [open, setOpen] = useState<{ info: VersionInfo; doc: RuneDocument } | null>(null);
+  const [renaming, setRenaming] = useState<Version | null>(null);
+  const [open, setOpen] = useState<{ info: Version; doc: RuneDocument } | null>(null);
   const history = getPlatform().versions;
 
-  const refresh = useCallback(
-    async () => setVersions(await getPlatform().versions.list(projectId)),
-    [projectId],
-  );
+  const shown = useRef(place);
+  shown.current = place;
+  const refresh = useCallback(async () => {
+    const found = await versionsIn(place, projectId);
+    // The other list may have been chosen while this one was on its way.
+    if (shown.current === place) setVersions(found);
+  }, [place, projectId]);
   const attempt = useCallback(async (work: () => Promise<unknown>) => {
     setProblem(null);
     try {
@@ -51,23 +91,55 @@ export default function HistoryPanel() {
       setProblem(reportError(error, "versions").message);
     }
   }, []);
-  useEffect(() => void attempt(refresh), [attempt, refresh]);
+  useEffect(() => {
+    setVersions(null);
+    void attempt(refresh);
+  }, [attempt, refresh]);
+  useEffect(() => {
+    let gone = false;
+    getPlatform()
+      .projects.getSummary(projectId)
+      .then((s) => !gone && setLinked(Boolean(s?.cloud)))
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [projectId]);
 
   const keep = () =>
     attempt(async () => {
-      await history.add(store.getState().doc, { reason: "manual", label: name.trim() });
+      const label = name.trim();
+      if (place === "cloud") {
+        await store.getState().flush();
+        await must(getSyncEngine().keepCloudVersion(projectId, label));
+      } else await history.add(store.getState().doc, { reason: "manual", label });
       setName("");
       await refresh();
     });
-  const look = (info: VersionInfo) =>
+  const look = (info: Version) =>
     attempt(async () => {
+      if (place === "cloud") {
+        const doc = await must(getSyncEngine().cloudVersion(projectId, info.id));
+        return setOpen({ info, doc });
+      }
       const loaded = loadDocument(await history.get(projectId, info.id));
-      if (loaded.ok) setOpen({ info, doc: loaded.doc });
+      if (loaded.ok) setOpen({ info, doc: await withoutLost(loaded.doc) });
       else setProblem(`This version cannot be read. ${loaded.message}`);
     });
 
   return (
     <div className="hy">
+      {linked && signedIn ? (
+        <Segmented
+          label="Versions"
+          value={place}
+          onChange={setPlace}
+          options={[
+            { id: "device", label: "This device" },
+            { id: "cloud", label: "Cloud" },
+          ]}
+        />
+      ) : null}
       <form
         className="hy-keep"
         onSubmit={(e) => {
@@ -92,6 +164,7 @@ export default function HistoryPanel() {
         </p>
       ) : null}
       {versions?.length === 0 ? <p className="hint">No earlier versions</p> : null}
+      {versions === null && !problem ? <p className="hint">Loading…</p> : null}
       {byDay(versions ?? []).map(([day, list]) => (
         <section key={day} aria-label={day}>
           <h3 className="hy-day">{day}</h3>
@@ -101,31 +174,36 @@ export default function HistoryPanel() {
                 <button type="button" className="hy-version" onClick={() => void look(v)}>
                   <span className="hy-name">{titleOf(v)}</span>
                   {v.label || v.reason === "restore" ? (
-                    <span className="hy-time">{TIME.format(new Date(v.at))}</span>
+                    <span className="hy-time">
+                      {v.author ? `${v.author}, ` : ""}
+                      {TIME.format(new Date(v.at))}
+                    </span>
                   ) : null}
                 </button>
-                <Menu
-                  trigger={
-                    <RacButton className="btn btn-icon" aria-label={`Actions for ${titleOf(v)}`}>
-                      <Ellipsis size={16} aria-hidden />
-                    </RacButton>
-                  }
-                >
-                  <MenuItem id="rename" onAction={() => setRenaming(v)}>
-                    {v.label ? "Rename" : "Name"}
-                  </MenuItem>
-                  <MenuItem
-                    id="delete"
-                    onAction={() =>
-                      void attempt(async () => {
-                        await history.remove(projectId, [v.id]);
-                        await refresh();
-                      })
+                {place === "device" ? (
+                  <Menu
+                    trigger={
+                      <RacButton className="btn btn-icon" aria-label={`Actions for ${titleOf(v)}`}>
+                        <Ellipsis size={16} aria-hidden />
+                      </RacButton>
                     }
                   >
-                    Delete
-                  </MenuItem>
-                </Menu>
+                    <MenuItem id="rename" onAction={() => setRenaming(v)}>
+                      {v.label ? "Rename" : "Name"}
+                    </MenuItem>
+                    <MenuItem
+                      id="delete"
+                      onAction={() =>
+                        void attempt(async () => {
+                          await history.remove(projectId, [v.id]);
+                          await refresh();
+                        })
+                      }
+                    >
+                      Delete
+                    </MenuItem>
+                  </Menu>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -148,6 +226,12 @@ export default function HistoryPanel() {
           key={open.info.id}
           info={open.info}
           then={open.doc}
+          keepNow={async () => {
+            await history.add(store.getState().doc, { reason: "restore" });
+            if (place !== "cloud") return;
+            await store.getState().flush();
+            await must(getSyncEngine().keepCloudVersion(projectId, "Before restoring"));
+          }}
           onClose={() => setOpen(null)}
           onRestored={() => {
             setOpen(null);
@@ -164,7 +248,7 @@ function Rename({
   onClose,
   onSave,
 }: {
-  version: VersionInfo;
+  version: Version;
   onClose: () => void;
   onSave: (label: string) => Promise<void>;
 }) {
@@ -190,11 +274,14 @@ function Rename({
 function Compare({
   info,
   then,
+  keepNow,
   onClose,
   onRestored,
 }: {
-  info: VersionInfo;
+  info: Version;
   then: RuneDocument;
+  /** Keeps the design of this moment, before another takes its place. */
+  keepNow: () => Promise<unknown>;
   onClose: () => void;
   onRestored: () => void;
 }) {
@@ -217,7 +304,7 @@ function Compare({
     setProblem(null);
     try {
       // The design of this moment stays in the list, even after the undo steps are gone.
-      await getPlatform().versions.add(store.getState().doc, { reason: "restore" });
+      await keepNow();
       const result = store
         .getState()
         .dispatch([{ type: "version.restore", params: { document: then, ...only } }], { label });

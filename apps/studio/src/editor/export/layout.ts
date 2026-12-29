@@ -2,6 +2,7 @@
  * Lays a page out off screen, exactly as the compiler exports it, so that it can be rasterised,
  * turned into SVG or measured. Works without a server: images and fonts become data URLs.
  */
+
 import {
   compileStylesheet,
   composeDocument,
@@ -10,12 +11,13 @@ import {
   referencedAssets,
   renderPage,
   toHtml,
+  usedAxes,
 } from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
-import { getPlatform } from "../../platform/index.ts";
 import { installMeasurer, settleMeasures } from "../editorial/measurer.ts";
 import { directedReader, isDirected } from "./directed.ts";
 import { loadWebFonts } from "./font-cache.ts";
+import { outgoingFile } from "./outgoing.ts";
 
 installMeasurer();
 
@@ -36,7 +38,10 @@ export interface TextLine {
   box?: Box | undefined;
   /** Runs from the right; `x` is still its left end. */
   rtl?: boolean | undefined;
+  /** Of its words, without the space after them. */
   width?: number | undefined;
+  /** Which paragraph or item of a list it belongs to, when there are several. */
+  block?: number | undefined;
 }
 
 export interface Resources {
@@ -86,11 +91,11 @@ export async function loadResources(
     signal?.throwIfAborted();
     const asset = doc.assets[id];
     if (!asset || asset.kind === "vector") continue;
-    const blob = await getPlatform().blobs.get(asset.storage.sha256);
-    if (blob) assetUrls.set(id, toDataUrl(blob.bytes, asset.storage.mime));
+    const bytes = await outgoingFile(doc, asset);
+    if (bytes) assetUrls.set(id, toDataUrl(bytes, asset.storage.mime));
     else warnings.push(`"${asset.name}" is not stored on this device and was left out.`);
   }
-  const href = googleFontsHref(doc.dna);
+  const href = googleFontsHref(doc.dna, usedAxes(doc));
   const fonts = href
     ? await inlineWebFonts(href, documentText(composeDocument(doc)), signal)
     : { css: "", ok: true };
@@ -102,6 +107,76 @@ export async function loadResources(
   return { assetUrls, fontCss: fonts.css, warnings };
 }
 
+const fixedViewportUnits = (css: string) =>
+  css.replace(
+    /(-?\d*\.?\d+)(?:s|l|d)?vh\b/g,
+    (_, n: string) => `${(Number(n) * VIEWPORT_HEIGHT) / 100}px`,
+  );
+
+/**
+ * Files that Rune read from its own store and wrote as text itself. Not SVG, which can hold scripts
+ * and links, and nothing that could end the address inside a stylesheet.
+ */
+const OWN_FILE = /^data:(?:image\/(?:png|jpeg|webp|avif|gif)|font\/(?:woff2|woff|ttf|otf));base64,/;
+const isOwnFile = (url: string) => OWN_FILE.test(url) && !/[^\w+/=:;,]/.test(url);
+
+/**
+ * Styles with files inside. The compiler refuses long addresses, wherever they come from, and a
+ * file as text is long. So it gets a short name for each file, and only what `isOwnFile` accepts
+ * takes the place of its name afterwards.
+ */
+function withFiles(
+  assetUrls: ReadonlyMap<string, string>,
+  write: (assetUrl: (id: string) => string | undefined) => string,
+): string {
+  // Nobody can write this name into a design: it is new every time.
+  const mark = `blob:rune-${crypto.randomUUID()}/`;
+  const files: string[] = [];
+  const css = write((id) => {
+    const url = assetUrls.get(id);
+    return url !== undefined && isOwnFile(url) ? `${mark}${files.push(url) - 1}.` : undefined;
+  });
+  const [first = "", ...rest] = css.split(mark);
+  return (
+    first + rest.map((p) => p.replace(/^(\d+)\./, (_, n: string) => files[Number(n)]!)).join("")
+  );
+}
+
+/** The stylesheet of a page with its pictures and fonts inside. */
+export const exportStyles = (
+  doc: RuneDocument,
+  pageId: string,
+  assetUrls: ReadonlyMap<string, string>,
+): string =>
+  withFiles(assetUrls, (assetUrl) =>
+    // Before the files are in: "5vh" also occurs by chance inside a file written as text.
+    fixedViewportUnits(
+      compileStylesheet(doc, [pageId], { mode: "export", assetUrl, motion: false }),
+    ),
+  );
+
+/** `@font-face` rules of every font of a page, web fonts and uploaded ones, files included. */
+export const exportFonts = (
+  doc: RuneDocument,
+  resources: Resources,
+  /** Families that may not travel in the file. */
+  without: ReadonlyMap<string, string> = new Map(),
+): string => {
+  const uploaded = withFiles(resources.assetUrls, (assetUrl) => {
+    const css = compileStylesheet(doc, [], { mode: "export", assetUrl, motion: false });
+    const rules = css.match(/@font-face\{[^}]*\}/g) ?? [];
+    const kept = (rule: string) => !without.has(/font-family:"([^"]*)"/.exec(rule)?.[1] ?? "");
+    return rules.filter(kept).join("\n");
+  });
+  return [resources.fontCss, uploaded].filter(Boolean).join("\n");
+};
+
+/** The day where the person is, not the one in Greenwich, as 2026-12-29. */
+export function today(now = new Date()): string {
+  const two = (v: number) => String(v).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
 export interface PageLayout {
   width: number;
   height: number;
@@ -110,12 +185,6 @@ export interface PageLayout {
   document: Document;
   dispose(): void;
 }
-
-const fixedViewportUnits = (css: string) =>
-  css.replace(
-    /(-?\d*\.?\d+)(?:s|l|d)?vh\b/g,
-    (_, n: string) => `${(Number(n) * VIEWPORT_HEIGHT) / 100}px`,
-  );
 
 export async function layoutPage(
   doc: RuneDocument,
@@ -129,9 +198,7 @@ export async function layoutPage(
   const assetUrl = (id: string) => resources.assetUrls.get(id);
   const css = [
     resources.fontCss,
-    fixedViewportUnits(
-      compileStylesheet(doc, [pageId], { mode: "export", assetUrl, motion: false }),
-    ),
+    exportStyles(doc, pageId, resources.assetUrls),
     "html,body{margin:0}html{overflow:hidden}",
   ].join("\n");
   const rendered = renderPage(doc, pageId, {
@@ -157,6 +224,7 @@ export async function layoutPage(
     inner.head.append(style);
     inner.body.className = rendered.className;
     if (rendered.dir) inner.body.dir = rendered.dir;
+    inner.documentElement.lang = doc.meta.lang;
     // Every value is escaped by the compiler's serialiser.
     inner.body.innerHTML = toHtml(rendered.children);
     for (const image of inner.images) image.removeAttribute("loading");
@@ -174,7 +242,7 @@ export async function layoutPage(
 }
 
 /** Measurement key: instance parts are addressed as `<instanceId>/<componentNodeId>`. */
-function keyOf(el: Element): string | null {
+export function keyOf(el: Element): string | null {
   const own = el.getAttribute("data-rune-id");
   if (own) return own;
   const part = el.getAttribute("data-rune-part");
@@ -187,6 +255,21 @@ const measured = (doc: Document) =>
     const key = keyOf(el);
     return key ? [{ key, el }] : [];
   });
+
+/** Does something while more rules hold in the laid-out page. */
+export function under<T>(doc: Document, css: string, use: () => T): T {
+  const style = doc.createElement("style");
+  style.textContent = css;
+  doc.head.append(style);
+  try {
+    return use();
+  } finally {
+    style.remove();
+  }
+}
+
+/** Nothing turned, moved or enlarged: a drawing does that itself, to things in their own place. */
+export const STILL = "[data-rune-id],[data-rune-part]{transform:none!important}";
 
 export function measureBoxes(doc: Document): Record<string, Box> {
   const out: Record<string, Box> = {};
@@ -249,10 +332,13 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
     const style = view.getComputedStyle(el);
     const lineHeight = Number.parseFloat(style.lineHeight);
     let lines: Entry[] = [];
+    const blocks = [...el.querySelectorAll(":scope > .rl, :scope > .rli")];
     for (const node of texts) {
       const of = node.parentElement!;
       const run = of.closest("[data-rune-run]")?.getAttribute("data-rune-run");
       const own = view.getComputedStyle(of);
+      const block = blocks.findIndex((b) => b.contains(of));
+      const inBlock = block >= 0 && { block };
       setPen(own);
       const font = pen?.measureText("Hg");
       const ascent = font?.fontBoundingBoxAscent;
@@ -279,6 +365,7 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
             ...place(piece),
             text: piece.text,
             ...(piece.rtl && { rtl: true, width: piece.right - piece.left }),
+            ...inBlock,
             ...(run !== undefined && { run: Number(run) }),
           });
         }
@@ -303,6 +390,7 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
             x: rect.left,
             ...place(rect),
             text,
+            ...inBlock,
             ...(run !== undefined && { run: Number(run) }),
           });
         }
@@ -311,7 +399,10 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
     // The hyphen of a divided word is drawn by the stylesheet, so it is not among the words.
     for (const cut of el.querySelectorAll(".rln-h")) {
       const end = lines.findLast((l) => cut.contains(l.of));
-      if (end) end.text = `${end.text.trimEnd()}-`;
+      if (end) {
+        end.text = `${end.text.trimEnd()}-`;
+        end.right = Number.NaN;
+      }
     }
     // Lines cut off after a number of them end in an ellipsis that is not part of the text.
     if (/^\d+$/.test(style.getPropertyValue("-webkit-line-clamp"))) {
@@ -324,6 +415,7 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
         let text = end.text.trimEnd();
         while (text && pen.measureText(`${text}…`).width > room) text = text.slice(0, -1);
         end.text = `${text.trimEnd()}…`;
+        end.right = Number.NaN;
       }
       lines = shown;
     }
@@ -343,6 +435,7 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
       markers.push({
         x: rtl ? (inside ? right - width : right + gap) : inside ? left : left - width - gap,
         ...(rtl && { rtl, width }),
+        block: i,
         y: first.y,
         baseline: first.baseline,
         text: mark,
@@ -355,10 +448,12 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
         const next = lines[i + 1];
         return {
           ...line,
+          // Of the words without a space after them; unknown once the text was changed.
+          ...(right > line.x && { width: right - line.x }),
           // The space before the next look on the same line is part of the line.
           text: next && Math.abs(next.top - top) < height ? text : text.trimEnd(),
           ...(line.run !== undefined && {
-            box: { x: line.x, y: top, width: right - line.x, height },
+            box: { x: line.x, y: top, width: (right || line.x) - line.x, height },
           }),
         };
       }),

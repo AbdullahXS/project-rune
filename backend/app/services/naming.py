@@ -50,11 +50,16 @@ def folder_path(pattern: str, values: dict[str, str]) -> str:
 
 
 def unique_path(
-    folder_pattern: str, pattern: str, values: dict[str, str], ext: str, taken: set[str]
+    folder_pattern: str,
+    pattern: str,
+    values: dict[str, str],
+    ext: str,
+    taken: set[str],
+    start: int = 1,
 ) -> str:
     """Collisions raise the version number (or append -2, -3 ...). Case-insensitive."""
     folder = folder_path(folder_pattern, {**values, "ext": ext})
-    n = 1
+    n = start
     while True:
         name = file_name(pattern, values, ext, n)
         if "{n}" not in pattern and n > 1:

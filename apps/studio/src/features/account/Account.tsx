@@ -5,6 +5,7 @@ import { api } from "../../api/client.ts";
 import type { Session } from "../../api/endpoints.ts";
 import { localChosen } from "../../api/local.ts";
 import { errorMessage } from "../../api/messages.ts";
+import { MyDeleted } from "../../business/deleted/Deleted.tsx";
 import { endpoints, keys, unwrap, useAction, useCapabilities } from "../../business/query.ts";
 import { go, href } from "../../business/route.ts";
 import { ConfirmDialog, formatDate, Load, Notice, Page, Section } from "../../business/ui.tsx";
@@ -13,7 +14,9 @@ import { useSession } from "../../sync/hooks.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
 import { timeAgo } from "../projects/format.ts";
 import { deviceName } from "./device.ts";
+import { LegalLinks } from "./LegalLinks.tsx";
 import { NotificationSettings } from "./NotificationSettings.tsx";
+import { SignIns } from "./SignIns.tsx";
 import { TwoFactor } from "./TwoFactor.tsx";
 
 const TABS = [
@@ -21,6 +24,7 @@ const TABS = [
   { id: "security", label: "Security" },
   { id: "notifications", label: "Notifications" },
   { id: "data", label: "Your data" },
+  { id: "deleted", label: "Recently deleted" },
 ];
 /** On this computer the app signs its owner in by itself: there is no password to change or protect. */
 const shownTabs = () => TABS.filter((t) => !(t.id === "security" && localChosen()));
@@ -322,9 +326,14 @@ export default function Account({ tab }: { tab: string }) {
           <Section title="Sessions">
             <Sessions />
           </Section>
+          <Section title="Recent sign-ins">
+            <SignIns />
+          </Section>
         </>
       ) : null}
       {current === "data" ? <Data /> : null}
+      {current === "deleted" ? <MyDeleted /> : null}
+      <LegalLinks />
     </Page>
   );
 }

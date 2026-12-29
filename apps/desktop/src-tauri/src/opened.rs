@@ -1,4 +1,4 @@
-//! `.rune` files handed to the app by Windows (double-click, "Open with").
+//! `.rune` files handed to the app by the system (double-click, "Open with") on a computer.
 
 use std::{
     fs, io,
@@ -6,18 +6,23 @@ use std::{
     sync::Mutex,
 };
 
-pub const MAX_OPEN_BYTES: u64 = 512 * 1024 * 1024;
+use crate::device::MAX_OPEN_BYTES;
 
 #[derive(Default)]
 pub struct Opened(Mutex<Vec<PathBuf>>);
 
 impl Opened {
     /// Returns true when at least one project file was queued.
+    #[cfg(any(windows, test))]
     pub fn queue(&self, args: impl IntoIterator<Item = String>, cwd: &Path) -> bool {
-        let files: Vec<PathBuf> = args
+        let named = args.into_iter().filter(|a| !a.starts_with('-'));
+        self.add(named.map(|a| cwd.join(a)))
+    }
+
+    /// The same for files with a full path.
+    pub fn add(&self, files: impl IntoIterator<Item = PathBuf>) -> bool {
+        let files: Vec<PathBuf> = files
             .into_iter()
-            .filter(|a| !a.starts_with('-'))
-            .map(|a| cwd.join(a))
             .filter(|p| is_rune(p) && p.is_file())
             .take(20)
             .collect();

@@ -7,6 +7,7 @@ import { Button } from "../../ui/primitives.tsx";
 import { LayoutCheck } from "../layout-check/LayoutCheck.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { Advice } from "./Advice.tsx";
+import { Licences } from "./Licences.tsx";
 import { componentOf, pageOf, RULE_LABEL, SEVERITY_LABEL } from "./model.ts";
 import type { Monitor } from "./monitor.ts";
 import { useMonitor } from "./use-monitor.ts";
@@ -28,7 +29,7 @@ function Findings({ monitor }: { monitor: Monitor }) {
   const stale = checked?.doc !== doc || checked.pageId !== activePageId;
 
   const show = useCallback(
-    (finding: Finding) => {
+    (finding: Pick<Finding, "nodeId" | "pageId">) => {
       const state = store.getState();
       const nodeId = finding.nodeId;
       const pageId = finding.pageId ?? (nodeId ? pageOf(state.doc, nodeId) : null);
@@ -83,6 +84,7 @@ function Findings({ monitor }: { monitor: Monitor }) {
             </section>
           );
         })}
+        <Licences onShow={(nodeId) => show({ nodeId })} />
       </div>
     </div>
   );

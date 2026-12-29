@@ -408,7 +408,8 @@ export async function exportLottie(request: {
       } else if (layer.type === "comp") {
         const sub = doc.compositions?.[layer.props.compId];
         if (sub && !path.includes(sub.id)) {
-          if (layer.props.speed !== 1) lose("Changed speed of a composition", layer.name);
+          if (layer.props.speed !== 1 || layer.props.time)
+            lose("Changed speed of a composition", layer.name);
           if (sub.fps !== comp.fps) lose("A different frame rate inside", layer.name);
           const id = `comp_${sub.id}`;
           if (!made.has(id)) {

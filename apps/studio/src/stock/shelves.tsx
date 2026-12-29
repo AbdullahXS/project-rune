@@ -40,6 +40,7 @@ import { getPlatform } from "../platform/index.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { Button } from "../ui/primitives.tsx";
 import type { StockKind } from "./kinds.ts";
+import { MusicShelf } from "./music/MusicShelf.tsx";
 import { createSearch, type Described } from "./search.ts";
 import { Tile } from "./Tile.tsx";
 
@@ -156,6 +157,9 @@ function useColours() {
 
 const DRAWINGS = [
   "mountains",
+  "quay",
+  "tableByWindow",
+  "avenue",
   "sunWaves",
   "bauhaus",
   "concentric",
@@ -170,7 +174,6 @@ const DRAWINGS = [
   "headphones",
   "chair",
   "house",
-  "skyline",
   "avatar",
   "mapRoute",
   "payCard",
@@ -647,6 +650,7 @@ export const SHELVES: Partial<Record<StockKind, (props: ShelfProps) => React.Rea
   textures: Textures,
   gradients: Gradients,
   shapes: Shapes,
+  music: MusicShelf,
   sounds: Sounds,
   looks: Looks,
   scene: Lights,

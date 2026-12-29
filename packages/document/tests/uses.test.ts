@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   type AssetUse,
   assetUses,
+  cameraPathId,
   createComposition,
   createLayer,
+  packCameraPath,
   type RuneDocument,
   sequentialIds,
 } from "../src/index.ts";
@@ -77,6 +79,46 @@ describe("where a file is used", () => {
     // Both screen sizes changed, not only the first found.
     expect(JSON.stringify(next.nodes)).not.toContain(OLD);
     expect(next.assets).toEqual(doc.assets);
+  });
+
+  it("leaves the shake that was measured on one film behind when another takes its place", () => {
+    const footage = (id: string) => ({
+      ...picture(id),
+      kind: "video",
+      storage: {
+        ...{ ...picture(id).storage, mime: "video/mp4", width: 640, height: 360 },
+        ...{ duration: 4, fps: 30, hasAudio: false },
+      },
+    });
+    const { doc } = fixture();
+    const composition = createComposition({ name: "Film" });
+    const moved = [0, 9, -9, 0];
+    const camera = packCameraPath({
+      ...{ from: 0, step: 0.04 },
+      ...{ x: moved, y: moved, angle: moved, scale: moved },
+    });
+    const path = cameraPathId(camera);
+    const clip = createLayer(composition, "video", {
+      props: {
+        assetId: OLD,
+        stabilise: { strength: 1, smoothness: 1, zoom: 1.2, path },
+      } as never,
+    });
+    const next = mustCommit(doc, [
+      {
+        type: "asset.add",
+        params: { asset: { ...footage(OLD), cameraPaths: { [path]: camera } } },
+      },
+      { type: "asset.add", params: { asset: footage(NEW) } },
+      { type: "composition.add", params: { composition } },
+      { type: "layer.add", params: { compositionId: composition.id, layers: [clip] } },
+      ...swap(),
+    ]);
+    const swapped = next.compositions?.[composition.id]?.layers[clip.id];
+    expect(swapped?.props).toMatchObject({ assetId: NEW });
+    expect(swapped?.props).not.toHaveProperty("stabilise");
+    expect(next.assets[OLD]).not.toHaveProperty("cameraPaths");
+    expect(next.assets[NEW]).not.toHaveProperty("cameraPaths");
   });
 
   it("swaps only the places asked for", () => {

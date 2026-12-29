@@ -6,10 +6,13 @@ import {
   type LayerOf,
   type LayerProps,
   type LayerType,
+  type Operation,
+  type RuneDocument,
   releaseSources,
   type Scene,
   type SceneObject,
   sourceLayers,
+  type VideoAsset,
 } from "@rune/document";
 import { type EasingName, snapToFrame } from "@rune/motion";
 import {
@@ -239,9 +242,37 @@ export function duplicate(s: Session) {
   if (ops.length && !s.run(ops, "Duplicate layers")) s.view.getState().selectLayers(ids);
 }
 
+/** The camera paths that copied clips go by, for each file. The project may have dropped them since. */
+type CameraPaths = Map<string, NonNullable<VideoAsset["cameraPaths"]>>;
+
+function cameraPathsOf(doc: RuneDocument, layers: readonly Layer[]): CameraPaths {
+  const out: CameraPaths = new Map();
+  for (const { type, props } of layers) {
+    const asset = type === "video" ? doc.assets[props.assetId] : undefined;
+    if (type !== "video" || asset?.kind !== "video" || !props.stabilise) continue;
+    const { path } = props.stabilise;
+    const { sha256 } = asset.storage;
+    const camera = asset.cameraPaths?.[path];
+    if (camera) out.set(sha256, { ...out.get(sha256), [path]: camera });
+  }
+  return out;
+}
+
+/** Brings back what the footage of this project lacks of them. */
+function bringCameraPaths(doc: RuneDocument, layers: readonly Layer[], cameras: CameraPaths) {
+  const files = new Set(layers.flatMap((l) => (l.type === "video" ? [l.props.assetId] : [])));
+  return [...files].flatMap((id): Operation[] => {
+    const asset = doc.assets[id];
+    const known = asset?.kind === "video" && cameras.get(asset.storage.sha256);
+    if (!known || Object.keys(known).every((path) => asset.cameraPaths?.[path])) return [];
+    const cameraPaths = { ...known, ...asset.cameraPaths };
+    return [{ type: "asset.replace", params: { asset: { ...asset, cameraPaths } } }];
+  });
+}
+
 let clipboard:
   | { keys: KeyClip }
-  | { layers: Layer[]; from: string }
+  | { layers: Layer[]; from: string; cameras: CameraPaths }
   | { objects: string[]; scene: Scene }
   | null = null;
 
@@ -253,12 +284,11 @@ export function copy(s: Session): boolean {
   if (clip) clipboard = { keys: clip };
   else if (picked) clipboard = { objects: picked.objects, scene: structuredClone(picked.scene) };
   else if (layers.length) {
-    clipboard = {
-      from: comp.id,
-      layers: comp.layerOrder
-        .filter((id) => layers.includes(id))
-        .map((id) => structuredClone(comp.layers[id] as Layer)),
-    };
+    const copied = comp.layerOrder
+      .filter((id) => layers.includes(id))
+      .map((id) => structuredClone(comp.layers[id] as Layer));
+    const cameras = cameraPathsOf(s.editor.getState().doc, copied);
+    clipboard = { from: comp.id, layers: copied, cameras };
   } else return false;
   return true;
 }
@@ -301,7 +331,10 @@ export function paste(s: Session) {
     );
   }
   const error = s.run(
-    [{ type: "layer.add", params: { compositionId: comp.id, layers } }],
+    [
+      ...bringCameraPaths(s.editor.getState().doc, layers, clipboard.cameras),
+      { type: "layer.add", params: { compositionId: comp.id, layers } },
+    ],
     "Paste layers",
   );
   if (!error) view.selectLayers(layers.map((l) => l.id));

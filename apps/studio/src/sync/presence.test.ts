@@ -4,7 +4,7 @@ import { alsoOn, listNames, type Person } from "./presence.ts";
 const person = (name: string, page_id: string, can_edit = true): Person => ({
   user_id: name,
   name,
-  pages: [{ page_id, can_edit }],
+  pages: [{ page_id, can_edit, selected: [] }],
 });
 
 describe("who is here", () => {

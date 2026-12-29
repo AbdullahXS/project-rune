@@ -11,6 +11,7 @@ import {
   type Picture,
   type Rect,
   renderCpu,
+  type Space,
   TILE,
 } from "@rune/raster";
 import type { GpuCompositor } from "@rune/raster/gpu";
@@ -29,6 +30,9 @@ export interface Source {
 }
 
 export class Screen {
+  /** What the pixels of the open picture mean. */
+  private space: Space = "srgb";
+  private canvas: OffscreenCanvas | null = null;
   private ctx: OffscreenCanvasRenderingContext2D | null = null;
   private view: Shown | null = null;
   private buffer: OffscreenCanvas | null = null;
@@ -65,13 +69,23 @@ export class Screen {
   }
 
   attach(canvas: OffscreenCanvas): void {
-    this.ctx = canvas.getContext("2d");
+    this.canvas = canvas;
     this.blit();
+  }
+
+  /** Said before the first picture is shown: a canvas keeps the space it was first drawn in. */
+  holds(space: Space): void {
+    if (this.space === space) return;
+    this.space = space;
+    this.buffer = null;
+    this.gpu?.dispose();
+    this.gpu = null;
+    this.loading = false;
   }
 
   show(view: Shown): void {
     this.view = view;
-    const canvas = this.ctx?.canvas;
+    const { canvas } = this;
     const width = Math.max(1, Math.round(view.width * view.ratio));
     const height = Math.max(1, Math.round(view.height * view.ratio));
     if (canvas && (canvas.width !== width || canvas.height !== height)) {
@@ -177,7 +191,7 @@ export class Screen {
   private sized = "";
 
   private pen(): OffscreenCanvasRenderingContext2D {
-    const ctx = this.buffer?.getContext("2d");
+    const ctx = this.buffer?.getContext("2d", { colorSpace: this.space });
     if (!ctx) throw new Error("No 2d context");
     return ctx;
   }
@@ -228,7 +242,9 @@ export class Screen {
     for (const [key, r] of list) {
       const px = renderCpu(from.picture, from.reader, r, this.level);
       ctx.putImageData(
-        new ImageData(px as Uint8ClampedArray<ArrayBuffer>, r.width, r.height),
+        new ImageData(px as Uint8ClampedArray<ArrayBuffer>, r.width, r.height, {
+          colorSpace: this.space,
+        }),
         r.x - this.area.x,
         r.y - this.area.y,
       );
@@ -260,13 +276,13 @@ export class Screen {
     };
     const px = renderCpu(from.picture, from.reader, small, this.level + 2);
     const canvas = new OffscreenCanvas(small.width, small.height);
-    canvas
-      .getContext("2d")
-      ?.putImageData(
-        new ImageData(px as Uint8ClampedArray<ArrayBuffer>, small.width, small.height),
-        0,
-        0,
-      );
+    canvas.getContext("2d", { colorSpace: this.space })?.putImageData(
+      new ImageData(px as Uint8ClampedArray<ArrayBuffer>, small.width, small.height, {
+        colorSpace: this.space,
+      }),
+      0,
+      0,
+    );
     const ctx = this.pen();
     ctx.save();
     ctx.beginPath();
@@ -293,7 +309,7 @@ export class Screen {
         this.loading = true;
         void import("@rune/raster/gpu")
           .then(({ GpuCompositor }) => {
-            this.gpu = new GpuCompositor();
+            this.gpu = new GpuCompositor(this.space);
           })
           .catch(() => {
             // None here: the processor does the same work.
@@ -328,8 +344,10 @@ export class Screen {
   }
 
   private blit(): void {
-    const { ctx, view } = this;
+    const { view } = this;
     const picture = this.source()?.picture;
+    if (picture) this.ctx ??= this.canvas?.getContext("2d", { colorSpace: this.space }) ?? null;
+    const { ctx } = this;
     if (!ctx || !view) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);

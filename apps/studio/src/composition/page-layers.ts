@@ -34,7 +34,13 @@ export interface Measured {
   /** What this element has that no layer can carry. */
   notes?: string[];
   /** Set when the element is a picture or drawing. */
-  asset?: { id: string; kind: "image" | "vector"; fit: "cover" | "contain" | "fill" };
+  asset?: {
+    id: string;
+    kind: "image" | "vector";
+    fit: "cover" | "contain" | "fill";
+    /** Of a flipped or turned picture: mirrored first, then turned clockwise, seen through `frame`. */
+    placed?: { turn: 0 | 90 | 180 | 270; mirrored: boolean; frame: Measured["box"] };
+  };
   text?: {
     lines: { x: number; baseline: number; text: string }[];
     family: string;
@@ -186,7 +192,12 @@ export function pageLayers(
   };
 
   /** A picture placed in the element's box the way the page fits it there. */
-  const picture = (e: Measured, assetId: string, fit: "cover" | "contain" | "fill") => {
+  const picture = (
+    e: Measured,
+    assetId: string,
+    fit: "cover" | "contain" | "fill",
+    placed?: NonNullable<Measured["asset"]>["placed"],
+  ) => {
     const asset = doc.assets[assetId];
     if (asset?.kind !== "image" && asset?.kind !== "vector") return;
     const size =
@@ -195,9 +206,14 @@ export function pageLayers(
         : [asset.viewBox[2], asset.viewBox[3]];
     if (!size[0] || !size[1]) return;
     const { box } = e;
-    const [sx, sy] = [box.width / size[0], box.height / size[1]];
+    const turn = placed?.turn ?? 0;
+    // The box is that of the turned picture; before its turn it lies the other way.
+    const sideways = turn % 180 !== 0;
+    const [across, down] = sideways ? [box.height, box.width] : [box.width, box.height];
+    const [sx, sy] = [across / size[0], down / size[1]];
     const one = fit === "cover" ? Math.max(sx, sy) : fit === "contain" ? Math.min(sx, sy) : 0;
     const scale: [number, number] = one ? [one, one] : [sx, sy];
+    if (placed?.mirrored) scale[0] = -scale[0];
     const layer = push(
       asset.kind,
       e,
@@ -207,9 +223,26 @@ export function pageLayers(
       { assetId },
     );
     if (e.radii?.some((v) => v > 0)) dropped.add("rounded corners on pictures");
-    if (fit !== "cover" || Math.abs(sx - sy) <= 1e-3) return;
-    // What overflows the box is cut off, as on the page.
-    const [w, h] = [box.width / scale[0] / 2, box.height / scale[1] / 2];
+    if (turn) layer.transform.rotation = { v: turn };
+    const frame = placed?.frame ?? box;
+    const overflows = placed
+      ? box.width > frame.width + 0.5 || box.height > frame.height + 0.5
+      : fit === "cover" && Math.abs(sx - sy) > 1e-3;
+    if (!overflows) return;
+    // What overflows the frame is cut off, as on the page. The mask turns with the picture.
+    const middle = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    const angle = (-turn * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const corner = (x: number, y: number) => {
+      const [dx, dy] = [x - middle[0], y - middle[1]];
+      return [(dx * cos - dy * sin) / scale[0], (dx * sin + dy * cos) / scale[1]] as const;
+    };
+    const [p, q] = [
+      corner(frame.x, frame.y),
+      corner(frame.x + frame.width, frame.y + frame.height),
+    ];
+    const [left, right] = [Math.min(p[0], q[0]), Math.max(p[0], q[0])];
+    const [top, bottom] = [Math.min(p[1], q[1]), Math.max(p[1], q[1])];
     layer.masks = [
       {
         id: `m_${layer.id.slice(2)}`,
@@ -218,10 +251,10 @@ export function pageLayers(
           v: {
             closed: true,
             points: [
-              { p: [r(-w), r(-h)] },
-              { p: [r(w), r(-h)] },
-              { p: [r(w), r(h)] },
-              { p: [r(-w), r(h)] },
+              { p: [r(left), r(top)] },
+              { p: [r(right), r(top)] },
+              { p: [r(right), r(bottom)] },
+              { p: [r(left), r(bottom)] },
             ],
           },
         },
@@ -295,7 +328,7 @@ export function pageLayers(
       topShape = paintBox({ fill: { v: "#ffffff" }, fillGradient: gradient });
     }
 
-    if (e.asset) picture(e, e.asset.id, e.asset.fit);
+    if (e.asset) picture(e, e.asset.id, e.asset.fit, e.asset.placed);
     if (stroke) {
       const paint = {
         stroke: { v: tokenOr(doc, stroke) },

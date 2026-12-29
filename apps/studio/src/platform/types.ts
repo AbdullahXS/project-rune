@@ -1,4 +1,4 @@
-import type { RuneDocument, VisualDNA } from "@rune/document";
+import type { Role, RuneDocument, VisualDNA } from "@rune/document";
 import type { FileProgress } from "./hash.ts";
 
 /**
@@ -18,6 +18,8 @@ export interface CloudLink {
   changeSeq: number;
   /** The cloud moved on while this copy had unsynced edits; needs an explicit resolution. */
   conflict?: boolean;
+  /** The role of this person in the organisation of the project; null in a project of their own. */
+  role?: Role | null;
 }
 
 export interface ProjectSummary {
@@ -30,7 +32,16 @@ export interface ProjectSummary {
   updatedAt: string;
   pageCount: number;
   cloud?: CloudLink;
+  /** Another one each time a version from the cloud takes the place of the stored one. */
+  copy?: string;
 }
+
+/**
+ * Whether the stored project is still the one that was opened as `copy`. When a version from the
+ * cloud has taken its place since, in any tab, nothing of the older design may go over it.
+ */
+export const sameCopy = (stored: ProjectSummary | undefined, copy: string | undefined): boolean =>
+  !stored?.copy || stored.copy === copy;
 
 /** A saved brand identity (Visual DNA) that can be applied to any project. */
 export interface BrandKit {
@@ -65,6 +76,20 @@ export interface BlobInfo {
   size: number;
 }
 
+/** What a clean-up did. */
+export interface Cleanup {
+  /** Files deleted. */
+  removed: number;
+  /**
+   * Stored things that could not be read in full, as `collection/key`. Which files they need is
+   * not known, so then nothing is deleted.
+   */
+  unreadable: string[];
+}
+
+/** Hashes by the id of the version that lists them. */
+export type OnlyListed = ReadonlyMap<string, ReadonlySet<string>>;
+
 export interface BlobStore {
   /** Idempotent: the same bytes are stored once. */
   put(bytes: Uint8Array, mime: string): Promise<BlobInfo>;
@@ -82,12 +107,18 @@ export interface BlobStore {
   /** A stored file of any kind, without reading it into memory where the platform allows. */
   getFile(sha256: string): Promise<Blob | undefined>;
   has(sha256: string): Promise<boolean>;
+  /** The hashes of all stored files, without reading one. */
+  keys(): Promise<string[]>;
   /**
-   * Deletes blobs that no stored project or brand kit mentions and that are not in `keep`.
-   * Does nothing (returns 0) while any editor is open in this browser, because its undo
-   * history may still need a blob the saved document no longer references.
+   * Deletes blobs that no stored project, brand kit or record mentions and that are not in `keep`.
+   * Does nothing while something stored cannot be read, nor while any editor is open in this
+   * browser, because its undo history may still need a blob the saved document no longer references.
+   * `onlyListed`: files that an automatic version, by its id, lists without using them. That version
+   * then does not keep them, unless it has been given a name since.
    */
-  collectGarbage(keep?: Iterable<string>): Promise<number>;
+  collectGarbage(keep?: Iterable<string>, onlyListed?: OnlyListed): Promise<Cleanup>;
+  /** What a clean-up would call unreadable, without deleting anything. */
+  unreadable(): Promise<string[]>;
   /** Marks an editor as open until the returned function is called. */
   holdForEditor(): () => void;
 }
@@ -129,6 +160,32 @@ export interface VersionStore {
   remove(projectId: string, ids: readonly string[]): Promise<void>;
 }
 
+/** Where a project is also kept, on a computer with the app. */
+export interface ProjectFile {
+  name: string;
+  folder: string;
+  /** `changed`: written by somebody else since. `missing`: moved, deleted, or its disk is not there. */
+  now: "ready" | "changed" | "missing";
+  /** `updatedAt` of the project that is in the file; null before it was written. */
+  version: string | null;
+}
+
+/**
+ * Small things of one's own that belong to no project: My assets, presets, templates. A file is kept
+ * as long as its SHA-256 stands anywhere in a value.
+ */
+export interface RecordStore {
+  /** The names that hold at least one record, those of a newer Rune too. */
+  collections(): Promise<string[]>;
+  /** A collection: lower-case letters, digits and `-`, at most 30. A key: letters, digits, `_`, `-`, at most 64. */
+  list(collection: string): Promise<{ key: string; value: unknown }[]>;
+  /** As it was stored; callers validate it before use (storage is a trust boundary). */
+  get(collection: string, key: string): Promise<unknown | undefined>;
+  /** `value` is plain JSON. */
+  put(collection: string, key: string, value: unknown): Promise<void>;
+  remove(collection: string, key: string): Promise<void>;
+}
+
 export interface PlatformAdapter {
   blobs: BlobStore;
   storage: {
@@ -142,9 +199,18 @@ export interface PlatformAdapter {
     get(id: string): Promise<unknown | undefined>;
     /**
      * Writes the document and its summary. A linked project keeps its link and is marked dirty,
-     * unless `cloud` is given: a `CloudLink` replaces the link, `null` removes it.
+     * unless `cloud` is given: a `CloudLink` replaces the link, `null` removes it. `when` is asked
+     * in the same step: if it says no, nothing is written. `updatedAt`: when a project that comes
+     * back from a backup was last changed; it counts only where none is stored yet. Resolves to whether it was written.
      */
-    put(doc: RuneDocument, options?: { cloud?: CloudLink | null }): Promise<void>;
+    put(
+      doc: RuneDocument,
+      options?: {
+        cloud?: CloudLink | null;
+        when?: (stored: ProjectSummary | undefined) => boolean;
+        updatedAt?: string;
+      },
+    ): Promise<boolean>;
     getSummary(id: string): Promise<ProjectSummary | undefined>;
     /** Atomic read-modify-write of the link (return `null` to unlink). No-op for unknown projects. */
     updateCloud(
@@ -166,6 +232,7 @@ export interface PlatformAdapter {
     put(kit: BrandKit): Promise<void>;
     remove(id: string): Promise<void>;
   };
+  records: RecordStore;
   /**
    * Where the app owns its window: waits for `ready` before closing it. When that answers false,
    * the person is asked first. Browsers have an event of their own for this.
@@ -178,6 +245,26 @@ export interface PlatformAdapter {
     check(): Promise<string | null>;
     /** Fetches and installs what `check` found. The app closes and opens again. */
     install(onPercent: (percent: number) => void): Promise<void>;
+    /** `install` only opens the page of the new version; the person installs it. */
+    byHand?: boolean;
+  };
+  /** The workspace on this computer, which no backup of `platform` holds. Only in the Windows app. */
+  workspaceFolder?: {
+    /** Whether somebody ever opened it here. */
+    kept(): Promise<boolean>;
+    /** Shows its folder in the Explorer. */
+    show(): Promise<void>;
+  };
+  /** Projects in `.rune` files of the person's choice. Only where the app may write one again unasked. */
+  projectFiles?: {
+    /** By project. */
+    list(): Promise<Record<string, ProjectFile>>;
+    /** Asks for a file and keeps the project there from now on. Its name, or null when cancelled. */
+    choose(id: string, suggestedName: string): Promise<string | null>;
+    /** `over`: also when somebody else changed the file. */
+    write(id: string, file: Blob, version: string, over?: boolean): Promise<void>;
+    /** The file stays, and Rune no longer writes it. */
+    forget(id: string): Promise<void>;
   };
   files: {
     save(blob: Blob, suggestedName: string): Promise<void>;

@@ -8,6 +8,7 @@ import {
 } from "@rune/document";
 import { type ElementNode, element, formatNumber as n } from "@rune/graphics";
 import type { TextLine } from "./export-svg.ts";
+import { axisSettings } from "./font-axes.ts";
 import { featureSettings, SCRIPT_SCALE } from "./text.ts";
 
 export interface TextValues {
@@ -25,6 +26,8 @@ export function textAttrs(s: StyleProps, size: number, v: TextValues): Record<st
   if (s.fontCaps && s.fontCaps !== "normal") css.push(`font-variant-caps:${s.fontCaps}`);
   const features = featureSettings(s.fontFeatures);
   if (features) css.push(`font-feature-settings:${features}`);
+  const axes = axisSettings(s.fontAxes);
+  if (axes) css.push(`font-variation-settings:${axes}`);
   if (s.textDecoration && s.textDecoration !== "none") {
     out["text-decoration"] = s.textDecoration;
     if (s.decorationStyle) css.push(`text-decoration-style:${s.decorationStyle}`);
@@ -74,6 +77,18 @@ export const startOf = (line: Pick<TextLine, "x" | "rtl" | "width">): number =>
 export const directionAttrs = (line: Pick<TextLine, "rtl">): Record<string, string> =>
   line.rtl ? { direction: "rtl", "unicode-bidi": "embed" } : {};
 
+/** How wide the browser set a piece and its paragraph, for a program that draws from the SVG. */
+export const pieceAttrs = (
+  line: Pick<TextLine, "width" | "block">,
+  marked: boolean | undefined,
+): Record<string, string> =>
+  marked
+    ? {
+        ...(line.width !== undefined && { "data-w": n(line.width) }),
+        ...(line.block !== undefined && { "data-b": String(line.block) }),
+      }
+    : {};
+
 /** Pieces the canvas measured, each at its own place. Highlights are boxes behind the words. */
 export function measuredPieces(
   rich: RichText,
@@ -82,6 +97,7 @@ export function measuredPieces(
   size: number,
   v: TextValues,
   cased: (text: string) => string,
+  marked?: boolean,
 ): { marks: ElementNode[]; spans: ElementNode[] } {
   const runs = normalizeRuns(rich.text, rich.runs);
   const marks: ElementNode[] = [];
@@ -105,6 +121,7 @@ export function measuredPieces(
         x: n(startOf(line)),
         y: n(yOf(line)),
         ...directionAttrs(line),
+        ...pieceAttrs(line, marked),
         ...(run && runAttrs(run, size, v)),
       },
       [cased(line.text)],

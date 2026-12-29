@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { RemoteProjectSummary } from "../../api/client.ts";
 import type { Org } from "../../api/endpoints.ts";
@@ -7,7 +8,8 @@ import { SyncBadge } from "../../features/sync/SyncBadge.tsx";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { badgeFor } from "../../sync/status.ts";
 import { Button, Dialog, MenuItem } from "../../ui/primitives.tsx";
-import { keys, useAction, useWorkspaces } from "../query.ts";
+import { keptFor, reviewLinksStop } from "../deleted/kept.ts";
+import { keys, production, unwrap, useAction, useCapabilities, useWorkspaces } from "../query.ts";
 import { ConfirmDialog, More, Notice } from "../ui.tsx";
 import { ProjectLinks } from "./Links.tsx";
 import { prepareProject } from "./open.ts";
@@ -16,13 +18,24 @@ import { useLocalProjects } from "./useProjects.ts";
 export function ProjectTable({ org, projects }: { org: Org; projects: RemoteProjectSummary[] }) {
   const workspaces = useWorkspaces(org.id);
   const local = useLocalProjects();
-  const refresh = useAction(keys.of(org.id, "projects"), keys.of(org.id, "activity"));
+  const refresh = useAction(
+    keys.of(org.id, "projects"),
+    keys.of(org.id, "activity"),
+    keys.of(org.id, "deleted"),
+  );
+  const capabilities = useCapabilities();
   const [opening, setOpening] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
   const [viewing, setViewing] = useState<RemoteProjectSummary | null>(null);
   const [missing, setMissing] = useState<{ count: number; open: () => void } | null>(null);
   const [deleting, setDeleting] = useState<RemoteProjectSummary | null>(null);
+  const links = useQuery({
+    queryKey: keys.of(org.id, "review-links", deleting?.id),
+    queryFn: () => unwrap(production.takeouts.reviewLinks(deleting?.id as string)),
+    enabled: deleting !== null,
+    staleTime: 0,
+  });
   const [conflict, setConflict] = useState<{ id: string; name: string } | null>(null);
 
   const workspace = (p: RemoteProjectSummary) =>
@@ -158,7 +171,8 @@ export function ProjectTable({ org, projects }: { org: Org; projects: RemoteProj
           body={
             <p>
               It is removed from {org.name} for everyone. A copy already on someone's device stays
-              there as a local project.
+              there as a local project. {reviewLinksStop(links.data?.working)}
+              {keptFor(capabilities.data?.deleted_keep_days)}
             </p>
           }
           confirmLabel="Delete project"

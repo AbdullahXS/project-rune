@@ -3,9 +3,8 @@
  * touch or keyboard (arrows move the marker, Enter places it). The comment list beside the viewer
  * is the same information without positions.
  */
-import { outputPages, type RuneDocument } from "@rune/document";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { pageSize, reviewHtml } from "./page-html.ts";
+import type { Design, DesignPage } from "./pages.ts";
 import "./viewer.css";
 
 export interface Spot {
@@ -28,8 +27,7 @@ export interface Pin {
 const clamp = (n: number) => Math.round(Math.min(100, Math.max(0, n)) * 100) / 100;
 
 export function DesignViewer({
-  doc,
-  assetUrl,
+  design,
   pins = [],
   activeId = null,
   onSelect,
@@ -37,8 +35,7 @@ export function DesignViewer({
   draft = null,
   label = "Design",
 }: {
-  doc: RuneDocument;
-  assetUrl: (assetId: string) => string | undefined;
+  design: Design;
   pins?: Pin[];
   activeId?: string | null;
   onSelect?: (id: string) => void;
@@ -46,18 +43,18 @@ export function DesignViewer({
   draft?: Spot | null;
   label?: string;
 }) {
-  const [pageId, setPageId] = useState(outputPages(doc)[0] as string);
-  const current = doc.pages[pageId] ? pageId : (outputPages(doc)[0] as string);
+  const [pageId, setPageId] = useState("");
+  const size = design.pages.find((p) => p.id === pageId) ?? (design.pages[0] as DesignPage);
+  const current = size.id;
   const [placing, setPlacing] = useState(false);
   const [marker, setMarker] = useState({ x: 50, y: 50 });
   const [full, setFull] = useState(false);
   const [width, setWidth] = useState(0);
-  const [height, setHeight] = useState(pageSize(doc, current).height);
+  const [height, setHeight] = useState(size.height);
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const layer = useRef<HTMLButtonElement>(null);
-  const size = pageSize(doc, current);
-  const html = useMemo(() => reviewHtml(doc, current, assetUrl), [doc, current, assetUrl]);
+  const html = useMemo(() => design.html(current), [design, current]);
   const scale = full ? 1 : Math.min(1, width / size.width) || 0.25;
 
   // A pin chosen in the list brings its page forward.
@@ -81,7 +78,7 @@ export function DesignViewer({
 
   useEffect(() => setHeight(size.height), [size.height]);
   const measure = () => {
-    if (doc.pages[current]?.artboard) return;
+    if (size.fixed) return;
     const tall = frame.current?.contentDocument?.body.scrollHeight;
     if (tall) setHeight(Math.max(200, tall));
   };
@@ -128,21 +125,21 @@ export function DesignViewer({
   return (
     <section className="dv" aria-label={label}>
       <div className="dv-bar">
-        {outputPages(doc).length > 1 ? (
+        {design.pages.length > 1 ? (
           <nav className="dv-pages" aria-label={`${label}: pages`}>
-            {outputPages(doc).map((id) => (
+            {design.pages.map(({ id, name }) => (
               <button
                 type="button"
                 key={id}
                 aria-current={id === current ? "page" : undefined}
                 onClick={() => setPageId(id)}
               >
-                {doc.pages[id]?.name}
+                {name}
               </button>
             ))}
           </nav>
         ) : (
-          <span className="dv-name">{doc.pages[current]?.name}</span>
+          <span className="dv-name">{size.name}</span>
         )}
         <span className="dv-tools">
           {width < size.width ? (
@@ -174,7 +171,7 @@ export function DesignViewer({
         <div className="dv-page" style={{ width: size.width * scale, height: height * scale }}>
           <iframe
             ref={frame}
-            title={`${label}: ${doc.pages[current]?.name}`}
+            title={`${label}: ${size.name}`}
             tabIndex={-1}
             // Same origin so the parent can see what is under a pin; scripts stay off.
             sandbox="allow-same-origin"

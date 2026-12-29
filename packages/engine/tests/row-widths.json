@@ -1,0 +1,188 @@
+{
+  "browser": "Chromium 161.0.8219.4",
+  "rows": [
+    {
+      "name": "two equal columns",
+      "gap": 0,
+      "columns": [
+        {
+          "width": 10,
+          "flexGrow": 1
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        }
+      ],
+      "widths": [500, 500]
+    },
+    {
+      "name": "three equal columns with a gap",
+      "gap": 20,
+      "columns": [
+        {
+          "width": 10,
+          "flexGrow": 1
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        }
+      ],
+      "widths": [320, 320, 320]
+    },
+    {
+      "name": "uneven shares",
+      "gap": 24,
+      "columns": [
+        {
+          "width": 10,
+          "flexGrow": 1
+        },
+        {
+          "width": 10,
+          "flexGrow": 2
+        },
+        {
+          "width": 10,
+          "flexGrow": 3
+        }
+      ],
+      "widths": [163.671875, 317.328125, 471]
+    },
+    {
+      "name": "uneven shares from uneven widths",
+      "gap": 0,
+      "columns": [
+        {
+          "width": 300,
+          "flexGrow": 2
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        }
+      ],
+      "widths": [760, 240]
+    },
+    {
+      "name": "one that does not grow",
+      "gap": 20,
+      "columns": [
+        {
+          "width": 200
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        }
+      ],
+      "widths": [200, 380, 380]
+    },
+    {
+      "name": "a largest width",
+      "gap": 20,
+      "columns": [
+        {
+          "width": 10,
+          "flexGrow": 1,
+          "maxWidth": 150
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        },
+        {
+          "width": 10,
+          "flexGrow": 2
+        }
+      ],
+      "widths": [150, 273.328125, 536.671875]
+    },
+    {
+      "name": "a smallest width",
+      "gap": 20,
+      "columns": [
+        {
+          "width": 10,
+          "flexGrow": 1,
+          "minWidth": 600
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        }
+      ],
+      "widths": [600, 180, 180]
+    },
+    {
+      "name": "a smallest and a largest width in one row",
+      "gap": 10,
+      "columns": [
+        {
+          "width": 10,
+          "flexGrow": 1,
+          "minWidth": 500
+        },
+        {
+          "width": 10,
+          "flexGrow": 1,
+          "maxWidth": 120
+        },
+        {
+          "width": 10,
+          "flexGrow": 1
+        },
+        {
+          "width": 10,
+          "flexGrow": 2
+        }
+      ],
+      "widths": [500, 120, 120, 230]
+    },
+    {
+      "name": "room left over, all at their largest",
+      "gap": 0,
+      "columns": [
+        {
+          "width": 10,
+          "flexGrow": 1,
+          "maxWidth": 200
+        },
+        {
+          "width": 10,
+          "flexGrow": 1,
+          "maxWidth": 300
+        }
+      ],
+      "widths": [200, 300]
+    },
+    {
+      "name": "shares below one",
+      "gap": 0,
+      "columns": [
+        {
+          "width": 10,
+          "flexGrow": 0.25
+        },
+        {
+          "width": 10,
+          "flexGrow": 0.25
+        }
+      ],
+      "widths": [255, 255]
+    }
+  ]
+}

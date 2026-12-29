@@ -1,18 +1,23 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Form } from "react-aria-components";
 import type { Org, OrgUpdate } from "../../api/endpoints.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
+import { keptFor, linksStop } from "../deleted/kept.ts";
 import type { SectionProps } from "../nav.ts";
 import { atLeast, ROLE_LABEL } from "../permissions.ts";
-import { endpoints, keys, useAction } from "../query.ts";
+import { endpoints, keys, production, unwrap, useAction, useCapabilities } from "../query.ts";
 import { go } from "../route.ts";
 import { ConfirmDialog, Notice, Page, Section, Select } from "../ui.tsx";
+import { Archives } from "./Archive.tsx";
 import { KIND_OPTIONS } from "./CreateOrg.tsx";
 import Plan from "./Plan.tsx";
+import { SecurityLog } from "./SecurityLog.tsx";
 
 const PROFILE_FIELDS = [
   { key: "website", label: "Website", max: 500 },
-  { key: "contact_email", label: "Contact email", max: 320 },
+  { key: "contact_email", label: "Contact email, shown to clients", max: 320 },
+  { key: "privacy_url", label: "Privacy page, shown to clients (https://…)", max: 500 },
   { key: "industry", label: "Industry", max: 200 },
   { key: "timezone", label: "Time zone", max: 80 },
   { key: "description", label: "About", max: 2000 },
@@ -95,6 +100,12 @@ function Profile({ org }: { org: Org }) {
 export default function Settings({ org }: SectionProps) {
   const [dialog, setDialog] = useState<"leave" | "delete" | null>(null);
   const leave = useAction(keys.orgs);
+  const capabilities = useCapabilities();
+  const links = useQuery({
+    queryKey: keys.of(org.id, "client-links"),
+    queryFn: () => unwrap(production.takeouts.clientLinks(org.id)),
+    enabled: dialog === "delete",
+  });
 
   const run = async (kind: "leave" | "delete") => {
     const done = await leave.run(() =>
@@ -114,6 +125,11 @@ export default function Settings({ org }: SectionProps) {
           <Profile org={org} />
         </Section>
         <Plan org={org} />
+        {org.role === "owner" ? (
+          <Section title="Take everything out">
+            <Archives org={org} />
+          </Section>
+        ) : null}
         <Section title="Leave or delete">
           {leave.error ? <Notice tone="error">{leave.error}</Notice> : null}
           <div className="bz-danger">
@@ -137,6 +153,7 @@ export default function Settings({ org }: SectionProps) {
             </div>
           ) : null}
         </Section>
+        {org.role === "owner" ? <SecurityLog org={org} /> : null}
       </div>
       {dialog ? (
         <ConfirmDialog
@@ -145,7 +162,15 @@ export default function Settings({ org }: SectionProps) {
             dialog === "leave" ? (
               <p>You'll need a new invitation to come back.</p>
             ) : (
-              <p>Nobody will be able to open anything in it. This cannot be undone here.</p>
+              <div className="bz-words">
+                <p>
+                  Nobody will be able to open anything in it.{" "}
+                  {linksStop(links.data?.working, false)}{" "}
+                  {keptFor(capabilities.data?.deleted_keep_days)} You find that in your account.
+                </p>
+                <h3>Take a copy first</h3>
+                <Archives org={org} removable={false} />
+              </div>
             )
           }
           confirmLabel={dialog === "leave" ? "Leave" : "Delete organisation"}

@@ -9,10 +9,12 @@ const KINDS: Record<string, string> = {
   mention: "Someone mentions you",
   "review.requested": "You are asked to review",
   "review.decided": "A review is approved or sent back",
+  "review.view_missing": "A client link has to be prepared",
   due_soon: "Work of yours is nearly due",
   form_message: "A message from your published site",
   "delivery.sent": "A delivery is sent",
   "delivery.downloaded": "A recipient downloads a delivery",
+  "licence.ending": "A licence in a file you sent ends",
   "request.updated": "A request of yours changes",
 };
 const KEY = ["notification-preferences"];

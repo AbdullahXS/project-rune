@@ -2,7 +2,7 @@ import type { Animated, Layer } from "@rune/document";
 import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useState } from "react";
 import { useSession, useView } from "../context.tsx";
 import { setOp } from "../edits.ts";
-import { drag } from "../gesture.ts";
+import { drag, isFree } from "../gesture.ts";
 import { type Prop, propName } from "../properties.ts";
 import type { Axis } from "../TrackRow.tsx";
 import { toTime, toX } from "../timeline-math.ts";
@@ -84,7 +84,7 @@ export function SpeedGraph({
         // Rests at standstill, and at one speed on both sides.
         const other = knobAt(c.prop.kind, c.anim, i, side === "in" ? "out" : "in");
         for (const stop of [0, other?.speed ?? 0]) {
-          if (!ev.ctrlKey && Math.abs(toY(speed, c.range) - toY(stop, c.range)) < 5) speed = stop;
+          if (!isFree(ev) && Math.abs(toY(speed, c.range) - toY(stop, c.range)) < 5) speed = stop;
         }
         edit.update(change(c, i, side, ev.shiftKey ? { speed } : { speed, influence }, ev.altKey));
       },

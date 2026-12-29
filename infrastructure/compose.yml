@@ -78,6 +78,16 @@ services:
       ]
     depends_on:
       migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/_health', timeout=3)",
+        ]
+      interval: 10s
+      retries: 12
 
   web:
     build:
@@ -90,7 +100,8 @@ services:
       AI_ORIGINS: ${AI_ORIGINS-https://api.anthropic.com https://api.openai.com}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
       PUBLISH_ADDRESS: ${PUBLISH_ADDRESS:-http://sites.invalid}
-    ports: ["80:80", "443:443"]
+    # Other ones only behind a proxy or for a trial: certificates are fetched through 80 and 443.
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
     volumes: [caddy:/data]
     depends_on:
       api: { condition: service_healthy }

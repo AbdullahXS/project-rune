@@ -1,9 +1,9 @@
 import { writePsd as write } from "ag-psd";
 import { describe, expect, it } from "vitest";
 import { AdjustSchema, Editor, LayerReader, neutral, Refusal } from "../src/index.ts";
-import { readPsd, writePsd } from "../src/psd.ts";
+import { openPsd, readPsd, writePsd } from "../src/psd.ts";
 import { fromPsd, toPsd } from "../src/psd-adjust.ts";
-import { one, pictureOf } from "./helpers.ts";
+import { adobeRgb, one, p3Profile, pictureOf } from "./helpers.ts";
 
 const scene = (x: number, y: number) => [(x * 3) % 256, (y * 5) % 256, 90, x < 40 ? 255 : 128];
 
@@ -56,6 +56,23 @@ describe("Photoshop files", () => {
     expect(again.bytes).toBe(0);
   });
 
+  it("keep the colours of their profile", () => {
+    const e = new Editor(pictureOf(20, 20, () => [250, 40, 30]));
+    const first = (o: { picture: typeof e.picture }) =>
+      [...new Editor(o.picture).render(one(3, 3), 0)].slice(0, 3);
+    const wide = writePsd(e.picture, e.reader, undefined, p3Profile()).bytes;
+    expect(openPsd(wide)).toMatchObject({ space: "display-p3", notes: [] });
+    expect(first(openPsd(wide))).toEqual([250, 40, 30]);
+    // A red that sRGB has not becomes its strongest red.
+    expect(first(readPsd(wide))[0]).toBe(255);
+    const adobe = writePsd(e.picture, e.reader, undefined, adobeRgb()).bytes;
+    expect(openPsd(adobe).notes).toEqual(["Colours of Adobe RGB (1998) became Display P3."]);
+    // Without a profile it is sRGB, and stays so on a page of sRGB.
+    const plain = writePsd(e.picture, e.reader).bytes;
+    expect(openPsd(plain)).toMatchObject({ space: "srgb", notes: [] });
+    expect(first(readPsd(plain, "display-p3"))).toEqual([230, 65, 48]);
+  });
+
   it("say what was simplified", () => {
     const px = { width: 4, height: 4, data: new Uint8ClampedArray(64).fill(200) };
     const file = write({
@@ -63,7 +80,13 @@ describe("Photoshop files", () => {
       height: 4,
       imageData: px,
       children: [
-        { name: "Words", imageData: px, left: 0, top: 0, text: { text: "Hi" } },
+        {
+          name: "Words",
+          imageData: px,
+          left: 0,
+          top: 0,
+          vectorFill: { type: "color", color: { r: 1, g: 2, b: 3 } },
+        },
         {
           name: "Warm",
           adjustment: { type: "photo filter", density: 20, color: { r: 1, g: 2, b: 3 } },
@@ -77,7 +100,7 @@ describe("Photoshop files", () => {
       ["dropped", []],
     ]);
     expect(kept).toContain("1 picture layer");
-    expect(notes).toContain("Text became pixels: Words.");
+    expect(notes).toContain("Shapes became pixels: Words.");
     expect(notes).toContain("Left out, there is nothing like it here: Warm.");
     expect(Object.values(picture.layers).map((l) => l.name)).toEqual(["Words"]);
     expect([...new Editor(picture).render(one(1, 1), 0)]).toEqual([200, 200, 200, 200]);

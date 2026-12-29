@@ -18,6 +18,7 @@ import { parsePath, type Segment, serializePath, transformSegments } from "./pat
 import { dashSegments, flattenPath, lineEndsPath, strokeOutline } from "./path-tools.ts";
 import { strokePath } from "./varying-stroke.ts";
 
+export { FillRule };
 export type BooleanKind = "union" | "subtract" | "intersect" | "exclude";
 
 const OPERATION: Record<BooleanKind, PathBooleanOperation> = {

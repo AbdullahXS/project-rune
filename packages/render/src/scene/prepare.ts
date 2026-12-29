@@ -23,5 +23,6 @@ export async function prepareScenes(
       missing.push(doc.assets[source.assetId]?.name ?? source.assetId);
     }),
   );
+  renderer.loads++;
   return missing;
 }

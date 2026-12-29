@@ -22,6 +22,12 @@ if (existsSync(data) || stored()) {
   console.error("Rune is in use on this computer. This check only runs where it is not.");
   process.exit(1);
 }
+// Port 8000 may be somebody's own server, and this registers an account there.
+const told = await fetch(`${SERVER}/capabilities`).then((r) => r.json());
+if (`${told.app_url}/` !== SITE) {
+  console.error(`The server at ${SERVER} is not the one of this check. See the top of the script.`);
+  process.exit(1);
+}
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 const { open, errors } = createApp(exe, work);

@@ -47,7 +47,9 @@ describe("importSvg hostile input", () => {
   });
 
   it.each([
-    ['<!DOCTYPE svg [<!ENTITY a "aaaa">]><svg>&a;</svg>', /Document type/],
+    ['<!DOCTYPE svg [<!ENTITY a "aaaa">]><svg>&a;</svg>', /No drawable/],
+    ["<svg><!DOCTYPE svg><rect/></svg>", /Document type/],
+    ["<!DOCTYPE svg [<!ENTITY a 'b'>", /Unterminated/],
     ["<html><body/></html>", /not <svg>/],
     ["<svg><rect></svg>", /Mismatched/],
     ["<svg/><svg/>", /More than one root/],
@@ -56,7 +58,7 @@ describe("importSvg hostile input", () => {
     ["", /Empty/],
     ['<svg xmlns="x"></svg>', /No drawable/],
     [`<svg>${"<g>".repeat(200)}${"</g>".repeat(200)}</svg>`, /nested too deeply/],
-    [`<svg>${"<rect/>".repeat(30000)}</svg>`, /Too many elements/],
+    [`<svg>${"<rect/>".repeat(210000)}</svg>`, /Too many elements/],
   ])("rejects %#", (source, reason) => {
     const result = run(source);
     expect(result.ok).toBe(false);

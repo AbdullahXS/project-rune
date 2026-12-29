@@ -17,6 +17,8 @@ import { asDoc, type DocDraft, defineOp, formatZodError, OpError, plainCopy } fr
 import { PropertyPathSchema, setAtPath } from "./set-path.ts";
 
 const ACTORS = ["user", "system"] as const;
+/** As many as the schema of a scene allows. */
+const MAX_OBJECTS = 5000;
 
 function getScene(draft: DocDraft, id: string): Scene {
   const scene = draft.scenes && Object.hasOwn(draft.scenes, id) ? draft.scenes[id] : undefined;
@@ -124,6 +126,9 @@ export const objectAdd = defineOp({
   actors: ACTORS,
   apply(draft, p) {
     const scene = getScene(draft, p.sceneId);
+    if (scene.objectOrder.length + p.objects.length > MAX_OBJECTS) {
+      throw new OpError("LIMIT", `A scene can have ${MAX_OBJECTS} objects`);
+    }
     for (const m of p.materials ?? []) {
       if (Object.hasOwn(scene.materials, m.id)) {
         throw new OpError("CONFLICT", `Material ${m.id} already exists`);

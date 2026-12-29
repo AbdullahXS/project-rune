@@ -148,7 +148,10 @@ async function encode(
   await fill((pixels, y, rows) =>
     context.putImageData(new ImageData(pixels, width, rows, { colorSpace: space }), 0, y),
   );
-  return { blob: await canvas.convertToBlob({ type: TYPES[format], quality }), width, height };
+  const blob = await canvas.convertToBlob({ type: TYPES[format], quality });
+  // Never another kind of file under the wanted name.
+  if (blob.type !== TYPES[format]) throw new Error(`This browser cannot write ${format}`);
+  return { blob, width, height };
 }
 
 let proofs: { key: string; proof: PrintProof } | null = null;

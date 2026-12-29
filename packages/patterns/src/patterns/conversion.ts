@@ -69,7 +69,8 @@ export const pricingTiers: PatternDefinition = {
     return k.section({ name: "Pricing", tone: "surface" }, [
       k.intro(
         c.title ?? "Simple, transparent pricing",
-        c.body ?? "Pick a plan that fits today and change it whenever you need to.",
+        c.body ??
+          (c.title ? undefined : "Pick a plan that fits today and change it whenever you need to."),
         { align: "center" },
       ),
       k.grid(
@@ -156,7 +157,7 @@ export const faqList: PatternDefinition = {
     return k.section({ name: "FAQ", align: "center" }, [
       k.intro(
         c.title ?? "Frequently asked questions",
-        c.body ?? "Quick answers to the things people ask most often.",
+        c.body ?? (c.title ? undefined : "Quick answers to the things people ask most often."),
         {
           align: "center",
         },
@@ -219,10 +220,13 @@ export const ctaBand: PatternDefinition = {
   },
 };
 
-/** An address has no spaces, so it has to be allowed to break in a narrow column. */
-const breaking = (node: NodeSpec): NodeSpec => ({
+/** An address stays on one line in its card; only one that is longer than any size allows may break. */
+const fitting = (node: NodeSpec, fontSize: number | undefined): NodeSpec => ({
   ...node,
-  style: { ...node.style, base: { ...node.style?.base, overflowWrap: "anywhere" } },
+  style: {
+    ...node.style,
+    base: { ...node.style?.base, overflowWrap: "anywhere", ...(fontSize && { fontSize }) },
+  },
 });
 
 export const contactBlock: PatternDefinition = {
@@ -238,24 +242,31 @@ export const contactBlock: PatternDefinition = {
         `Contact ${label}`,
         [
           k.text(label, { role: "label", color: "muted", tag: "span" }),
-          breaking(k.link(value, href, { role: "h3", color: "text" })),
+          fitting(k.link(value, href, { role: "h3", color: "text" }), size),
         ],
         { tone: "bg", gap: 8 },
       );
+    const items = c.items ?? [
+      ["Email", "hello@example.com", "mailto:hello@example.com"],
+      ["Phone", "+1 555 010 0199", "tel:+15550100199"],
+      ["Visit", "123 Example Street, Sample City", "#"],
+    ];
+    // Three cards beside each other have about 300 px for the longest address or number.
+    const longest = Math.max(
+      ...items.map(([, value = ""]) => (/\s/.test(value) ? 0 : value.length)),
+    );
+    const size = longest > 20 ? Math.max(15, Math.floor(300 / (longest * 0.58))) : undefined;
     return k.section({ name: "Contact", tone: "surface" }, [
       k.intro(
         c.title ?? "Get in touch",
-        c.body ?? "Questions before you start? We usually reply within one business day.",
+        c.body ??
+          (c.title
+            ? undefined
+            : "Questions before you start? We usually reply within one business day."),
         { align: "center" },
       ),
       k.grid("Contact options", 3, [
-        ...(
-          c.items ?? [
-            ["Email", "hello@example.com", "mailto:hello@example.com"],
-            ["Phone", "+1 555 010 0199", "tel:+15550100199"],
-            ["Visit", "123 Example Street, Sample City", "#"],
-          ]
-        ).map(([label = "", value = "", href = "#"]) => item(label, value, href)),
+        ...items.map(([label = "", value = "", href = "#"]) => item(label, value, href)),
       ]),
     ]);
   },

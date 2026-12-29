@@ -1,13 +1,16 @@
-import { COLOR_ROLES, ColorTokenSchema } from "@rune/document";
-import { Plus, Trash2 } from "lucide-react";
+import { COLOR_ROLES, ColorTokenSchema, type RuneDocument } from "@rune/document";
+import { Droplet, DropletOff, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, IconButton } from "../../ui/primitives.tsx";
 import { DeleteTokenDialog } from "./DeleteTokenDialog.tsx";
 import { contrastBadges, KEY_RE, uniqueKey } from "./dna-model.ts";
 import { ColorInput, ErrorLine, NameInput, SelectInput } from "./inputs.tsx";
+import { inkFor, SpotFields } from "./SpotFields.tsx";
 import { useDna, useDnaActions } from "./use-dna.ts";
 
 const NO_ROLE = "none";
+
+type ColorToken = RuneDocument["dna"]["color"][string];
 
 export function ContrastBadges() {
   const dna = useDna();
@@ -55,8 +58,8 @@ export function ColorsSection() {
         {keys.map((key) => {
           const token = dna.color[key];
           if (!token) return null;
-          const save = (next: { value: string; role?: (typeof COLOR_ROLES)[number] }) => {
-            const value = ColorTokenSchema.safeParse(next);
+          const save = (change: { [K in keyof ColorToken]?: ColorToken[K] | undefined }) => {
+            const value = ColorTokenSchema.safeParse({ ...token, ...change });
             setError(
               value.success ? actions.upsert("color", key, value.data) : "Invalid colour value.",
             );
@@ -67,7 +70,7 @@ export function ColorsSection() {
                 label={`Colour ${key}`}
                 value={token.value}
                 onError={setError}
-                onChange={(hex) => save({ value: hex, ...(token.role && { role: token.role }) })}
+                onChange={(value) => save({ value })}
               />
               <NameInput
                 label={`Colour name ${key}`}
@@ -90,17 +93,27 @@ export function ColorsSection() {
                   ...COLOR_ROLES.map((r) => ({ value: r as string, label: r })),
                 ]}
                 onChange={(r) =>
-                  save({
-                    value: token.value,
-                    ...(r !== NO_ROLE && { role: r as (typeof COLOR_ROLES)[number] }),
-                  })
+                  save({ role: r === NO_ROLE ? undefined : (r as (typeof COLOR_ROLES)[number]) })
                 }
+              />
+              <IconButton
+                icon={token.spot ? DropletOff : Droplet}
+                label={token.spot ? `Print ${key} with four inks` : `Own ink for ${key}`}
+                onPress={() => save({ spot: token.spot ? undefined : inkFor(key, token.value) })}
               />
               <IconButton
                 icon={Trash2}
                 label={`Delete colour ${key}`}
                 onPress={() => setDeleting(key)}
               />
+              {token.spot ? (
+                <SpotFields
+                  of={key}
+                  ink={token.spot}
+                  onError={setError}
+                  onChange={(spot) => save({ spot })}
+                />
+              ) : null}
             </li>
           );
         })}

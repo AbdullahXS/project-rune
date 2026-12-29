@@ -53,6 +53,9 @@
 .qp-item:hover {
   background: var(--bg-hover);
 }
+.qp-list li[data-licence="ended"] span {
+  color: var(--danger);
+}
 .qp-item[aria-current] {
   background: var(--accent-bg);
 }

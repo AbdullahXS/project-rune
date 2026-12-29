@@ -1,8 +1,10 @@
 import type { Composition, LayerOf, RuneDocument } from "@rune/document";
 import { useSession } from "../context.tsx";
 import { setOp } from "../edits.ts";
+import { HdrLine } from "../film/HdrLine.tsx";
 import { ProxyLine } from "../film/ProxyLine.tsx";
 import { SoundFxSection } from "../film/SoundFx.tsx";
+import { SpeedSection } from "../film/SpeedSection.tsx";
 import { StabiliseSection } from "../film/StabiliseSection.tsx";
 import { TrackSection } from "../film/TrackSection.tsx";
 import { layerProps } from "../properties.ts";
@@ -50,33 +52,37 @@ export function MediaSection({
           options={Object.values(doc.assets)
             .filter((a) => a.kind === layer.type)
             .map((a) => [a.id, a.name] as const)}
-          onChange={(id) => set("props.assetId", id, "Replace source")}
+          onChange={(id) =>
+            session.run(
+              [
+                setOp(comp, layer.id, "props.assetId", id),
+                // The shake was measured on the old file.
+                ...(layer.type === "video" && layer.props.stabilise
+                  ? [setOp(comp, layer.id, "props.stabilise", undefined)]
+                  : []),
+              ],
+              "Replace source",
+            )
+          }
           disabled={layer.locked}
         />
-        {layer.type === "video" ? <ProxyLine doc={doc} assetId={props.assetId} /> : null}
-        {seconds("offset", "From", "Start in the file")}
-        <Line label="Speed">
-          <NumberField
-            label="Speed"
-            value={props.speed}
-            min={0.01}
-            max={100}
-            scale={100}
-            unit="%"
-            onValue={(v, edit) =>
-              edit.apply([setOp(comp, layer.id, "props.speed", v)], `${layer.id}:speed`)
-            }
-          />
-        </Line>
+        {layer.type === "video" ? (
+          <>
+            <HdrLine doc={doc} assetId={props.assetId} />
+            <ProxyLine doc={doc} assetId={props.assetId} />
+          </>
+        ) : null}
+        {props.time ? null : seconds("offset", "From", "Start in the file")}
         <Line label="Loop">
           <Toggle
             label="Loop"
             value={Boolean(props.loop)}
             onChange={(v) => set("props.loop", v || undefined, "Loop")}
-            disabled={layer.locked}
+            disabled={Boolean(layer.locked || props.time)}
           />
         </Line>
       </Section>
+      <SpeedSection doc={doc} layer={layer} heard={heard} />
       {heard ? (
         <Section label="Sound" title="Sound">
           {volume ? <PropLine layerId={layer.id} prop={volume} /> : null}

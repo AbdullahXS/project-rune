@@ -1,5 +1,5 @@
 import type { Composition, Layer, LayerType, Operation, RuneDocument } from "@rune/document";
-import { SAME_TIME, snapToFrame } from "@rune/motion";
+import { type PlayingLayer, SAME_TIME, snapToFrame, sourceRange } from "@rune/motion";
 import {
   earliest,
   moveLayers,
@@ -59,13 +59,14 @@ export function sourceLength(doc: RuneDocument, layer: Layer): number {
 /** The first frame boundary after which a clip has nothing left to play, never before its end. */
 function latest(doc: RuneDocument, layer: Layer, fps: number): number {
   const props = playing(layer);
-  if (!props) return Number.POSITIVE_INFINITY;
+  // Along a curve the last picture stands still for as long as it has to.
+  if (!props || props.time) return Number.POSITIVE_INFINITY;
   const end = layer.start + (sourceLength(doc, layer) - props.offset) / props.speed;
   return Math.max(layer.end, Number.isFinite(end) ? Math.floor(end * fps + 1e-4) / fps : end);
 }
 
 const first = (layer: Layer, fps: number) =>
-  layer.type === "comp" && layer.props.offset >= 0
+  layer.type === "comp" && layer.props.offset >= 0 && !layer.props.time
     ? Math.min(
         layer.start,
         Math.ceil((layer.start - layer.props.offset / layer.props.speed) * fps - 1e-4) / fps,
@@ -77,7 +78,11 @@ export const followers = (comp: Composition, t: number, not: readonly string[] =
   layersOf(comp).filter((l) => !l.locked && l.start >= t - SAME_TIME && !not.includes(l.id));
 
 /** How far to the left `moving` can go before one runs into a clip of its family that stays. */
-function room(comp: Composition, moving: readonly Layer[], not: readonly string[] = []): number {
+export function room(
+  comp: Composition,
+  moving: readonly Layer[],
+  not: readonly string[] = [],
+): number {
   const ids = new Set([...moving.map((l) => l.id), ...not]);
   const stay = layersOf(comp).filter((l) => isClip(l) && !ids.has(l.id));
   let free = Number.POSITIVE_INFINITY;
@@ -237,6 +242,12 @@ export function slip(
   let lo = Number.NEGATIVE_INFINITY;
   let hi = Number.POSITIVE_INFINITY;
   for (const { layer, props } of clips) {
+    if (props.time) {
+      const [low, high] = sourceRange(layer as PlayingLayer, layer.start, layer.end);
+      lo = Math.max(lo, -Math.max(0, sourceLength(doc, layer) - high));
+      hi = Math.min(hi, low);
+      continue;
+    }
     const spare =
       (sourceLength(doc, layer) - props.offset) / props.speed - (layer.end - layer.start);
     lo = Math.max(lo, -Math.max(0, spare));
@@ -245,9 +256,18 @@ export function slip(
   const moved = clean(clamp(snapToFrame(by, comp.fps), Math.min(0, lo), Math.max(0, hi)));
   if (moved === 0) return NOTHING;
   return {
-    ops: clips.map(({ layer, props }) =>
-      setOp(comp, layer.id, "props.offset", clean(Math.max(0, props.offset - moved * props.speed))),
-    ),
+    ops: clips.map(({ layer, props }) => {
+      if (!props.time) {
+        const offset = clean(Math.max(0, props.offset - moved * props.speed));
+        return setOp(comp, layer.id, "props.offset", offset);
+      }
+      const by = (v: number) => clean(Math.max(0, v - moved));
+      return setOp(comp, layer.id, "props.time", {
+        ...props.time,
+        v: by(props.time.v),
+        ...(props.time.keys && { keys: props.time.keys.map((k) => ({ ...k, v: by(k.v) })) }),
+      });
+    }),
     by: moved,
   };
 }

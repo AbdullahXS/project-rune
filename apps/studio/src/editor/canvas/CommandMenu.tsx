@@ -29,6 +29,7 @@ import {
   SearchField,
 } from "react-aria-components";
 import { engineSettings } from "../../engine/settings.ts";
+import { commandsNow } from "../../entries/commands.ts";
 import { HelpHost, openHelp } from "../../help/HelpHost.tsx";
 import type { EditorStore } from "../../store/editor-store.ts";
 import { MenuItem } from "../../ui/primitives.tsx";
@@ -37,6 +38,8 @@ import { getBridge } from "../bridge.ts";
 import { tidyFrames } from "../frames/frame-commands.ts";
 import { startDrawing } from "../insert.ts";
 import { nodeActions } from "../node-actions.ts";
+import { keysNow } from "../own-keys.ts";
+import { previewStart } from "../prototype.ts";
 import { viewArtboard } from "../selection.ts";
 import { useEditorStore } from "../store-context.tsx";
 import { actionsFor } from "./tool-actions.ts";
@@ -71,8 +74,10 @@ export function commandList(store: EditorStore): Command[] {
     run,
     ...(hint && { hint }),
   }));
-  const add = (group: string, label: string, icon: LucideIcon, run: () => void, hint?: string) =>
+  const add = (group: string, label: string, icon: LucideIcon, run: () => void, keys?: string) => {
+    const hint = keys && keysNow(keys);
     out.push({ id: `${group}-${label}`, label, icon, group, run, ...(hint && { hint }) });
+  };
   add("Tool", "Pen", PenTool, () => startDrawing(store), "P");
   for (const t of TOOLS) {
     if (t.id === "section" && viewArtboard(s)) continue;
@@ -94,7 +99,7 @@ export function commandList(store: EditorStore): Command[] {
   }
   add("View", "Layout grid", Columns3, s.toggleLayoutGrid, "Shift+G");
   add("View", "Side panels", PanelLeft, () => s.togglePanel("both"), "Ctrl+\\");
-  add("View", "Preview", Play, () => s.present(s.activePageId));
+  add("View", "Preview", Play, () => s.present(previewStart(s.doc, s.activePageId)));
   if (layout && layout.size > 1) {
     add("View", "Tidy up frames", Grid2x2, () => tidyFrames(store, layout));
   }
@@ -104,6 +109,11 @@ export function commandList(store: EditorStore): Command[] {
   add("Project", "Redo", Redo2, s.redo, "Ctrl+Shift+Z");
   add("Project", "Shortcuts", Keyboard, () => s.showShortcuts(true), "?");
   add("Project", "Help", CircleHelp, openHelp);
+  for (const { command, disabled, run } of commandsNow(store)) {
+    if (disabled) continue;
+    const { id, label, icon, hint, group = "Project" } = command;
+    out.push({ id: `entry-${id}`, label, icon, group, run, ...(hint && { hint }) });
+  }
   for (const id of s.doc.pageOrder) {
     const page = s.doc.pages[id];
     if (page && id !== s.activePageId) {

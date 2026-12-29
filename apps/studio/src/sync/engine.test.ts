@@ -8,6 +8,7 @@ import {
 import { openDB } from "idb";
 import { describe, expect, it } from "vitest";
 import { createApi } from "../api/client.ts";
+import type { PlatformAdapter } from "../platform/types.ts";
 import { createWebPlatform } from "../platform/web.ts";
 import { createSyncEngine } from "./engine.ts";
 import { badgeFor, mergeProjects } from "./status.ts";
@@ -24,18 +25,26 @@ interface Remote {
   revision: number;
   document: unknown;
   updated_at: string;
+  versions?: { id: string; label: string; document: unknown }[];
 }
 
 /** Tiny in-memory stand-in for the backend: only the behaviour the sync engine relies on. */
 function createFakeServer() {
   const projects = new Map<string, Remote>();
-  const state = { offline: false, puts: [] as { baseRevision: number }[], nextId: 1 };
+  const state = {
+    offline: false,
+    puts: [] as { baseRevision: number }[],
+    nextId: 1,
+    /** Of the person in the organisation; the server also refuses to change rules then. */
+    role: null as string | null,
+  };
   const stamp = () => new Date().toISOString();
   const summary = (p: Remote) => ({
     ...p,
     folder: null,
     schema_version: 1,
     created_at: p.updated_at,
+    org_id: state.role ? "o1" : null,
   });
   const fetchMock = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (state.offline) throw new TypeError("Failed to fetch");
@@ -59,13 +68,29 @@ function createFakeServer() {
       projects.set(id, p);
       return json(201, summary(p) && { ...summary(p), document: p.document });
     }
+    const v = /^\/projects\/([^/]+)\/snapshots(?:\/(.+))?$/.exec(path);
+    const of = v?.[1] ? projects.get(v[1]) : undefined;
+    if (of) {
+      of.versions ??= [];
+      if (method === "POST") {
+        const { label } = (await req.json()) as { label: string };
+        of.versions.unshift({ id: `v${of.versions.length}`, label, document: of.document });
+        return json(201, of.versions[0]);
+      }
+      return json(200, v?.[2] ? of.versions.find((x) => x.id === v[2]) : of.versions);
+    }
     const m = /^\/projects\/([^/]+)(\/document)?$/.exec(path);
     const p = m?.[1] ? projects.get(m[1]) : undefined;
     if (!m || !p) return json(404, { error: { code: "not_found", message: "Not found" } });
-    if (method === "GET") return json(200, { ...summary(p), document: p.document });
+    if (method === "GET")
+      return json(200, { ...summary(p), document: p.document, role: state.role });
     if (method === "PUT") {
       const body = (await req.json()) as { base_revision: number; document: unknown };
       state.puts.push({ baseRevision: body.base_revision });
+      if (state.role === "guest")
+        return json(403, {
+          error: { code: "rules_kept", message: "Only owners can change rules here." },
+        });
       if (body.base_revision !== p.revision)
         return json(409, {
           error: {
@@ -77,7 +102,7 @@ function createFakeServer() {
       p.revision += 1;
       p.document = body.document;
       p.updated_at = stamp();
-      return json(200, { revision: p.revision, updated_at: p.updated_at });
+      return json(200, { revision: p.revision, updated_at: p.updated_at, role: state.role });
     }
     return json(405, { error: {} });
   }) as typeof fetch;
@@ -133,6 +158,58 @@ async function uploaded() {
 }
 
 describe("sync engine", () => {
+  it("knows the role of the person, and says when it may not change rules", async () => {
+    const { platform, engine, server, doc } = await uploaded();
+    const role = async () => (await platform.projects.getSummary(doc.id))?.cloud?.role;
+    expect(await role()).toBeNull();
+    server.state.role = "creator";
+    await platform.projects.put(rename(doc, "One"));
+    await engine.pushNow(doc.id);
+    expect(await role()).toBe("creator");
+
+    server.state.role = "guest";
+    await platform.projects.put(rename(doc, "Two"));
+    await engine.pushNow(doc.id);
+    expect(engine.getStatus(doc.id)).toEqual({
+      phase: "error",
+      message: "Only owners can change rules here. Your changes stay on this device.",
+    });
+    // Nothing is lost: the copy here still waits.
+    expect((await platform.projects.getSummary(doc.id))?.cloud?.dirtySinceSync).toBe(true);
+  });
+
+  it("keeps a version in the cloud with the last change in it, and reads it back", async () => {
+    const { platform, engine, server, doc } = await uploaded();
+    await platform.projects.put(rename(doc, "Two"));
+    expect(await engine.keepCloudVersion(doc.id, "Sent to client")).toEqual({
+      ok: true,
+      data: undefined,
+    });
+    const listed = await engine.cloudVersions(doc.id);
+    expect(listed.ok && listed.data.map((v) => v.label)).toEqual(["Sent to client"]);
+    const read = await engine.cloudVersion(doc.id, "v0");
+    expect(read.ok && read.data.meta.name).toBe("Two");
+
+    // Not kept without the last change: that would be another design than the one on the screen.
+    await platform.projects.put(rename(doc, "Three"));
+    server.state.offline = true;
+    const refused = await engine.keepCloudVersion(doc.id, "Later");
+    expect(refused).toEqual({ ok: false, message: "Can't reach the server." });
+    expect((await engine.cloudVersions(doc.id)).ok).toBe(false);
+  });
+
+  it("asks for the role where a project was linked before there were any", async () => {
+    const { platform, engine, server, doc } = await uploaded();
+    server.state.role = "manager";
+    await platform.projects.updateCloud(doc.id, ({ cloud }) => {
+      if (!cloud) return null;
+      const { role: _, ...older } = cloud;
+      return older;
+    });
+    await engine.learnRole(doc.id);
+    expect((await platform.projects.getSummary(doc.id))?.cloud?.role).toBe("manager");
+  });
+
   it("uploads a local project and links it", async () => {
     const { platform, doc, remoteId, server } = await uploaded();
     const s = await platform.projects.getSummary(doc.id);
@@ -171,8 +248,13 @@ describe("sync engine", () => {
     expect(server.state.puts.map((p) => p.baseRevision)).toEqual([1, 2]);
   });
 
+  /** As for a project linked before Rune kept the version both had in common. */
+  const forget = (platform: PlatformAdapter, id: string) =>
+    platform.records.remove("cloud-bases", id);
+
   it("flags a 409 as a conflict without overwriting either side", async () => {
     const { platform, engine, doc, remoteId, server } = await uploaded();
+    await forget(platform, doc.id);
     const theirs = rename(doc, "Theirs");
     const remote = server.projects.get(remoteId) as Remote;
     remote.document = theirs;
@@ -195,6 +277,7 @@ describe("sync engine", () => {
 
   async function conflicted() {
     const ctx = await uploaded();
+    await forget(ctx.platform, ctx.doc.id);
     const remote = ctx.server.projects.get(ctx.remoteId) as Remote;
     remote.document = rename(ctx.doc, "Theirs");
     remote.revision = 2;
@@ -218,6 +301,25 @@ describe("sync engine", () => {
     expect(copy?.cloud?.remoteId).not.toBe(remote.id);
     expect(server.projects.size).toBe(2);
     expect(engine.getStatus(doc.id).phase).toBe("idle");
+  });
+
+  it("Keep both: what an open editor stores meanwhile goes to the history", async () => {
+    const { platform, engine, doc } = await conflicted();
+    const { put } = platform.projects;
+    const history: string[] = [];
+    platform.versions.add = async (version, info) => {
+      history.push(version.meta.name);
+      return { ...info, id: "v", at: "", label: "", pages: 1, size: 0, files: [] };
+    };
+    platform.projects.put = async (written, options) => {
+      const stored = await put(written, options);
+      if (written.id !== doc.id) await put(rename(doc, "Mine, later"));
+      return stored;
+    };
+    expect((await engine.keepBoth(doc.id)).ok).toBe(true);
+    const names = (await platform.projects.list()).map((p) => p.name);
+    expect(names.sort()).toEqual(["Mine (my changes)", "Theirs"]);
+    expect(history).toEqual(["Mine, later"]);
   });
 
   it("Use cloud version: discards local changes and clears the conflict", async () => {

@@ -12,6 +12,7 @@ import {
 } from "@rune/compiler";
 import { instanceComponents, type RuneDocument, type RuneNode } from "@rune/document";
 import { createElement, useContext, useLayoutEffect, useMemo } from "react";
+import { shownDoc } from "../../store/editor-store.ts";
 import { CanvasEnvContext } from "../canvas/env.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { useShown } from "./shown.ts";
@@ -47,7 +48,7 @@ export function MadeView({ id }: { id: string }) {
   const groups = useEditor((s) => s.doc.modeGroups);
   // biome-ignore lint/correctness/useExhaustiveDependencies: these stand for the parts of the document used
   const { html, tag, attrs, css } = useMemo(() => {
-    const { doc } = compose(store.getState().doc);
+    const { doc } = compose(shownDoc(store.getState()));
     const el = renderNode(doc, id, {
       mode: "canvas",
       runeIds: false,

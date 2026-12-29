@@ -8,6 +8,7 @@ import { DOC_OPS } from "./doc-ops.ts";
 import { DRAFTING_OPS } from "./drafting-ops.ts";
 import { EDITORIAL_OPS } from "./editorial-ops.ts";
 import { INTERACTION_OPS } from "./interaction-ops.ts";
+import { LANGUAGE_OPS } from "./language-ops.ts";
 import { MODE_OPS } from "./mode-ops.ts";
 import { NODE_OPS } from "./node-ops.ts";
 import { SCENE_OPS } from "./scene-ops.ts";
@@ -28,6 +29,7 @@ export const OPERATIONS: readonly OperationDef[] = [
   ...VERSION_OPS,
   ...DRAFTING_OPS,
   ...EDITORIAL_OPS,
+  ...LANGUAGE_OPS,
 ];
 
 const BY_TYPE = new Map<string, OperationDef>(OPERATIONS.map((op) => [op.type, op]));

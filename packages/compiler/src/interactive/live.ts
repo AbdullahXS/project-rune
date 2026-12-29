@@ -3,6 +3,7 @@ import {
   actionsOf,
   type Interactions,
   instanceComponents,
+  type Rule,
   type RuneDocument,
   type RuneNode,
 } from "@rune/document";
@@ -48,11 +49,25 @@ const focusable = (el: ElementNode): boolean =>
       (c.tag === "a" || c.tag === "button" || c.attrs.tabindex !== undefined || focusable(c)),
   );
 
-const mapped = (interactions: Interactions, href: (value: string) => string) =>
-  (interactions.click ?? []).map((rule) => ({
+const mapped = (rules: readonly Rule[], href: (value: string) => string) =>
+  rules.map((rule) => ({
     ...rule,
     actions: rule.actions.map((a) => (a.do === "go" ? { ...a, href: href(a.href) } : a)),
   }));
+
+const delayed = (
+  { after, rules }: NonNullable<Interactions["delay"]>,
+  href: (value: string) => string,
+): string => JSON.stringify({ after, rules: mapped(rules, href) });
+
+/** What a page does by itself. A page is no element, so an unseen one carries it. */
+export const pageDelay = (
+  root: RuneNode | undefined,
+  href: (value: string) => string,
+): ElementNode[] =>
+  root?.interactions?.delay
+    ? [element("span", { hidden: "", "data-delay": delayed(root.interactions.delay, href) })]
+    : [];
 
 /** Adds what the runtime needs to an element's markup, and what a keyboard needs to reach it. */
 export function makeLive(
@@ -62,14 +77,19 @@ export function makeLive(
   href: (value: string) => string,
 ): void {
   const { attrs } = el;
-  if (node.interactions?.click) {
-    attrs["data-ix"] = JSON.stringify(mapped(node.interactions, href));
+  const { click, hover, delay } = node.interactions ?? {};
+  if (click) attrs["data-ix"] = JSON.stringify(mapped(click, href));
+  if (hover) attrs["data-hover"] = JSON.stringify(mapped(hover, href));
+  if (delay) attrs["data-delay"] = delayed(delay, href);
+  // What the pointer does by coming over it, a key and a finger do by pressing it.
+  if (click || hover) {
     if (el.tag !== "button" && attrs.href === undefined) {
       attrs.tabindex = "0";
       // A button hides what is inside it from screen readers, so a card with links is not one.
       if (!focusable(el)) attrs.role = "button";
     }
-    if (actionsOf(node).some((a) => a.do === "open" || a.do === "swap")) {
+    const pressed = (click ?? hover ?? []).flatMap((rule) => rule.actions);
+    if (pressed.some((a) => a.do === "open" || a.do === "swap")) {
       attrs["aria-haspopup"] = "dialog";
     }
   }
@@ -88,6 +108,8 @@ export function makeLive(
 /** The attributes `makeLive` may set, for exporters that place them elsewhere. */
 export const LIVE_ATTRIBUTES = [
   "data-ix",
+  "data-hover",
+  "data-delay",
   "data-show",
   "data-text",
   "tabindex",
@@ -144,6 +166,13 @@ export const isInteractive = (doc: RuneDocument, pageIds: readonly string[]): bo
     pageIds.flatMap((id) => doc.pages[id]?.rootId ?? []),
   ).some((n) => n.interactions || n.bind);
 
+/** Whether any screen of a site comes in with a transition. Every page has to know how, then. */
+export const hasScreenMoves = (doc: RuneDocument): boolean =>
+  drawn(
+    doc,
+    doc.pageOrder.flatMap((id) => doc.pages[id]?.rootId ?? []),
+  ).some((n) => actionsOf(n).some((a) => a.do === "go" && a.transition));
+
 export function interactionData(doc: RuneDocument): InteractionData {
   const modes: InteractionData["modes"] = {};
   for (const node of Object.values(doc.nodes)) {
@@ -197,6 +226,13 @@ export const LIVE_CSS = [
   "html:has(.ov[open]){overflow:hidden}",
   "@keyframes ov-in{from{opacity:0}}",
   "@media (prefers-reduced-motion:no-preference){.ov[open]{animation:ov-in 160ms ease-out}}",
+].join("\n");
+
+/** The browser shows both pages at once; the runtime moves them. Without it they simply change. */
+export const PAGE_MOVES_CSS = [
+  "@view-transition{navigation:auto}",
+  "::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation:none}",
+  "::view-transition-old(root),::view-transition-new(root){mix-blend-mode:normal}",
 ].join("\n");
 
 /** Position, backdrop and size of each overlay. After the node rules, which it completes. */

@@ -10,8 +10,16 @@ import {
 } from "./line.ts";
 import { type LookAsset, LookAssetSchema } from "./look.ts";
 import { MESH_MIME, meshAssetShape } from "./mesh.ts";
-import { AssetIdSchema, GradientSchema, HexColorSchema, VectorNodeIdSchema } from "./primitives.ts";
+import { assetRecordShape } from "./origin.ts";
+import {
+  AssetIdSchema,
+  GradientSchema,
+  HexColorSchema,
+  SpotNameSchema,
+  VectorNodeIdSchema,
+} from "./primitives.ts";
 import { RawSourceSchema } from "./raw.ts";
+import { CameraPathIdSchema, CameraPathSchema } from "./stabilise.ts";
 
 const NameSchema = z.string().min(1).max(120);
 
@@ -26,26 +34,6 @@ export const StorageRefSchema = z.strictObject({
   width: z.number().int().min(1).max(20000),
   height: z.number().int().min(1).max(20000),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
-});
-
-export const AssetCreditSchema = z.strictObject({
-  author: z.string().max(200).optional(),
-  sourceUrl: z
-    .string()
-    .max(2048)
-    .regex(/^https:\/\/[^\s<>"']+$/)
-    .optional(),
-  license: z.string().max(200).optional(),
-  /** The last day the licence allows its use, as YYYY-MM-DD, when it has an end. */
-  until: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  /** The day the file was downloaded, as YYYY-MM-DD. */
-  retrieved: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
 });
 
 /** How a generator made an asset, so that it can be opened and changed again. */
@@ -139,6 +127,8 @@ export const ImageAssetSchema = z.strictObject({
   kind: z.literal("image"),
   name: NameSchema,
   storage: StorageRefSchema,
+  /** The stored file holds Display P3 colours. Absent: sRGB, unless it was developed from RAW. */
+  wide: z.literal(true).optional(),
   /** How this picture was made from another one, so that it can be adjusted again. */
   edit: z.strictObject({ source: AssetIdSchema, adjust: PictureAdjustSchema }).optional(),
   /** Edited with layers: `storage` is what they add up to. */
@@ -146,7 +136,7 @@ export const ImageAssetSchema = z.strictObject({
   /** Developed from a camera's RAW file. */
   raw: RawSourceSchema.optional(),
   origin: z.enum(["upload", "generated", "library"]),
-  credit: AssetCreditSchema.optional(),
+  ...assetRecordShape,
   recipe: RecipeSchema.optional(),
   sheet: SpriteSheetSchema.optional(),
 });
@@ -162,7 +152,7 @@ export const FontAssetSchema = z.strictObject({
     bytes: StorageRefSchema.shape.bytes,
     sha256: StorageRefSchema.shape.sha256,
   }),
-  credit: AssetCreditSchema.optional(),
+  ...assetRecordShape,
   /**
    * Advance widths of the printable ASCII characters in thousandths of the size, kept so that a
    * device without the file can order substitutes by the lines they would move.
@@ -213,7 +203,9 @@ export const VideoAssetSchema = z.strictObject({
     hasAudio: z.boolean(),
   }),
   origin: z.enum(["upload", "generated", "library"]),
-  credit: AssetCreditSchema.optional(),
+  ...assetRecordShape,
+  /** How its camera moved, for each stretch that was measured. Clips name the one they go by. */
+  cameraPaths: z.record(CameraPathIdSchema, CameraPathSchema).optional(),
 });
 
 export const AudioAssetSchema = z.strictObject({
@@ -222,7 +214,7 @@ export const AudioAssetSchema = z.strictObject({
   name: NameSchema,
   storage: z.strictObject({ ...mediaShape, mime: z.enum(AUDIO_MIMES) }),
   origin: z.enum(["upload", "generated", "library"]),
-  credit: AssetCreditSchema.optional(),
+  ...assetRecordShape,
 });
 
 const fileShape = {
@@ -248,7 +240,7 @@ export const ModelAssetSchema = z.strictObject({
     size: z.tuple([z.number().min(0), z.number().min(0), z.number().min(0)]),
   }),
   origin: z.enum(["upload", "generated", "library"]),
-  credit: AssetCreditSchema.optional(),
+  ...assetRecordShape,
 });
 export type ModelAsset = z.infer<typeof ModelAssetSchema>;
 
@@ -256,7 +248,7 @@ export type ModelAsset = z.infer<typeof ModelAssetSchema>;
 export const MeshAssetSchema = z.strictObject({
   ...meshAssetShape,
   storage: z.strictObject({ ...fileShape, mime: z.literal(MESH_MIME) }),
-  credit: AssetCreditSchema.optional(),
+  ...assetRecordShape,
 });
 export type MeshAsset = z.infer<typeof MeshAssetSchema>;
 
@@ -267,7 +259,7 @@ export const EnvironmentAssetSchema = z.strictObject({
   name: NameSchema,
   storage: z.strictObject({ ...fileShape, mime: z.enum(["image/vnd.radiance", "image/x-exr"]) }),
   origin: z.enum(["upload", "generated", "library"]),
-  credit: AssetCreditSchema.optional(),
+  ...assetRecordShape,
 });
 export type EnvironmentAsset = z.infer<typeof EnvironmentAssetSchema>;
 
@@ -297,10 +289,7 @@ const vectorBase = {
   fillRule: z.enum(["nonzero", "evenodd"]).optional(),
   opacity: z.number().min(0).max(1).optional(),
   /** Name of the ink this is printed with by itself, such as CutContour. Applies to a whole group. */
-  spot: z
-    .string()
-    .regex(/^[A-Za-z][A-Za-z0-9 _-]{0,31}$/)
-    .optional(),
+  spot: SpotNameSchema.optional(),
   /** Dash and gap lengths along the outline, in artwork units. */
   strokeDash: z.array(z.number().min(0).max(1000)).min(1).max(6).optional(),
   /** Marks at the two ends of an open outline. */
@@ -454,7 +443,7 @@ export const VectorAssetSchema = z.strictObject({
   nodes: z.record(VectorNodeIdSchema, VectorNodeSchema),
   rootIds: z.array(VectorNodeIdSchema).max(5000),
   origin: z.enum(["drawn", "generated", "imported"]),
-  credit: AssetCreditSchema.optional(),
+  ...assetRecordShape,
   recipe: RecipeSchema.optional(),
   /** A technical drawing: the exact geometry that `nodes` shows at its drawing scale. */
   drafting: DraftingSchema.optional(),
@@ -497,12 +486,22 @@ export interface AssetFile {
   sha256: string;
   mime: string;
   bytes: number;
-  /** Too large to hold whole, so read and sent in pieces: footage, sound, picture layers, RAW. */
+  /**
+   * Too large to hold whole, or not needed to show the asset, so read and sent in pieces: footage,
+   * sound, picture layers, RAW, the proof of a licence. The project is complete without it.
+   */
   large: boolean;
 }
 
-/** Every stored file an asset needs. What it shows comes first. */
+/** Every stored file an asset needs. What it shows comes first, the proof of its licence last. */
 export function assetFiles(asset: Asset): AssetFile[] {
+  const { proof } = asset.credit ?? {};
+  const files = shownFiles(asset);
+  if (!proof) return files;
+  return [...files, { sha256: proof.sha256, mime: proof.mime, bytes: proof.bytes, large: true }];
+}
+
+function shownFiles(asset: Asset): AssetFile[] {
   if (asset.kind === "vector") return [];
   const { sha256, mime, bytes } = asset.storage;
   const own = { sha256, mime, bytes, large: isMediaAsset(asset) };

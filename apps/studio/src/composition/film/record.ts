@@ -50,6 +50,9 @@ export async function record(
   level: (peak: number) => void,
   ended: () => void,
 ): Promise<Recording | string> {
+  if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === "undefined") {
+    return "This browser cannot record sound";
+  }
   let stream: MediaStream;
   try {
     // Untouched: what is made for calls pumps and dulls a voice-over.

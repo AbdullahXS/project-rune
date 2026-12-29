@@ -6,19 +6,21 @@ import { DevelopMount, developRoom } from "../raw/room.tsx";
 import { Movable, useMoved } from "../second-window/Movable.tsx";
 import { SecondWindow } from "../second-window/SecondWindow.tsx";
 import { listenKeys } from "../second-window/window.ts";
+import { SheetGrip } from "../touch/SheetGrip.tsx";
 import { IconButton } from "../ui/primitives.tsx";
 import { columnStyle, useArrangement, useRememberedPanels } from "../workspaces/arrangement.ts";
 import { workspaceOf } from "../workspaces/registry.ts";
 import { useWorkspaceView, workspaceView } from "../workspaces/view-state.ts";
 import "../workspaces/arrangement.css";
 import { Canvas } from "./canvas/Canvas.tsx";
-import { editorExtensions } from "./extensions.ts";
+import { allPanels, editorExtensions } from "./extensions.ts";
 import { DesignDialogs } from "./generate/DesignDialogs.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { RefusalNote } from "./inspector/RefusalNote.tsx";
 import { LeftPanel } from "./LeftPanel.tsx";
 import { PanelResizer } from "./PanelResizer.tsx";
 import { Present } from "./Present.tsx";
+import { handleProjectKey } from "./project-keys.ts";
 import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
 import { handleEditorKey } from "./shortcuts.ts";
 import { useEditor, useEditorStore } from "./store-context.tsx";
@@ -33,6 +35,7 @@ export function Editor() {
   const shortcuts = useEditor((s) => s.shortcutsOpen);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (handleProjectKey(store, e)) return;
       // The vector editor has its own keys; only history stays global there.
       const history = (e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase());
       if (store.getState().vectorAssetId && !history) return;
@@ -50,7 +53,7 @@ export function Editor() {
   const vectorAssetId = useEditor((s) => s.vectorAssetId);
   const panelId = useEditor((s) => s.panel);
   const VectorEditor = editorExtensions.vectorEditor;
-  const panel = useEnabled(editorExtensions.panels).find((p) => p.id === panelId);
+  const panel = useEnabled(allPanels()).find((p) => p.id === panelId);
   // A panel switched off in Settings closes rather than waiting to come back.
   useEffect(() => {
     if (panelId && !panel) store.getState().openPanel(null);
@@ -104,9 +107,11 @@ export function Editor() {
             <CompositionWorkspace compositionId={compositionId} />
           </Suspense>
         </Region>
-        {panel?.id === "find" ? (
+        {panel?.film ? (
           <Region key={panel.id} name={panel.title}>
-            <panel.Component onClose={closePanel} />
+            <Suspense fallback={null}>
+              <panel.Component onClose={closePanel} />
+            </Suspense>
           </Region>
         ) : null}
       </div>
@@ -173,16 +178,21 @@ export function Editor() {
           </Region>
         ) : null}
         {drawer ? (
-          <button
-            type="button"
-            className="drawer-shade"
-            aria-label="Close panel"
-            onClick={() => store.getState().closeDrawer()}
-          />
+          <>
+            <SheetGrip onClose={() => store.getState().closeDrawer()} />
+            <button
+              type="button"
+              className="drawer-shade"
+              aria-label="Close panel"
+              onClick={() => store.getState().closeDrawer()}
+            />
+          </>
         ) : null}
         {panel?.full ? (
           <Region key={panel.id} name={panel.title}>
-            <panel.Component onClose={closePanel} />
+            <Suspense fallback={null}>
+              <panel.Component onClose={closePanel} />
+            </Suspense>
           </Region>
         ) : panel ? (
           <aside
@@ -197,7 +207,9 @@ export function Editor() {
               <IconButton icon={X} label={`Close ${panel.title}`} autoFocus onPress={closePanel} />
             </header>
             <Region key={panel.id} name={panel.title}>
-              <panel.Component onClose={closePanel} />
+              <Suspense fallback={<p className="hint">Loading…</p>}>
+                <panel.Component onClose={closePanel} />
+              </Suspense>
             </Region>
           </aside>
         ) : null}

@@ -162,12 +162,15 @@ export function NumberInput({
   value,
   min,
   max,
+  unit,
   onChange,
 }: {
   label: string;
   value: number;
   min: number;
   max: number;
+  /** Written behind the number. The label says it too. */
+  unit?: string;
   onChange: (value: number) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -184,6 +187,11 @@ export function NumberInput({
         onError={setError}
         inputMode="decimal"
       />
+      {unit ? (
+        <span className="ct-unit" aria-hidden>
+          {unit}
+        </span>
+      ) : null}
       {error ? (
         <span className="ct-error" role="alert">
           {error}

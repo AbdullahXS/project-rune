@@ -12,6 +12,7 @@ import { type SendForm, type UploadOptions, xhrSend } from "./upload.ts";
 export type User = components["schemas"]["UserOut"];
 export type RemoteProjectSummary = components["schemas"]["ProjectSummary"];
 export type RemoteProject = components["schemas"]["ProjectOut"];
+export type RemoteVersion = components["schemas"]["SnapshotSummary"];
 export type ProjectAsset = components["schemas"]["AssetOut"];
 
 /**
@@ -52,7 +53,13 @@ export interface Api {
   /** Restore a session from the cookies, if any. Safe to call repeatedly. */
   restore(): Promise<void>;
   login(email: string, password: string): Promise<ApiResult<User>>;
-  register(email: string, password: string, displayName: string): Promise<ApiResult<User>>;
+  /** `invitation` is the token of an invitation link, for servers where sign-ups are closed. */
+  register(
+    email: string,
+    password: string,
+    displayName: string,
+    invitation?: string,
+  ): Promise<ApiResult<User>>;
   logout(): Promise<void>;
   /** Second step of sign-in after `login` failed with `mfa_required`. */
   verifyMfa(mfaToken: string, code: string): Promise<ApiResult<User>>;
@@ -70,7 +77,12 @@ export interface Api {
     putDocument(
       id: string,
       body: { baseRevision: number; document: Record<string, unknown> },
-    ): Promise<ApiResult<{ revision: number; updated_at: string }>>;
+    ): Promise<ApiResult<components["schemas"]["RevisionOut"]>>;
+    /** Earlier versions on the server, newest first. */
+    versions(id: string): Promise<ApiResult<RemoteVersion[]>>;
+    version(id: string, versionId: string): Promise<ApiResult<{ document: unknown }>>;
+    /** Keeps the design that is on the server now. */
+    keepVersion(id: string, label: string): Promise<ApiResult<RemoteVersion>>;
     remove(id: string): Promise<ApiResult<unknown>>;
     /** A personal cloud project becomes a workspace project. */
     move(id: string, workspaceId: string): Promise<ApiResult<RemoteProjectSummary>>;
@@ -250,10 +262,15 @@ export function createApi(options: ApiOptions): Api {
       );
     },
 
-    async register(email, password, displayName) {
+    async register(email, password, displayName, invitation) {
       const r = await call(() =>
         client.POST("/auth/register", {
-          body: { email, password, display_name: displayName },
+          body: {
+            email,
+            password,
+            display_name: displayName,
+            ...(invitation && { invitation }),
+          },
         }),
       );
       if (!r.ok) return r;
@@ -348,6 +365,25 @@ export function createApi(options: ApiOptions): Api {
           client.PUT("/projects/{project_id}/document", {
             params: { path: { project_id: id } },
             ...withBody({ base_revision: baseRevision, document }),
+          }),
+        ),
+      versions: (id) =>
+        call(() =>
+          client.GET("/projects/{project_id}/snapshots", {
+            params: { path: { project_id: id }, query: { limit: 200 } },
+          }),
+        ),
+      version: (id, versionId) =>
+        call(() =>
+          client.GET("/projects/{project_id}/snapshots/{snapshot_id}", {
+            params: { path: { project_id: id, snapshot_id: versionId } },
+          }),
+        ),
+      keepVersion: (id, label) =>
+        call(() =>
+          client.POST("/projects/{project_id}/snapshots", {
+            params: { path: { project_id: id } },
+            body: { label, reason: "manual" },
           }),
         ),
     },

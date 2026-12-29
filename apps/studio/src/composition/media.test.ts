@@ -124,7 +124,7 @@ describe("sound in the timeline", () => {
         return Float32Array.from([-1, 1]);
       },
     };
-    const wave = waveColumns(engine as never, {} as never, clip, 6, 0, 2, 8);
+    const wave = waveColumns(engine as never, {} as never, [clip], 6, 0, 2, 8);
     expect([...wave].filter((_, i) => i % 2)).toEqual([0, 0, 0.5, 0.5, 0.5, 0.5, 0, 0]);
     expect(asked).toEqual([5, 5.5, 0, 0.5]);
   });

@@ -1,53 +1,77 @@
-/** What a click does, when an element is shown, and the variable its text follows. */
+/** What sets an element off and what it does then, when it is shown, and its text's variable. */
+import { screenOf } from "@rune/compiler";
 import {
-  type Action,
   type Bindings,
   type Condition,
-  type Operation,
+  type Interactions,
   type Rule,
   type RuneNode,
   showsVariable,
-  type VariableKind,
 } from "@rune/document";
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button as RacButton } from "react-aria-components";
-import { Button, Menu, MenuItem } from "../../ui/primitives.tsx";
+import { Menu, MenuItem } from "../../ui/primitives.tsx";
 import { IconAction, PanelSection } from "../controls/index.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
-import { ActionFields, newAction } from "./ActionFields.tsx";
-import { op, Setting, useRun } from "./bits.tsx";
+import { NumberInput, op, Setting, Switch, useRun } from "./bits.tsx";
 import { ConditionFields, testOf } from "./ConditionFields.tsx";
+import { RuleList, type SaveRules, type Wanted } from "./RuleList.tsx";
 import { VariableDialog } from "./VariableDialog.tsx";
 import { VariableSelect } from "./VariableSelect.tsx";
 
-interface Wanted {
-  kind?: VariableKind | undefined;
-  use: (id: string) => void;
-}
+const NEW_RULE: Rule = { actions: [{ do: "go", href: "/" }] };
+/** Long enough to see the screen first. */
+const NEW_DELAY = 800;
 
 export default function InteractionsSection({ node }: { node: RuneNode }) {
   const store = useEditorStore();
   const run = useRun();
   const variables = useEditor((s) => s.doc.variables);
   // Lists of pages and modes follow the document too.
-  useEditor((s) => s.doc);
+  const doc = useEditor((s) => s.doc);
   /** An action or condition waits for a variable that is being made. */
   const [wanted, setWanted] = useState<Wanted | null>(null);
-  const rules = node.interactions?.click ?? [];
+  const { click = [], hover = [], delay } = node.interactions ?? {};
   const { bind } = node;
+  const isPage = node.type === "root";
+  // Only what lies on the screen itself can stay there.
+  const screen = screenOf(doc, node);
+  const canStay = screen !== undefined && !screen.overlay;
 
-  const save = (next: readonly Rule[], options: { ops?: Operation[]; key?: string } = {}) =>
-    run(
+  const saveAll = (
+    patch: { [K in keyof Interactions]?: Interactions[K] | undefined },
+    options: Parameters<SaveRules>[1] = {},
+  ) => {
+    const now = store.getState().doc.nodes[node.id]?.interactions;
+    const next = Object.fromEntries(
+      Object.entries({ ...now, ...patch }).filter(([, v]) => v !== undefined),
+    );
+    return run(
       [
         ...(options.ops ?? []),
         op("node.setInteractions", {
           nodeId: node.id,
-          interactions: next.length > 0 ? { click: next } : null,
+          interactions: Object.keys(next).length > 0 ? next : null,
         }),
       ],
       "Change interaction",
       options.key && `interaction:${node.id}:${options.key}`,
+    );
+  };
+  const saver =
+    (kind: "click" | "hover"): SaveRules =>
+    (next, { key, ...options } = {}) =>
+      saveAll(
+        { [kind]: next.length > 0 ? [...next] : undefined },
+        { ...options, ...(key && { key: `${kind}:${key}` }) },
+      );
+  const saveDelay: SaveRules = (next, { key, ...options } = {}) =>
+    saveAll(
+      {
+        delay: next.length > 0 ? { after: delay?.after ?? NEW_DELAY, rules: [...next] } : undefined,
+      },
+      { ...options, ...(key && { key: `delay:${key}` }) },
     );
   const saveBind = (patch: { [K in keyof Bindings]?: Bindings[K] | undefined }, key?: string) => {
     const next = Object.fromEntries(
@@ -64,35 +88,36 @@ export default function InteractionsSection({ node }: { node: RuneNode }) {
       key && `bind:${node.id}:${key}`,
     );
   };
-  /** Goes on with a variable: the first one that fits, or a new one. */
+  const stay = (stays: boolean) =>
+    run(
+      [op("node.setStays", { nodeId: node.id, stays })],
+      stays ? "Keep in place" : "Let it scroll",
+    );
   const withVariable = (use: (id: string) => void) => {
     const first = Object.keys(variables ?? {})[0];
     if (first) use(first);
     else setWanted({ use });
   };
-  /** Puts an action of a kind into a rule, in place of the one at `at` or after the last. */
-  const setKind = (i: number, at: number, kind: Action["do"]) => {
-    const put = () => {
-      const now = store.getState().doc;
-      const made = newAction(now, kind);
-      if (!made) return false;
-      const rule = rules[i] as Rule;
-      const actions = rule.actions.toSpliced(at, 1, made.action);
-      save(rules.with(i, { ...rule, actions }), { ops: made.ops });
-      return true;
-    };
-    if (!put()) {
-      setWanted({
-        kind: kind === "add" ? "number" : kind === "toggle" ? "switch" : undefined,
-        use: put,
-      });
-    }
-  };
   const condition = (variable: string): Condition => ({
     match: "all",
     tests: [testOf(store.getState().doc, variable)],
   });
-  const count = rules.length + Object.keys(bind ?? {}).length;
+  const delayed = delay?.rules ?? [];
+  const count =
+    click.length +
+    hover.length +
+    delayed.length +
+    Object.keys(bind ?? {}).length +
+    (node.stays ? 1 : 0);
+  const list = (title: string, name: string, rules: readonly Rule[], save: SaveRules) => ({
+    title,
+    name,
+    rules,
+    save,
+    withVariable,
+    onWanted: setWanted,
+    onRemove: (at: number) => save(rules.toSpliced(at, 1)),
+  });
 
   return (
     <PanelSection
@@ -107,21 +132,35 @@ export default function InteractionsSection({ node }: { node: RuneNode }) {
             </RacButton>
           }
         >
-          <MenuItem
-            id="click"
-            onAction={() => save([...rules, { actions: [{ do: "go", href: "/" }] }])}
-          >
-            On click
+          {isPage ? null : (
+            <>
+              <MenuItem id="click" onAction={() => saver("click")([...click, NEW_RULE])}>
+                On click
+              </MenuItem>
+              <MenuItem id="hover" onAction={() => saver("hover")([...hover, NEW_RULE])}>
+                On hover
+              </MenuItem>
+            </>
+          )}
+          <MenuItem id="delay" onAction={() => saveDelay([...delayed, NEW_RULE])}>
+            After a delay
           </MenuItem>
-          <MenuItem
-            id="shown"
-            onAction={() => withVariable((id) => saveBind({ shown: condition(id) }))}
-          >
-            Show only if
-          </MenuItem>
-          {showsVariable(node) ? (
+          {isPage ? null : (
+            <MenuItem
+              id="shown"
+              onAction={() => withVariable((id) => saveBind({ shown: condition(id) }))}
+            >
+              Show only if
+            </MenuItem>
+          )}
+          {!isPage && showsVariable(node) ? (
             <MenuItem id="text" onAction={() => withVariable((id) => saveBind({ text: id }))}>
               Text from variable
+            </MenuItem>
+          ) : null}
+          {canStay && !node.stays ? (
+            <MenuItem id="stays" onAction={() => stay(true)}>
+              Stay while scrolling
             </MenuItem>
           ) : null}
         </Menu>
@@ -129,80 +168,23 @@ export default function InteractionsSection({ node }: { node: RuneNode }) {
     >
       {count > 0 ? (
         <>
-          {rules.map((rule, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: rules have no identity of their own
-            <fieldset className="nf-group nf-rule" key={i} aria-label={`Click ${i + 1}`}>
-              <div className="nf-head">
-                <strong>
-                  {i === 0 ? "On click" : "Otherwise"}
-                  {rule.when ? ", if" : ""}
-                </strong>
-                {rule.when ? null : (
-                  <Button
-                    variant="ghost"
-                    onPress={() =>
-                      withVariable((id) => save(rules.with(i, { ...rule, when: condition(id) })))
-                    }
-                  >
-                    If…
-                  </Button>
-                )}
-                <IconAction
-                  label="Remove interaction"
-                  icon={Trash2}
-                  onPress={() => save(rules.toSpliced(i, 1))}
-                />
-              </div>
-              {rule.when ? (
-                <ConditionFields
-                  value={rule.when}
-                  onChange={(when, key) => {
-                    const { when: _, ...rest } = rule;
-                    save(rules.with(i, when ? { ...rest, when } : rest), {
-                      ...(key && { key: `${i}:${key}` }),
-                    });
-                  }}
-                />
-              ) : null}
-              {rule.actions.map((action, at) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: actions have no identity of their own
-                <div className="nf-act" key={at}>
-                  <ActionFields
-                    action={action}
-                    onKind={(kind) => setKind(i, at, kind)}
-                    onChange={(next, options) =>
-                      save(rules.with(i, { ...rule, actions: rule.actions.with(at, next) }), {
-                        ...options,
-                        ...(options?.key && { key: `${i}:${at}:${options.key}` }),
-                      })
-                    }
-                  />
-                  <IconAction
-                    label="Remove action"
-                    icon={Minus}
-                    onPress={() =>
-                      save(rules.with(i, { ...rule, actions: rule.actions.toSpliced(at, 1) }))
-                    }
-                  />
-                </div>
-              ))}
-              {rule.actions.length < 10 ? (
-                <Button
-                  variant="ghost"
-                  onPress={() =>
-                    save(
-                      rules.with(i, {
-                        ...rule,
-                        actions: [...rule.actions, { do: "go", href: "/" }],
-                      }),
-                    )
-                  }
-                >
-                  <Plus size={14} aria-hidden /> Action
-                </Button>
-              ) : null}
-            </fieldset>
-          ))}
+          <RuleList {...list("On click", "Click", click, saver("click"))} />
+          <RuleList {...list("On hover", "Hover", hover, saver("hover"))} />
+          <RuleList {...list("After a delay", "Delay", delayed, saveDelay)}>
+            <Setting label="Wait">
+              <NumberInput
+                label="Delay in milliseconds"
+                value={delay?.after ?? NEW_DELAY}
+                min={0}
+                max={60000}
+                unit="ms"
+                onChange={(after) =>
+                  delay &&
+                  saveAll({ delay: { ...delay, after: Math.round(after) } }, { key: "after" })
+                }
+              />
+            </Setting>
+          </RuleList>
           {bind?.shown ? (
             <fieldset className="nf-group nf-rule" aria-label="Show only if">
               <div className="nf-head">
@@ -226,6 +208,12 @@ export default function InteractionsSection({ node }: { node: RuneNode }) {
                 value={bind.text}
                 onChange={(text) => saveBind({ text })}
               />
+            </Setting>
+          ) : null}
+          {node.stays ? (
+            <Setting label="Stays">
+              <span className="nf-note">While scrolling</span>
+              <Switch label="Stays while scrolling" isOn onChange={() => stay(false)} />
             </Setting>
           ) : null}
         </>

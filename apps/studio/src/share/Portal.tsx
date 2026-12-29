@@ -1,9 +1,19 @@
 /** What a client sees from a link: a review to respond to, or files to collect. */
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { message, type ShareApi, type Shared, type SharedComment, type SharedItem } from "./api.ts";
-import { DesignViewer, type Spot } from "./viewer/DesignViewer.tsx";
-import { type NewComment, Threads, threads } from "./viewer/Threads.tsx";
-import { useSnapshot } from "./viewer/use-snapshot.ts";
+import {
+  message,
+  type ShareApi,
+  type Shared,
+  type SharedComment,
+  type SharedEarlier,
+} from "./api.ts";
+import { ItemPreview, nameOf } from "./ItemPreview.tsx";
+import { DesignViewer } from "./viewer/DesignViewer.tsx";
+import { Earlier } from "./viewer/Earlier.tsx";
+import { FilmReview } from "./viewer/FilmReview.tsx";
+import { openPages } from "./viewer/pages.ts";
+import { type NewComment, type Place, placeFields, Threads, threads } from "./viewer/Threads.tsx";
+import { CannotShow, useDesign } from "./viewer/use-design.ts";
 import "./portal.css";
 
 interface Who {
@@ -28,10 +38,15 @@ function save(blob: Blob, name: string) {
 
 function Shell({
   from,
+  contact,
+  privacy,
   badge,
   children,
 }: {
   from?: string | undefined;
+  /** Of the organisation that sent the link. */
+  contact?: string;
+  privacy?: string;
   /** The plan decides whether the client sees what made the page. */
   badge?: boolean;
   children: ReactNode;
@@ -42,7 +57,17 @@ function Shell({
         <span className="sp-from">{from ?? "Shared with you"}</span>
       </header>
       <main>{children}</main>
-      {badge ? <footer className="sp-badge">Made with Rune</footer> : null}
+      {badge || contact || privacy ? (
+        <footer className="sp-badge">
+          {contact ? <a href={`mailto:${contact}`}>Contact {from}</a> : null}
+          {privacy ? (
+            <a href={privacy} target="_blank" rel="noopener noreferrer">
+              Privacy
+            </a>
+          ) : null}
+          {badge ? <span>Made with Rune</span> : null}
+        </footer>
+      ) : null}
     </div>
   );
 }
@@ -90,18 +115,43 @@ function ReviewView({
 }) {
   const review = shared.review as NonNullable<Shared["review"]>;
   const can = (p: "comment" | "approve") => shared.permissions.includes(p);
-  const [raw, setRaw] = useState<unknown>(null);
+  const [waiting, setWaiting] = useState(false);
   const [comments, setComments] = useState<SharedComment[]>([]);
   const [active, setActive] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Spot | null>(null);
+  const [draft, setDraft] = useState<Place | null>(null);
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [decided, setDecided] = useState<"approved" | "changes_requested" | null>(null);
   const [busy, setBusy] = useState(false);
-  const snapshot = useSnapshot(raw, async (sha) => {
-    const r = await api.asset(sha);
-    return r.ok ? r.data : null;
-  });
+  const [earlier, setEarlier] = useState<SharedEarlier | null>(null);
+  const rounds = useMemo(
+    () => ({
+      open: async (round = "") => {
+        const r = await api.pages(round);
+        if (!r.ok) {
+          if (!round) setWaiting(r.code === "client_view_missing");
+          throw new CannotShow(message(r));
+        }
+        return openPages(r.data.pages, async (name) => {
+          const file = await api.pageFile(name, round);
+          return file.ok ? file.data : null;
+        });
+      },
+    }),
+    [api],
+  );
+  const own = useCallback(() => rounds.open(), [rounds]);
+  const shown = useDesign(own);
+  const films = useMemo(
+    () => ({
+      ask: async (id: string, ticket: string | null) => {
+        const r = await api.film(id, ticket);
+        return r.ok ? r.data : null;
+      },
+      address: api.playAddress,
+    }),
+    [api],
+  );
   const open = review.status === "open";
   const writable = review.status !== "superseded" && review.status !== "cancelled";
 
@@ -111,9 +161,12 @@ function ReviewView({
     else setProblem(message(r));
   }, [api]);
   useEffect(() => {
-    void api.document().then((r) => (r.ok ? setRaw(r.data.document) : setProblem(message(r))));
     void loadComments();
-  }, [api, loadComments]);
+  }, [loadComments]);
+  useEffect(() => {
+    if (review.round < 2) return;
+    void api.earlier().then((r) => (r.ok ? setEarlier(r.data) : setProblem(message(r))));
+  }, [api, review.round]);
 
   const identity = () => ({
     name: who.name.trim() || null,
@@ -124,10 +177,7 @@ function ReviewView({
     const r = await api.comment({
       body: c.body,
       parent_id: c.parent_id,
-      page_id: c.spot?.page_id ?? null,
-      node_id: c.spot?.node_id ?? null,
-      x: c.spot?.x ?? null,
-      y: c.spot?.y ?? null,
+      ...placeFields(c.spot),
       ...identity(),
     });
     if (!r.ok) return message(r);
@@ -176,21 +226,49 @@ function ReviewView({
       {!shared.recipient_name && (can("comment") || (can("approve") && open)) ? (
         <Identity who={who} onChange={setWho} />
       ) : null}
+      {earlier && earlier.since !== null ? (
+        <section className="sp-earlier" aria-labelledby="sp-earlier">
+          <h2 id="sp-earlier">
+            {earlier.entries.length ? "Your earlier comments" : `Since round ${earlier.since}`}
+          </h2>
+          <Earlier
+            entries={earlier.entries}
+            others={earlier.others}
+            total={earlier.total}
+            now={shown.design ? { round: review.round, design: shown.design } : null}
+            source={rounds}
+          />
+        </section>
+      ) : null}
       <div className="sp-review">
         <div>
-          {snapshot.doc ? (
-            <DesignViewer
-              doc={snapshot.doc}
-              assetUrl={snapshot.assetUrl}
-              pins={pins}
-              activeId={active}
-              onSelect={setActive}
-              onPlace={can("comment") && writable ? setDraft : undefined}
-              draft={draft}
-            />
-          ) : (
-            <p role="status">{snapshot.problem ?? "Loading the design…"}</p>
-          )}
+          <FilmReview
+            films={review.films}
+            round={review.round}
+            source={films}
+            comments={comments}
+            activeId={active}
+            onSelect={setActive}
+            draft={draft}
+            onMark={can("comment") && writable ? setDraft : undefined}
+            design={shown.design?.pages.length !== 0}
+          >
+            {shown.design?.pages.length ? (
+              <DesignViewer
+                design={shown.design}
+                pins={pins}
+                activeId={active}
+                onSelect={setActive}
+                onPlace={can("comment") && writable ? setDraft : undefined}
+                draft={draft && "page_id" in draft ? draft : null}
+              />
+            ) : (
+              <div className="sp-wait" role="status">
+                <p>{shown.problem ?? "Loading the design…"}</p>
+                {waiting ? <p>Questions? Ask {shared.organisation_name}.</p> : null}
+              </div>
+            )}
+          </FilmReview>
         </div>
         <section aria-labelledby="sp-comments">
           <h2 id="sp-comments">Comments</h2>
@@ -216,7 +294,7 @@ function ReviewView({
           {problem}
         </p>
       ) : null}
-      {can("approve") && open && !decided ? (
+      {can("approve") && open && !decided && !waiting ? (
         <section className="sp-decide" aria-label="Your decision">
           <label>
             Note to the team (required when asking for changes)
@@ -277,7 +355,6 @@ function DeliveryView({
     if (r.ok) save(r.data, name);
     else setProblem(message(r));
   };
-  const nameOf = (item: SharedItem) => item.path.split("/").at(-1) ?? "file";
 
   return (
     <>
@@ -326,6 +403,7 @@ function DeliveryView({
       <ul className="sp-files">
         {delivery.items.map((item) => (
           <li key={item.id}>
+            <ItemPreview api={api} item={item} />
             <div>
               <strong>{item.path}</strong>
               <span>
@@ -334,6 +412,9 @@ function DeliveryView({
                 {size(item.bytes)} ·{" "}
                 {item.approval_status === "approved" ? "Approved" : "Not approved"}
               </span>
+              {item.renewed_at ? (
+                <span className="sp-new">New version, sent {date(item.renewed_at)}</span>
+              ) : null}
             </div>
             {canDownload ? (
               <button
@@ -353,7 +434,10 @@ function DeliveryView({
           Receipt confirmed on {new Date(received).toLocaleString()}. Thank you.
         </p>
       ) : canDownload ? (
-        <section className="sp-decide" aria-label="Confirm receipt">
+        <section
+          className={shared.recipient_name ? "sp-decide sp-receipt" : "sp-decide"}
+          aria-label="Confirm receipt"
+        >
           {shared.recipient_name ? null : <Identity who={who} onChange={setWho} />}
           <div>
             <button
@@ -455,7 +539,12 @@ export function Portal({ api }: { api: ShareApi | null }) {
       </Shell>
     );
   return (
-    <Shell from={shared.organisation_name} badge={shared.show_platform_badge}>
+    <Shell
+      from={shared.organisation_name}
+      contact={shared.contact_email}
+      privacy={shared.privacy_url}
+      badge={shared.show_platform_badge}
+    >
       {shared.kind === "review" ? (
         <ReviewView api={api} shared={shared} who={who} setWho={setWho} reload={load} />
       ) : (

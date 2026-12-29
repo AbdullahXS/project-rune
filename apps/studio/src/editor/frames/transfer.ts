@@ -1,5 +1,5 @@
 /** Moving elements from one frame to another by dragging. */
-import { createId, type Operation } from "@rune/document";
+import { createId, type Operation, placeProblem } from "@rune/document";
 import { artboardSection, backgroundToken } from "../../features/projects/artboards.ts";
 import { elementRect, nodeElement } from "../canvas/dom.ts";
 import { containerAt, flowPlace, type GestureEnv } from "../canvas/gestures.ts";
@@ -37,7 +37,9 @@ export function transferNodes(
   const ops: Operation[] = [];
   let fallback: string | null = null;
   const sectionFor = () => {
-    fallback ??= doc.nodes[page.rootId]?.children.at(-1) ?? null;
+    const types = items.map((i) => i.node.type);
+    fallback ??=
+      doc.nodes[page.rootId]?.children.findLast((id) => !placeProblem(doc, id, types)) ?? null;
     if (fallback) return fallback;
     fallback = createId("n");
     const op = page.artboard

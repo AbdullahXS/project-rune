@@ -1,10 +1,13 @@
 /** What a page is besides its size and style: its modes, and whether it lies over other pages. */
-import type { Overlay, RuneDocument } from "@rune/document";
+import { isScreen, type Overlay, type RuneDocument } from "@rune/document";
 import { useState } from "react";
+import { workspaceOf } from "../../workspaces/registry.ts";
 import { ColourField } from "../colour/ColourField.tsx";
 import { PanelSection, SliderField } from "../controls/index.tsx";
+import { setPrototype } from "../prototype.ts";
 import { useEditor } from "../store-context.tsx";
 import { NumberInput, op, SelectField, Setting, Switch, useRun } from "./bits.tsx";
+import InteractionsSection from "./InteractionsSection.tsx";
 import { ModeSettings } from "./ModeChoice.tsx";
 import { canBeOverlay, NEW_OVERLAY, POSITIONS } from "./overlay-model.ts";
 
@@ -114,12 +117,38 @@ function OverlayFields({
   );
 }
 
+/** Where the preview begins, and what the page does by itself. */
+function PrototypeFields({ doc, pageId }: { doc: RuneDocument; pageId: string }) {
+  const run = useRun();
+  const isStart = doc.settings.prototype?.startPageId === pageId;
+  return (
+    <PanelSection id="prototype" title="Prototype">
+      <Setting label="Begins here">
+        <Switch
+          label="Starting screen"
+          isOn={isStart}
+          onChange={(on) =>
+            run(
+              [setPrototype(doc, { startPageId: on ? pageId : undefined })],
+              "Change starting screen",
+            )
+          }
+        />
+      </Setting>
+    </PanelSection>
+  );
+}
+
 export default function PageSettings({ pageId }: { pageId: string }) {
   const doc = useEditor((s) => s.doc);
   const run = useRun();
   const page = doc.pages[pageId];
   const root = page && doc.nodes[page.rootId];
   if (!page || !root) return null;
+  // Printed matter is not clicked through, unless someone has begun to.
+  const clicked =
+    ["website", "app", "presentation"].includes(workspaceOf(doc).id) ||
+    Boolean(doc.settings.prototype || root.interactions);
   return (
     <>
       {doc.modeGroups ? (
@@ -127,6 +156,8 @@ export default function PageSettings({ pageId }: { pageId: string }) {
           <ModeSettings nodes={[root]} />
         </PanelSection>
       ) : null}
+      {clicked && isScreen(doc, pageId) ? <PrototypeFields doc={doc} pageId={pageId} /> : null}
+      {clicked && !page.role ? <InteractionsSection node={root} /> : null}
       {canBeOverlay(doc, pageId) || page.overlay ? (
         <PanelSection id="overlay" title="Overlay">
           <Setting label="Over pages">

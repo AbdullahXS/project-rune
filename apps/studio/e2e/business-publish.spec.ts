@@ -3,13 +3,17 @@
  * (sites.localhost:8040, see business-backend.py). Nothing leaves this machine.
  */
 import { expect, type Page, test } from "@playwright/test";
+import { commit, type Operation, sayings, sayOps } from "@rune/document";
+import { SITES } from "./business-ports.ts";
 import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
+import { importProject } from "./import-project.ts";
+import { ARABIC, bakery, GERMAN } from "./languages-design.ts";
+import { openPrototype, PHONE, walkThrough } from "./prototype-app.ts";
 
 test.skip(!process.env.RUNE_BUSINESS_E2E, "needs the backend: use business.playwright.config.ts");
 
 const run = `p${Date.now().toString(36)}`;
 const PASSWORD = "correct horse battery";
-const SITES = "http://sites.localhost:8040";
 // The name becomes the page's title; the words become a heading. (The canvas itself already strips
 // anything shaped like a tag from typed text; the server's own refusals are in test_publishing.py.)
 const HOSTILE_NAME = "</title><script>window.pwned=1</script>";
@@ -164,6 +168,109 @@ test("an interactive prototype clicks through at its address", async ({ page }) 
   await visit.locator("a, button, [data-ix]").first().click();
   await expect(visit).not.toHaveURL(start);
   await expect(visit.locator("body")).toBeVisible();
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
+test("a prototype moves, scrolls and answers at its address as in the preview", async ({
+  page,
+}) => {
+  await signUp(page, `walk-${run}@example.com`);
+  await openPrototype(page, true);
+  await waitSaved(page);
+  const dialog = await openPublish(page);
+  await dialog.getByRole("textbox", { name: "Address" }).fill(`walk-${run}`);
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("Published · ", { timeout: 60_000 });
+
+  const { context, visit, problems, missing } = await visitor(page);
+  await visit.setViewportSize(PHONE);
+  // How long the transition of the page is that has just come in, or 0 without one.
+  await visit.addInitScript(() => {
+    const w = window as { move?: Promise<number> };
+    w.move = new Promise((done) => {
+      addEventListener("pagereveal", (e) => {
+        const running = (e as Event & { viewTransition?: ViewTransition | null }).viewTransition;
+        if (!running) return done(0);
+        const read = () =>
+          Math.max(
+            0,
+            ...document
+              .getAnimations()
+              .filter((a) =>
+                (a.effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition"),
+              )
+              .map((a) => Number(a.effect?.getTiming().duration)),
+          );
+        // Skipped for whoever wants less movement: then it is never ready.
+        running.ready.then(() => requestAnimationFrame(() => done(read()))).catch(() => done(0));
+      });
+    });
+  });
+  await visit.goto(`${SITES}/walk-${run}/`);
+  await walkThrough({
+    page: visit,
+    screen: visit,
+    scrolled: () => visit.evaluate(() => scrollY),
+    moved: () => visit.evaluate(() => (window as { move?: Promise<number> }).move ?? 0),
+    shot: (name) => visit.screenshot({ path: `../../.tmp/look/walk-site-${name}.png` }),
+  });
+  expect(missing.filter((u) => !u.endsWith("/favicon.ico"))).toEqual([]);
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
+test("a page in three languages is read at its address, each the right way round", async ({
+  page,
+}) => {
+  await signUp(page, `tongues-${run}@example.com`);
+  let doc = bakery();
+  const change = (ops: Operation[]) => {
+    const made = commit(doc, ops, { actor: "user" });
+    if (!made.ok) throw new Error(made.error.message);
+    doc = made.doc;
+  };
+  for (const [lang, words] of Object.entries({ de: GERMAN, ar: ARABIC })) {
+    change([{ type: "language.set", params: { lang } } as Operation]);
+    const said = sayings(doc, lang).map(
+      (s) => [s.key, { text: words[s.text as keyof typeof words] }] as const,
+    );
+    change(sayOps(doc, lang, new Map(said)));
+  }
+  await importProject(page, doc);
+  await expect(canvas(page).locator("h1")).toHaveText("Fresh bread");
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Languages…" }).click();
+  const languages = page.getByRole("dialog", { name: "Languages" });
+  await languages.getByRole("button", { name: "Add links for visitors" }).click();
+  await languages.getByRole("button", { name: "Close" }).click();
+  await waitSaved(page);
+
+  const dialog = await openPublish(page);
+  await dialog.getByRole("textbox", { name: "Address" }).fill(`tongues-${run}`);
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("Published · ", { timeout: 60_000 });
+
+  const { context, visit, problems, missing } = await visitor(page);
+  await visit.setViewportSize({ width: 900, height: 640 });
+  await visit.goto(`${SITES}/tongues-${run}/`);
+  await expect(visit.locator("h1")).toHaveText("Fresh bread");
+  await expect(visit.getByText("€1,200.50, March 14, 2027")).toBeVisible();
+  await visit.screenshot({ path: "../../.tmp/look/site-en.png" });
+  await visit.getByRole("link", { name: "Deutsch" }).click();
+  await expect(visit.locator("h1")).toHaveText(GERMAN["Fresh bread"]);
+  await expect(visit.locator("html")).toHaveAttribute("lang", "de");
+  await visit.screenshot({ path: "../../.tmp/look/site-de.png" });
+  await visit.getByRole("link", { name: "العربية" }).click();
+  await expect(visit.locator("h1")).toHaveText(ARABIC["Fresh bread"]);
+  await expect(visit.locator("html")).toHaveAttribute("dir", "rtl");
+  // It starts at the right edge.
+  const box = (await visit.locator("h1").boundingBox())!;
+  expect(box.x + box.width).toBeGreaterThan(800);
+  await visit.screenshot({ path: "../../.tmp/look/site-ar.png" });
+  await visit.getByRole("link", { name: "English" }).click();
+  await expect(visit.locator("h1")).toHaveText("Fresh bread");
+  expect(missing.filter((u) => !u.endsWith("/favicon.ico"))).toEqual([]);
   expect(problems).toEqual([]);
   await context.close();
 });

@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, created_at_col, uuid_pk
@@ -21,6 +22,8 @@ class Presence(Base):
     user_id: Mapped[uuid.UUID] = ref("users")
     tab_id: Mapped[str] = mapped_column(String(40))
     page_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    # Ids of elements, for the others to see where this person works.
+    selected: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list, server_default="{}")
     can_edit: Mapped[bool] = mapped_column(default=False, server_default="false")
     seen_at: Mapped[datetime] = moment(clock=True)
     created_at: Mapped[datetime] = created_at_col()

@@ -25,6 +25,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { TouchBar } from "../../touch/TouchBar.tsx";
+import { useTouchSurface } from "../../touch/use-surface.ts";
 import { dragged, type Grip, gripsOf, isPlaced } from "./grips.ts";
 import { paintDrawing, paintGrid, paintPicture } from "./paint.ts";
 import { entitiesIn, entityAt } from "./select.ts";
@@ -91,6 +93,8 @@ interface Props {
   ground: string;
   name: string;
   api: (api: StageApi | null) => void;
+  undo: () => void;
+  redo: () => void;
   onStep: (step: Step) => void;
   onSelect: (ids: string[]) => void;
   onLive: (live: Record<string, number>, why: string | null) => void;
@@ -436,16 +440,39 @@ export function Stage(props: Props) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: these are what the pictures depend on
   useEffect(() => schedule(), [tool, work, selected, context, schedule]);
 
+  const drawnFrom = useRef<P | null>(null);
+  const heldView = useRef<View | null>(null);
+  useTouchSurface(box, {
+    view: {
+      start: () => {
+        heldView.current = view.current;
+      },
+      move: ({ k, from, at }) => {
+        const was = heldView.current;
+        if (!was) return;
+        const r = (box.current as HTMLDivElement).getBoundingClientRect();
+        const v = zoomed(was, size.current, [from.x - r.left, from.y - r.top], k);
+        setView({
+          ...v,
+          at: [v.at[0] - (at.x - from.x) / v.zoom, v.at[1] + (at.y - from.y) / v.zoom],
+        });
+      },
+    },
+    undo: props.undo,
+    redo: props.redo,
+  });
+
   const place = (e: ReactPointerEvent): P => {
     const r = (box.current as HTMLDivElement).getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
   };
-  const gripAt = (s: P): Grip | null => {
+  /** Twice as far for a finger as for a mouse. */
+  const gripAt = (s: P, reach = 8): Grip | null => {
     const d = session.stored;
     const e = selected.length === 1 ? d.entities[selected[0] as string] : undefined;
     const v = view.current as View;
     if (!e || d.layers.find((l) => l.id === e.layer)?.locked) return null;
-    return gripsOf(d, e).find((g) => dist(toScreen(v, size.current, g.p), s) <= 8) ?? null;
+    return gripsOf(d, e).find((g) => dist(toScreen(v, size.current, g.p), s) <= reach) ?? null;
   };
 
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -462,17 +489,21 @@ export function Stage(props: Props) {
     }
     if (e.button !== 0) return;
     pointer.current = { s, shift: e.shiftKey, alt: e.altKey };
+    const finger = e.pointerType === "touch";
     if (isDrawTool(tool)) {
+      drawnFrom.current = finger ? s : null;
       props.onStep(DRAW_TOOLS[tool].click(context, work, spotAt(s, e.shiftKey, e.altKey).spot));
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    const grip = gripAt(s);
+    const grip = gripAt(s, finger ? 20 : 8);
     if (grip && !grip.whole) {
       drag.current = { kind: "grip", s0: s, p0: grip.p, grip: grip.id, id: selected[0] as string };
       return;
     }
-    const hit = grip ? (selected[0] as string) : entityAt(session, p0, (REACH * 0.7) / v.zoom);
+    const hit = grip
+      ? (selected[0] as string)
+      : entityAt(session, p0, (REACH * (finger ? 1.6 : 0.7)) / v.zoom);
     if (!hit) {
       drag.current = { kind: "frame", s0: s, p0 };
       return;
@@ -552,7 +583,16 @@ export function Stage(props: Props) {
     const act = drag.current;
     drag.current = null;
     setPanning(false);
-    if (!act) return;
+    const from = drawnFrom.current;
+    drawnFrom.current = null;
+    if (!act) {
+      // Between two clicks a mouse shows the way; a finger draws from here to there.
+      const s = place(e);
+      if (from && isDrawTool(tool) && dist(from, s) > 12) {
+        props.onStep(DRAW_TOOLS[tool].click(context, work, spotAt(s, e.shiftKey, e.altKey).spot));
+      }
+      return;
+    }
     if (act.kind === "frame") {
       if (!act.moved) {
         if (!e.shiftKey) props.onSelect([]);
@@ -576,6 +616,7 @@ export function Stage(props: Props) {
   };
   /** Escape in the middle of a drag puts everything back. */
   const cancelDrag = (): boolean => {
+    drawnFrom.current = null;
     if (!drag.current) return false;
     drag.current = null;
     setPanning(false);
@@ -660,6 +701,7 @@ export function Stage(props: Props) {
           {tip.text}
         </span>
       ) : null}
+      <TouchBar />
     </div>
   );
 }

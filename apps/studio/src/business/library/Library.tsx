@@ -1,26 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, List, Pencil, Upload as UploadIcon } from "lucide-react";
+import { LayoutGrid, List, Pencil, Star, Tag, Upload as UploadIcon, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Folder, Resource, ResourceKind, ResourceQuery } from "../../api/endpoints.ts";
+import { TagDialog } from "../../assets/TagDialog.tsx";
 import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
 import type { SectionProps } from "../nav.ts";
 import { atLeast, canEditLibrary, editableWorkspaces } from "../permissions.ts";
-import { endpoints, keys, unwrap, useCapabilities, useWorkspaces } from "../query.ts";
-import { Empty, Page, Select, Tools } from "../ui.tsx";
+import { endpoints, keys, unwrap, useAction, useCapabilities, useWorkspaces } from "../query.ts";
+import { Empty, Notice, Page, Select, Tools } from "../ui.tsx";
 import { Detail } from "./Detail.tsx";
-import { type Organise, OrganiseDialog } from "./organise.tsx";
+import { setFavourite, useFavourites } from "./favourites.ts";
+import { folderOptions, KINDS, type Organise, OrganiseDialog } from "./organise.tsx";
 import { ResourceGrid, useResourceSearch } from "./ResourceGrid.tsx";
 import { createUploadQueue, type Upload, type UploadQueue } from "./uploads.ts";
+import "./library.css";
+
+/** Named here since the contract test reads it from here. */
+export { KINDS };
 
 const VIEW = "rune.library.view";
-export const KINDS = [
-  { value: "", label: "All types" },
-  { value: "image", label: "Images" },
-  { value: "vector", label: "Vectors" },
-  { value: "font", label: "Fonts" },
-  { value: "document", label: "Documents" },
-];
-
 function FolderTree({
   folders,
   parent,
@@ -143,6 +141,11 @@ export default function Library({ org, id }: SectionProps) {
   const [open, setOpen] = useState<Resource | null>(null);
   const [organise, setOrganise] = useState<Organise | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [onlyFavourites, setOnlyFavourites] = useState(false);
+  const [tagging, setTagging] = useState(false);
+  const favourites = useFavourites();
+  const changed = useAction(keys.of(org.id, "resources"));
   const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -200,7 +203,21 @@ export default function Library({ org, id }: SectionProps) {
   const visibleFolders = (folders.data ?? []).filter(
     (f) => !workspaceId || f.workspace_id === workspaceId,
   );
-  const collection = collections.data?.find((c) => c.id === collectionId);
+  const loaded = results.data?.pages.flatMap((p) => p.items) ?? [];
+  const chosen = loaded.filter((r) => picked.has(r.id));
+  const mine = chosen.filter((r) => canEditLibrary(org.role, r.workspace_id, allWorkspaces));
+  const allFavourites = chosen.length > 0 && chosen.every((r) => favourites.has(r.id));
+  // A folder belongs to one workspace, so files of several cannot go into the same one.
+  const home = mine[0]?.workspace_id ?? null;
+  const together = mine.length > 0 && mine.every((r) => r.workspace_id === home);
+  /** One after the other: the first refusal stops, and says why. */
+  const each = async (body: (r: Resource) => Parameters<typeof endpoints.resources.update>[2]) => {
+    for (const r of mine) {
+      const done = await changed.run(() => endpoints.resources.update(org.id, r.id, body(r)));
+      if (!done) return;
+    }
+    setPicked(new Set());
+  };
   const canOrganise = canEditLibrary(org.role, target, allWorkspaces);
 
   return (
@@ -348,6 +365,12 @@ export default function Library({ org, id }: SectionProps) {
               value={tag}
               onChange={(e) => setTag(e.target.value)}
             />
+            <IconButton
+              icon={Star}
+              label="Only favourites"
+              aria-pressed={onlyFavourites}
+              onPress={() => setOnlyFavourites(!onlyFavourites)}
+            />
             <Segmented
               label="Layout"
               iconOnly
@@ -378,14 +401,64 @@ export default function Library({ org, id }: SectionProps) {
             </div>
           ) : null}
 
+          {changed.error ? <Notice tone="error">{changed.error}</Notice> : null}
+          {chosen.length > 0 ? (
+            <div className="lib-bar" role="toolbar" aria-label="Selected files">
+              <span>{chosen.length} selected</span>
+              <IconButton
+                icon={Star}
+                label={allFavourites ? "Not a favourite" : "Favourite"}
+                aria-pressed={allFavourites}
+                onPress={() =>
+                  void setFavourite(
+                    chosen.map((r) => r.id),
+                    !allFavourites,
+                  )
+                }
+              />
+              {mine.length > 0 ? (
+                <IconButton
+                  icon={Tag}
+                  label="Tags"
+                  isDisabled={changed.busy}
+                  onPress={() => setTagging(true)}
+                />
+              ) : null}
+              {together ? (
+                <Select
+                  hideLabel
+                  label="Move to folder"
+                  value=""
+                  isDisabled={changed.busy}
+                  onChange={(to) =>
+                    to && void each(() => ({ folder_id: to === "none" ? null : to }))
+                  }
+                  options={[
+                    { value: "", label: "Move to…" },
+                    { value: "none", label: "No folder" },
+                    ...folderOptions((folders.data ?? []).filter((f) => f.workspace_id === home)),
+                  ]}
+                />
+              ) : null}
+              <IconButton icon={X} label="Clear selection" onPress={() => setPicked(new Set())} />
+            </div>
+          ) : null}
           <ResourceGrid
             orgId={org.id}
+            picked={picked}
+            onPicked={setPicked}
+            favourites={favourites}
+            {...(onlyFavourites && { only: favourites })}
             search={results}
             view={view}
             selected={open?.id ?? null}
             onOpen={setOpen}
             empty={
-              filtered ? <Empty title="Nothing matches" /> : <Empty title="The library is empty" />
+              filtered || onlyFavourites ? (
+                <Empty title="Nothing matches" />
+              ) : (
+                <Empty title="The library is empty" />
+              )
             }
           />
           {canUpload && dragging ? (
@@ -408,6 +481,19 @@ export default function Library({ org, id }: SectionProps) {
           />
         ) : null}
       </div>
+      {tagging ? (
+        <TagDialog
+          assets={mine}
+          known={[...new Set(loaded.flatMap((r) => r.tags))].sort()}
+          onClose={() => setTagging(false)}
+          onSave={({ addTags = [], removeTags = [] }) => {
+            setTagging(false);
+            void each((r) => ({
+              tags: [...new Set([...r.tags, ...addTags])].filter((t) => !removeTags.includes(t)),
+            }));
+          }}
+        />
+      ) : null}
       {organise ? (
         <OrganiseDialog
           org={org}

@@ -4,6 +4,7 @@
  * of saving (ADR-0030).
  */
 import { createStore } from "zustand";
+import { isPhone } from "../platform/device.ts";
 import { ITEMS, type Item, placeWindow, type ScreenArea, save, savedFor } from "./saved.ts";
 
 interface Second {
@@ -245,7 +246,7 @@ function open(workspace: string): boolean {
   return true;
 }
 
-/** The Windows app says when its window is being closed, before it is gone. */
+/** The app says when its window is being closed, before it is gone. */
 function desktopClosing(): () => void {
   let done = false;
   let unlisten: (() => void) | undefined;
@@ -300,6 +301,7 @@ export function park(): void {
 
 /** A project opened in this workspace: the window comes back as it was left. */
 export function arrive(workspace: string): void {
+  if (isPhone()) return;
   const { open: wasOpen, items } = savedFor(workspace);
   second.setState({ workspace, items, blocked: false });
   if (second.getState().win) {
@@ -327,22 +329,29 @@ export function giveUp(): void {
   second.setState({ blocked: false });
 }
 
-/** Keys pressed in either window. Returns how to stop listening. */
-export function listenKeys(handler: (e: KeyboardEvent) => void, capture = false): () => void {
+/** Events in either window. Returns how to stop listening. */
+export function listenBoth<K extends "keydown" | "pointerdown">(
+  type: K,
+  handler: (e: WindowEventMap[K]) => void,
+  capture = false,
+): () => void {
   let other: Window | null = null;
   const follow = () => {
     const next = second.getState().win;
     if (next === other) return;
-    other?.removeEventListener("keydown", handler, capture);
+    other?.removeEventListener(type, handler, capture);
     other = next;
-    other?.addEventListener("keydown", handler, capture);
+    other?.addEventListener(type, handler, capture);
   };
-  window.addEventListener("keydown", handler, capture);
+  window.addEventListener(type, handler, capture);
   follow();
   const unsubscribe = second.subscribe(follow);
   return () => {
     unsubscribe();
-    window.removeEventListener("keydown", handler, capture);
-    other?.removeEventListener("keydown", handler, capture);
+    window.removeEventListener(type, handler, capture);
+    other?.removeEventListener(type, handler, capture);
   };
 }
+
+export const listenKeys = (handler: (e: KeyboardEvent) => void, capture = false) =>
+  listenBoth("keydown", handler, capture);

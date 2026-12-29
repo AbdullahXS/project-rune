@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { AssetIdSchema, HexColorSchema, TokenKeySchema, tokenRef } from "./primitives.ts";
+import {
+  AssetIdSchema,
+  HexColorSchema,
+  SpotNameSchema,
+  TokenKeySchema,
+  tokenRef,
+} from "./primitives.ts";
 
 export const COLOR_ROLES = [
   "bg",
@@ -15,9 +21,19 @@ export const COLOR_ROLES = [
   "other",
 ] as const;
 
+const Ink = z.number().min(0).max(100);
+/** An ink of its own, and what stands in for it where only four inks are printed, in percent. */
+export const SpotInkSchema = z.strictObject({
+  name: SpotNameSchema,
+  cmyk: z.tuple([Ink, Ink, Ink, Ink]),
+});
+export type SpotInk = z.infer<typeof SpotInkSchema>;
+
 export const ColorTokenSchema = z.strictObject({
+  /** What a screen shows, also for a spot colour. */
   value: HexColorSchema,
   role: z.enum(COLOR_ROLES).optional(),
+  spot: SpotInkSchema.optional(),
 });
 
 export const FontTokenSchema = z.strictObject({

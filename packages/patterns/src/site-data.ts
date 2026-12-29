@@ -1,4 +1,5 @@
 /** The website templates as data: identity, which sections each page has, and what they say. */
+
 import {
   arches,
   avatar,
@@ -11,13 +12,12 @@ import {
   cup,
   dashboardMock,
   house,
-  mountains,
   plant,
   produce,
-  skyline,
   sunWaves,
 } from "./art.ts";
 import { LOOKS } from "./looks.ts";
+import { avenue, mountains, quay, tableByWindow } from "./scenery.ts";
 import type { Look } from "./theme.ts";
 import type { SectionContent } from "./types.ts";
 
@@ -62,6 +62,15 @@ const page = (
   ...(content && { content }),
 });
 
+/** Ways to reach a business: label, what stands there, and where it leads. */
+const reach = (
+  title: string,
+  body: string,
+  items: readonly (readonly [string, string, string])[],
+) => ({
+  "contact-block": { title, body, items },
+});
+
 const faces = [1, 2, 3, 4].map((i) => () => avatar(i));
 
 const saas: SiteMeta = {
@@ -78,11 +87,11 @@ const saas: SiteMeta = {
     "logos-strip": {
       title: "Firms that close their books with us",
       items: [
-        ["Oakridge Dental"],
-        ["Bluefin"],
-        ["Paloma Studio"],
-        ["Verdant Farms"],
-        ["Cinder & Co"],
+        ["Brindlecote Dental"],
+        ["Gurnard"],
+        ["Velanda Studio"],
+        ["Sallowfield Farms"],
+        ["Brackenhob"],
       ],
     },
     "cta-band": {
@@ -133,7 +142,48 @@ const saas: SiteMeta = {
             ["Reporting", "A plain cash view, ready before your coffee.", "chart-column"],
           ],
         },
-        "feature-split": { arts: [() => codeWindow(), () => dashboardMock()] },
+        "feature-split": {
+          items: [
+            [
+              "It learns your odd habits once",
+              "The landlord who rounds up, the client who pays two bills at once: sort a line by hand and the next one like it sorts itself.",
+              "Rules you can read as sentences",
+              "Nothing is booked without a trace",
+              "Undo reaches back to the first day",
+            ],
+            [
+              "One page before breakfast",
+              "What came in, what went out, and how many weeks the rest will last. No chart you have to explain to anyone.",
+              "Sent at seven, or whenever you wake",
+              "Late invoices by name, not by age group",
+              "The same figures your accountant sees",
+            ],
+          ],
+          arts: [() => codeWindow(), () => dashboardMock()],
+        },
+        "comparison-table": {
+          title: "A month end, both ways",
+          items: [
+            ["Once a month", "Tallyline", "Folders and a spreadsheet"],
+            ["Matching payments", "Overnight", "A long Sunday"],
+            ["A missing receipt", "Asked for the same day", "Found in April"],
+            ["Your accountant", "Reads along", "Gets a parcel"],
+          ],
+        },
+        "testimonials-grid": {
+          title: "Heard after the first quarter",
+          items: [
+            ["I found out in March what I used to find out in November.", "Owner, Velanda Studio"],
+            [
+              "The reminders are more polite than I am. They also work better.",
+              "Office, Brindlecote Dental",
+            ],
+            [
+              "Our accountant asked whether something was wrong. Everything was there.",
+              "Partner, Sallowfield Farms",
+            ],
+          ],
+        },
         "stats-row": {
           title: "What changes in the first quarter",
           items: [
@@ -154,13 +204,64 @@ const saas: SiteMeta = {
         "hero-centered": {
           eyebrow: "Pricing",
           title: "One price for the whole firm",
-          body: "No charge per seat. Change or cancel whenever you like.",
+          body: "No charge for each person. Change or cancel whenever you like.",
           primary: ["Start free", "@contact"],
           art: () => sunWaves(960, 540),
         },
+        "pricing-tiers": {
+          title: "Counted in bank accounts, not in people",
+          body: "Everybody in the firm may look, whichever you take.",
+          items: [
+            [
+              "One",
+              "€0",
+              "for good",
+              "For somebody who works alone.",
+              "Start free",
+              "1 bank account",
+              "50 lines a month",
+              "The morning page",
+            ],
+            [
+              "Firm",
+              "€29",
+              "per month",
+              "For most of the firms we know.",
+              "Try it for 30 days",
+              "5 bank accounts",
+              "As many lines as you like",
+              "Reminders for late invoices",
+              "Your accountant reads along",
+            ],
+            [
+              "Several",
+              "€79",
+              "per month",
+              "For more than one set of books.",
+              "Ask us",
+              "20 bank accounts",
+              "Separate books, one sign-in",
+              "Somebody moves your old records",
+            ],
+          ],
+        },
       },
     ),
-    page("Contact", "contact", ["contact-block", "faq-list"], "footer-columns"),
+    page(
+      "Contact",
+      "contact",
+      ["contact-block", "faq-list"],
+      "footer-columns",
+      reach(
+        "Ask Ilse or Bram",
+        "Both have kept books for a living. They answer before four on working days.",
+        [
+          ["Questions", "help@tallyline.example", "mailto:help@tallyline.example"],
+          ["Telephone", "+49 30 23125 114", "tel:+493023125114"],
+          ["Bills", "billing@tallyline.example", "mailto:billing@tallyline.example"],
+        ],
+      ),
+    ),
   ],
 };
 
@@ -171,7 +272,7 @@ const agency: SiteMeta = {
   keywords: "creative services team",
   description: "Show services, results and client words for a creative team.",
   look: LOOKS.atelier,
-  brand: "Kindred Press",
+  brand: "Kinsel Press",
   action: "Start a project",
   content: {
     "footer-statement": { title: "Have something worth saying? Let us help you say it." },
@@ -195,7 +296,7 @@ const agency: SiteMeta = {
           items: [
             ["Orchard & Sons", "Packaging for a cider press"],
             ["Ferry Line 9", "Signs and tickets"],
-            ["Lumen Glass", "Catalogue and website"],
+            ["Ostrel Glass", "Catalogue and website"],
           ],
           arts: [() => arches(400, 300), () => concentric(400, 6), () => bauhaus(400, 300, 8)],
         },
@@ -224,7 +325,7 @@ const agency: SiteMeta = {
         title: "Small on purpose",
         body: "You work with the people doing the drawing. We take six projects a year.",
         primary: ["Write to us", "@contact"],
-        art: () => skyline(900, 600, 4),
+        art: () => quay(900, 600),
       },
       "team-grid": {
         title: "Five of us",
@@ -245,7 +346,21 @@ const agency: SiteMeta = {
         ],
       },
     }),
-    page("Contact", "contact", ["contact-block"], "footer-statement"),
+    page(
+      "Contact",
+      "contact",
+      ["contact-block"],
+      "footer-statement",
+      reach(
+        "Send us the thing itself",
+        "A jar, a photograph, a page of notes. We ring you within three days and say honestly whether we are the right people.",
+        [
+          ["New work", "work@kinselpress.example", "mailto:work@kinselpress.example"],
+          ["Print room", "+49 30 23125 141", "tel:+493023125141"],
+          ["Come by", "Thursdays, 14 to 18", "mailto:work@kinselpress.example?subject=Visit"],
+        ],
+      ),
+    ),
   ],
 };
 
@@ -321,7 +436,21 @@ const portfolio: SiteMeta = {
         ],
       },
     }),
-    page("Contact", "contact", ["contact-block"], "footer-simple"),
+    page(
+      "Contact",
+      "contact",
+      ["contact-block"],
+      "footer-simple",
+      reach(
+        "Say what is in the way",
+        "Two sentences are enough. I take on four projects a year; the next place is free in May.",
+        [
+          ["Write", "jo@jolaurent.example", "mailto:jo@jolaurent.example"],
+          ["Ring", "+49 30 23125 172", "tel:+493023125172"],
+          ["Workshop", "Ghent, by the old port", "mailto:jo@jolaurent.example?subject=Visit"],
+        ],
+      ),
+    ),
   ],
 };
 
@@ -332,10 +461,19 @@ const local: SiteMeta = {
   keywords: "shop practice clinic",
   description: "Services, reviews, opening questions and contact details for a shop or practice.",
   look: LOOKS.fern,
-  brand: "Root & Branch",
+  brand: "Spade & Sorrel",
   action: "Book a visit",
   content: {
     "footer-columns": { body: "Garden care and planting in and around Leeds." },
+    ...reach(
+      "Have us look over the fence",
+      "The first visit is free and takes half an hour. Bring tea if you like.",
+      [
+        ["Write", "dig@spadesorrel.example", "mailto:dig@spadesorrel.example"],
+        ["Ring", "+44 113 496 0142", "tel:+441134960142"],
+        ["Hours", "Monday to Friday, 8 to 16", "mailto:dig@spadesorrel.example?subject=Visit"],
+      ],
+    ),
     "testimonials-grid": {
       title: "What neighbours say",
       items: [
@@ -412,7 +550,7 @@ const event: SiteMeta = {
   keywords: "conference festival tickets",
   description: "One-page event site with highlights, tickets and answers to common questions.",
   look: LOOKS.grape,
-  brand: "Loud Quiet",
+  brand: "Hum & Thunder",
   action: "Get tickets",
   pages: [
     page(
@@ -475,8 +613,8 @@ const event: SiteMeta = {
         "cta-band": {
           title: "Six hundred places, then we close the door",
           body: "Tickets are sold here and at the depot.",
-          primary: ["Get tickets", "mailto:tickets@loudquiet.example?subject=Tickets"],
-          secondary: ["Ask us", "mailto:tickets@loudquiet.example"],
+          primary: ["Get tickets", "mailto:tickets@humandthunder.example?subject=Tickets"],
+          secondary: ["Ask us", "mailto:tickets@humandthunder.example"],
         },
         "pricing-tiers": {
           title: "Tickets",
@@ -571,7 +709,7 @@ const restaurant: SiteMeta = {
           body: "A twelve-table room by the old grain dock. We cook what the growers bring.",
           primary: ["Book a table", "@visit"],
           secondary: ["Read the menu", "@menu"],
-          art: () => bowl(),
+          art: () => tableByWindow(960, 720),
         },
         "gallery-grid": {
           eyebrow: "Today",
@@ -591,7 +729,7 @@ const restaurant: SiteMeta = {
           title: "Find us",
           body: "Wednesday to Sunday, 17:00 to 23:00.",
           items: [
-            ["Book", "020 555 0136", "tel:+31205550136"],
+            ["Book", "030 23125 136", "tel:+493023125136"],
             ["Write", "table@saltbarn.example", "mailto:table@saltbarn.example"],
             ["Visit", "Grain Dock 4", "mailto:table@saltbarn.example?subject=Directions"],
           ],
@@ -625,6 +763,15 @@ const restaurant: SiteMeta = {
       },
     }),
     page("Visit", "visit", ["contact-block", "faq-list"], "footer-statement", {
+      ...reach(
+        "Come to the barn",
+        "Tram 3 to the last stop, then follow the smoke. Kitchen from 17:00, last orders 21:45.",
+        [
+          ["Book", "030 23125 136", "tel:+493023125136"],
+          ["Ten or more", "long@saltbarn.example", "mailto:long@saltbarn.example"],
+          ["Door", "Grain Dock 4", "mailto:table@saltbarn.example?subject=Directions"],
+        ],
+      ),
       "faq-list": {
         title: "Before you come",
         items: [
@@ -649,6 +796,7 @@ const shop: SiteMeta = {
   content: {
     newsletter: {
       title: "Hear about the next firing",
+      body: "One letter for each kiln load, about every five weeks, a day before it goes on sale.",
       primary: ["Subscribe by email", "mailto:hello@loamandclay.example?subject=Subscribe"],
     },
     "footer-columns": { body: "Tableware thrown and glazed in small batches." },
@@ -729,7 +877,7 @@ const docs: SiteMeta = {
   keywords: "docs help guide reference developer manual",
   description: "A help site with topics, step-by-step articles and common questions.",
   look: LOOKS.iris,
-  brand: "Relay Docs",
+  brand: "Tovelin Docs",
   action: "Get help",
   content: {
     "docs-article": {
@@ -745,7 +893,7 @@ const docs: SiteMeta = {
       "hero-editorial": {
         eyebrow: "Documentation",
         title: "Send your first message in five minutes",
-        body: "Everything you need to connect Relay to your own tools.",
+        body: "Everything you need to connect Tovelin to your own tools.",
         primary: ["Read the guides", "@guides"],
         art: () => codeWindow(),
       },
@@ -760,11 +908,11 @@ const docs: SiteMeta = {
       },
       "docs-article": {
         title: "Getting started",
-        body: "You need a Relay account and a terminal.",
+        body: "You need a Tovelin account and a terminal.",
         items: [
           ["Install the tool", "Download the package for your system and run the installer."],
-          ["Sign in", "Run relay login and follow the link it prints."],
-          ["Send a message", "Run relay send with a channel name and your text."],
+          ["Sign in", "Run tovelin login and follow the link it prints."],
+          ["Send a message", "Run tovelin send with a channel name and your text."],
         ],
       },
     }),
@@ -786,6 +934,15 @@ const docs: SiteMeta = {
       },
     }),
     page("Help", "help", ["faq-list", "contact-block"], "footer-simple", {
+      ...reach(
+        "Still stuck?",
+        "Paste the last ten lines from your terminal. Whoever answers also writes the code.",
+        [
+          ["Support", "help@tovelin.example", "mailto:help@tovelin.example"],
+          ["Security", "keys@tovelin.example", "mailto:keys@tovelin.example"],
+          ["Status", "All systems running", "mailto:help@tovelin.example?subject=Status"],
+        ],
+      ),
       "faq-list": {
         title: "Common questions",
         items: [
@@ -805,12 +962,13 @@ const nonprofit: SiteMeta = {
   keywords: "charity volunteer donate cause community",
   description: "Explain a cause, show what gifts achieve and invite people to join.",
   look: LOOKS.pine,
-  brand: "Green Corridor",
+  brand: "The Long Hedge",
   action: "Volunteer",
   content: {
     newsletter: {
       title: "Planting news",
-      primary: ["Subscribe by email", "mailto:news@greencorridor.example?subject=Subscribe"],
+      body: "The next streets, the next Saturdays, and how last year's trees are doing.",
+      primary: ["Subscribe by email", "mailto:news@thelonghedge.example?subject=Subscribe"],
     },
     "footer-statement": { title: "One tree on your street is a start." },
   },
@@ -825,7 +983,7 @@ const nonprofit: SiteMeta = {
           title: "A shaded walk to every school in the city",
           body: "Neighbours planting and caring for street trees, one route at a time.",
           primary: ["Join a planting day", "@join"],
-          art: () => skyline(1260, 540, 9),
+          art: () => avenue(1260, 540),
         },
         "stats-row": {
           title: "Since 2021",
@@ -896,9 +1054,213 @@ const nonprofit: SiteMeta = {
         title: "Say you are coming",
         body: "We send the meeting point the week before.",
         items: [
-          ["Volunteer", "join@greencorridor.example", "mailto:join@greencorridor.example"],
-          ["Give", "give@greencorridor.example", "mailto:give@greencorridor.example"],
-          ["Schools", "schools@greencorridor.example", "mailto:schools@greencorridor.example"],
+          ["Volunteer", "join@thelonghedge.example", "mailto:join@thelonghedge.example"],
+          ["Give", "give@thelonghedge.example", "mailto:give@thelonghedge.example"],
+          ["Schools", "schools@thelonghedge.example", "mailto:schools@thelonghedge.example"],
+        ],
+      },
+    }),
+  ],
+};
+
+const guesthouse: SiteMeta = {
+  id: "guest-house",
+  name: "Guest house",
+  category: "Hospitality",
+  keywords: "hotel rooms holiday travel booking stay sea",
+  description: "Rooms with prices, the house and its story, and how to get there.",
+  look: LOOKS.harbourRooms,
+  brand: "Ropewalk House",
+  action: "Ask for a room",
+  content: {
+    "footer-simple": { body: "Seven rooms above the old rope works." },
+    "nav-header": { primary: ["Ask for a room", "@arrive"] },
+  },
+  pages: [
+    page(
+      "House",
+      "",
+      ["hero-photo", "photo-cards", "photo-story", "testimonial-quote"],
+      "footer-simple",
+      {
+        "hero-photo": {
+          eyebrow: "Seven rooms, one long table",
+          title: "The sea does the talking here",
+          body: "A guest house at the end of a road that most people turn around on. Breakfast until the last one is up.",
+          primary: ["See the rooms", "@rooms"],
+          secondary: ["How to get here", "@arrive"],
+          items: [["The bay below the house in the morning"]],
+          photos: ["bay"],
+        },
+        "photo-cards": {
+          title: "Three of the seven",
+          body: "Prices are for the room, not for each person, and breakfast is part of it.",
+          items: [
+            ["Tar room", "Orange walls, blue shutters, first sun of the house.", "€96"],
+            ["Jetty room", "Its own steps down to the water.", "€128"],
+            ["Pink room", "The small one. Everybody asks for it again.", "€84"],
+          ],
+          photos: ["shutters", "jetty", "pinkwall"],
+        },
+        "photo-story": {
+          eyebrow: "The road that ends at the house",
+          title: "They made rope here until 1968",
+          body: "The building is ninety metres long because rope is. We kept the length, took out the machines and put a table where the winch stood.",
+          items: [
+            ["1911", "Two brothers build the longest shed on the coast."],
+            ["1968", "The last rope goes to a ferry that still runs."],
+            ["Today", "Seven rooms, one cook and a dog called Knot."],
+          ],
+          photos: ["parasols"],
+        },
+        "testimonial-quote": {
+          body: "We came for two nights and phoned the office on the third.",
+          eyebrow: "Marta and Ilse, Tar room, in September",
+        },
+      },
+    ),
+    page("Rooms", "rooms", ["photo-wall", "menu-list", "faq-list"], "footer-simple", {
+      "photo-wall": {
+        title: "Look around first",
+        body: "No room has a television. All of them have a window that opens to the sound of water.",
+        items: [
+          ["A long empty beach"],
+          ["Surf seen from the cliff"],
+          ["Breakfast tea"],
+          ["A bicycle for guests"],
+          ["Palms behind the house"],
+        ],
+        photos: ["coast", "surf", "tea", "bicycle", "palms"],
+      },
+      "menu-list": {
+        title: "All seven",
+        items: [
+          ["Tar room", "Double, east, orange walls", "€96"],
+          ["Jetty room", "Double, steps to the water", "€128"],
+          ["Pink room", "Single, garden side", "€84"],
+          ["Winch room", "Family, four beds, under the roof", "€148"],
+          ["Knot, Splice and Twine", "Three doubles on the quiet side", "€90"],
+        ],
+      },
+      "faq-list": {
+        title: "Asked every week",
+        items: [
+          ["Can we bring a dog?", "Yes, if it gets on with Knot. Most do."],
+          ["Is there a lift?", "No. Two rooms are on the ground floor and have no steps."],
+          [
+            "When can we arrive?",
+            "From three in the afternoon, or leave your bags in the hall before.",
+          ],
+        ],
+      },
+    }),
+    page("Arrive", "arrive", ["hero-editorial", "contact-block"], "footer-simple", {
+      "hero-editorial": {
+        eyebrow: "Getting here",
+        title: "Drive until the road gives up",
+        body: "The last bus leaves the station at 18.40. After that, call and somebody comes with the van.",
+        primary: ["Ask for a room", "mailto:rooms@ropewalkhouse.example?subject=Room"],
+        art: () => sunWaves(900, 600),
+      },
+      "contact-block": {
+        title: "Write or ring",
+        body: "Tell us the nights and how many you are. A person answers, usually the same evening.",
+        items: [
+          ["Rooms", "rooms@ropewalkhouse.example", "mailto:rooms@ropewalkhouse.example"],
+          ["Kitchen", "table@ropewalkhouse.example", "mailto:table@ropewalkhouse.example"],
+          ["House", "+49 30 23125 137", "tel:+493023125137"],
+        ],
+      },
+    }),
+  ],
+};
+
+const observatory: SiteMeta = {
+  id: "observatory",
+  name: "Evening course",
+  category: "Events",
+  keywords: "course class evening dates booking astronomy workshop night",
+  description: "Dates to choose from, what happens on an evening, and who leads it.",
+  look: LOOKS.darkHours,
+  brand: "Dark Hours",
+  action: "Take a seat",
+  content: {
+    "footer-simple": { body: "Evenings under the sky since 2019. Cancelled only by clouds." },
+  },
+  pages: [
+    page("Evenings", "", ["photo-story", "menu-list", "timeline", "cta-band"], "footer-simple", {
+      "photo-story": {
+        eyebrow: "The sky above the hut",
+        title: "Learn the night sky without an app",
+        body: "Twelve people, one hill, no torches. After three evenings you find your way home by Cassiopeia.",
+        items: [
+          ["12", "seats for each evening, never more"],
+          ["40 min", "until your eyes are used to the dark"],
+          ["0", "screens on the hill"],
+        ],
+        photos: ["stars"],
+      },
+      "menu-list": {
+        title: "This winter",
+        items: [
+          ["Friday 16 January", "Orion and what hangs from the belt", "€24"],
+          ["Friday 13 February", "Jupiter with four of its moons", "€24"],
+          ["Tuesday 17 February", "New moon, the longest evening", "€32"],
+          ["Friday 20 March", "The last of the winter sky", "€24"],
+        ],
+      },
+      timeline: {
+        title: "How an evening goes",
+        items: [
+          ["19.00", "Tea in the hut", "We put the phones in a basket."],
+          ["19.40", "Up the hill", "Slowly, in single file, without lamps."],
+          ["20.20", "The first hour", "Naked eye only. You will be surprised."],
+          ["21.30", "Two telescopes", "One for planets, one for everything else."],
+        ],
+      },
+      "cta-band": {
+        title: "Clouds? You keep your seat",
+        body: "We decide at four in the afternoon and write to everybody.",
+        primary: ["Take a seat", "@seats"],
+        secondary: ["Who we are", "@people"],
+      },
+    }),
+    page("People", "people", ["hero-photo", "team-grid"], "footer-simple", {
+      "hero-photo": {
+        eyebrow: "Two people and a hut",
+        title: "We used to do this alone",
+        body: "Then somebody asked whether they could come along.",
+        primary: ["See the dates", "@home"],
+        items: [["The ridge at first light"]],
+        photos: ["ridges"],
+      },
+      "team-grid": {
+        title: "On the hill",
+        items: [
+          ["Noor Aalbers", "Finds things without looking at a map"],
+          ["Tomas Ek", "Builds the telescopes"],
+          ["Ines Maro", "Tea, blankets, stories"],
+          ["Bram Loos", "Decides about the clouds"],
+        ],
+        arts: faces,
+      },
+    }),
+    page("Seats", "seats", ["contact-block", "faq-list"], "footer-simple", {
+      "contact-block": {
+        title: "Take a seat",
+        body: "Write the date and how many you are. You pay on the evening.",
+        items: [
+          ["Seats", "seats@darkhours.example", "mailto:seats@darkhours.example"],
+          ["Schools", "schools@darkhours.example", "mailto:schools@darkhours.example"],
+          ["On the day", "+49 30 23125 162", "tel:+493023125162"],
+        ],
+      },
+      "faq-list": {
+        title: "Before you come",
+        items: [
+          ["How cold is it?", "Colder than you think. Bring one more layer than you want to."],
+          ["Can children come?", "From ten years, with somebody who carries them down again."],
+          ["Do I need a telescope?", "No. Bring your eyes and patience."],
         ],
       },
     }),
@@ -916,4 +1278,6 @@ export const SITE_META: readonly SiteMeta[] = [
   shop,
   docs,
   nonprofit,
+  guesthouse,
+  observatory,
 ];

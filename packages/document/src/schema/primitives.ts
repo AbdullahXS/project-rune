@@ -92,4 +92,7 @@ export const SafeHrefSchema = z
     /^(?:https?:\/\/[^\s<>"']+|mailto:[^\s<>"']+|tel:[+\d\s().-]+|#[A-Za-z0-9_-]*|\/(?![/\\])[^\s<>"']*)$/,
   );
 
+/** Name of an ink that is printed by itself, such as "CutContour" or "PANTONE 185 C". */
+export const SpotNameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9 _-]{0,31}$/);
+
 export const IsoDateTimeSchema = z.iso.datetime();

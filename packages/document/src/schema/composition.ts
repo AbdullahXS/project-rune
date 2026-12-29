@@ -91,11 +91,21 @@ const paint = {
 };
 const fraction = animated(z.number().min(0).max(1));
 
+/**
+ * The values are seconds of the source; the times of the keys are times of the composition, like
+ * those of every other property. When set it takes the place of `offset` and `speed`: a slope of 1
+ * is normal speed, a level stretch stands still and a falling one runs backwards.
+ */
+const sourceTime = animated(z.number().min(0).max(360000)).optional();
+
 const playback = {
   /** Time inside the file when the layer starts. */
   offset: z.number().min(0).max(360000),
-  /** Pitch follows the speed, as on tape. */
+  /** Pitch follows the speed, as on tape, unless `keepPitch` is set. */
   speed: z.number().min(0.01).max(100),
+  time: sourceTime,
+  /** Voices and music keep their pitch at another speed. */
+  keepPitch: z.boolean().optional(),
   /** 1 is the volume of the file. */
   volume: animated(z.number().min(0).max(8)),
   muted: z.boolean().optional(),
@@ -202,6 +212,8 @@ export const LAYER_PROPS_SCHEMAS = {
     /** Time inside the nested composition when this layer starts. */
     offset: TimeSchema,
     speed: z.number().min(0.01).max(100),
+    /** As for footage. */
+    time: animated(TimeSchema).optional(),
   }),
   /** A 3D scene seen by a camera. 0,0 is the centre. */
   scene: SceneLayerPropsSchema,

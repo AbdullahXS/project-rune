@@ -5,6 +5,8 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+from botocore.exceptions import ClientError
+
 from app.core.config import Settings
 from app.storage.base import check_key, content_disposition
 
@@ -46,10 +48,19 @@ class S3Storage:
             ExtraArgs={"ContentType": mime},
         )
 
-    async def stream(self, key: str) -> AsyncIterator[bytes]:
-        response = await asyncio.to_thread(
-            self.client.get_object, Bucket=self.bucket, Key=check_key(key)
-        )
+    async def stream(
+        self, key: str, start: int = 0, end: int | None = None
+    ) -> AsyncIterator[bytes]:
+        whole = start == 0 and end is None
+        wanted = {} if whole else {"Range": f"bytes={start}-{'' if end is None else end}"}
+        try:
+            response = await asyncio.to_thread(
+                self.client.get_object, Bucket=self.bucket, Key=check_key(key), **wanted
+            )
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+                raise FileNotFoundError(key) from exc
+            raise
         body = response["Body"]
         while chunk := await asyncio.to_thread(body.read, 256 * 1024):
             yield chunk

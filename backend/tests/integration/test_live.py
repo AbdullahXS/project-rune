@@ -205,8 +205,11 @@ async def test_signing_out_ends_the_stream(net, monkeypatch):
             await feed.ended.wait()
 
 
-def presence(actor: Actor, project: str, tab: str, page: str = "p_example000001"):
-    return actor.put(f"/projects/{project}/presence", json={"tab_id": tab, "page_id": page})
+def presence(
+    actor: Actor, project: str, tab: str, page: str = "p_example000001", selected: list[str] | None = None
+):
+    body = {"tab_id": tab, "page_id": page, "selected": selected or []}
+    return actor.put(f"/projects/{project}/presence", json=body)
 
 
 async def test_who_is_here(net, monkeypatch):
@@ -223,9 +226,16 @@ async def test_who_is_here(net, monkeypatch):
             {
                 "user_id": s.maker.id,
                 "name": "maker-acme",
-                "pages": [{"page_id": "p_example000001", "can_edit": True}],
+                "pages": [{"page_id": "p_example000001", "can_edit": True, "selected": []}],
             }
         ]
+        # What somebody picks is told at once, and only so much of it.
+        ok(await presence(s.maker, pid, "maker-tab-1", selected=["n_example000001"]))
+        assert (await owner.next("presence"))["object_id"] == pid
+        here = ok(await presence(s.owner, pid, "owner-tab-1"))["people"]
+        assert here[0]["pages"][0]["selected"] == ["n_example000001"]
+        many = await presence(s.maker, pid, "maker-tab-1", selected=["n"] * 51)
+        assert many.status_code == 422
         # A comment-only guest is named, but cannot be in anyone's way.
         ok(await presence(s.guest, pid, "guest-tab-1"))
         people = ok(await presence(s.owner, pid, "owner-tab-1"))["people"]

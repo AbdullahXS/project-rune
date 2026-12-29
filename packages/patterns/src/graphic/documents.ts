@@ -1,4 +1,4 @@
-import { burst, cup, dot, seal, squiggle } from "../art.ts";
+import { cup, dot, seal, squiggle } from "../art.ts";
 import { padding, token } from "../scene.ts";
 import type { Design, Gfx } from "./kit.ts";
 
@@ -56,7 +56,7 @@ export const invoice: Design = {
                 "Sender",
                 4,
                 [
-                  g.title("Studio Norr", { size: u * 3.6 }),
+                  g.title("Studio Vesterlo", { size: u * 3.6 }),
                   body("Strandgaten 8, 5013 Bergen"),
                   body("VAT NO 918 554 201"),
                 ],
@@ -130,7 +130,7 @@ export const invoice: Design = {
           s.col("Payment", 4, [
             label("Pay by bank transfer"),
             body("IBAN NO93 8601 1117 947 · BIC EXAMPLEX"),
-            body("Thank you. Questions: accounts@studionorr.example"),
+            body("Thank you. Questions: accounts@studiovesterlo.example"),
           ]),
         ],
         { justify: "space-between", name: "Invoice" },
@@ -161,7 +161,7 @@ export const letterhead: Design = {
           p("23 December 2026"),
           s.col("Recipient", 2, [
             p("Ms Amal Farouk"),
-            p("Juniper Health"),
+            p("Sorbus Health"),
             p("9 Meadow Row, Leeds"),
           ]),
           p("Dear Ms Farouk,"),
@@ -187,7 +187,7 @@ export const letterhead: Design = {
         { x: m, y: H - u * 10, w: W - m * 2 },
         [
           s.divider(),
-          g.text("14 Orchard Lane · 0113 555 0118 · hello@marlowandpine.example", {
+          g.text("14 Orchard Lane · 0113 496 0118 · hello@marlowandpine.example", {
             size: u * 1.6,
             ink: "muted",
           }),
@@ -317,7 +317,7 @@ export const bistro: Design = {
             "Masthead",
             Math.round(u),
             [
-              g.title("Le Petit Quai", { size: u * 9, weight: 500, align: "center" }),
+              g.title("Le Quai des Moineaux", { size: u * 9, weight: 500, align: "center" }),
               g.text("Dinner · Wednesday to Sunday", {
                 size: u * 2.2,
                 ink: "muted",
@@ -376,7 +376,7 @@ export const cafeMenu: Design = {
       g.stack(
         { x: 0, y: 0, w: W, h: H * 0.3 },
         [
-          g.text("Kettle & Crumb", { size: u * 3, weight: 700, ink: on, upper: true, ls: 0.22 }),
+          g.text("Saucer & Rye", { size: u * 3, weight: 700, ink: on, upper: true, ls: 0.22 }),
           g.title("Today at the counter", {
             size: g.fit("counter", W - u * 45, u * 8.6, 0.56),
             ink: on,

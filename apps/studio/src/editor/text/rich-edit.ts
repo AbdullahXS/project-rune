@@ -18,6 +18,7 @@ import {
   type TextSegment,
   textSegments,
 } from "@rune/document";
+import { listenBoth, second } from "../../second-window/window.ts";
 import { linkAround, type RangeLook, rangeLook } from "./look.ts";
 import { cleanText, pastedSegments, RUNE_TEXT } from "./paste.ts";
 import { richMarkup } from "./rich-view.tsx";
@@ -51,6 +52,8 @@ export interface RichEditOptions {
   around?: Inherited;
   /** Called once with the steps to store; none when the edit was cancelled or changed nothing. */
   onCommit(steps: TextStep[]): void;
+  /** Marks words that the browser does not know, in the language of the frame. */
+  spelling?: boolean;
   onEnd(): void;
   /** Selection, words or formatting changed. */
   onChange?(): void;
@@ -438,10 +441,18 @@ export function beginRichEdit(options: RichEditOptions): RichEdit {
   const stop = (e: Event) => e.stopPropagation();
   // The keyboard may move to a tool that works on this text; anywhere else ends the edit.
   const onBlur = () => {
-    setTimeout(() => {
-      if (done || (doc.hasFocus() && doc.activeElement === el)) return;
-      if (!isTextTool(document.activeElement)) finish(true);
-    }, 0);
+    const { win } = second.getState();
+    const left = Boolean(win) && !document.hasFocus();
+    // The second window gets the keyboard a moment after this one lost it.
+    setTimeout(
+      () => {
+        if (done || (doc.hasFocus() && doc.activeElement === el)) return;
+        // What is pressed over there decides; see onOutside.
+        if (left && win && !win.closed && win.document.hasFocus()) return;
+        if (!isTextTool(document.activeElement)) finish(true);
+      },
+      left ? 200 : 0,
+    );
   };
   const onFramePointer = (e: Event) => {
     if (!el.contains(e.target as Node)) finish(true);
@@ -483,7 +494,7 @@ export function beginRichEdit(options: RichEditOptions): RichEdit {
     for (const [name, fn] of listeners) el.removeEventListener(name, fn as EventListener);
     doc.removeEventListener("selectionchange", onSelection);
     doc.removeEventListener("pointerdown", onFramePointer, true);
-    document.removeEventListener("pointerdown", onOutside, true);
+    stopPresses();
     document.removeEventListener("focusin", onOutside, true);
     // React's own nodes go back untouched before the document changes.
     el.replaceChildren(...originals);
@@ -522,7 +533,7 @@ export function beginRichEdit(options: RichEditOptions): RichEdit {
   }
 
   el.setAttribute("contenteditable", "true");
-  el.setAttribute("spellcheck", "false");
+  el.setAttribute("spellcheck", String(options.spelling ?? false));
   el.setAttribute("data-rune-editing", "");
   // Spaces show while they are typed; lines that must not wrap still do not.
   const flow = doc.defaultView?.getComputedStyle(el).whiteSpace ?? "";
@@ -533,7 +544,7 @@ export function beginRichEdit(options: RichEditOptions): RichEdit {
   for (const [name, fn] of listeners) el.addEventListener(name, fn as EventListener);
   doc.addEventListener("selectionchange", onSelection);
   doc.addEventListener("pointerdown", onFramePointer, true);
-  document.addEventListener("pointerdown", onOutside, true);
+  const stopPresses = listenBoth("pointerdown", onOutside, true);
   document.addEventListener("focusin", onOutside, true);
 
   return {

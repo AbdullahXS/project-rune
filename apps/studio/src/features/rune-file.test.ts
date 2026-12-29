@@ -1,7 +1,18 @@
 // @vitest-environment node
-import { createDocument, sequentialIds } from "@rune/document";
+import {
+  cameraPathId,
+  commit,
+  createComposition,
+  createDocument,
+  createLayer,
+  loadDocument,
+  type Operation,
+  packCameraPath,
+  sequentialIds,
+} from "@rune/document";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { splitLayers } from "../composition/edits.ts";
 import { sha256Hex } from "../platform/hash.ts";
 import { documentBlobs, packRune, readRunePackage } from "./rune-file.ts";
 
@@ -111,6 +122,11 @@ describe("rune package", () => {
     expect(await readRunePackage(bytes)).toMatchObject({ ok: false, reason: "document-too-large" });
   });
 
+  it("writes no file that it could not open again", async () => {
+    const huge = { ...doc, meta: { ...doc.meta, name: "x".repeat(21 * 1024 * 1024) } };
+    await expect(packRune(huge)).rejects.toThrow(/too large/);
+  });
+
   it("rejects packages with too many entries", async () => {
     const files: Record<string, Uint8Array> = {
       "manifest.json": manifest({ format: "rune-package", version: 1 }),
@@ -177,4 +193,91 @@ describe("rune package assets", () => {
     const old = await readRunePackage(await packRune(doc));
     expect(old.ok).toBe(true);
   });
+});
+
+describe("ten minutes of stabilised footage with forty cuts", () => {
+  const [FPS, FILM] = [30, "a_film00000001"];
+  /** A hand that shakes and wanders, as it is measured. */
+  const list = (wide: number, by: number) => {
+    let [seed, drift] = [7, 0];
+    const next = () => {
+      seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff - 0.5;
+    };
+    return Array.from({ length: 600 * FPS }, (_, i) => {
+      const t = i / FPS;
+      drift += next() * wide * 0.1;
+      const hand = Math.sin(t * 2.1) + 0.4 * Math.sin(t * 9.7 + wide) + 0.15 * Math.sin(t * 31);
+      return Math.round((hand * wide + drift + next() * wide * 0.05) * by) / by;
+    });
+  };
+  const measured = {
+    ...{ from: 0, step: 1 / FPS, x: list(22, 100), y: list(15, 100) },
+    ...{ angle: list(0.006, 1e5), scale: list(0.003, 1e5) },
+  };
+  const settings = { strength: 1, smoothness: 1.5, zoom: 1.15 };
+
+  function film() {
+    const camera = packCameraPath(measured);
+    const path = cameraPathId(camera);
+    const composition = createComposition({ name: "Film", duration: 600, fps: FPS });
+    const clip = createLayer(composition, "video", {
+      ...{ start: 0, end: 600 },
+      props: { assetId: FILM, stabilise: { ...settings, path } } as never,
+    });
+    const asset = {
+      ...{ id: FILM, kind: "video", name: "Film", origin: "upload" },
+      storage: {
+        ...{ key: "local/film", sha256: "a".repeat(64), mime: "video/mp4", bytes: 9 },
+        ...{ width: 1920, height: 1080, duration: 600, fps: FPS, hasAudio: true },
+      },
+      cameraPaths: { [path]: camera },
+    };
+    let now = doc;
+    const run = (ops: Operation[]) => {
+      const made = commit(now, ops, { actor: "user" });
+      if (!made.ok) throw new Error(made.error.message);
+      now = made.doc;
+    };
+    const comp = () => {
+      const found = now.compositions?.[composition.id];
+      if (!found) throw new Error("no film");
+      return found;
+    };
+    run([
+      { type: "asset.add", params: { asset } },
+      { type: "composition.add", params: { composition } },
+      { type: "layer.add", params: { compositionId: composition.id, layers: [clip] } },
+    ] as Operation[]);
+    for (let i = 1; i <= 40; i++) run(splitLayers(comp(), comp().layerOrder, (i * 600) / 41).ops);
+    expect(comp().layerOrder).toHaveLength(41);
+    return now;
+  }
+
+  it("fits the server and a file, and is read back whole", async () => {
+    const cut = film();
+    const [text, file] = [JSON.stringify(cut), await packRune(cut)];
+    // The server takes 5 MB.
+    expect(text.length).toBeLessThan(200_000);
+    expect(file.size).toBeLessThan(200_000);
+    const read = await readRunePackage(file);
+    if (!read.ok) throw new Error(read.message);
+    expect(read.doc).toEqual(cut);
+  });
+
+  it("opens from a project that had the path in every clip", () => {
+    const cut = film();
+    const older = structuredClone(cut);
+    delete (older.assets[FILM] as { cameraPaths?: unknown }).cameraPaths;
+    for (const comp of Object.values(older.compositions ?? {})) {
+      for (const layer of Object.values(comp.layers)) {
+        Object.assign(layer.props, { stabilise: { ...settings, ...measured } });
+      }
+    }
+    const text = JSON.stringify(older);
+    expect(text.length).toBeGreaterThan(20_000_000);
+    const opened = loadDocument(older);
+    if (!opened.ok) throw new Error(opened.message);
+    expect(opened.doc).toEqual(cut);
+  }, 60_000);
 });

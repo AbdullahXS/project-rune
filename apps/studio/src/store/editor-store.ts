@@ -6,11 +6,16 @@ import {
   createHistory,
   type HistoryEntry,
   type HistoryState,
+  historyAfter,
+  inLanguage,
   type Operation,
+  type Role,
   type RuneDocument,
   record,
   redo as redoHistory,
+  speakIn,
   undo as undoHistory,
+  validateDocument,
 } from "@rune/document";
 import type { Problem } from "@rune/engine/errors";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -84,9 +89,14 @@ export interface EditorState {
   shortcutsOpen: boolean;
   /** Columns drawn over the current frame. A view setting, not part of the project. */
   layoutGrid: boolean;
+  /** Of this person in the organisation of the project. Absent: the project is their own. */
+  role: Role | undefined;
   /** Why the last change was refused by a rule on an element. */
   refusal: string | null;
   clearRefusal(): void;
+  /** The language the design is shown in and written in; null for its own. A view setting. */
+  lang: string | null;
+  setLang(lang: string | null): void;
   /** Alt is held: show distances from the selection. */
   measuring: boolean;
   /** Device preset the frame tool places on a click. */
@@ -99,7 +109,13 @@ export interface EditorState {
   dispatch(
     ops: Operation[],
     /** `actor: "ai"` for a proposal the person accepted: locked elements then refuse it. */
-    meta: { label: string; coalesceKey?: string; actor?: "ai" },
+    meta: {
+      label: string;
+      coalesceKey?: string;
+      actor?: "ai";
+      /** The words are the design's own, whichever language is shown. */
+      own?: boolean;
+    },
   ): CommitResult;
   undo(): void;
   redo(): void;
@@ -129,6 +145,14 @@ export interface EditorState {
   setViewport(v: Viewport): void;
   setMode(m: EditorMode): void;
   setActivePage(id: string): void;
+  /**
+   * Changes of others come in: `make` gets what is open and returns what takes its place, or null.
+   * Steps that touch what they changed can no longer be undone. False when nothing was stored.
+   */
+  takeIn(
+    make: (mine: RuneDocument) => RuneDocument | null,
+    store: (doc: RuneDocument) => Promise<boolean>,
+  ): Promise<boolean>;
   /** Write any pending change now. Resolves when the save settled. */
   flush(): Promise<void>;
 }
@@ -138,10 +162,15 @@ export interface EditorStoreOptions {
   save: (doc: RuneDocument) => Promise<void>;
   autosaveMs?: number;
   now?: () => number;
+  role?: Role | undefined;
   mode?: EditorMode;
 }
 
 export type EditorStore = StoreApi<EditorState> & { dispose(): void };
+
+/** The design as it is shown: in the chosen language. */
+export const shownDoc = ({ doc, lang }: Pick<EditorState, "doc" | "lang">): RuneDocument =>
+  inLanguage(doc, lang);
 
 export function createEditorStore(options: EditorStoreOptions): EditorStore {
   const delay = options.autosaveMs ?? 400;
@@ -149,6 +178,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dirty = false;
   let inflight: Promise<void> = Promise.resolve();
+  /** Others have worked in this document: an undo may meet something of theirs that needs it. */
+  let shared = false;
 
   const store = createStore<EditorState>((set, get) => {
     const writeNow = (): Promise<void> => {
@@ -194,6 +225,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         photoAssetId: photoAssetId && doc.assets[photoAssetId] ? photoAssetId : null,
         compositionId: compositionId && doc.compositions?.[compositionId] ? compositionId : null,
         frames: frames.filter((id) => doc.pages[id]),
+        lang: doc.languages?.list.some((l) => l.lang === get().lang) ? get().lang : null,
         activePageId: doc.pages[activePageId] ? activePageId : (doc.pageOrder[0] ?? activePageId),
       };
     };
@@ -212,12 +244,15 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       panel: null,
       activePageId: options.doc.pageOrder[0] ?? "",
       frames: [],
+      lang: null,
+      setLang: (lang) => set({ lang: lang === get().doc.meta.lang ? null : lang }),
       canvasView: options.doc.meta.kind === "website" ? "page" : "all",
       device: "phone",
       prototype: false,
       presenting: null,
       shortcutsOpen: false,
       layoutGrid: false,
+      role: options.role,
       refusal: null,
       clearRefusal: () => set({ refusal: null }),
       measuring: false,
@@ -234,7 +269,9 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         const gesture = meta.coalesceKey === undefined ? null : currentGesture();
         // Escape took this drag back; what is left of it changes nothing.
         const actor = meta.actor ?? "user";
-        const result = commit(get().doc, gesture?.cancelled ? [] : ops, { actor, countLines });
+        const { doc, role, lang } = get();
+        const said = lang && !meta.own ? speakIn(doc, lang, ops) : ops;
+        const result = commit(doc, gesture?.cancelled ? [] : said, { actor, countLines, role });
         if (!result.ok) {
           if (result.error.code === "RULE") set({ refusal: result.error.message });
           return result;
@@ -273,12 +310,14 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       undo() {
         const r = undoHistory(get().history, get().doc);
         if (!r) return;
+        if (shared && !validateDocument(r.doc).ok) return set({ refusal: IN_USE });
         set({ doc: r.doc, history: r.history, ...reconcile(r.doc) });
         schedule();
       },
       redo() {
         const r = redoHistory(get().history, get().doc);
         if (!r) return;
+        if (shared && !validateDocument(r.doc).ok) return set({ refusal: IN_USE });
         set({ doc: r.doc, history: r.history, ...reconcile(r.doc) });
         schedule();
       },
@@ -355,6 +394,26 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
             ...pick([]),
           });
       },
+      async takeIn(make, store) {
+        await writeNow();
+        // From here to `set` nothing waits, so no change can fall in between.
+        const mine = get().doc;
+        const doc = make(mine);
+        if (!doc) return false;
+        shared = true;
+        set({ doc, history: historyAfter(get().history, mine, doc), ...reconcile(doc) });
+        let stored = false;
+        inflight = inflight.then(async () => {
+          try {
+            stored = await store(doc);
+          } catch (error) {
+            dirty = true;
+            set({ saveProblem: reportError(error, "Autosave"), saveState: "error" });
+          }
+        });
+        await inflight;
+        return stored;
+      },
       flush: writeNow,
     };
   });
@@ -366,6 +425,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     },
   });
 }
+
+const IN_USE = "Somebody else uses this by now, so the step stays as it is.";
 
 export const selectCanUndo = (s: EditorState) => canUndo(s.history);
 export const selectCanRedo = (s: EditorState) => canRedo(s.history);
@@ -379,13 +440,18 @@ const LONGEST_WAIT = 5000;
 /**
  * Stores pending changes when the tab is hidden or closed. What cannot be stored in time is put
  * aside for the next opening, and only when that fails too does the browser ask before closing.
+ * `copy`: which copy of the project the editor opened.
  */
-export function bindPageLifecycle(store: EditorStore, beforeClose?: BeforeClose): () => void {
+export function bindPageLifecycle(
+  store: EditorStore,
+  beforeClose?: BeforeClose,
+  copy?: () => string | undefined,
+): () => void {
   let aside = false;
   const keep = (): boolean => {
     const { saveState, doc } = store.getState();
     if (saveState === "saved") return true;
-    const kept = putAside(doc);
+    const kept = putAside(doc, copy?.());
     aside ||= kept;
     return kept;
   };

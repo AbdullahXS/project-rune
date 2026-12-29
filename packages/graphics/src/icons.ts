@@ -55,6 +55,40 @@ export function iconFromPath(name: string, d: string, options: IconOptions = {})
   };
 }
 
+/** One row of `icons.solid.data.ts`: name, keywords, solid, pale area and lines of the two-tone one. */
+export type SolidIcon = readonly [string, string, string, string, string];
+
+/** A filled icon, or one with a pale area behind its lines, as an asset on a 256×256 grid. */
+export function solidIconAsset(
+  [name, , solid, pale, lines]: SolidIcon,
+  options: { ids?: IdFactory | undefined; fill?: IconOptions["stroke"]; twoTone?: boolean } = {},
+): VectorAsset {
+  const ids = options.ids ?? createId;
+  const fill = options.fill ?? { token: "color.text" };
+  const nodes: VectorAsset["nodes"] = {};
+  const parts: [string, number | undefined][] = options.twoTone
+    ? [
+        [pale, 0.2],
+        [lines, undefined],
+      ]
+    : [[solid, undefined]];
+  for (const [d, opacity] of parts) {
+    if (!d) continue;
+    const id = ids("v");
+    nodes[id] = { id, type: "path", d, fill, ...(opacity !== undefined && { opacity }) };
+  }
+  return {
+    id: ids("a"),
+    kind: "vector",
+    name,
+    viewBox: [0, 0, 256, 256],
+    nodes,
+    rootIds: Object.keys(nodes),
+    origin: "generated",
+    credit: { author: "Phosphor Icons", license: "MIT", sourceUrl: "https://phosphoricons.com" },
+  };
+}
+
 /** Name matches first (exact, prefix, substring), then keyword matches. */
 export function searchIcons(query: string, limit = 60): IconInfo[] {
   const q = query.trim().toLowerCase().replace(/\s+/g, "-");

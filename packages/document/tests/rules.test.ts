@@ -190,3 +190,93 @@ describe("rules on objects", () => {
     expect(refused(doc, [style(copy, { fontSize: 8 })]).message).toContain("in Small");
   });
 });
+
+describe("rules on an element inside a component", () => {
+  function component() {
+    let doc = ok(start(), {
+      type: "node.setRules",
+      params: { nodeId: "n_text01", rules: { lines: 1, colors: ["#101217"] } },
+    });
+    doc = ok(
+      doc,
+      {
+        type: "node.insert",
+        params: { parentId: "n_box001", node: { id: "n_card01", type: "frame" } },
+      },
+      { type: "node.move", params: { nodeId: "n_text01", parentId: "n_card01" } },
+      {
+        type: "component.create",
+        params: {
+          nodeId: "n_card01",
+          name: "Card",
+          componentId: "c_card01",
+          instanceId: "n_inst01",
+        },
+      },
+    );
+    // The card inside a second component, to change it from one level further out.
+    return ok(
+      doc,
+      {
+        type: "node.insert",
+        params: {
+          parentId: "n_box001",
+          node: {
+            id: "n_outer1",
+            type: "frame",
+            children: [{ id: "n_inner1", type: "instance", props: { componentId: "c_card01" } }],
+          },
+        },
+      },
+      {
+        type: "component.create",
+        params: { nodeId: "n_outer1", name: "Outer", instanceId: "n_inst02" },
+      },
+    );
+  }
+  const change = (nodeId: string, overrides: Record<string, unknown>): Operation => ({
+    type: "node.updateProps",
+    params: { nodeId, props: { overrides } },
+  });
+
+  it("hold for the text of its instances, whoever enters it", () => {
+    const doc = component();
+    ok(doc, change("n_inst01", { n_text01: { text: "Fine" } }));
+    for (const actor of ["user", "ai"] as const) {
+      const long = change("n_inst01", { n_text01: { text: "a\nb\nc" } });
+      expect(refused(doc, [long], actor)).toMatchObject({
+        code: "RULE",
+        message: "“a”: 3 lines, at most 1 allowed.",
+      });
+    }
+    const nested = change("n_inst02", { n_inner1: { parts: { n_text01: { text: "a\nb" } } } });
+    expect(refused(doc, [nested]).message).toContain("2 lines, at most 1");
+  });
+
+  it("are not set on a component when one of its instances breaks them", () => {
+    let doc = ok(component(), {
+      type: "node.setRules",
+      params: { nodeId: "n_text01", rules: null },
+    });
+    doc = ok(doc, change("n_inst01", { n_text01: { text: "a\nb" } }));
+    const set = { type: "node.setRules", params: { nodeId: "n_text01", rules: { lines: 1 } } };
+    expect(refused(doc, [set]).code).toBe("RULE");
+  });
+
+  it("hold for the text a page gives an element of its parent page", () => {
+    let doc = start();
+    const parent = doc.pageOrder[0]!;
+    doc = ok(
+      doc,
+      { type: "page.add", params: { pageId: "p_child1", name: "Child", slug: "child" } },
+      { type: "page.layout", params: { pageId: parent, role: "parent" } },
+      { type: "page.layout", params: { pageId: "p_child1", parent } },
+    );
+    const op = (value: string): Operation => ({
+      type: "page.override",
+      params: { pageId: "p_child1", nodeId: "n_text01", set: { text: value } },
+    });
+    ok(doc, op("Fine"));
+    expect(refused(doc, [op("a\nb\nc\nd")]).message).toContain("4 lines, at most 3");
+  });
+});

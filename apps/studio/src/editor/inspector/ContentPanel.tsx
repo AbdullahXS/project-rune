@@ -5,7 +5,7 @@ import { Button } from "../../ui/primitives.tsx";
 import { IconChoice, PanelSection } from "../controls/index.tsx";
 import { editorExtensions } from "../extensions.ts";
 import { contentKey, contentOf } from "../node-meta.tsx";
-import { useEditorStore } from "../store-context.tsx";
+import { useEditor, useEditorStore } from "../store-context.tsx";
 import { ButtonIconFields } from "./ButtonIconFields.tsx";
 import { LinkField } from "./LinkField.tsx";
 import { ImageFields, InstanceFields, NamingFields } from "./NodeSections.tsx";
@@ -21,6 +21,8 @@ export const hasContent = (node: RuneNode) => node.type !== "root" && node.type 
 
 export function ContentPanel({ node }: { node: RuneNode }) {
   const store = useEditorStore();
+  const lang = useEditor((s) => s.lang ?? s.doc.meta.lang);
+  const web = useEditor((s) => s.doc.meta.kind === "website");
   const key = contentKey(node);
   const props = (next: Record<string, unknown>, label: string, coalesceKey?: string) => {
     const op = { type: "node.updateProps", params: { nodeId: node.id, props: next } } as Operation;
@@ -36,6 +38,7 @@ export function ContentPanel({ node }: { node: RuneNode }) {
           key={`${node.id}-content`}
           label={node.type === "button" ? "Label" : "Text"}
           value={contentOf(node)}
+          lang={lang}
           multiline={node.type === "text" || node.type === "heading"}
           apply={(v) => props({ [key]: v }, "Edit text", `text:${node.id}`)}
         />
@@ -51,7 +54,8 @@ export function ContentPanel({ node }: { node: RuneNode }) {
       {node.type === "link" || node.type === "button" ? (
         <LinkField
           key={`${node.id}-href`}
-          label="Link address"
+          label={web ? "Link address" : "Leads to"}
+          empty={node.type === "button" ? "None" : undefined}
           value={node.props.href ?? ""}
           apply={(v) =>
             props(

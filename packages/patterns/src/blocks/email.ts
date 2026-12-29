@@ -55,7 +55,7 @@ export const EMAIL_PARTS = [
         "Top",
         16,
         [
-          t.row("Brand", 10, [t.vector(petals(), 32), t.strong("Juniper", 24)]),
+          t.row("Brand", 10, [t.vector(petals(), 32), t.strong("Sorrelby", 24)]),
           t.link("Open in browser", 13, "muted"),
         ],
         { justifyContent: "space-between" },
@@ -168,7 +168,7 @@ export const EMAIL_PARTS = [
   part("Footers", "email-footer", "Mail footer", [560, 119], "address unsubscribe legal", (t) =>
     t.root("Mail footer", 560, { alignItems: "center", gap: t.n(8) }, [
       t.rule(),
-      t.strong("Juniper", 15, "text", { marginTop: t.n(10) }),
+      t.strong("Sorrelby", 15, "text", { marginTop: t.n(10) }),
       t.text("14 Mill Lane, 2031 Harbour Town", 13, "muted", { textAlign: "center" }),
       t.text("You get this mail because you signed up on our website.", 13, "muted", {
         textAlign: "center",

@@ -167,7 +167,7 @@ function Browser({
       if (file.size > PRESET_FILE_LIMIT) return setProblem("This file is too large.");
       const parsed = parsePreset(await file.text());
       if (!parsed.ok) return setProblem(parsed.message);
-      const refused = presetLibrary().getState().add(parsed.preset);
+      const refused = await presetLibrary().getState().add(parsed.preset);
       if (refused) return setProblem(refused);
       setFilter("own");
     } catch (error) {
@@ -302,10 +302,12 @@ function NameDialog({
     >
       <form
         className="stack"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           const library = presetLibrary().getState();
-          const refused = remove ? library.remove(ask.name) : library.rename(ask.name, name);
+          const refused = await (remove
+            ? library.remove(ask.name)
+            : library.rename(ask.name, name));
           if (refused) setProblem(refused);
           else onClose();
         }}

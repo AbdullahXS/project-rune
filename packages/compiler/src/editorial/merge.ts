@@ -4,9 +4,20 @@ import { outputPages, type Page, type RuneDocument, type RuneNode } from "@rune/
 export const recordCount = (doc: RuneDocument): number => doc.data?.rows.length ?? 0;
 
 /** Pages of the chosen records, in order. Parent pages stay shared. */
-export function mergeRecords(doc: RuneDocument, records: readonly number[]): RuneDocument {
+export function mergeRecords(
+  doc: RuneDocument,
+  records: readonly number[],
+  /** Column that names the pages, and with them the files made of them. */
+  nameBy?: string,
+): RuneDocument {
   if (!doc.data) return doc;
   const nodes = { ...doc.nodes };
+  const column = nameBy === undefined ? -1 : doc.data.columns.indexOf(nameBy);
+  const nameOf = (page: Page, record: number) => {
+    const own = doc.data?.rows[record]?.[column]?.replace(/\s+/g, " ").trim().slice(0, 80);
+    if (own) return originals.length > 1 ? `${own} ${page.name}` : own;
+    return records.length > 1 ? `${page.name} ${record + 1}` : page.name;
+  };
   const pages: Record<string, Page> = {};
   const pageOrder: string[] = [];
   const flows = { ...doc.flows };
@@ -35,7 +46,7 @@ export function mergeRecords(doc: RuneDocument, records: readonly number[]): Run
         ...page,
         id,
         rootId: `${page.rootId}${suffix}`,
-        name: records.length > 1 ? `${page.name} ${record + 1}` : page.name,
+        name: nameOf(page, record),
         slug: suffix ? `${page.slug || "page"}-${record + 1}` : page.slug,
         // Each record is a piece of its own and counts its pages from the start.
         ...(i === 0 && nth > 0 && !page.numbering && { numbering: { start: 1 } }),

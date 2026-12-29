@@ -1,6 +1,8 @@
 /** What the menu bar offers right now. Read afresh each time a menu opens. */
 import { engineSettings } from "../../engine/settings.ts";
+import { commandsNow } from "../../entries/commands.ts";
 import { openHelp } from "../../help/HelpHost.tsx";
+import { isPhone } from "../../platform/device.ts";
 import { insertForm } from "../../publish/insert-form.ts";
 import { ITEM_NAMES, ITEMS, type Item } from "../../second-window/saved.ts";
 import { closed, second, toggleItem } from "../../second-window/window.ts";
@@ -22,6 +24,7 @@ import { getView } from "../canvas/view.ts";
 import { tidyFrames } from "../frames/frame-commands.ts";
 import { startDrawing } from "../insert.ts";
 import { type NodeAction, nodeActions } from "../node-actions.ts";
+import { keysNow } from "../own-keys.ts";
 import { duplicatePage } from "../pages/page-commands.ts";
 import { viewArtboard } from "../selection.ts";
 import { handleEditorKey } from "../shortcuts.ts";
@@ -59,7 +62,7 @@ export const MENUS: { id: MenuId; label: string }[] = [
 
 /** What belongs to the window around the editor rather than to the project. */
 export interface MenuHost {
-  panels: { id: string; title: string }[];
+  panels: { id: string; title: string; film?: boolean }[];
   dark: boolean;
   signedIn: boolean;
   toggleTheme(): void;
@@ -78,7 +81,20 @@ export const isSubmenu = (entry: Entry): entry is Submenu => "items" in entry;
 /** Below this the side panels are drawers. */
 const narrow = () => globalThis.matchMedia?.("(max-width: 899px)").matches ?? false;
 
+/** What the tracks added stands together, at the end, or above what closes the project. */
 export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Section[] {
+  const sections = ownSections(id, store, host);
+  const added = commandsNow(store, (c) => c.menu === id).map(({ command, ...rest }) => ({
+    id: command.id,
+    label: command.label,
+    ...(command.hint && { hint: command.hint }),
+    ...rest,
+  }));
+  if (added.length === 0) return sections;
+  return sections.toSpliced(id === "file" ? sections.length - 1 : sections.length, 0, added);
+}
+
+function ownSections(id: MenuId, store: EditorStore, host: MenuHost): Section[] {
   const s = store.getState();
   const composing = Boolean(s.compositionId);
   // The film and the shape editor have commands of their own; the page is out of reach meanwhile.
@@ -122,7 +138,7 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
       {
         id: key,
         label: a.label,
-        ...(a.hint && { hint: a.hint }),
+        ...(a.hint && { hint: keysNow(a.hint) }),
         ...(checked !== undefined && { checked: checked && !disabled }),
         disabled,
         run: () => a.run(store),
@@ -133,7 +149,7 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
     TOOLS.filter((t) => t.id === key).map((t) => ({
       id: `tool-${t.id}`,
       label: t.label,
-      hint: t.key,
+      hint: keysNow(t.key),
       disabled: off || (t.id === "section" && Boolean(viewArtboard(s))),
       run: () => s.setTool(t.id),
     }));
@@ -143,7 +159,7 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
       .map((p) => ({
         id: `panel-${p.id}`,
         label: p.title,
-        disabled: composing && p.id !== "find",
+        disabled: composing && !p.film,
         run: () => s.openPanel(p.id),
       }));
 
@@ -187,9 +203,14 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
         ],
         maybe("size", "versions"),
         [
-          { id: "save", label: "Save now", run: () => void s.flush() },
+          { id: "save", label: "Save now", hint: "Ctrl+S", run: () => void s.flush() },
           { id: "export", label: "Export…", disabled: composing, run: host.exportProject },
-          { id: "export-rune", label: "Export .rune", run: host.exportRune },
+          {
+            id: "export-rune",
+            label: "Export .rune",
+            hint: "Ctrl+Shift+S",
+            run: host.exportRune,
+          },
           { id: "publish", label: "Publish…", disabled: composing, run: host.publish },
         ],
         [{ id: "back", label: "Close project", run: host.back }],
@@ -402,25 +423,30 @@ export function menuSections(id: MenuId, store: EditorStore, host: MenuHost): Se
           .map((p) => ({
             id: `panel-${p.id}`,
             label: p.title,
-            checked: s.panel === p.id && !composing,
-            disabled: composing,
+            checked: s.panel === p.id && (!composing || Boolean(p.film)),
+            disabled: composing && !p.film,
             run: () => s.openPanel(s.panel === p.id ? null : p.id),
           })),
-        [
-          {
-            id: "second-window",
-            label: "Second window",
-            items: [
-              ...ITEMS.filter((item) => item !== "timeline" || composing).map((item) => ({
-                id: `second-${item}`,
-                label: ITEM_NAMES[item],
-                checked: away(item),
-                run: () => toggleItem(item),
-              })),
-              { id: "second-back", label: "Bring back", disabled: !win, run: closed },
-            ],
-          },
-        ],
+        // Phones and tablets have one window.
+        ...(isPhone()
+          ? []
+          : [
+              [
+                {
+                  id: "second-window",
+                  label: "Second window",
+                  items: [
+                    ...ITEMS.filter((item) => item !== "timeline" || composing).map((item) => ({
+                      id: `second-${item}`,
+                      label: ITEM_NAMES[item],
+                      checked: away(item),
+                      run: () => toggleItem(item),
+                    })),
+                    { id: "second-back", label: "Bring back", disabled: !win, run: closed },
+                  ],
+                },
+              ],
+            ]),
         [
           ...panelMoves(store).map(({ id: key, label, run }) => ({ id: key, label, run })),
           {

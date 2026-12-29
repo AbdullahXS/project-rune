@@ -5,7 +5,11 @@
 use std::time::Duration;
 
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
-use tauri::{App, AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
+use tauri::{
+    App, AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent,
+};
+
+use crate::films::Films;
 
 const MAIN: &str = "main";
 const PANELS: &str = "panels";
@@ -16,7 +20,9 @@ type Area = (f64, f64, f64, f64);
 /// Whether enough of a window's title bar would be on a monitor to take hold of it.
 fn reachable(x: f64, y: f64, width: f64, monitors: &[Area]) -> bool {
     monitors.iter().any(|&(left, top, wide, high)| {
-        (x + width).min(left + wide) - x.max(left) >= 100.0 && y >= top - 8.0 && y < top + high - 40.0
+        (x + width).min(left + wide) - x.max(left) >= 100.0
+            && y >= top - 8.0
+            && y < top + high - 40.0
     })
 }
 
@@ -68,8 +74,10 @@ pub fn editor_window(app: &App) -> tauri::Result<()> {
         return Err(tauri::Error::WindowNotFound);
     };
     let handle = app.handle().clone();
+    let films = handle.clone();
     WebviewWindowBuilder::from_config(app.handle(), config)?
         .on_new_window(move |url, features| open(&handle, url.as_str(), features))
+        .on_web_resource_request(move |_, page| films.state::<Films>().allow(page))
         .build()?;
     Ok(())
 }

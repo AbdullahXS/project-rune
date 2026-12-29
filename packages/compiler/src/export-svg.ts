@@ -1,4 +1,5 @@
 import {
+  type Asset,
   applyOverride,
   type BackgroundLayer,
   backgroundLayersOf,
@@ -10,6 +11,7 @@ import {
   type RuneDocument,
   type RuneNode,
   type StyleProps,
+  slotContents,
 } from "@rune/document";
 import {
   drawnAt,
@@ -23,8 +25,9 @@ import {
 import { directionAttr } from "./direction.ts";
 import { composeDocument } from "./editorial/compose.ts";
 import type { ExportAsset } from "./export-assets.ts";
+import { weightOf } from "./font-axes.ts";
 import { initialNode } from "./interactive/live.ts";
-import { pictureGeometry } from "./picture.ts";
+import { type PictureGeometry, pictureGeometry } from "./picture.ts";
 import {
   backgroundPlacement,
   borderPath,
@@ -46,6 +49,7 @@ import {
   directionAttrs,
   flowingPieces,
   measuredPieces,
+  pieceAttrs,
   startOf,
   type TextValues,
   textAttrs,
@@ -67,6 +71,8 @@ export interface TextLine {
   text: string;
   /** Which formatted range of the text this piece belongs to. */
   run?: number | undefined;
+  /** Which paragraph or item of a list it belongs to, when there are several. */
+  block?: number | undefined;
   /** Where the piece was drawn, for a highlight behind it. */
   box?: Box | undefined;
   /** The piece runs from the right; `x` is still its left end. */
@@ -90,10 +96,41 @@ export interface ExportSvgOptions {
   boxes?: Readonly<Record<string, Box>> | undefined;
   /** Measured text lines. Without them text is only split at its own line breaks. */
   lines?: Readonly<Record<string, readonly TextLine[]>> | undefined;
+  /**
+   * Gives the address of a picture that holds only this part of a stored one, in pixels of the
+   * stored one, or null to leave it out. Without it pictures are embedded whole, hidden parts
+   * included.
+   */
+  cut?: ((assetId: string, part: Box) => string | null) | undefined;
+  /** The size at which a web page was measured, which is then drawn like a frame of that size. */
+  view?: { width: number; height: number } | undefined;
+  /**
+   * Writes measurement keys (`data-id`), widths of text (`data-w`) and the paragraph it is in
+   * (`data-b`) for a program to read.
+   */
+  marked?: boolean | undefined;
+  /** Pictures to put in place of elements, by measurement key. */
+  shots?: ReadonlyMap<string, SvgShot> | undefined;
+}
+
+/** A picture of an element, or with `own` of the element without what is inside it. */
+export interface SvgShot {
+  href: string;
+  box: Box;
+  own?: boolean | undefined;
 }
 
 export type ExportSvgResult =
-  { ok: true; svg: string; warnings: string[] } | { ok: false; reason: string };
+  | {
+      ok: true;
+      svg: string;
+      warnings: string[];
+      /** Elements that a drawing cannot show, by measurement key: whole ones, or their ground. */
+      unsupported: { key: string; own: boolean }[];
+    }
+  | { ok: false; reason: string };
+
+const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 };
 
 const n = (v: number) => String(Math.round(v * 1000) / 1000);
 
@@ -105,6 +142,14 @@ function base64(bytes: Uint8Array): string {
   return (globalThis as unknown as { btoa(s: string): string }).btoa(binary);
 }
 
+const overlap = (a: Box, b: Box): Box | null => {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const width = Math.min(a.x + a.width, b.x + b.width) - x;
+  const height = Math.min(a.y + a.height, b.y + b.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+};
+
 /** `fill`/`stroke`/`stop-color` plus a separate opacity, which older SVG tools understand. */
 function paintAttrs(name: string, value: string, opacity = `${name}-opacity`) {
   const color = parseColor(value);
@@ -113,6 +158,28 @@ function paintAttrs(name: string, value: string, opacity = `${name}-opacity`) {
     [name]: toHex({ ...color, a: 1 }),
     ...(color.a < 1 && { [opacity]: n(color.a) }),
   } as Record<string, string>;
+}
+
+/** Where a box lies for a picture that is turned and mirrored about a point afterwards. */
+function turnedBack(
+  box: Box,
+  cx: number,
+  cy: number,
+  { turn, flipX, flipY }: Pick<PictureGeometry, "turn" | "flipX" | "flipY">,
+): Box {
+  const angle = (-turn * Math.PI) / 180;
+  const [cos, sin] = [Math.round(Math.cos(angle)), Math.round(Math.sin(angle))];
+  const corners = [
+    [box.x - cx, box.y - cy],
+    [box.x + box.width - cx, box.y + box.height - cy],
+  ].map(([x, y]) => [
+    cx + (x! * cos - y! * sin) * (flipX ? -1 : 1),
+    cy + (x! * sin + y! * cos) * (flipY ? -1 : 1),
+  ]);
+  const xs = corners.map((c) => c[0]!);
+  const ys = corners.map((c) => c[1]!);
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }
 
 const SIDES = [
@@ -137,6 +204,9 @@ interface Scope {
   /** The outermost instance id: the prefix of measurement keys. */
   instance: string;
   overrides: Readonly<Record<string, InstanceOverride>>;
+  /** What the instance puts into slots of the component, and the scope that belongs to. */
+  slots: ReadonlyMap<string, readonly string[]>;
+  outer: Scope | null;
 }
 
 const INHERITED = [
@@ -151,8 +221,56 @@ const INHERITED = [
   "fontStyle",
   "fontCaps",
   "fontFeatures",
+  "fontAxes",
   "textStroke",
 ] as const satisfies readonly (keyof StyleProps)[];
+
+const TYPE_KEYS = [
+  "fontSize",
+  "fontWeight",
+  "lineHeight",
+  "fontFamily",
+  "letterSpacing",
+  "textTransform",
+] as const;
+
+/** Every element with the look it has at this width, as the media queries of the page decide. */
+function atWidth(doc: RuneDocument, width: number): RuneDocument {
+  const { tablet, mobile } = doc.settings.breakpoints;
+  if (width > Math.max(tablet, mobile)) return doc;
+  const nodes = Object.entries(doc.nodes).map(([id, node]) => {
+    const own = [
+      width <= tablet ? node.style.tablet : undefined,
+      width <= mobile ? node.style.mobile : undefined,
+    ].filter((s) => s !== undefined);
+    if (!own.length) return [id, node];
+    const base: StyleProps = { ...node.style.base };
+    for (const style of own) {
+      // A text style sets all of these at once, over what was said before it.
+      if (style.textStyle) for (const key of TYPE_KEYS) delete base[key];
+      Object.assign(base, style);
+    }
+    return [id, { ...node, style: { ...node.style, base } }];
+  });
+  return { ...doc, nodes: Object.fromEntries(nodes) };
+}
+
+/** Where an element is painted among its siblings: 0 in order, then what CSS lifts out of it. */
+function layerOf(node: RuneNode | undefined): number {
+  const s = node?.style.base;
+  if (!s) return 0;
+  if (s.zIndex) return s.zIndex > 0 ? s.zIndex + 1 : s.zIndex;
+  const lifted =
+    (s.position !== undefined && s.position !== "static") ||
+    s.zIndex === 0 ||
+    (s.opacity !== undefined && s.opacity < 1) ||
+    s.transform ||
+    s.filter ||
+    s.backdropBlur ||
+    (s.clipShape && s.clipShape.type !== "none") ||
+    (s.mixBlendMode && s.mixBlendMode !== "normal");
+  return lifted ? 0.5 : 0;
+}
 
 /**
  * An artboard page as a standalone SVG. Reproduced: component instances, boxes, solid and gradient
@@ -166,12 +284,15 @@ export function exportPageSvg(
   pageId: string,
   options: ExportSvgOptions = {},
 ): ExportSvgResult {
-  const doc = composeDocument(source);
-  const page = doc.pages[pageId];
+  const composed = composeDocument(source);
+  const page = composed.pages[pageId];
   if (!page) return { ok: false, reason: "Unknown page" };
-  if (!page.artboard) return { ok: false, reason: "Only artboard pages can be exported as SVG" };
-  const { width, height } = page.artboard;
+  const view = page.artboard ?? options.view;
+  if (!view) return { ok: false, reason: "Only artboard pages can be exported as SVG" };
+  const { width, height } = view;
+  const doc = atWidth(composed, width);
   const warnings = new Set<string>();
+  const unsupported: { key: string; own: boolean }[] = [];
   const defs: ElementNode[] = [];
   let drawings = 0;
   let nextId = 0;
@@ -306,6 +427,52 @@ export function exportPageSvg(
   const clipTo = (box: Box, corners: Corners = SQUARE) =>
     define("clipPath", {}, [boxShape(box, corners)]);
 
+  // What frames and the page leave to be seen, in the space being drawn. Null where a turned
+  // element makes that unknown.
+  let seen: Box | null = { x: 0, y: 0, width, height };
+  const within = (box: Box) => (seen ? overlap(seen, box) : box);
+
+  /** A stored picture in its place, without what lies outside `shown`. */
+  const placed = (
+    asset: Extract<Asset, { kind: "image" }>,
+    bytes: Uint8Array,
+    place: Box,
+    shown: Box | null,
+  ): ElementNode | null => {
+    const { width: w, height: h, mime } = asset.storage;
+    const part = shown && options.cut ? overlap(place, shown) : place;
+    // Nothing of it is seen.
+    if (!part && options.cut) return null;
+    let at = place;
+    let href: string | null = null;
+    if (part && options.cut) {
+      const x0 = Math.max(0, Math.floor(((part.x - place.x) / place.width) * w + 0.001));
+      const y0 = Math.max(0, Math.floor(((part.y - place.y) / place.height) * h + 0.001));
+      const x1 = Math.min(
+        w,
+        Math.ceil(((part.x + part.width - place.x) / place.width) * w - 0.001),
+      );
+      const y1 = Math.min(
+        h,
+        Math.ceil(((part.y + part.height - place.y) / place.height) * h - 0.001),
+      );
+      const region = { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
+      if (region.width < w || region.height < h) {
+        href = options.cut(asset.id, region);
+        if (href === null) return null;
+        const [kx, ky] = [place.width / w, place.height / h];
+        at = {
+          x: place.x + x0 * kx,
+          y: place.y + y0 * ky,
+          width: region.width * kx,
+          height: region.height * ky,
+        };
+      }
+    }
+    href ??= `data:${mime};base64,${base64(bytes)}`;
+    return element("image", { ...rectAttrs(at), href, preserveAspectRatio: "none" });
+  };
+
   const backgroundImage = (
     background: Extract<BackgroundLayer, { type: "image" }>,
     box: Box,
@@ -319,11 +486,9 @@ export function exportPageSvg(
       return null;
     }
     const at = backgroundPlacement(background, asset.storage, box);
-    const href = `data:${asset.storage.mime};base64,${base64(data.bytes)}`;
-    const image = (place: Box) =>
-      element("image", { ...rectAttrs(place), href, preserveAspectRatio: "none" });
     if (!background.repeat) {
-      return element("g", { "clip-path": clipTo(box, corners) }, [image(at)]);
+      const image = placed(asset, data.bytes, at, within(box) ?? NOTHING);
+      return image && element("g", { "clip-path": clipTo(box, corners) }, [image]);
     }
     const shape = boxShape(box, corners);
     shape.attrs.fill = define(
@@ -335,7 +500,13 @@ export function exportPageSvg(
         width: n(at.width),
         height: n(at.height),
       },
-      [image({ x: 0, y: 0, width: at.width, height: at.height })],
+      [
+        element("image", {
+          ...rectAttrs({ x: 0, y: 0, width: at.width, height: at.height }),
+          href: `data:${asset.storage.mime};base64,${base64(data.bytes)}`,
+          preserveAspectRatio: "none",
+        }),
+      ],
     );
     return shape;
   };
@@ -443,6 +614,7 @@ export function exportPageSvg(
         x: l.x,
         rtl: l.rtl,
         width: l.width,
+        block: l.block,
         y: baselines ? (l.baseline as number) : l.y + line / 2,
         text: l.text,
       }));
@@ -502,15 +674,23 @@ export function exportPageSvg(
             size,
             values,
             cased,
+            options.marked,
           )
         : {
             marks: [],
             spans: rich
               ? flowingPieces(rich, (i) => lines[i] ?? { x: 0, y: 0 }, size, values, cased)
               : lines.map((l) =>
-                  element("tspan", { x: n(startOf(l)), y: n(l.y), ...directionAttrs(l) }, [
-                    cased(l.text),
-                  ]),
+                  element(
+                    "tspan",
+                    {
+                      x: n(startOf(l)),
+                      y: n(l.y),
+                      ...directionAttrs(l),
+                      ...pieceAttrs(l, options.marked && measured !== undefined),
+                    },
+                    [cased(l.text)],
+                  ),
                 ),
           };
     const gradient =
@@ -522,7 +702,7 @@ export function exportPageSvg(
       {
         ...paintAttrs("fill", color(text.color) ?? roleColor("text") ?? "#000000"),
         "font-size": n(size),
-        "font-weight": String(text.fontWeight ?? (node.type === "heading" ? 700 : 400)),
+        "font-weight": String(weightOf(text) ?? (node.type === "heading" ? 700 : 400)),
         ...(family && { "font-family": `${family.family}, ${family.fallback}` }),
         ...(text.letterSpacing && { "letter-spacing": n(text.letterSpacing * size) }),
         "text-anchor": anchor,
@@ -538,6 +718,44 @@ export function exportPageSvg(
     if (gradient) delete drawn.attrs["fill-opacity"];
     return pieces.marks.length > 0 ? element("g", {}, [...pieces.marks, drawn]) : drawn;
   };
+
+  /** Colour, gradients and pictures behind an element. */
+  const ground = (
+    solid: string | null,
+    layers: readonly BackgroundLayer[],
+    box: Box,
+    corners: Corners,
+  ): ElementNode[] => {
+    const paints: ElementNode[] = [];
+    if (solid) {
+      const shape = boxShape(box, corners);
+      Object.assign(shape.attrs, paintAttrs("fill", solid));
+      paints.push(shape);
+    }
+    for (const layer of [...layers].reverse()) {
+      if (layer.hidden) continue;
+      const drawn =
+        layer.type === "image"
+          ? backgroundImage(layer, box, corners)
+          : paintLayer(layer, box, corners, color, define);
+      if (!drawn) continue;
+      if (layer.blend && layer.blend !== "normal") {
+        drawn.attrs.style = `mix-blend-mode:${layer.blend}`;
+      }
+      paints.push(drawn);
+    }
+    // Paints blend with each other, never with what is behind the element.
+    return paints.some((p) => p.attrs.style)
+      ? [element("g", { style: "isolation:isolate" }, paints)]
+      : paints;
+  };
+
+  /** Children in the order they are painted, which is not always the order they are written. */
+  const stacked = (ids: readonly string[]) =>
+    ids
+      .map((id) => ({ id, layer: layerOf(doc.nodes[id]) }))
+      .sort((a, b) => a.layer - b.layer)
+      .map((c) => c.id);
 
   /** Draws with the tokens as they are in the node's own modes. */
   const paint = (...args: Parameters<typeof paintNode>): ElementNode | null => {
@@ -585,7 +803,12 @@ export function exportPageSvg(
         component.rootId,
         parent,
         inherited,
-        { instance: scope?.instance ?? node.id, overrides: node.props.overrides ?? {} },
+        {
+          instance: scope?.instance ?? node.id,
+          overrides: node.props.overrides ?? {},
+          slots: slotContents(doc, node),
+          outer: scope,
+        },
         { style: node.style.base, key: measureKey },
         depth + 1,
       );
@@ -602,7 +825,27 @@ export function exportPageSvg(
       return null;
     }
     const text = textStyle(s, inheritable(inherited));
-    const group = element("g");
+    const group = element("g", options.marked ? { "data-id": measureKey } : {});
+    const shot = options.shots?.get(measureKey);
+    const picture =
+      shot &&
+      element("image", {
+        ...rectAttrs(shot.box),
+        href: shot.href,
+        preserveAspectRatio: "none",
+        "data-shot": measureKey,
+      });
+    if (picture && !shot.own) {
+      // Transparency, turns and the like are part of the picture; how it mixes with what is
+      // below it cannot be.
+      if (s.mixBlendMode && s.mixBlendMode !== "normal") {
+        group.attrs.style = `mix-blend-mode:${s.mixBlendMode}`;
+      }
+      group.children.push(picture);
+      return group;
+    }
+    if (node.type === "frame" && node.props.form) unsupported.push({ key: measureKey, own: false });
+    if (s.backdropBlur) unsupported.push({ key: measureKey, own: true });
     if (s.opacity !== undefined) group.attrs.opacity = n(s.opacity);
     if (s.filter) {
       const ref = cssFilter(s.filter);
@@ -620,8 +863,14 @@ export function exportPageSvg(
         ),
       );
 
+    const outside = seen;
+    if (s.transform) seen = null;
     let corners = SQUARE;
-    if (box) {
+    if (box && picture) {
+      if (s.transform) group.attrs.transform = transformOf(s.transform, box);
+      corners = cornersOf(s, box, radius);
+      group.children.push(picture);
+    } else if (box) {
       if (s.transform) group.attrs.transform = transformOf(s.transform, box);
       corners = cornersOf(s, box, radius);
       const layers = backgroundLayersOf(s);
@@ -647,28 +896,7 @@ export function exportPageSvg(
       const stroke =
         borderWidth <= 0 ? null : s.borderColor === undefined ? ownInk() : color(s.borderColor);
       if (node.type !== "divider") {
-        const paints: ElementNode[] = [];
-        if (solid) {
-          const shape = boxShape(box, corners);
-          Object.assign(shape.attrs, paintAttrs("fill", solid));
-          paints.push(shape);
-        }
-        for (const layer of [...layers].reverse()) {
-          if (layer.hidden) continue;
-          const drawn =
-            layer.type === "image"
-              ? backgroundImage(layer, box, corners)
-              : paintLayer(layer, box, corners, color, define);
-          if (!drawn) continue;
-          if (layer.blend && layer.blend !== "normal") {
-            drawn.attrs.style = `mix-blend-mode:${layer.blend}`;
-          }
-          paints.push(drawn);
-        }
-        // Paints blend with each other, never with what is behind the element.
-        if (paints.some((p) => p.attrs.style)) {
-          group.children.push(element("g", { style: "isolation:isolate" }, paints));
-        } else group.children.push(...paints);
+        group.children.push(...ground(solid, layers, box, corners));
         const edge = perSide ? 0 : borderWidth;
         const padding: Box = {
           x: box.x + edge,
@@ -775,8 +1003,7 @@ export function exportPageSvg(
             height,
           };
         }
-        const href = `data:${asset.storage.mime};base64,${base64(data.bytes)}`;
-        let image = element("image", { ...rectAttrs(place), href, preserveAspectRatio: "none" });
+        let image: ElementNode | null;
         if (picture) {
           // Cut out the crop before turning: `shown` is the frame of the picture unturned.
           const cx = place.x + place.width / 2;
@@ -786,25 +1013,32 @@ export function exportPageSvg(
           const height = sideways ? place.width : place.height;
           const shown = { x: cx - width / 2, y: cy - height / 2, width, height };
           const { crop } = picture;
-          Object.assign(
-            image.attrs,
-            rectAttrs({
+          image = placed(
+            asset,
+            data.bytes,
+            {
               x: shown.x - (crop.x / crop.width) * width,
               y: shown.y - (crop.y / crop.height) * height,
               width: width / crop.width,
               height: height / crop.height,
-            }),
+            },
+            // A tilted picture has no upright edge to cut along.
+            picture.tilt
+              ? null
+              : overlap(shown, turnedBack(within(box) ?? NOTHING, cx, cy, picture)),
           );
-          if (picture.tilt) {
+          if (image && picture.tilt) {
             image.attrs.transform = `translate(${n(cx)} ${n(cy)}) rotate(${n(picture.tilt)}) scale(${n(picture.grow)}) translate(${n(-cx)} ${n(-cy)})`;
           }
           const transform = `translate(${n(cx)} ${n(cy)}) rotate(${picture.turn}) scale(${picture.flipX ? -1 : 1} ${picture.flipY ? -1 : 1}) translate(${n(-cx)} ${n(-cy)})`;
-          image = element("g", { transform }, [
+          image &&= element("g", { transform }, [
             element("g", { "clip-path": clipTo(shown) }, [image]),
           ]);
-        }
+        } else image = placed(asset, data.bytes, place, within(box) ?? NOTHING);
         const spills = place.width > box.width + 0.01 || place.height > box.height + 0.01;
-        if (corners.some(([x]) => x > 0) || spills) {
+        if (!image) {
+          // It lies wholly outside what is seen.
+        } else if (corners.some(([x]) => x > 0) || spills) {
           group.children.push(element("g", { "clip-path": clipTo(box, corners) }, [image]));
         } else group.children.push(image);
       } else warnings.add("An image without data was skipped");
@@ -833,10 +1067,15 @@ export function exportPageSvg(
       }
     }
 
-    const children = node.children.flatMap(
-      (child) => paint(child, box ?? parent, text, scope, null, depth + 1) ?? [],
+    const clips = box !== null && (s.overflow === "hidden" || s.overflow === "clip");
+    if (clips && box) seen = within(box) ?? NOTHING;
+    const filled = scope?.slots.get(node.id);
+    const inside = filled ? (scope?.outer ?? null) : scope;
+    const children = stacked(filled ?? node.children).flatMap(
+      (child) => paint(child, box ?? parent, text, inside, null, depth + 1) ?? [],
     );
-    if (children.length > 0 && box && (s.overflow === "hidden" || s.overflow === "clip")) {
+    seen = outside;
+    if (children.length > 0 && box && clips) {
       group.children.push(element("g", { "clip-path": clipTo(box, corners) }, children));
     } else group.children.push(...children);
     return group;
@@ -851,7 +1090,9 @@ export function exportPageSvg(
     element("rect", { width: n(width), height: n(height), ...paintAttrs("fill", background) }),
   ];
   const rootText = textStyle(root?.style.base ?? {}, {});
-  for (const id of root?.children ?? []) {
+  // Pictures and gradients of the page itself lie on the colour that covers it.
+  children.push(...ground(null, backgroundLayersOf(root?.style.base ?? {}), full, SQUARE));
+  for (const id of stacked(root?.children ?? [])) {
     const painted = paint(id, full, rootText, null, null, 0);
     if (painted) children.push(painted);
   }
@@ -865,5 +1106,5 @@ export function exportPageSvg(
     },
     defs.length ? [element("defs", {}, defs), ...children] : children,
   );
-  return { ok: true, svg: serializeElement(svg), warnings: [...warnings] };
+  return { ok: true, svg: serializeElement(svg), warnings: [...warnings], unsupported };
 }

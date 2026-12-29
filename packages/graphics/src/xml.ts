@@ -5,6 +5,8 @@ export interface XmlElement {
   children: XmlElement[];
   /** Concatenated character data directly inside this element. */
   text: string;
+  /** Text and elements in the order they were written, for mixed content such as SVG text. */
+  content?: (string | XmlElement)[];
 }
 
 export interface XmlLimits {
@@ -46,10 +48,33 @@ export function parseXml(source: string, limits: XmlLimits = {}): XmlElement {
     pos = at + end.length;
     return at;
   };
+  /**
+   * Older programs name their document type first. It is stepped over, never read: what it declares
+   * is not expanded and what it points to is not fetched.
+   */
+  const skipDoctype = () => {
+    let quote = "";
+    let inside = false;
+    for (pos += 9; pos < source.length; pos++) {
+      const c = source[pos] as string;
+      if (quote) {
+        if (c === quote) quote = "";
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === "[") inside = true;
+      else if (c === "]") inside = false;
+      else if (c === ">" && !inside) {
+        pos++;
+        return;
+      }
+    }
+    fail("Unterminated markup");
+  };
   const text = (value: string) => {
     const top = stack.at(-1);
-    if (top) top.text += value;
-    else if (value.trim() !== "") fail("Text outside the root element");
+    if (top) {
+      top.text += value;
+      top.content?.push(value);
+    } else if (value.trim() !== "") fail("Text outside the root element");
   };
 
   while (pos < source.length) {
@@ -65,8 +90,10 @@ export function parseXml(source: string, limits: XmlLimits = {}): XmlElement {
       pos += 9;
       const start = pos;
       text(source.slice(start, skipPast("]]>")));
+    } else if (source.startsWith("<!DOCTYPE", pos) && !root) {
+      skipDoctype();
     } else if (source.startsWith("<!", pos)) {
-      fail("Document type declarations are not allowed");
+      fail("Document type declarations are not allowed here");
     } else if (source.startsWith("<?", pos)) {
       skipPast("?>");
     } else if (source.startsWith("</", pos)) {
@@ -85,9 +112,13 @@ export function parseXml(source: string, limits: XmlLimits = {}): XmlElement {
         attrs: Object.create(null) as Record<string, string>,
         children: [],
         text: "",
+        content: [],
       };
       if (stack.length === 0) root = el;
-      else stack.at(-1)?.children.push(el);
+      else {
+        stack.at(-1)?.children.push(el);
+        stack.at(-1)?.content?.push(el);
+      }
       for (;;) {
         const space = match(SPACE);
         if (source.startsWith("/>", pos)) {

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect, needs, test } from "./fixtures.ts";
 import { createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
 
 const panel = (page: Page) => page.getByRole("region", { name: "Compositions" });
@@ -29,7 +29,7 @@ async function lit(page: Page) {
   const png = await page.locator(".comp-paper canvas").screenshot();
   return page.evaluate(async (base64) => {
     const bitmap = await createImageBitmap(
-      await (await fetch(`data:image/png;base64,${base64}`)).blob(),
+      new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: "image/png" }),
     );
     const copy = new OffscreenCanvas(160, 90);
     const g = copy.getContext("2d");
@@ -121,6 +121,7 @@ test("create, animate, undo, play, export and reopen a composition", async ({ pa
   await expect(page.getByTestId("curve-editor")).toBeVisible();
   await expect(page.getByTestId("curve-key-0-0")).toBeVisible();
 
+  await needs(page, "video writing");
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Export" });
   await expect(dialog.getByRole("combobox", { name: "Format" })).toBeEnabled({ timeout: 30_000 });
@@ -133,7 +134,7 @@ test("create, animate, undo, play, export and reopen a composition", async ({ pa
   let bytes = 0;
   for await (const chunk of stream) bytes += (chunk as Buffer).length;
   expect(bytes).toBeGreaterThan(2000);
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
 
   await waitSaved(page);
   await page.reload();
@@ -190,6 +191,5 @@ test("page as layers, bar drag and trim, still and sequence export", async ({ pa
     const download = page.waitForEvent("download", { timeout: 60_000 });
     await dialog.getByRole("button", { name: "Export" }).click();
     expect((await download).suggestedFilename()).toMatch(name);
-    await dialog.getByRole("button", { name: "Close" }).click();
   }
 });

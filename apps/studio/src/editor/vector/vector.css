@@ -570,7 +570,7 @@
   display: grid;
   grid-template-columns: 176px minmax(0, 1fr);
   gap: 20px;
-  height: min(66vh, 620px);
+  height: min(66dvh, 620px);
 }
 .lib-side {
   display: flex;

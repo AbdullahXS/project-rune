@@ -28,7 +28,7 @@ function useRun() {
 }
 
 /** Picks a project image, or uploads a new one. */
-function ImagePicker({
+export function ImagePicker({
   label,
   value,
   emptyLabel,
@@ -260,6 +260,7 @@ export function InstanceFields({ node }: { node: Of<"instance"> }) {
             {shown.type === "link" || shown.type === "button" ? (
               <LinkField
                 label={`${name} link`}
+                empty="Same as component"
                 value={own.href ?? ""}
                 placeholder={(part as Of<"link">).props.href ?? ""}
                 apply={(v) => set(part.id, "href", v || undefined)}

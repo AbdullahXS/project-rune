@@ -55,13 +55,27 @@ class LocalStorage:
     async def put_file(self, key: str, source: Path, mime: str) -> None:
         await asyncio.to_thread(self._copy, key, source)
 
-    async def stream(self, key: str) -> AsyncIterator[bytes]:
+    async def stream(
+        self, key: str, start: int = 0, end: int | None = None
+    ) -> AsyncIterator[bytes]:
         handle = await asyncio.to_thread(self._path(key).open, "rb")
         try:
-            while chunk := await asyncio.to_thread(handle.read, CHUNK):
+            await asyncio.to_thread(handle.seek, start)
+            left = None if end is None else end - start + 1
+            while chunk := await asyncio.to_thread(
+                handle.read, CHUNK if left is None else min(CHUNK, left)
+            ):
                 yield chunk
+                left = None if left is None else left - len(chunk)
         finally:
             handle.close()
+
+    async def size(self, key: str) -> int | None:
+        def look() -> int | None:
+            path = self._path(key)
+            return path.stat().st_size if path.is_file() else None
+
+        return await asyncio.to_thread(look)
 
     async def get(self, key: str) -> bytes:
         return await asyncio.to_thread(self._path(key).read_bytes)

@@ -97,6 +97,7 @@ async def check(
     if version is None:
         raise access.not_found("That version is not kept any more")
     files = await publication_repo.files(session, version.id)
+    await session.commit()  # no connection is held while other sites answer
     keys = {path: blob.storage_key for blob, path in files}
     pages: dict[str, _Links] = {}
     for path, key in keys.items():

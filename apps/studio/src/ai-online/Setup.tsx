@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Switch } from "react-aria-components";
 import { useStore } from "zustand";
 import { setOnlineAi, useEngineSettings } from "../engine/settings.ts";
+import { isPhone, vaultName } from "../platform/device.ts";
 import { Button, Dialog, TextField } from "../ui/primitives.tsx";
 import { ask, listModels } from "./client.ts";
 import { isStop, wordsOf } from "./problem.ts";
@@ -149,8 +150,9 @@ export default function Setup({ onClose }: { onClose: () => void }) {
             look at them first.
           </li>
           <li>
-            It goes from this {transport?.keeps === "windows" ? "computer" : "browser"} straight to
-            the service you choose. What happens to it there is set out in their terms.
+            It goes from this{" "}
+            {transport?.keeps === "app" ? (isPhone() ? "device" : "computer") : "browser"} straight
+            to the service you choose. What happens to it there is set out in their terms.
           </li>
           <li>The service bills your own account with them. Rune adds no charge.</li>
         </ul>
@@ -189,8 +191,8 @@ export default function Setup({ onClose }: { onClose: () => void }) {
           onChange={setKey}
           placeholder={connected && connection?.hasKey ? "Saved" : ""}
           hint={
-            transport?.keeps === "windows"
-              ? "Kept in the Windows Credential Manager, never in a project."
+            transport?.keeps === "app"
+              ? `Kept in ${vaultName()}, never in a project.`
               : "Kept in this tab only. You enter it again after closing or reloading it."
           }
         />

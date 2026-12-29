@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.deps import CurrentUser, SettingsDep, default_rate_limit
+from app.api.deps import CurrentUser, SessionDep, SettingsDep, default_rate_limit
 from app.core.errors import AppError
 from app.services import link_fetch, rate_service
 
@@ -27,7 +27,7 @@ class LinkIn(BaseModel):
     responses={200: {"content": {"application/octet-stream": {}}}},
 )
 async def file_from_link(
-    data: LinkIn, request: Request, user: CurrentUser, settings: SettingsDep
+    data: LinkIn, request: Request, user: CurrentUser, session: SessionDep, settings: SettingsDep
 ) -> Response:
     if settings.rate_limit_enabled:
         allowed, _, retry_after = await rate_service.check(
@@ -45,6 +45,7 @@ async def file_from_link(
                 {"retry_after": retry_after},
                 headers={"Retry-After": str(retry_after)},
             )
+    await session.commit()  # no connection is held while the other side answers
     try:
         body, mime = await link_fetch.fetch(data.url, data.kind)
     except link_fetch.LinkRefused as exc:

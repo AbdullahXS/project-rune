@@ -61,6 +61,7 @@ async def register(
         body.password,
         body.display_name,
         request.headers.get("user-agent"),
+        body.invitation,
     )
     # Registration always sets cookies; desktop clients should call /auth/login afterwards
     # with client="desktop" (keeps tokens in the body path in a single place).

@@ -20,8 +20,15 @@ import type { Gpu, Target } from "../gpu/gpu.ts";
 import type { AssetStore } from "../sources/assets.ts";
 
 export type MapUse = "color" | "normal" | "value" | "mask";
-/** Draws a composition into a buffer the caller releases. */
-export type DrawFrame = (frame: Frame, width: number, height: number, scale: number) => Target;
+/** Compositions as pictures on surfaces. */
+export interface FramePictures {
+  /** Draws one into a buffer the caller releases. */
+  draw(frame: Frame, width: number, height: number, scale: number): Target;
+  /** Which of the files it shows have been loaded: when more have, it looks different. */
+  loaded(frame: Frame): string;
+  /** The picture just drawn is not final yet: smoke still being worked out. */
+  unfinished(): boolean;
+}
 
 const CONVERT = `
 uniform sampler2D uTex;
@@ -45,6 +52,9 @@ const DRAWING = 2048;
 interface Entry {
   target: WebGLRenderTarget;
   used: number;
+  /** Shown once, then drawn again under another name. */
+  unfinished: boolean;
+  key: string;
 }
 
 export class Maps {
@@ -71,15 +81,19 @@ export class Maps {
     map: FrameTexture,
     use: MapUse,
     scale: number,
-    draw: DrawFrame,
+    pictures: FramePictures,
   ): { key: string; texture: Texture } | null {
-    const source = this.source(doc, map.source, scale);
+    const source = this.source(doc, map.source, scale, pictures);
     if (!source) return null;
     const transform = `${map.repeat}|${map.offset}|${map.rotation}`;
     const key = `${use}|${transform}|${source.key}`;
     let entry = this.entries.get(key);
+    if (entry?.unfinished && entry.used !== this.frame) {
+      entry.target.dispose();
+      entry = undefined;
+    }
     if (!entry) {
-      const made = source.make(draw);
+      const made = source.make();
       const target = this.convert(made.picture, use);
       made.done();
       const { texture } = target;
@@ -87,14 +101,24 @@ export class Maps {
       texture.offset.set(...map.offset);
       texture.center.set(0.5, 0.5);
       texture.rotation = (map.rotation * Math.PI) / 180;
-      entry = { target, used: this.frame };
+      entry = {
+        target,
+        used: this.frame,
+        unfinished: made.unfinished,
+        key: made.unfinished ? `${key}|${this.frame}` : key,
+      };
       this.entries.set(key, entry);
     }
     entry.used = this.frame;
-    return { key, texture: entry.target.texture };
+    return { key: entry.key, texture: entry.target.texture };
   }
 
-  private source(doc: RuneDocument, source: FrameTexture["source"], scale: number) {
+  private source(
+    doc: RuneDocument,
+    source: FrameTexture["source"],
+    scale: number,
+    pictures: FramePictures,
+  ) {
     const max = this.gpu.limits.maxSize;
     if (source.kind === "comp") {
       const { frame } = source;
@@ -104,10 +128,14 @@ export class Maps {
       // Only effects look at the clock; without them an unchanged picture stays.
       const clock = frame.layers.some((l) => l.effects.length) ? frame.time.toFixed(4) : "";
       return {
-        key: `c:${width}x${height}:${clock}:${frame.background}:${JSON.stringify(frame.layers)}`,
-        make: (draw: DrawFrame) => {
-          const picture = draw(frame, width, height, k);
-          return { picture: picture.texture, done: () => this.gpu.release(picture) };
+        key: `c:${width}x${height}:${clock}:${frame.background}:${pictures.loaded(frame)}:${JSON.stringify(frame.layers)}`,
+        make: () => {
+          const picture = pictures.draw(frame, width, height, k);
+          return {
+            picture: picture.texture,
+            unfinished: pictures.unfinished(),
+            done: () => this.gpu.release(picture),
+          };
         },
       };
     }
@@ -139,7 +167,7 @@ export class Maps {
         picture.premultiplyAlpha = true;
         picture.generateMipmaps = false;
         picture.minFilter = LinearFilter;
-        return { picture, done: () => picture.dispose() };
+        return { picture, unfinished: false, done: () => picture.dispose() };
       },
     };
   }

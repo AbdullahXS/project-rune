@@ -23,18 +23,18 @@
 /* Dialogs size themselves by the window, which is smaller for something enlarged. */
 :root[data-scaled] .dialog {
   max-width: calc((100vw - 32px) / var(--ui-scale)) !important;
-  max-height: calc((100vh - 32px) / var(--ui-scale)) !important;
+  max-height: calc((100dvh - 32px) / var(--ui-scale)) !important;
   overflow: auto;
 }
 :root[data-scaled] .insert-popover {
   max-width: calc((100vw - 16px) / var(--ui-scale));
-  max-height: calc((100vh - 72px) / var(--ui-scale));
+  max-height: calc((100dvh - 72px) / var(--ui-scale));
 }
 :root[data-scaled] .insert-dialog {
-  max-height: calc((100vh - 72px) / var(--ui-scale));
+  max-height: calc((100dvh - 72px) / var(--ui-scale));
 }
 :root[data-scaled] .ct-dialog {
-  max-height: calc(90vh / var(--ui-scale));
+  max-height: calc(90dvh / var(--ui-scale));
 }
 
 :root[data-tight] :is(.topbar-wide, .project-title) {

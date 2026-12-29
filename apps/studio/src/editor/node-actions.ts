@@ -61,6 +61,7 @@ import { copySelection, cutSelection, paste, readClipboard } from "./clipboard.t
 import {
   alignSelection,
   canGroup,
+  canUngroup,
   createComponent,
   deleteNodes,
   detach,
@@ -74,6 +75,7 @@ import {
 } from "./commands.ts";
 import { editorExtensions } from "./extensions.ts";
 import { openDesignDialog } from "./generate/state.ts";
+import { keysNow } from "./own-keys.ts";
 import { isFree } from "./selection.ts";
 import { copyStyle, hasStyle, pasteStyle } from "./style-clipboard.ts";
 
@@ -103,8 +105,10 @@ export function nodeActions(store: EditorStore): NodeAction[] {
   const out: NodeAction[] = [];
   let section: NodeAction["section"] = "clipboard";
   let under: NodeAction["under"];
-  const add = (id: string, label: string, icon: LucideIcon, run: () => void, hint?: string) =>
+  const add = (id: string, label: string, icon: LucideIcon, run: () => void, keys?: string) => {
+    const hint = keys && keysNow(keys);
     out.push({ id, label, icon, section, run, ...(hint && { hint }), ...(under && { under }) });
+  };
 
   const node = selection ? doc.nodes[selection] : undefined;
   if (ids.length > 0) {
@@ -176,7 +180,7 @@ export function nodeActions(store: EditorStore): NodeAction[] {
   add("delete", "Delete", Trash2, () => deleteNodes(store, ids), "Del");
   section = "arrange";
   if (canGroup(doc, ids)) add("group", "Group", Group, () => group(store), "Ctrl+G");
-  if (ids.length === 1 && node.type === "frame" && node.parentId) {
+  if (ids.length === 1 && canUngroup(node)) {
     add("ungroup", "Ungroup", Ungroup, () => ungroup(store), "Ctrl+Shift+G");
   }
   if (canAutoLayout(doc, ids)) {

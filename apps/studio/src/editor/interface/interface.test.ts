@@ -181,6 +181,17 @@ describe("other places that carry interactions", () => {
     expect(bare.bind).toBeUndefined();
     expect(bare.interactions).toEqual({ click: [{ actions: [{ do: "close" }] }] });
   });
+  it("pastes every trigger, and drops one that has nothing left to do", () => {
+    const close = [{ actions: [{ do: "close" as const }] }];
+    const gone = [{ actions: [{ do: "open" as const, pageId: "p_missing001" }] }];
+    const button = { type: "button" as const, props: { label: "Go" } };
+    const kept = (interactions: NodeSpec["interactions"]) =>
+      keepKnown(start(), { ...button, interactions } as NodeSpec).interactions;
+    const delay = { after: 500, rules: close };
+    expect(kept({ hover: close, delay })).toEqual({ hover: close, delay });
+    expect(kept({ click: close, hover: gone })).toEqual({ click: close });
+    expect(kept({ delay: { after: 500, rules: gone } })).toBeUndefined();
+  });
   it("says before an export as a picture that interactions are lost", () => {
     const doc = designed();
     const settings = defaultSettings(doc, doc.pageOrder[0] as string);

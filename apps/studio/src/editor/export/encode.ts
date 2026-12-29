@@ -9,6 +9,7 @@ import {
   parseIcc,
   type Raster,
   type ScenePage,
+  type Spots,
   type TiffOptions,
   withInkLimit,
   writeBmp,
@@ -37,6 +38,7 @@ export type Job =
       fonts: Map<string, FontProgram>;
       options: Omit<PrintOptions, "ink" | "info">;
       ink?: InkSpec | undefined;
+      spots?: Spots | undefined;
       /** The slug line of each sheet, already set in a font. */
       info?: Item[][] | undefined;
     };
@@ -46,6 +48,7 @@ export function inkOf(spec: InkSpec) {
   return {
     convert: withInkLimit(icc?.convert ?? deviceCmyk, spec.limit),
     profile: icc?.bytes,
+    name: icc?.name,
     overprintBlack: spec.overprintBlack ?? true,
   };
 }
@@ -65,6 +68,7 @@ export function run(job: Job): Uint8Array {
   return writePrintPdf(job.pages, job.fonts, {
     ...job.options,
     ...(job.ink && { ink: inkOf(job.ink) }),
+    ...(job.spots && { spots: job.spots }),
     ...(info && { info: (sheet: number) => info[sheet] ?? info.at(-1) ?? [] }),
   });
 }

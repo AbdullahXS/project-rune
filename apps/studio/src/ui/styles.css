@@ -645,6 +645,9 @@ input[type="checkbox"]:where(:not(.sw)):disabled {
   margin: 0;
   color: var(--text-muted);
 }
+.dialog p.field-error {
+  color: var(--danger);
+}
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -1394,7 +1397,7 @@ select:disabled {
     &::picker(select) {
       min-width: max(anchor-size(self-inline), 140px);
       max-width: min(420px, calc(100vw - 16px));
-      max-height: min(60vh, 420px);
+      max-height: min(60dvh, 420px);
       margin: 4px 0;
       padding: 6px;
       border: 1px solid var(--border);
@@ -1625,7 +1628,7 @@ select:disabled {
 /* New project: template gallery */
 .dialog-wide {
   width: min(1600px, calc(100vw - 48px));
-  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
 }
 .template-grid {
@@ -2120,7 +2123,7 @@ input.frame-title-input {
   color: var(--text-faint);
 }
 .menu:has(> [role="menuitem"]:nth-child(12)) {
-  max-height: min(70vh, 480px);
+  max-height: min(70dvh, 480px);
   overflow: auto;
 }
 @media (max-height: 560px) {
@@ -2141,7 +2144,6 @@ input.frame-title-input {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-left: 92px;
 }
 .color-well {
   width: var(--control);
@@ -2248,10 +2250,22 @@ input.frame-title-input {
   place-items: center;
   overflow: hidden;
 }
+.present-screen {
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.present-page {
+  position: absolute;
+  inset: 0;
+}
+/* The next screen comes in over the last one. Until it is there, that stays in sight. */
+.present-page:not([data-leaves]) {
+  z-index: 0;
+}
 .present-stage iframe {
   border: 0;
   background: #fff;
-  box-shadow: var(--shadow);
 }
 /* ── easy level ──────────────────────────────────────────────────────────── */
 .simple-row {
@@ -2289,6 +2303,63 @@ input.frame-title-input {
 }
 .shortcut-grid kbd {
   font: inherit;
+}
+.own-key-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  margin-bottom: 12px;
+  color: var(--text-muted);
+}
+.shortcut-grid dl > div:has(.own-key-note) {
+  display: block;
+}
+.shortcut-grid dd:has(.own-key-note) {
+  text-align: right;
+  white-space: normal;
+}
+.shortcut-grid div:has(.own-key-note) > dt {
+  float: left;
+}
+.own-key {
+  min-height: 24px;
+  margin: -3px -7px -3px 0;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.own-key:hover,
+.own-key[data-own] {
+  color: var(--text);
+}
+.own-key:hover,
+.own-key[data-on] {
+  border-color: var(--border-strong, var(--text-faint));
+}
+.own-key-note {
+  clear: both;
+  text-align: left;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  padding-bottom: 4px;
+  color: var(--text-muted);
+}
+.own-key-note p {
+  width: 100%;
+  margin: 0;
+}
+@media (pointer: coarse) {
+  .own-key {
+    min-height: 40px;
+  }
 }
 .tree-toggle {
   display: inline-flex;
@@ -2372,4 +2443,31 @@ input[data-scrub]:not(:focus) {
   color: #fff;
   font-size: 12px;
   line-height: 16px;
+}
+
+/* Browsers paint a thin bar in colours of their own as soon as it has a height. */
+.ex-name progress {
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--border-strong);
+}
+.ex-name progress::-webkit-progress-bar {
+  background: transparent;
+}
+.ex-name progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 2px;
+}
+.ex-name progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 2px;
+}
+@media (forced-colors: active) {
+  .ex-name progress {
+    appearance: auto;
+  }
 }

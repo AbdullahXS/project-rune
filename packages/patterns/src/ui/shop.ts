@@ -109,7 +109,7 @@ export const shop: Screens = {
     const { s } = u;
     return u.screen([
       u.statusBar(),
-      u.appBar("Morrow", { action: "search", actionLabel: "Search", actionKey: "category" }),
+      u.appBar("Tamsel", { action: "search", actionLabel: "Search", actionKey: "category" }),
       u.body([
         s.col(
           "Season banner",

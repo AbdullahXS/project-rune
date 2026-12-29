@@ -71,6 +71,8 @@ export interface PhotoView {
   /** Colours picked with the colour range tool. */
   picked: [number, number, number][];
   refining: string | null;
+  /** A text layer that was just made, or opened to be written in. */
+  writing: string | null;
 }
 
 const START: PhotoView = {
@@ -96,6 +98,7 @@ const START: PhotoView = {
   source: null,
   picked: [],
   refining: null,
+  writing: null,
 };
 
 export interface Session {
@@ -110,6 +113,8 @@ export interface Session {
   setTool(tool: ToolId): void;
   setBrush(patch: Partial<Brush>): void;
   setOptions(patch: Partial<Options>): void;
+  /** The text tool at a place; what it does needs the fonts of the project (PhotoEditor.tsx). */
+  write(at: Point): void;
   close(): void;
 }
 
@@ -125,7 +130,10 @@ export function createSession(): Session {
       const before = get().photo;
       set({ photo });
       // A cropped or turned picture is looked at whole again.
-      if (before && (before.width !== photo.width || before.height !== photo.height)) session.fit();
+      const deeper = before && before.inside.length !== photo.inside.length;
+      if (deeper) set({ transforming: null, cropping: null, draft: null });
+      if (deeper || (before && (before.width !== photo.width || before.height !== photo.height)))
+        session.fit();
     },
     thumb(key, picture) {
       const thumbs = new Map(get().thumbs);
@@ -210,6 +218,7 @@ export function createSession(): Session {
       if (isBrushTool(tool))
         set({ brushes: { ...brushes, [tool]: { ...brushes[tool], ...patch } } });
     },
+    write: () => {},
     setOptions: (patch) => set({ options: { ...get().options, ...patch } }),
     close() {
       clearTimeout(quiet);

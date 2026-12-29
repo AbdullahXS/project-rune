@@ -25,6 +25,7 @@ const KINDS: { kind: ComponentProperty["kind"]; label: string; name: string }[] 
   { kind: "switch", label: "Show or hide", name: "Show" },
   { kind: "text", label: "Text", name: "Label" },
   { kind: "swap", label: "Swapped part", name: "Icon" },
+  { kind: "slot", label: "Slot for elements", name: "Content" },
 ];
 const NEW = "+";
 

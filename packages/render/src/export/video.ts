@@ -1,10 +1,12 @@
 import {
-  BufferTarget,
   canEncodeVideo,
   EncodedVideoPacketSource,
+  MovOutputFormat,
   Mp4OutputFormat,
   Output,
   Quality,
+  StreamTarget,
+  type StreamTargetChunk,
   type VideoCodec,
   VideoSample,
   WebMOutputFormat,
@@ -16,10 +18,11 @@ import {
   SCENE_SAMPLES,
   type VideoFormat,
 } from "../types.ts";
-import { openSession, readFrame, yieldToPage } from "./common.ts";
+import { breathe, openSession, readFrame } from "./common.ts";
+import { type FileOut, inMemory, Writer } from "./out.ts";
 import { EncoderChanged, encodePictures } from "./pictures.ts";
-import { videoSound } from "./sound.ts";
-import { rgbToI420 } from "./yuv.ts";
+import { filmSound, videoSound } from "./sound.ts";
+import { rgbaToI420A, rgbToI420 } from "./yuv.ts";
 
 const FORMATS: Record<VideoFormat, { codec: VideoCodec; mp4: boolean; weight: number }> = {
   "mp4-h264": { codec: "avc", mp4: true, weight: 1 },
@@ -52,11 +55,15 @@ const BT709 = {
   fullRange: false,
 } as const;
 
-/** What this device can encode at this size. Odd sizes are tried as the export makes them: even. */
+/**
+ * What this device can encode at this size. Odd sizes are tried as the export makes them: even.
+ * With `sound`, only what can hold it.
+ */
 export async function videoFormats(
   width: number,
   height: number,
   fps: number,
+  sound = false,
 ): Promise<VideoFormat[]> {
   const w = Math.max(2, width - (width % 2));
   const h = Math.max(2, height - (height % 2));
@@ -71,34 +78,59 @@ export async function videoFormats(
       }).catch(() => false),
     ),
   );
-  return all.filter((_, i) => usable[i]);
+  const webm = !sound || (await filmSound(false)) !== null;
+  return all.filter((format, i) => usable[i] && (webm || FORMATS[format].mp4));
 }
+
+/** The one kind of film that players and editors know with a see-through background. */
+export const CLEAR_FORMAT: VideoFormat = "webm-vp9";
+
+/** What the sound of a film becomes in this format. */
+export const soundIn = (format: VideoFormat) => filmSound(FORMATS[format].mp4);
 
 type VideoRequest = ExportRequest & {
   format: VideoFormat;
   quality: ExportQuality;
   /** Bits a second, instead of what the quality would take. */
   bitrate?: number;
+  /** Without the background, and see-through where nothing is. Only in `CLEAR_FORMAT`. */
+  transparent?: boolean;
 };
 
-export async function exportVideo(request: VideoRequest): Promise<Blob> {
+export const exportVideo = (request: VideoRequest): Promise<Blob> =>
+  inMemory((out) => writeVideo(request, out));
+
+/** Writes the film to `out` while it is made and returns its MIME type. */
+export async function writeVideo(request: VideoRequest, out: FileOut): Promise<string> {
   try {
-    return await exportWith(request, false);
+    return await exportWith(request, out, false);
   } catch (error) {
     if (!(error instanceof EncoderChanged)) throw error;
+    await out.restart();
     // Slower, but nothing that happens to the graphics chip can stop this one.
-    return exportWith(request, true);
+    return exportWith(request, out, true);
   }
 }
 
-async function exportWith(request: VideoRequest, software: boolean): Promise<Blob> {
+/**
+ * The most sound packets a second: AAC has 47 and Opus 50. The room for their list is kept free at
+ * the start of the file, so that it can be played while it is still being fetched.
+ */
+const SOUND_PACKETS = 52;
+
+async function exportWith(request: VideoRequest, out: FileOut, software: boolean): Promise<string> {
+  const file = new Writer(out);
   const { format, quality } = request;
   const session = await openSession(request, true);
   const { width, height, fps, frames } = session;
   const spec = FORMATS[format];
+  const clear = request.transparent === true;
   let output: Output | null = null;
   let sound: Awaited<ReturnType<typeof videoSound>> = null;
   try {
+    if (clear && format !== CLEAR_FORMAT) {
+      throw new ExportError("unsupported", "Only WebM with VP9 can be transparent.");
+    }
     const rate = request.bitrate ?? bitrate(format, quality, width, height, fps);
     const encodable = await canEncodeVideo(spec.codec, {
       width,
@@ -112,21 +144,37 @@ async function exportWith(request: VideoRequest, software: boolean): Promise<Blo
         `This device cannot encode ${format} at ${width} × ${height}, ${fps} fps. Choose another format or a smaller size.`,
       );
     }
-    const target = new BufferTarget();
+    sound = await videoSound(request, spec.mp4, session.first / fps, frames / fps);
+    // Players know uncompressed sound in a MOV; in an MP4 most do not.
+    const mov = sound?.codec === "pcm-s16";
     output = new Output({
-      format: spec.mp4 ? new Mp4OutputFormat({ fastStart: "in-memory" }) : new WebMOutputFormat(),
-      target,
+      format: mov
+        ? new MovOutputFormat({ fastStart: false })
+        : spec.mp4
+          ? new Mp4OutputFormat({ fastStart: "reserve" })
+          : new WebMOutputFormat(),
+      target: new StreamTarget(file.stream() as WritableStream<StreamTargetChunk>, {
+        chunked: true,
+        chunkSize: 4 * 1024 ** 2,
+      }),
     });
     const source = new EncodedVideoPacketSource(spec.codec);
-    output.addVideoTrack(source, { frameRate: fps });
-    sound = await videoSound(request, spec.mp4, session.first / fps, frames / fps);
-    if (sound) output.addAudioTrack(sound.source);
+    output.addVideoTrack(source, {
+      frameRate: fps,
+      maximumPacketCount: frames,
+      ...(clear && { canBeTransparent: true }),
+    });
+    if (sound) {
+      const most = Math.ceil((frames / fps + 2) * SOUND_PACKETS);
+      output.addAudioTrack(sound.source, { maximumPacketCount: most });
+    }
     await output.start();
     let shown = 0;
     await encodePictures({
       codec: spec.codec,
       mp4: spec.mp4,
       software,
+      transparent: clear,
       quality: new Quality({ bitrate: rate }),
       fps,
       frames,
@@ -140,15 +188,16 @@ async function exportWith(request: VideoRequest, software: boolean): Promise<Blo
           request.compositionId,
           request.scale,
           time,
-          false,
+          clear,
           SCENE_SAMPLES[request.quality],
         );
         // After a failure some frames are drawn again; progress does not go back.
         if (n > shown) request.onProgress?.(n, frames);
         shown = Math.max(shown, n);
-        await yieldToPage();
-        return new VideoSample(rgbToI420(pixels, width, height), {
-          format: "I420",
+        await breathe(request);
+        const planes = clear ? rgbaToI420A : rgbToI420;
+        return new VideoSample(planes(pixels, width, height), {
+          format: clear ? "I420A" : "I420",
           codedWidth: width,
           codedHeight: height,
           timestamp: n / fps,
@@ -166,10 +215,11 @@ async function exportWith(request: VideoRequest, software: boolean): Promise<Blo
     session.check();
     await sound?.until(frames / fps);
     await output.finalize();
-    const type = spec.mp4 ? "video/mp4" : "video/webm";
-    return new Blob([target.buffer as ArrayBuffer], { type });
+    return mov ? "video/quicktime" : spec.mp4 ? "video/mp4" : "video/webm";
   } catch (error) {
     if (output && output.state !== "finalized") await output.cancel().catch(() => {});
+    // A full disk says so itself; the video writer would only say that it was stopped.
+    if (file.failure) throw file.failure.error;
     if (error instanceof ExportError || error instanceof EncoderChanged) throw error;
     if (request.signal?.aborted) throw error;
     const reason = error instanceof Error ? error.message : String(error);

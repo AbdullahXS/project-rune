@@ -1,0 +1,126 @@
+.mock {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+}
+.mock-list {
+  overflow: auto;
+  padding: 12px var(--gutter) 24px;
+  border-right: 1px solid var(--border);
+}
+.mock-list > .input {
+  width: 100%;
+}
+.mock-list h3 {
+  margin: 16px 0 8px;
+  color: var(--text-muted);
+  font-size: inherit;
+  font-weight: 500;
+}
+.mock-list ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mock-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.mock-list img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius);
+  background: var(--fill);
+  object-fit: cover;
+}
+.mock-list button[aria-pressed="true"] img {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mock-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px var(--gutter) 24px;
+}
+.mock-picture {
+  position: relative;
+  flex: 0 1 auto;
+  width: min(100%, calc((100dvh - 260px) * 4 / 3));
+  margin: 0 auto;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius);
+  background: var(--fill);
+  overflow: hidden;
+}
+.mock-picture > img,
+.mock-picture > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mock-picture > img {
+  filter: blur(12px) saturate(0.6);
+  opacity: 0.5;
+}
+.mock-picture > canvas {
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.mock-picture[data-state="drawn"] > canvas {
+  opacity: 1;
+}
+.mock-picture > p {
+  position: absolute;
+  inset: auto 0 12px;
+  margin: 0;
+  text-align: center;
+}
+.mock-faces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.mock-faces label {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.mock-faces label > span {
+  color: var(--text-muted);
+}
+@media (max-width: 720px) {
+  .mock {
+    display: flex;
+    flex-direction: column-reverse;
+    overflow: auto;
+  }
+  .mock-list,
+  .mock-stage {
+    flex: none;
+    overflow: visible;
+    border-right: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mock-picture > canvas {
+    transition: none;
+  }
+}

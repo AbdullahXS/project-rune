@@ -21,9 +21,11 @@ import { Form, Menu, MenuTrigger, Popover, Button as RacButton } from "react-ari
 import { api, type RemoteProjectSummary } from "../../api/client.ts";
 import { navigate } from "../../app/router.ts";
 import { reportError } from "../../engine/errors.ts";
+import { entriesOf } from "../../entries/index.ts";
+import type { EntryStart } from "../../entries/types.ts";
 import { HelpHost, openHelp } from "../../help/HelpHost.tsx";
+import { openFiles, START_IMPORT } from "../../open/open-files.ts";
 import { getPlatform, type ProjectSummary } from "../../platform/index.ts";
-import { dropLeftover } from "../../store/leftover.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { mergeProjects, type ProjectRow } from "../../sync/status.ts";
@@ -34,10 +36,10 @@ import { WORKSPACES, type WorkspaceId } from "../../workspaces/registry.ts";
 import { WorkspaceCards } from "../../workspaces/WorkspaceCards.tsx";
 import { WorkspaceMark } from "../../workspaces/WorkspaceMark.tsx";
 import { AccountMenu } from "../auth/AccountMenu.tsx";
-import { importProject } from "../project-files.ts";
 import { ConflictDialog } from "../sync/ConflictDialog.tsx";
 import { SyncBadge } from "../sync/SyncBadge.tsx";
 import { updates, useUpdates } from "../updates.ts";
+import { DeleteProject } from "./DeleteProject.tsx";
 import { timeAgo, typeLabel } from "./format.ts";
 import { ProjectThumb } from "./ProjectThumb.tsx";
 import { StorageNote } from "./StorageNote.tsx";
@@ -109,9 +111,9 @@ function UpdateButton() {
   );
 }
 
-/** True while the toolbar is too narrow for its own controls (matches projects.css). */
-function useNarrow() {
-  const query = "(max-width: 720px)";
+/** True while the window is no wider than this many pixels (matches projects.css). */
+function useNarrow(width: number) {
+  const query = `(max-width: ${width}px)`;
   const [narrow, setNarrow] = useState(() => window.matchMedia?.(query).matches ?? false);
   useEffect(() => {
     const media = window.matchMedia?.(query);
@@ -119,7 +121,7 @@ function useNarrow() {
     const change = () => setNarrow(media.matches);
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
-  }, []);
+  }, [query]);
   return narrow;
 }
 
@@ -179,7 +181,7 @@ export function ProjectsHome() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
-  const [deleting, setDeleting] = useState<ProjectSummary | null>(null);
+  const [deleting, setDeleting] = useState<ProjectRow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [remote, setRemote] = useState<RemoteProjectSummary[] | null>(null);
   const [cloudNote, setCloudNote] = useState<string | null>(null);
@@ -190,7 +192,10 @@ export function ProjectsHome() {
   const [kind, setKind] = useState("all");
   const [view, setViewState] = useState<View>(storedView);
   const [menu, setMenu] = useState<string | null>(null);
-  const narrow = useNarrow();
+  // The toolbar has no room for its own controls, and the list beside the projects is away.
+  const narrow = useNarrow(720);
+  const single = useNarrow(899.98);
+  const [added, setAdded] = useState<EntryStart | null>(null);
   const setView = (next: View) => {
     setViewState(next);
     try {
@@ -290,40 +295,63 @@ export function ProjectsHome() {
     await Promise.all([refresh(), refreshRemote()]);
   };
 
+  const open = async (files: File[]) => {
+    setNotice(null);
+    try {
+      const problems = await openFiles(files);
+      if (problems.length > 0) setNotice(problems.join(" "));
+    } catch (error) {
+      setNotice(reportError(error, "import").message);
+    }
+    await refresh();
+  };
+
   const importFile = async () => {
     setNotice(null);
-    const platform = getPlatform();
-    const file = await platform.files.open([".rune"]);
-    if (!file) return;
-    const result = await importProject(file);
-    if (!result.ok) return setNotice(`Could not import "${file.name}". ${result.message}`);
-    navigate({ name: "editor", id: result.id });
+    const file = await getPlatform().files.open(START_IMPORT.accept);
+    if (file) await open([file]);
   };
 
   const loaded = projects !== null;
   const empty = loaded && rows.length === 0;
 
+  const starts = entriesOf("start");
+  const begin = async (entry: EntryStart) => {
+    setNotice(null);
+    if (entry.Dialog) return setAdded(entry);
+    try {
+      await entry.run?.();
+    } catch (error) {
+      setNotice(reportError(error, entry.label).message);
+    }
+    await refresh();
+  };
+  const beside = single || empty ? [] : starts.filter((s) => !s.small);
+
   const actions = (row: ProjectRow) => {
     const local = row.local;
-    if (!local) return null;
     return (
       <More
         label={`Actions for ${row.name}`}
         isOpen={menu === row.key}
         onOpenChange={(open) => setMenu(open ? row.key : null)}
       >
-        <MenuItem icon={Pencil} onAction={() => setRenaming(local)}>
-          Rename
-        </MenuItem>
-        <MenuItem icon={Copy} onAction={() => void duplicate(local)}>
-          Duplicate
-        </MenuItem>
-        {row.badge === "local" && signedIn ? (
+        {local ? (
+          <>
+            <MenuItem icon={Pencil} onAction={() => setRenaming(local)}>
+              Rename
+            </MenuItem>
+            <MenuItem icon={Copy} onAction={() => void duplicate(local)}>
+              Duplicate
+            </MenuItem>
+          </>
+        ) : null}
+        {local && row.badge === "local" && signedIn ? (
           <MenuItem icon={CloudUpload} onAction={() => void upload(local)}>
             Upload
           </MenuItem>
         ) : null}
-        <MenuItem icon={Trash2} onAction={() => setDeleting(local)}>
+        <MenuItem icon={Trash2} onAction={() => setDeleting(row)}>
           Delete
         </MenuItem>
       </More>
@@ -331,7 +359,17 @@ export function ProjectsHome() {
   };
 
   return (
-    <main className="home" data-empty={empty ? "" : undefined}>
+    <main
+      className="home"
+      data-empty={empty ? "" : undefined}
+      onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+      onDrop={(e) => {
+        const files = [...e.dataTransfer.files];
+        if (files.length === 0) return;
+        e.preventDefault();
+        void open(files);
+      }}
+    >
       <aside className="home-list">
         <span className="home-logo">
           <Wordmark height={16} />
@@ -359,6 +397,18 @@ export function ProjectsHome() {
                 </button>
               );
             })}
+            {beside.length > 0 ? <hr className="home-line" /> : null}
+            {beside.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                className="home-source"
+                onClick={() => void begin(entry)}
+              >
+                <entry.icon size={16} strokeWidth={1.5} aria-hidden />
+                <span>{entry.label}</span>
+              </button>
+            ))}
           </nav>
         )}
       </aside>
@@ -429,8 +479,15 @@ export function ProjectsHome() {
         <UpdateButton />
         <More label="More">
           <MenuItem icon={FileUp} onAction={() => void importFile()}>
-            Import .rune
+            {START_IMPORT.label}
           </MenuItem>
+          {starts
+            .filter((s) => !beside.includes(s))
+            .map((s) => (
+              <MenuItem key={s.id} icon={s.icon} onAction={() => void begin(s)}>
+                {s.label}
+              </MenuItem>
+            ))}
           <MenuItem icon={Building2} onAction={() => (window.location.hash = "#/b/")}>
             Organisations
           </MenuItem>
@@ -504,7 +561,6 @@ export function ProjectsHome() {
                   key={row.key}
                   className="project-row"
                   onContextMenu={(e) => {
-                    if (!row.local) return;
                     e.preventDefault();
                     setMenu(row.key);
                   }}
@@ -550,6 +606,16 @@ export function ProjectsHome() {
           <Settings onClose={() => setSettingsOpen(false)} />
         </Suspense>
       ) : null}
+      {added?.Dialog ? (
+        <Suspense fallback={null}>
+          <added.Dialog
+            onClose={() => {
+              setAdded(null);
+              void refresh();
+            }}
+          />
+        </Suspense>
+      ) : null}
       {aboutOpen ? (
         <Suspense fallback={null}>
           <About onClose={() => setAboutOpen(false)} />
@@ -582,32 +648,13 @@ export function ProjectsHome() {
         onClose={() => setResolving(null)}
         onResolved={() => void Promise.all([refresh(), refreshRemote()])}
       />
-      <Dialog
-        title="Delete project?"
-        isOpen={deleting !== null}
-        onOpenChange={(o) => !o && setDeleting(null)}
-      >
-        <p>
-          “{deleting?.name}” will be deleted from this browser.
-          {deleting?.cloud ? " The cloud copy stays." : " This cannot be undone."}
-        </p>
-        <div className="dialog-actions">
-          <Button onPress={() => setDeleting(null)}>Cancel</Button>
-          <Button
-            variant="danger"
-            onPress={async () => {
-              if (deleting) {
-                await getPlatform().projects.remove(deleting.id);
-                dropLeftover(deleting.id);
-              }
-              setDeleting(null);
-              await refresh();
-            }}
-          >
-            Delete
-          </Button>
-        </div>
-      </Dialog>
+      {deleting ? (
+        <DeleteProject
+          row={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => void Promise.all([refresh(), refreshRemote()])}
+        />
+      ) : null}
     </main>
   );
 }

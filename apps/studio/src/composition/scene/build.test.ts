@@ -201,6 +201,23 @@ describe("materials", () => {
     expect(at().name).toBe("Front");
   });
 
+  it("renames what only said the old look, and leaves a name somebody typed", () => {
+    const s = setup();
+    const made = newMaterial(s.layer(), s.scene(), "porcelain", s.ids);
+    s.run(made.ops);
+    const at = () => s.scene().materials[made.id]!;
+    s.run(applyLook(s.layer(), at(), "ice"));
+    expect(at().name).toBe("Ice");
+    const typed = { ...at(), name: "Terracotta" };
+    expect(JSON.stringify(applyLook(s.layer(), typed, "gold"))).not.toContain('"name"');
+  });
+
+  it("offers forty looks with names of their own", () => {
+    const looks = Object.values(MATERIAL_LOOKS);
+    expect(looks.length).toBeGreaterThanOrEqual(40);
+    expect(new Set(looks.map((l) => l.label)).size).toBe(looks.length);
+  });
+
   it("assigns, keeps unused ones, and deletes only those", () => {
     const s = setup();
     const old = front(s);

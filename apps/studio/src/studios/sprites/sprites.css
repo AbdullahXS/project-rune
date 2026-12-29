@@ -48,6 +48,9 @@
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
+.st-row.sp-view {
+  gap: 8px 14px;
+}
 .sp-room {
   flex: 1;
   min-width: 0;
@@ -56,16 +59,25 @@
   place-items: center;
   overflow: hidden;
 }
-/* Squares show what is transparent. */
+/* Squares show what is transparent. In the dark they are grey, or dark pixels would vanish. */
+.sp-room,
+.sp-sheet {
+  --square: #4b5250;
+  --other: #3d4341;
+}
+:root[data-theme="light"] :is(.sp-room, .sp-sheet) {
+  --square: var(--bg-raised);
+  --other: var(--bg-hover);
+}
 .sp-frame,
 .sp-sheet > img {
-  background:
-    repeating-conic-gradient(var(--bg-raised) 0 25%, var(--bg-hover) 0 50%) 0 0 / 16px 16px;
+  background: repeating-conic-gradient(var(--square) 0 25%, var(--other) 0 50%) 0 0 / 16px 16px;
 }
 .sp-frame {
   position: relative;
 }
-.sp-frame > canvas {
+.sp-frame > canvas,
+.sp-pad > canvas {
   display: block;
   width: 100%;
   height: 100%;
@@ -106,4 +118,46 @@
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.5;
+}
+.sp-new {
+  flex: none;
+  padding: 0;
+}
+.sp-draw > canvas,
+.sp-pad {
+  position: absolute;
+  inset: 0;
+}
+.sp-pad {
+  cursor: crosshair;
+  touch-action: none;
+  outline-offset: 3px;
+}
+.sp-cell {
+  position: absolute;
+  pointer-events: none;
+  /* Seen on light and dark pixels alike. */
+  box-shadow:
+    0 0 0 1px #fff,
+    0 0 0 2px #000;
+}
+.sp-palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(24px, 1fr));
+  gap: 6px;
+}
+.sp-palette > label {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  cursor: pointer;
+}
+.sp-palette > label:has(:checked) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sp-palette > label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }

@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { type ModelId, modelById } from "@rune/local-ai";
+import { MODELS as MODEL_LIST, type ModelId, modelById } from "@rune/local-ai";
 import { expect, test } from "./fixtures.ts";
 import { canvas, createProject, undo, waitSaved } from "./helpers.ts";
 
@@ -87,6 +87,11 @@ test("without a model: says what is missing, and refuses a file that is not it",
   await panel.getByRole("button", { name: "Remove background" }).click();
   const dialog = page.getByRole("dialog", { name: "This needs a model" });
   await expect(dialog).toContainText("MB");
+  // Before the files are in Rune's release, from their makers; then from there. Never a dead link.
+  await expect(dialog.getByRole("link", { name: /modnet\.onnx/ })).toHaveAttribute(
+    "href",
+    /^https:\/\/huggingface\.co\/Xenova\/modnet\/resolve\//,
+  );
   // The right size is not enough, and neither is the right name.
   await dialog.getByLabel("Model files").setInputFiles({
     name: "modnet.onnx",
@@ -99,6 +104,27 @@ test("without a model: says what is missing, and refuses a file that is not it",
   await expect(dialog).toBeHidden();
   // The way without a model is next to it.
   await expect(page.getByRole("region", { name: "Edit picture" })).toBeVisible();
+});
+
+test("once the files are published, each is a link to Rune's release", async ({ page }) => {
+  await page.route("**/models.json", (route) => route.fulfill({ json: { published: true } }));
+  const { panel } = await placed(page);
+  await panel.getByRole("button", { name: "Models…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Models on this PC" });
+  for (const model of MODEL_LIST) {
+    for (const { name } of model.files) {
+      await expect(dialog.getByRole("link", { name: new RegExp(`^${name} `) })).toHaveAttribute(
+        "href",
+        `https://github.com/AbdullahXS/project-rune/releases/download/models-1/${name}`,
+      );
+    }
+  }
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((v) => {
+      document.documentElement.dataset.theme = v;
+    }, theme);
+    await page.screenshot({ path: `${SHOTS}/links-${theme}.png` });
+  }
 });
 
 test("without a model: a cut-out by hand survives undo, copy, saving and a reload", async ({

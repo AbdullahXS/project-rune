@@ -137,6 +137,8 @@ describe("workspaces", () => {
     for (const id of ["video", "motion", "three-d"] as const) {
       for (const entry of entriesFor(id)) {
         for (const sizeId of ["hd", "reel"]) {
+          // The sample films are shot in one format.
+          if (entry.sizes && !entry.sizes.includes(sizeId)) continue;
           const state = { ...choose(startIn(id), { templateId: entry.id }), sizeId };
           const size = sizeOf(state) ?? undefined;
           const doc = await buildProject({

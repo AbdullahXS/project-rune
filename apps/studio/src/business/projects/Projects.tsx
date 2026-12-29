@@ -10,10 +10,11 @@ import { getSyncEngine } from "../../sync/instance.ts";
 import { mergeProjects, type ProjectRow } from "../../sync/status.ts";
 import { Button, Menu, MenuItem, Segmented } from "../../ui/primitives.tsx";
 import { FirstWorkspace } from "../clients/Workspaces.tsx";
+import { keptFor } from "../deleted/kept.ts";
 import type { SectionProps } from "../nav.ts";
 import { atLeast, editableWorkspaces } from "../permissions.ts";
-import { unwrap, useAction, useOrgProjects, useWorkspaces } from "../query.ts";
-import { go } from "../route.ts";
+import { unwrap, useAction, useCapabilities, useOrgProjects, useWorkspaces } from "../query.ts";
+import { go, href } from "../route.ts";
 import { ConfirmDialog, Empty, Load, More, Notice, Page, Select, Tools } from "../ui.tsx";
 import { type Movable, MoveDialog, NewOrgProject, useWorkspaceOptions } from "./dialogs.tsx";
 import { ProjectLinks } from "./Links.tsx";
@@ -48,6 +49,7 @@ function usePersonalRows() {
 function Personal({ org, canMove }: { org: Org; canMove: boolean }) {
   const { rows, remote, local } = usePersonalRows();
   const changed = useAction(["personal"]);
+  const capabilities = useCapabilities();
   const [moving, setMoving] = useState<ProjectRow | null>(null);
   const [deleting, setDeleting] = useState<ProjectRow | null>(null);
   const [conflict, setConflict] = useState<ProjectRow | null>(null);
@@ -147,7 +149,8 @@ function Personal({ org, canMove }: { org: Org; canMove: boolean }) {
             <p>
               {deleting.local
                 ? "The copy in this browser stays. Your other devices can no longer get it from the cloud."
-                : "There is no copy in this browser, so the project is gone once you delete it."}
+                : "There is no copy in this browser."}{" "}
+              {keptFor(capabilities.data?.deleted_keep_days)}
             </p>
           }
           confirmLabel="Delete cloud copy"
@@ -161,6 +164,9 @@ function Personal({ org, canMove }: { org: Org; canMove: boolean }) {
           onClose={() => setDeleting(null)}
         />
       ) : null}
+      <p className="hint">
+        <a href={href("account", "deleted")}>Recently deleted</a>
+      </p>
       <ConflictDialog
         projectId={conflict?.local?.id ?? ""}
         projectName={conflict?.name ?? ""}

@@ -6,6 +6,8 @@ It states what was recorded. A missing licence stays missing: it is never read a
 
 from typing import Any
 
+from app.services.delivery_scope import Scope
+
 MAX_MATERIALS = 5_000
 # Website and source exports carry every font of the design system, used or not.
 ALL_FONTS = ("website", "react")
@@ -116,17 +118,23 @@ def _entry(kind: str, name: str, asset: dict[str, Any] | None, source: str | Non
         "date": _line(credit.get("retrieved"), 10),
         "sha256": (asset.get("storage") or {}).get("sha256"),
         "origin": _line(asset.get("origin"), 20),
+        "until": _line(credit.get("until"), 10),
     }
 
 
 def materials_of(
-    document: dict[str, Any], page_id: str | None = None, export: str | None = None
+    document: dict[str, Any], of: Scope | str | None = None, export: str | None = None
 ) -> list[dict[str, Any]]:
-    """Of one page, or of the whole project when the file was not made from a single page."""
+    """Of the pages or the film the file was made from, or of the whole project."""
     walk = _Walk(document)
     pages = walk.table("pages")
-    one = page_id if page_id in pages else None
-    for each in [one] if one else document.get("pageOrder", []):
+    scope = Scope.read(of)
+    if scope.gone(document):
+        scope = Scope()
+    everything = scope == Scope()
+    if scope.film is not None:
+        walk.reference(scope.film)
+    for each in document.get("pageOrder", []) if everything else scope.pages:
         page = pages.get(each) or {}
         parent = page.get("parent") or {}
         master = pages.get(parent.get("pageId")) or {}
@@ -134,7 +142,7 @@ def materials_of(
             if root:
                 walk.node(root)
         walk.queue.extend([page.get("seo"), page.get("overlay"), parent.get("overrides")])
-    if not one:
+    if everything:
         walk.queue.extend([(document.get("meta") or {}).get("seo"), walk.table("compositions")])
         walk.queue.append(walk.table("scenes"))
     if export in ALL_FONTS:
@@ -167,6 +175,8 @@ def material_line(entry: dict[str, Any]) -> str:
     if entry["author"]:
         parts.append(f"by {entry['author']}")
     parts.append(f"licence: {entry['licence'] or 'unknown'}")
+    if entry.get("until"):
+        parts.append(f"until {entry['until']}")
     parts.append(f"source: {entry['source'] or 'unknown'}")
     if entry["date"]:
         parts.append(f"retrieved {entry['date']}")

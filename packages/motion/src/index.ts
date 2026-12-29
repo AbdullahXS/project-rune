@@ -12,6 +12,7 @@ export * from "./matrix.ts";
 export * from "./noise.ts";
 export * from "./particles.ts";
 export * from "./path.ts";
+export * from "./playback.ts";
 export * from "./repeat.ts";
 export * from "./scene.ts";
 export * from "./selector.ts";

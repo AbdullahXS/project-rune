@@ -2,7 +2,7 @@
 .sc-tree {
   display: flex;
   flex-direction: column;
-  max-height: min(260px, 24vh);
+  max-height: min(260px, 24dvh);
   overflow: auto;
   min-height: var(--control);
 }
@@ -126,4 +126,25 @@
 }
 .sc-materials button[aria-pressed="true"] {
   background: var(--fill);
+}
+.sc-looks {
+  columns: 2;
+  column-gap: 8px;
+  max-height: min(80dvh, 640px);
+  overflow: auto;
+}
+.sc-looks > section {
+  break-inside: avoid;
+  padding-bottom: 6px;
+}
+.sc-looks header {
+  padding: 6px 8px 3px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .sc-looks {
+    columns: 1;
+  }
 }

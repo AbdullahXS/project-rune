@@ -22,6 +22,7 @@ import {
 } from "./commands.ts";
 import { deleteFrames, duplicateFrames, moveFrames } from "./frames/frame-commands.ts";
 import { placeArmedTool, startDrawing } from "./insert.ts";
+import { comboOf, ownMeaning } from "./own-keys.ts";
 import { viewArtboard, viewRootId } from "./selection.ts";
 import { copyStyle, pasteStyle } from "./style-clipboard.ts";
 
@@ -110,15 +111,21 @@ function ownsKeys(target: EventTarget | null, widgets = ARROW_KEYS): boolean {
   return Boolean((target as HTMLElement | null)?.closest?.(widgets));
 }
 
-type KeyLike = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">;
+type KeyLike = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey"> & {
+  code?: string;
+};
 
-/** Pure key to action mapping. Callers decide whether the focus target allows shortcuts. */
+/** Key to action mapping, with a person's own keys first. Callers decide whether the focus target allows shortcuts. */
 export function resolveShortcut(e: KeyLike): ShortcutAction | null {
+  const own = ownMeaning(e);
+  if (own !== undefined) return own;
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   if (mod && e.altKey) {
-    if (key === "c") return "copyStyle";
-    if (key === "v") return "pasteStyle";
+    // By the key itself: with Alt, a Mac types another sign.
+    const combo = comboOf(e);
+    if (combo === "Ctrl+Alt+C") return "copyStyle";
+    if (combo === "Ctrl+Alt+V") return "pasteStyle";
   }
   if (mod && !e.altKey) {
     if (key === "z") return e.shiftKey ? "redo" : "undo";

@@ -41,6 +41,7 @@ const WIDTH_KEYS = [
   "textTransform",
   "fontCaps",
   "fontFeatures",
+  "fontAxes",
 ] as const;
 
 export class Typesetter {

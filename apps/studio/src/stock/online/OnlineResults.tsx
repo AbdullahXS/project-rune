@@ -10,6 +10,7 @@ import { order, reason } from "../fit/measure.ts";
 import { keyOf, usePictures } from "../fit/use-pictures.ts";
 import type { StockKind } from "../kinds.ts";
 import { useTry } from "../try/use-try.ts";
+import { duration, Listen } from "./Listen.tsx";
 import { warningFor } from "./licence.ts";
 import { OnlineError } from "./net.ts";
 import { usePreviews } from "./previews.ts";
@@ -136,11 +137,19 @@ export default function OnlineResults({
 
   const item = (result: Result) => {
     const id = keyOf(result);
-    const by = [result.author, result.licence.name].filter(Boolean).join(" · ");
+    const by = [result.seconds && duration(result.seconds), result.author, result.licence.name]
+      .filter(Boolean)
+      .join(" · ");
     const place = canPlace(result);
     const known = seen.get(id);
     const why = best ? reason(known?.fit) : "";
-    const thumb = <Thumb result={result} previews={previews} />;
+    const thumb =
+      result.kind === "sound" ? (
+        <Listen result={result} />
+      ) : (
+        <Thumb result={result} previews={previews} />
+      );
+    const where = target ? "in frame" : result.seconds ? "in film" : "on page";
     return (
       <li
         key={id}
@@ -175,7 +184,7 @@ export default function OnlineResults({
           {place ? (
             <Button
               variant="ghost"
-              aria-label={`Place ${result.name} ${target ? "in frame" : "on page"}`}
+              aria-label={`Place ${result.name} ${where}`}
               isDisabled={working !== null}
               onPress={() => choose({ result, how: "place" })}
             >

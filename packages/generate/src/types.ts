@@ -17,7 +17,8 @@ export type Setting =
   | { key: string; label: string; type: "toggle"; value: boolean }
   | { key: string; label: string; type: "text"; max: number; value: string };
 
-export type Category = "Patterns" | "Shapes" | "Decoration" | "Scenes" | "Logo marks" | "Textures";
+export type Category =
+  "Patterns" | "Shapes" | "Decoration" | "Scenes" | "Logo marks" | "Codes" | "Textures";
 
 interface Base {
   id: string;

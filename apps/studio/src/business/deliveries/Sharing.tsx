@@ -5,7 +5,7 @@ import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
 import { IssuedLinks } from "../parts.tsx";
-import { keys, production, unwrap, useAction } from "../query.ts";
+import { keys, production, queryClient, unwrap, useAction } from "../query.ts";
 import { Check, FormDialog, formatDate, Load, Notice, Select } from "../ui.tsx";
 
 type Permission = "view" | "comment" | "approve" | "download";
@@ -39,7 +39,7 @@ function NewLink({
       title="New client link"
       submitLabel="Create link"
       onClose={onClose}
-      canSubmit={!passcode || passcode.length >= 4}
+      canSubmit={!passcode || passcode.length >= 6}
       onSubmit={async () => {
         const body = {
           permissions: ["view" as const, ...allowed],
@@ -53,6 +53,8 @@ function NewLink({
             ? await production.reviews.link(org.id, target.id, body)
             : await production.deliveries.link(org.id, target.id, body);
         if (!r.ok) return errorMessage(r.error);
+        // A review from before clients had a view of their own gets one now.
+        void queryClient.invalidateQueries({ queryKey: keys.of(org.id, "reviews", "waiting") });
         onMade({
           who: r.data.recipient_email || r.data.recipient_name || "Anyone with the link",
           token: r.data.token,
@@ -82,7 +84,7 @@ function NewLink({
         ))}
       </fieldset>
       <TextField
-        label="Passcode (optional, 4 or more)"
+        label="Passcode (optional, 6 or more)"
         value={passcode}
         onChange={setPasscode}
         maxLength={128}

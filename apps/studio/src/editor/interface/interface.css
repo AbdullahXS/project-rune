@@ -99,6 +99,10 @@
   flex: 1;
   min-width: 0;
 }
+.nf-slot {
+  flex: 1 1 100%;
+  min-width: 0;
+}
 .nf-note {
   margin: 0;
   color: var(--text-muted);
@@ -115,6 +119,20 @@
 }
 .nf-act > .nf-control {
   grid-column: 1;
+}
+/* An address needs the whole width; so does a transition, two of its settings side by side. */
+.nf-act > .nf-control > .ct-named,
+.nf-move {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.nf-move {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.nf-move > .nf-select:only-child {
+  grid-column: 1 / -1;
 }
 .nf-act > .ct-icon {
   grid-column: 2;

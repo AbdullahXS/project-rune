@@ -25,8 +25,10 @@ import {
   Tooltip,
   TooltipTrigger,
 } from "react-aria-components";
+import { writtenKeys } from "../../ui/keys.ts";
 import { Menu, MenuItem } from "../../ui/primitives.tsx";
 import { DraftInput, type DraftInputProps, scrubFrom } from "../inspector/DraftInput.tsx";
+import { keysNow, useOwnKeys } from "../own-keys.ts";
 import { openSections, shownSections, usePanelView, useShownSection } from "../panels/view.ts";
 import { markOf } from "./marks.ts";
 import { useSpoken } from "./spoken.ts";
@@ -34,12 +36,14 @@ import "./controls.css";
 
 /** An icon with its tooltip; the label is the accessible name. */
 function Tipped({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  useOwnKeys();
+  const keys = hint && writtenKeys(keysNow(hint));
   return (
     <TooltipTrigger delay={400} closeDelay={0}>
       {children}
       <Tooltip className="tooltip" offset={6}>
         {label}
-        {hint ? <span className="tooltip-key">{hint}</span> : null}
+        {keys ? <span className="tooltip-key">{keys}</span> : null}
       </Tooltip>
     </TooltipTrigger>
   );

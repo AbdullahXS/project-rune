@@ -14,22 +14,36 @@ import { createEditorStore } from "../store/editor-store.ts";
 import * as actions from "./actions.ts";
 import { renderAssets } from "./assets.ts";
 import { SessionContext } from "./context.tsx";
-import { ExportDialog } from "./ExportDialog.tsx";
 import { setOp } from "./edits.ts";
+import { ExportDialog } from "./export/ExportDialog.tsx";
+import { useExports } from "./export/queue.ts";
 import { type Measured, pageLayers } from "./page-layers.ts";
+import { StageBar } from "./StageBar.tsx";
 import { createSession } from "./session.ts";
 import { sample } from "./testing.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const room = vi.hoisted(() => ({ left: null as number | null }));
 const engine = vi.hoisted(() => ({
   videoFormats: vi.fn(async () => ["mp4-h264"]),
-  exportVideo: vi.fn(() => new Promise<Blob>(() => {})),
+  soundIn: vi.fn(async () => "aac"),
+  bitrate: vi.fn(() => 8_000_000),
+  writeVideo: vi.fn(() => new Promise<string>(() => {})),
+}));
+vi.mock("./export/file.ts", () => ({
+  asFull: (error: unknown) => error,
+  canStream: async () => true,
+  roomLeft: async () => room.left,
+  chooseFile: async () => ({ write() {}, restart() {}, async finish() {}, async discard() {} }),
 }));
 vi.mock("./engine.ts", () => ({ loadEngine: async () => engine }));
 vi.mock("../platform/index.ts", () => ({
   getPlatform: () => ({
-    blobs: { get: async () => ({ bytes: new Uint8Array([1, 2, 3]) }) },
+    blobs: {
+      get: async () => ({ bytes: new Uint8Array([1, 2, 3]) }),
+      holdForEditor: () => () => {},
+    },
   }),
 }));
 vi.mock("../editor/export/font-cache.ts", () => ({
@@ -188,9 +202,11 @@ describe("undo during a drag", () => {
 });
 
 describe("export", () => {
-  it("stays busy when another kind is clicked while it runs", async () => {
+  it("closes and goes on in the background with the design as it was", async () => {
     vi.stubGlobal("CSS", { escape: (v: string) => v });
     const s = open();
+    const onClose = vi.fn();
+    const { doc } = s.editor.getState();
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
@@ -198,7 +214,7 @@ describe("export", () => {
       root.render(
         <EditorStoreContext.Provider value={s.editor}>
           <SessionContext.Provider value={s.session}>
-            <ExportDialog onClose={() => {}} />
+            <ExportDialog onClose={onClose} />
           </SessionContext.Provider>
         </EditorStoreContext.Provider>,
       ),
@@ -208,14 +224,25 @@ describe("export", () => {
         (b) => b.textContent === name,
       );
     await act(async () => button("Export")?.click());
-    expect(document.querySelector("progress")).not.toBeNull();
-    // The choice of what to export is locked, so no second export can start.
-    expect(document.querySelector<HTMLSelectElement>('[aria-label="Export as"]')?.disabled).toBe(
-      true,
+    expect(onClose).toHaveBeenCalledTimes(1);
+    s.session.run(
+      [
+        {
+          type: "composition.update",
+          params: { compositionId: s.compId, set: { name: "Another name" } },
+        },
+      ] as never,
+      "Rename",
     );
-    expect(engine.exportVideo).toHaveBeenCalledTimes(1);
+    expect(engine.writeVideo).toHaveBeenCalledTimes(1);
+    expect((engine.writeVideo.mock.calls as unknown[][])[0]?.[0]).toMatchObject({
+      doc,
+      compositionId: s.compId,
+    });
+    // Leaving the composition does not stop it.
     act(() => root.unmount());
     host.remove();
+    expect(useExports.getState().jobs).toMatchObject([{ state: "working" }]);
   });
 });
 
@@ -250,6 +277,45 @@ describe("page as layers", () => {
     expect(dropped).toEqual([]);
   });
 
+  it("turns and mirrors a picture as the page does, and shows no more of it than its frame", () => {
+    const ids = sequentialIds();
+    const asset = {
+      id: "a_photo000",
+      kind: "image",
+      name: "Photo",
+      origin: "upload",
+      storage: { key: "p", sha256: "p", mime: "image/png", bytes: 1, width: 400, height: 200 },
+    } as const;
+    const doc = { ...createDocument({ name: "T", ids }), assets: { [asset.id]: asset } } as never;
+    const comp = createComposition({ width: 200, height: 200, ids: sequentialIds("c") });
+    // Turned upright, 60 by 120, in a frame of 50 by 50 that shows its upper end.
+    const { layers, dropped } = pageLayers(doc, comp, { width: 100, height: 100 }, [
+      element({
+        box: { x: 15, y: 20, width: 60, height: 120 },
+        asset: {
+          id: asset.id,
+          kind: "image",
+          fit: "fill",
+          placed: { turn: 90, mirrored: true, frame: { x: 20, y: 20, width: 50, height: 50 } },
+        },
+      }),
+    ]);
+    const [layer] = layers;
+    expect(layer?.transform.position.v).toEqual([90, 160]);
+    expect(layer?.transform.rotation.v).toBe(90);
+    expect(layer?.transform.scale.v).toEqual([-0.6, 0.6]);
+    // The corners of the mask, brought back onto the page, are the corners of the frame.
+    const points = layer?.masks[0]?.path.v.points.map(({ p }) => {
+      const [x, y] = [p[0] * -0.3, p[1] * 0.3];
+      return [45 - y, 80 + x].map((n) => Math.round(n * 10) / 10);
+    });
+    const xs = points?.map(([x]) => x as number) ?? [];
+    const ys = points?.map(([, y]) => y as number) ?? [];
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([20, 70]);
+    expect([Math.min(...ys), Math.max(...ys)]).toEqual([20, 70]);
+    expect(dropped).toEqual([]);
+  });
+
   it("names what layers cannot carry", () => {
     const side = (width: number) => ({ width, color: "rgb(0, 0, 0)", style: "solid" });
     const stops = Array.from({ length: 9 }, (_, i) => `rgb(0, 0, 0) ${i * 10}%`).join(", ");
@@ -265,5 +331,61 @@ describe("page as layers", () => {
       "corners that differ",
       "gradient stops beyond eight",
     ]);
+  });
+
+  it("says so when the browser has little room for the film, and lets it begin all the same", async () => {
+    const s = open();
+    const seconds = s.session.comp().duration;
+    for (const [left, said] of [
+      [1_000_000 * seconds - 1, true],
+      [1_000_000 * seconds + 200_000 * seconds, false],
+      [null, false],
+    ] as const) {
+      room.left = left;
+      const host = document.createElement("div");
+      document.body.append(host);
+      const root = createRoot(host);
+      await act(async () =>
+        root.render(
+          <EditorStoreContext.Provider value={s.editor}>
+            <SessionContext.Provider value={s.session}>
+              <ExportDialog onClose={() => {}} />
+            </SessionContext.Provider>
+          </EditorStoreContext.Provider>,
+        ),
+      );
+      expect(document.body.textContent?.includes("may not have enough room")).toBe(said);
+      const button = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent === "Export",
+      );
+      expect(button?.disabled).toBe(false);
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+});
+
+describe("the bar of the stage", () => {
+  it("calls its buttons by the words on them", () => {
+    const s = open();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        <EditorStoreContext.Provider value={s.editor}>
+          <SessionContext.Provider value={s.session}>
+            <StageBar scale={0.314} zoomTo={() => {}} />
+          </SessionContext.Provider>
+        </EditorStoreContext.Provider>,
+      ),
+    );
+    const worded = [...host.querySelectorAll("button")].filter((b) => b.textContent);
+    expect(worded.map((b) => b.textContent)).toEqual(["31%", "Auto"]);
+    for (const b of worded) {
+      expect(b.getAttribute("aria-label")).toMatch(new RegExp(`^${b.textContent}, `));
+    }
+    act(() => root.unmount());
+    host.remove();
   });
 });

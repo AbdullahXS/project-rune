@@ -1,3 +1,4 @@
+import { visitWords } from "./languages.ts";
 import type { VisualDNA } from "./schema/dna.ts";
 import type { RuneDocument } from "./schema/document.ts";
 import { TOKEN_GROUPS, type TokenGroup, type TokenRef } from "./schema/primitives.ts";
@@ -67,6 +68,9 @@ export function forEachTokenRef(
       visitTokenRefs([node.props.table, node.props.contents], (ref) => fn(ref, where));
     }
   }
+  visitWords(doc, ({ runs }, { nodeId }) => {
+    if (runs) visitTokenRefs(runs, (ref) => fn(ref, { kind: "node", nodeId }));
+  });
   for (const page of Object.values(doc.pages)) {
     if (page.overlay)
       visitTokenRefs(page.overlay, (r) => fn(r, { kind: "overlay", pageId: page.id }));
@@ -88,7 +92,9 @@ export function forEachTokenRef(
         compositionId: comp.id,
         layerId: layer.id,
       };
-      visitTokenRefs([layer.props, layer.effects], (ref) => fn(ref, where));
+      visitTokenRefs([layer.props, layer.effects, layer.transitionIn, layer.transitionOut], (ref) =>
+        fn(ref, where),
+      );
     }
   }
   for (const scene of Object.values(doc.scenes ?? {})) {

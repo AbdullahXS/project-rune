@@ -50,6 +50,7 @@ import { useEditorStore } from "../store-context.tsx";
 import { alignSide, applyAlign } from "./align.ts";
 import { type Fit, fitOf, listOf, setFit, setList } from "./blocks.ts";
 import { DirectionChoice } from "./Direction.tsx";
+import { FontAxes } from "./FontAxes.tsx";
 import { FontButton } from "./FontBrowser.tsx";
 import { weightName, weightOps, weightsOf } from "./fonts.ts";
 import { startMatch, stopMatch, useMatching } from "./match.ts";
@@ -419,6 +420,7 @@ const RARE = [
   "decorationOffset",
   "decorationColor",
   "fontFeatures",
+  "fontAxes",
   "textStroke",
   "textGradient",
   "textWrap",
@@ -520,6 +522,7 @@ function Rare({ ctx }: { ctx: TypeCtx }) {
           <ColorRow label="Line colour" prop="decorationColor" />
         </>
       ) : null}
+      {ctx.ranged ? null : <FontAxes ctx={ctx} />}
       <FeatureChips ctx={ctx} />
       <Outline ctx={ctx} />
       <GradientLetters ctx={ctx} />

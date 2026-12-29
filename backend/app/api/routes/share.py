@@ -8,16 +8,19 @@ from fastapi import APIRouter, Depends, Header, Response
 from app.api.deps import SessionDep, StorageDep, share_rate_limit
 from app.api.files import file_response, stream_attachment
 from app.schemas.review import (
+    EarlierOut,
     Identity,
     ReceiptOut,
     SharedCommentIn,
     SharedCommentOut,
     SharedDecisionIn,
     SharedDecisionOut,
-    SharedDocument,
     SharedOut,
+    SharedPages,
+    TicketIn,
+    TicketOut,
 )
-from app.services import share_service
+from app.services import play_service, review_changes, share_service
 
 router = APIRouter(
     prefix="/share/{token}", tags=["share"], dependencies=[Depends(share_rate_limit)]
@@ -33,21 +36,61 @@ async def describe(
     return SharedOut.model_validate(await share_service.describe(session, token, passcode, latest))
 
 
-@router.get("/document")
-async def document(token: str, session: SessionDep, passcode: Passcode = None) -> SharedDocument:
-    return SharedDocument(document=await share_service.document(session, token, passcode))
+@router.get("/pages")
+async def pages(token: str, session: SessionDep, passcode: Passcode = None) -> SharedPages:
+    """The pages under review as they are to be seen. The project itself is never sent."""
+    found = await share_service.pages(session, token, passcode)
+    return SharedPages.model_validate({"pages": found})
 
 
-@router.get("/assets/{sha256}", response_class=Response)
-async def asset(
+@router.get("/files/{name}", response_class=Response)
+async def page_file(
     token: str,
-    sha256: str,
+    name: str,
     session: SessionDep,
     storage: StorageDep,
     passcode: Passcode = None,
 ) -> Response:
-    data, mime = await share_service.asset(session, storage, token, passcode, sha256)
-    return file_response(data, mime, sha256[:16])
+    """A picture or font of those pages, by the name they use."""
+    data, mime = await share_service.page_file(session, storage, token, passcode, name)
+    return file_response(data, mime, name)
+
+
+@router.get("/earlier")
+async def earlier(token: str, session: SessionDep, passcode: Passcode = None) -> EarlierOut:
+    """The recipient's own comments of earlier rounds, and what changed since."""
+    return EarlierOut.model_validate(await review_changes.for_client(session, token, passcode))
+
+
+@router.get("/rounds/{review_id}/pages")
+async def earlier_pages(
+    token: str, review_id: uuid.UUID, session: SessionDep, passcode: Passcode = None
+) -> SharedPages:
+    """The pages of an earlier round the recipient was asked in."""
+    found = await share_service.pages(session, token, passcode, review_id)
+    return SharedPages.model_validate({"pages": found})
+
+
+@router.get("/rounds/{review_id}/files/{name}", response_class=Response)
+async def earlier_page_file(
+    token: str,
+    review_id: uuid.UUID,
+    name: str,
+    session: SessionDep,
+    storage: StorageDep,
+    passcode: Passcode = None,
+) -> Response:
+    data, mime = await share_service.page_file(session, storage, token, passcode, name, review_id)
+    return file_response(data, mime, name)
+
+
+@router.post("/films/{film_id}/ticket")
+async def film_ticket(
+    token: str, film_id: uuid.UUID, body: TicketIn, session: SessionDep, passcode: Passcode = None
+) -> TicketOut:
+    """For playing the film of this round, or of an earlier one the recipient was asked in."""
+    ticket, seconds = await play_service.for_client(session, token, passcode, film_id, body.ticket)
+    return TicketOut(ticket=ticket, seconds=seconds)
 
 
 @router.get("/comments")
@@ -86,10 +129,21 @@ async def download_item(
     passcode: Passcode = None,
     latest: bool = False,
 ) -> Response:
-    data, mime, filename = await share_service.download_item(
-        session, storage, token, passcode, item_id, latest
-    )
-    return file_response(data, mime, filename, attachment=True)
+    blob, filename = await share_service.download_item(session, token, passcode, item_id, latest)
+    return stream_attachment(storage.stream(blob.storage_key), blob.mime, filename, blob.bytes)
+
+
+@router.get("/items/{item_id}/preview", response_class=Response)
+async def item_preview(
+    token: str,
+    item_id: uuid.UUID,
+    session: SessionDep,
+    storage: StorageDep,
+    passcode: Passcode = None,
+    latest: bool = False,
+) -> Response:
+    data = await share_service.item_preview(session, storage, token, passcode, item_id, latest)
+    return file_response(data, "image/webp", "preview.webp")
 
 
 @router.get("/archive", response_class=Response)

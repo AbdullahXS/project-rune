@@ -1,8 +1,16 @@
 /** Searchable library of shapes and icons, shown in the colour and line they will arrive in. */
 import type { VectorAsset } from "@rune/document";
-import { ICONS, type IconInfo, iconAsset, SHAPES, type ShapeDefinition } from "@rune/graphics";
+import {
+  ICONS,
+  type IconInfo,
+  iconAsset,
+  SHAPES,
+  type ShapeDefinition,
+  type SolidIcon,
+  solidIconAsset,
+} from "@rune/graphics";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Dialog } from "../../ui/primitives.tsx";
+import { Dialog, Segmented } from "../../ui/primitives.tsx";
 import { ColourPanel } from "../colour/ColourPanel.tsx";
 import { PopoverButton } from "../controls/index.tsx";
 import { StyleContext, type StyleCtx } from "../inspector/style-context.tsx";
@@ -16,21 +24,37 @@ import {
   type Category,
   findIcons,
   findShapes,
+  findSolid,
   iconGroup,
   recentPicks,
   rememberPick,
   SHAPE_GROUPS,
+  solidGroup,
 } from "./library-index.ts";
 import type { Paint } from "./model.ts";
 import { ArtPreview } from "./Preview.tsx";
 import "./vector.css";
 
-type Entry = { shape: ShapeDefinition } | { icon: IconInfo };
-const idOf = (e: Entry) => ("shape" in e ? `shape:${e.shape.id}` : `icon:${e.icon.name}`);
+type Look = "outline" | "solid" | "two-tone";
+const LOOKS: { id: Look; label: string }[] = [
+  { id: "outline", label: "Outline" },
+  { id: "solid", label: "Solid" },
+  { id: "two-tone", label: "Two-tone" },
+];
+type Entry = { shape: ShapeDefinition } | { icon: IconInfo } | { solid: SolidIcon; look: Look };
+const idOf = (e: Entry) =>
+  "shape" in e
+    ? `shape:${e.shape.id}`
+    : "icon" in e
+      ? `icon:${e.icon.name}`
+      : `${e.look}:${e.solid[0]}`;
+const nameOf = (e: Entry) => ("shape" in e ? e.shape.name : "icon" in e ? e.icon.name : e.solid[0]);
 
 /** Shapes stretch with their box and stay adjustable; icons keep their proportions. */
 function build(entry: Entry, paint: Paint, width: number): VectorAsset {
   if ("icon" in entry) return iconAsset(entry.icon.name, { stroke: paint, strokeWidth: width });
+  if ("solid" in entry)
+    return solidIconAsset(entry.solid, { fill: paint, twoTone: entry.look === "two-tone" });
   const { shape } = entry;
   const filled = shape.create(undefined, { fill: paint, name: shape.name });
   // Only what is a line by nature takes the colour as its line.
@@ -53,7 +77,7 @@ const Tile = memo(function Tile({
   onGrab: (e: React.PointerEvent<HTMLElement>, entry: Entry) => void;
 }) {
   const asset = useMemo(() => build(entry, paint, width), [entry, paint, width]);
-  const name = "shape" in entry ? entry.shape.name : entry.icon.name;
+  const name = nameOf(entry);
   return (
     <button
       type="button"
@@ -100,6 +124,21 @@ export default function LibraryDialog({
     }`,
   }));
   const [width, setWidth] = useState(2);
+  const [look, setLook] = useState<Look>("outline");
+  const [solids, setSolids] = useState<readonly SolidIcon[] | null>(null);
+  useEffect(() => {
+    // Half a megabyte of drawings is only fetched by who wants them.
+    if (solids || (look === "outline" && !recent.some((id) => /^(solid|two-tone):/.test(id))))
+      return;
+    let wanted = true;
+    import("@rune/graphics/icons-solid-data").then(
+      (m) => wanted && setSolids(m.SOLID_ICON_DATA),
+      () => wanted && setError("These icons could not be loaded"),
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [look, solids, recent]);
   const scroller = useRef<HTMLDivElement>(null);
   const drag = useDragOntoPage(setDragging);
 
@@ -108,13 +147,21 @@ export default function LibraryDialog({
     const out: [string, Entry[]][] = [];
     if (q) {
       const shapes = findShapes(q);
-      const icons = findIcons(q);
+      const icons: Entry[] =
+        look === "outline"
+          ? findIcons(q).map((i) => entryOf(`icon:${i.name}`))
+          : findSolid(solids ?? [], q).map((solid) => ({ solid, look }));
       if (shapes.length > 0) out.push(["Shapes", shapes.map((s) => entryOf(`shape:${s.id}`))]);
-      if (icons.length > 0) out.push(["Icons", icons.map((i) => entryOf(`icon:${i.name}`))]);
+      if (icons.length > 0) out.push(["Icons", icons]);
       return out;
     }
     if (category === "All") {
-      const known = recent.flatMap((id) => byId.get(id) ?? []);
+      const known = recent.flatMap((id): Entry[] => {
+        const [kind, name] = id.split(":");
+        if (kind !== "solid" && kind !== "two-tone") return [byId.get(id) ?? []].flat();
+        const solid = solids?.find((s) => s[0] === name);
+        return solid ? [{ solid, look: kind }] : [];
+      });
       if (known.length > 0) out.push(["Recent", known]);
     }
     if (category === "All" || category === "Shapes") {
@@ -123,20 +170,25 @@ export default function LibraryDialog({
       }
     }
     if (category !== "Shapes") {
-      const icons = ICONS.filter((i) => category === "All" || iconGroup(i) === category);
-      out.push([
-        category === "All" ? "Icons" : category,
-        icons.map((i) => entryOf(`icon:${i.name}`)),
-      ]);
+      const all = category === "All";
+      const icons: Entry[] =
+        look === "outline"
+          ? ICONS.filter((i) => all || iconGroup(i) === category).map((i) =>
+              entryOf(`icon:${i.name}`),
+            )
+          : (solids ?? [])
+              .filter((s) => all || solidGroup(s) === category)
+              .map((solid) => ({ solid, look }));
+      out.push([all ? "Icons" : category, icons]);
     }
     return out;
-  }, [q, category, recent]);
+  }, [q, category, recent, look, solids]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new list starts at its top
   useEffect(() => {
     setLimit(PAGE);
     scroller.current?.scrollTo(0, 0);
-  }, [q, category]);
+  }, [q, category, look]);
 
   const latest = useRef({ paint, width, onPick, onClose, drag });
   latest.current = { paint, width, onPick, onClose, drag };
@@ -234,21 +286,24 @@ export default function LibraryDialog({
                   onPick={(v) => setPaint(v as Paint)}
                   onError={setError}
                 />
-                {error ? (
-                  <p className="field-error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
               </PopoverButton>
-              <Amount
-                label="Icon line"
-                value={width}
-                min={0.5}
-                max={4}
-                step={0.25}
-                neutral={2}
-                onChange={setWidth}
-              />
+              <Segmented label="Icons" value={look} options={LOOKS} onChange={setLook} />
+              {look === "outline" ? (
+                <Amount
+                  label="Icon line"
+                  value={width}
+                  min={0.5}
+                  max={4}
+                  step={0.25}
+                  neutral={2}
+                  onChange={setWidth}
+                />
+              ) : null}
+              {error ? (
+                <p className="field-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
             </div>
           </div>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: arrow keys between the tiles */}

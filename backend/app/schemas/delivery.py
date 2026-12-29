@@ -1,6 +1,6 @@
 import uuid
-from datetime import datetime
-from typing import Any, Literal
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -8,7 +8,31 @@ from app.schemas.org import FromRow, Name, Patch
 from app.schemas.review import IssuedLink
 from app.services.naming import check_pattern
 
-ExportFormat = Literal["png", "jpeg", "webp", "svg", "pdf", "website", "react"]
+# The exporters of the Studio: of pages, of the whole project, of a film.
+ExportFormat = Literal[
+    "png",
+    "jpeg",
+    "webp",
+    "avif",
+    "tiff",
+    "bmp",
+    "svg",
+    "pdf",
+    "print",
+    "pptx",
+    "contact",
+    "icons",
+    "email",
+    "sprite",
+    "website",
+    "react",
+    "tokens",
+    "rune",
+    "film",
+    "film-gif",
+    "film-sound",
+    "lottie",
+]
 
 
 def _pattern(value: str | None) -> str | None:
@@ -48,10 +72,26 @@ class ItemMeta(BaseModel):
     page_id: str | None = Field(
         default=None, max_length=64
     )  # of the project, if made from one page
+    # Of the project, if made from several pages. In a form: separated by commas.
+    page_ids: list[Annotated[str, Field(max_length=64)]] = Field(default=[], max_length=1000)
+    composition_id: str | None = Field(default=None, max_length=64)  # if it is a film
     scale: int | None = Field(default=None, ge=1, le=10)
     export: ExportFormat | None = None  # the Studio's exporter, to make the file again
     # Made again from the stored design of this delivered file; project and review come from it.
     from_item_id: uuid.UUID | None = None
+    # The new version of this sent file, made from the design as it is now (`POST .../reissue`).
+    renews_item_id: uuid.UUID | None = None
+    # The revision of the design the file was made from: refused if the design moved on since.
+    revision: int | None = Field(default=None, ge=1)
+
+    @field_validator("page_ids", mode="before")
+    @classmethod
+    def _from_a_form(cls, value: Any) -> Any:
+        return [v for v in value.split(",") if v] if isinstance(value, str) else value
+
+
+class ItemFromUpload(ItemMeta):
+    upload_id: uuid.UUID
 
 
 class NewerVersion(BaseModel):
@@ -71,15 +111,27 @@ class Material(BaseModel):
     date: str | None
     sha256: str | None
     origin: str | None
+    until: str | None = None  # the last day the licence allows
+
+
+class LicenceFinding(BaseModel):
+    """`ending`: within 30 days. As the credits in the design are now."""
+
+    name: str
+    kind: Literal["ended", "ending", "unknown"]
+    until: date | None
 
 
 class SourceOut(BaseModel):
     """The stored design a delivered file was made from, and how."""
 
     document: dict[str, Any]
+    revision: int
     project_id: uuid.UUID
     export: ExportFormat
     page_id: str | None
+    page_ids: list[str]
+    composition_id: str | None
     scale: int
     name: str
     width: int | None
@@ -116,6 +168,68 @@ class ContentChange(BaseModel):
     to_value: str | None  # None: no longer in the design
 
 
+FileState = Literal["current", "changed", "replaced"]
+
+
+class DeliveredFile(BaseModel):
+    """One file of one sent delivery, with who has it."""
+
+    delivery_id: uuid.UUID
+    title: str
+    sent_at: datetime
+    workspace_id: uuid.UUID
+    client: str
+    recipients: list[SentTo]
+    item_id: uuid.UUID
+    name: str
+    path: str
+    format: str
+    width: int | None
+    height: int | None
+    project_id: uuid.UUID | None  # null: uploaded, or the design is gone
+    project_name: str | None
+    intended: bool
+    state: FileState | None  # null: nothing to compare with
+
+
+class FoundContent(BaseModel):
+    kind: str
+    label: str
+
+
+class FoundDelivered(DeliveredFile):
+    found: list[FoundContent]  # what in it was asked for, a few of each kind
+
+
+class FoundDeliveredPage(BaseModel):
+    items: list[FoundDelivered]
+    next_cursor: str | None = None
+
+
+class OutdatedFile(DeliveredFile):
+    changes: list[ContentChange]
+    remakable: bool  # by you, from the design as it is now
+    draft_id: uuid.UUID | None  # a new version that is already being prepared
+
+
+class Outdated(BaseModel):
+    items: list[OutdatedFile]
+    total: int
+    unchecked: int  # designs that could not be compared in time: ask again
+
+
+class ReissueIn(BaseModel):
+    item_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+class SendTogetherIn(BaseModel):
+    delivery_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+    override_reason: str = Field(default="", max_length=1000)
+    link_expires_in_days: int = Field(default=30, ge=1, le=365)
+    old_links: bool = True
+    same_recipients: bool = True
+
+
 class IntendedIn(BaseModel):
     intended: bool
 
@@ -138,7 +252,11 @@ class ItemOut(BaseModel):
     changes: list[ContentChange]
     intended: bool
     materials: list[Material] | None  # null: an uploaded file, nothing was recorded
+    renews_id: uuid.UUID | None  # the file of the earlier version it takes the place of
+    carried: bool  # with the same bytes
     remakable: bool
+    has_preview: bool
+    licences: list[LicenceFinding]
 
 
 class EventOut(FromRow):
@@ -167,7 +285,14 @@ class DeliveryOut(FromRow):
     replaces_id: uuid.UUID | None
 
 
+class MissingFile(BaseModel):
+    item_id: uuid.UUID
+    name: str
+    path: str
+
+
 class DeliveryDetail(DeliveryOut):
+    missing: list[MissingFile]  # to be made again before it can be sent
     items: list[ItemOut]
     events: list[EventOut]
     archive_ready: bool

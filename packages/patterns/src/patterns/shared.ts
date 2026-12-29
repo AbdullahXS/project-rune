@@ -23,6 +23,8 @@ export function picture(
       base: {
         width: "100%",
         maxWidth: "100%",
+        // Scenery reaches over its edge so that it can be cut to any shape.
+        overflow: "hidden",
         aspectRatio: opts.ratio ?? `${drawing.width}/${drawing.height}`,
         ...opts.style,
       },

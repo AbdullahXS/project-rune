@@ -10,5 +10,10 @@ export default defineConfig({
   outputDir: "../../../.tmp/extension-results",
   reporter: [["list"]],
   workers: 1,
-  use: { ...devices["Desktop Chrome"] },
+  use: {
+    ...devices["Desktop Chrome"],
+    launchOptions: {
+      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    },
+  },
 });

@@ -2,13 +2,18 @@
 import {
   colorsOf,
   hexColor,
+  keptBy,
+  mayChangeRules,
   type NodeRules,
+  ROLES,
+  type Role,
   type RuneDocument,
   type RuneNode,
   textOf,
 } from "@rune/document";
 import { Button } from "../../ui/primitives.tsx";
-import { PanelSection } from "../controls/index.tsx";
+import { Named, PanelSection } from "../controls/index.tsx";
+import { SelectField } from "../interface/bits.tsx";
 import { useEditor, useEditorStore } from "../store-context.tsx";
 import { DraftField } from "./DraftField.tsx";
 import "./rules.css";
@@ -29,9 +34,19 @@ export function colourChoices(doc: RuneDocument, node: RuneNode) {
   return out;
 }
 
+const KEEPERS: { value: Role; label: string }[] = [
+  { value: "creator", label: "Members" },
+  { value: "manager", label: "Managers and above" },
+  { value: "admin", label: "Admins and owners" },
+  { value: "owner", label: "Owners" },
+];
+
 export function ObjectRules({ node }: { node: RuneNode }) {
   const store = useEditorStore();
   const doc = useEditor((s) => s.doc);
+  const role = useEditor((s) => s.role);
+  const may = mayChangeRules(doc, role);
+  const least = doc.settings.rulesBy;
   const rules = node.rules ?? {};
   const text = textOf(node) !== null;
 
@@ -80,44 +95,66 @@ export function ObjectRules({ node }: { node: RuneNode }) {
 
   return (
     <PanelSection id="rules" title="Rules" startOpen={Boolean(node.rules)}>
-      {text ? (
-        <>
-          {number("Smallest size", rules.size?.min, size("min"))}
-          {number("Largest size", rules.size?.max, size("max"))}
-          {number("Most lines", rules.lines, (lines) => save({ lines }))}
-        </>
-      ) : null}
-      <fieldset className="rule-colours" aria-label="Allowed colours">
-        {[...choices.keys()].map((hex) => (
-          <button
-            key={hex}
-            type="button"
-            className="rule-colour"
-            style={{ background: hex }}
-            aria-label={`Allow ${hex}`}
-            aria-pressed={allowed.has(hex)}
-            onClick={() => toggle(hex)}
-          />
-        ))}
+      {may || !least ? null : <p className="hint">{keptBy(least)}</p>}
+      <fieldset className="rule-set" disabled={!may && Boolean(node.rules)} aria-label="Rules">
+        {text ? (
+          <>
+            {number("Smallest size", rules.size?.min, size("min"))}
+            {number("Largest size", rules.size?.max, size("max"))}
+            {number("Most lines", rules.lines, (lines) => save({ lines }))}
+          </>
+        ) : null}
+        <fieldset className="rule-colours" aria-label="Allowed colours">
+          {[...choices.keys()].map((hex) => (
+            <button
+              key={hex}
+              type="button"
+              className="rule-colour"
+              style={{ background: hex }}
+              aria-label={`Allow ${hex}`}
+              aria-pressed={allowed.has(hex)}
+              onClick={() => toggle(hex)}
+            />
+          ))}
+        </fieldset>
+        <DraftField
+          key={`${node.id}-note`}
+          label="Why"
+          value={rules.note ?? ""}
+          apply={(note) => save({ note: note || undefined })}
+        />
+        {node.rules ? (
+          <Button
+            onPress={() =>
+              store
+                .getState()
+                .dispatch([{ type: "node.setRules", params: { nodeId: node.id, rules: null } }], {
+                  label: "Remove rules",
+                })
+            }
+          >
+            Remove rules
+          </Button>
+        ) : null}
       </fieldset>
-      <DraftField
-        key={`${node.id}-note`}
-        label="Why"
-        value={rules.note ?? ""}
-        apply={(note) => save({ note: note || undefined })}
-      />
-      {node.rules ? (
-        <Button
-          onPress={() =>
-            store
-              .getState()
-              .dispatch([{ type: "node.setRules", params: { nodeId: node.id, rules: null } }], {
-                label: "Remove rules",
-              })
-          }
-        >
-          Remove rules
-        </Button>
+      {role && may && node.rules ? (
+        <Named label="Who changes rules in this project">
+          <SelectField
+            label="Who changes rules in this project"
+            value={least ?? ""}
+            options={[
+              { value: "", label: "Everyone who can edit" },
+              ...KEEPERS.filter((k) => ROLES.indexOf(k.value) <= ROLES.indexOf(role)),
+            ]}
+            onChange={(next) =>
+              store
+                .getState()
+                .dispatch([{ type: "settings.keepRules", params: { role: next || null } }], {
+                  label: "Who changes rules",
+                })
+            }
+          />
+        </Named>
       ) : null}
     </PanelSection>
   );

@@ -31,6 +31,7 @@ import {
   Stamp,
   Sun,
   SwatchBook,
+  Type,
   WandSparkles,
   ZoomIn,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import {
 export type ToolId =
   | "move"
   | "transform"
+  | "text"
   | "crop"
   | "rectangle"
   | "ellipse"
@@ -74,6 +76,7 @@ export const TOOLS: readonly (readonly ToolInfo[])[] = [
     { id: "move", label: "Move", icon: Move, key: "v", hue: "arrange" },
     { id: "transform", label: "Transform", icon: Scaling, key: "t", hue: "arrange" },
     { id: "crop", label: "Crop", icon: Crop, key: "c", hue: "arrange" },
+    { id: "text", label: "Text", icon: Type, key: "y", hue: "draw" },
   ],
   [
     { id: "rectangle", label: "Rectangle", icon: SquareDashed, key: "m", hue: "parts" },

@@ -27,7 +27,9 @@ Never replace a published file: installed copies of Rune know its hash. Upload t
 
 ```
 pnpm --filter @rune/desktop build:check
-pnpm --filter @rune/desktop check:packs --exe <copy>/rune.exe --id dev.rune.check --pack <file>
+pnpm --filter @rune/desktop check:packs --exe <copy>/rune.exe --id dev.rune.check [--pack <file>]
 ```
+
+Without `--pack` it makes a small one of its own, as on GitHub.
 
 It downloads the pack from a server on this computer, stops half way, closes the app, goes on, uses an item, and removes the pack. Only a copy made by `build:check` asks that server: the address is decided when the app is compiled, and only together with another app name.

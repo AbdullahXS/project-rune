@@ -4,7 +4,7 @@ import { createTextAnimator, type RuneDocument, type Vec3 } from "@rune/document
 import { blurSize, projectPoint, sceneAt } from "@rune/motion";
 import type { Harness } from "../harness/main.ts";
 import type { LayerGuides } from "../src/types.ts";
-import { box, composition, document, effect, keys, layer, mask, shape, v } from "./scene.ts";
+import { box, composition, document, effect, keys, layer, mask, shape, text, v } from "./scene.ts";
 import {
   camera,
   dark,
@@ -16,6 +16,7 @@ import {
   sceneLayer,
   single,
   solid,
+  standing,
   studio,
   title,
   white,
@@ -271,6 +272,33 @@ test("a larger light casts a softer shadow", async () => {
   expect(large).toBeGreaterThan(16);
 });
 
+test("a shadow on the ground fades out, it does not end in a line", async () => {
+  // The ground runs on behind everything that casts a shadow, and the shadow with it.
+  for (const lit of [{ sky: false }, { key: false }, {}]) {
+    const [shaded, open] = [
+      await pixels(standing(lit), { sceneSamples: 96 }),
+      await pixels(standing({ ...lit, shadow: 0 }), { sceneSamples: 96 }),
+    ];
+    let [darkest, jump] = [1, 0];
+    // Lines across the ground, at both sides of the box.
+    for (const y of [255, 265, 275, 285, 295]) {
+      const share = (x: number) => (shaded.at(x, y)[0] as number) / (open.at(x, y)[0] as number);
+      for (const [from, to] of [
+        [12, 260],
+        [380, 628],
+      ] as const) {
+        for (let x = from; x < to; x++) {
+          darkest = Math.min(darkest, share(x));
+          jump = Math.max(jump, Math.abs(share(x + 1) - share(x)));
+        }
+      }
+    }
+    console.log(`shadow ${JSON.stringify(lit)}: down to ${darkest}, steps up to ${jump}`);
+    expect(darkest, "there is a shadow").toBeLessThan(0.95);
+    expect(jump, "the brightness has no jump").toBeLessThan(0.02);
+  }
+});
+
 test("a see-through background stays see-through, under glass too", async () => {
   const solidOne = material("matte");
   const glass = material("glass");
@@ -352,6 +380,37 @@ test("a composition on a surface, the right way up", async () => {
   near(110, 70, [0.784, 0, 0]);
   near(210, 130, [0, 0, 0.784]);
   near(210, 70, [0, 0.784, 0]);
+});
+
+test("a label shows its picture and words as soon as they are loaded", async () => {
+  const label = material("matte", {
+    color: v("#ffffff"),
+    maps: { color: { source: { kind: "comp", compId: "k_label000", offset: 0 } } },
+  });
+  const made = scene({
+    objects: [plane(label, [0, 0, 0], [200, 120])],
+    materials: [label],
+    set: white,
+  });
+  const inner = composition(
+    [
+      layer("image", { assetId: "a_photo000", fit: "contain" }, { position: [200, 150] }),
+      text("Rune", 90, { position: [200, 60] }, { font: { token: "font.display" } }),
+    ],
+    { id: "k_label000", width: 400, height: 300 },
+  );
+  const main = composition([sceneLayer(made, { width: W, height: H })], { width: W, height: H });
+  const doc = withScenes(document(main, inner), made);
+  Object.assign(doc.dna.font, {
+    display: { family: "Geist", source: "google", weights: [700], fallback: "sans-serif" },
+  });
+  const f = await page.evaluate(
+    (a) => window.harness.late(a.doc, a.id, { scale: 1, sceneSamples: 4 }),
+    { doc, id },
+  );
+  const differ = (a: number[], b: number[]) => a.filter((n, i) => n !== b[i]).length;
+  expect(differ(f.before, f.right)).toBeGreaterThan(10_000);
+  expect(differ(f.after, f.right)).toBe(0);
 });
 
 test("masks, effects, blend modes and nesting work on a scene layer", async () => {
@@ -608,6 +667,60 @@ test("a brand colour reaches a solid logo in two advert sizes", async () => {
     expect(b).toBeGreaterThan(r + 0.4);
     const [r2, , b2] = await disc("#e03000");
     expect(r2).toBeGreaterThan(b2 + 0.4);
+  }
+});
+
+test("a gradient of a drawing runs across its solid, plain and path-traced", async () => {
+  // The first path-traced picture waits for its programs, as in trace.spec.ts.
+  test.setTimeout(240_000);
+  const finish = material("matte", { roughness: v(1) });
+  const mark = logo(finish, [0, 0, 0], {
+    frontColor: "drawing",
+    depth: v(10),
+    materials: { front: finish.id, side: finish.id, bevel: finish.id },
+    scale: v([0.5, 0.5, 0.5]),
+  });
+  const plain = flat([mark], [finish], white);
+  const stops = [
+    { color: "#d02020", at: 0 },
+    { color: "#2020d0", at: 100 },
+  ];
+  const doc = {
+    ...plain,
+    assets: {
+      ...plain.assets,
+      a_logo0000: {
+        ...plain.assets.a_logo0000,
+        rootIds: ["v_bar00000"],
+        nodes: {
+          v_bar00000: {
+            id: "v_bar00000",
+            type: "rect",
+            x: 20,
+            y: 120,
+            width: 360,
+            height: 160,
+            fillGradient: { type: "linear", angle: 90, stops },
+          },
+        },
+      },
+    },
+  } as unknown as RuneDocument;
+  const usual = await pixels(doc, { sceneSamples: 8 });
+  const traced = await page.evaluate(
+    (a) =>
+      window.harness.traced(a.doc, a.id, 0, { scale: 1, traced: { samples: 64, clean: true } }),
+    { doc, id },
+  );
+  console.log(`path-traced in ${(traced.took / 1000).toFixed(1)} s on ${traced.device}`);
+  for (const { data, width } of [usual, traced]) {
+    // The bar is 180 pixels wide around the middle of 320.
+    const [left, middle, right] = [76, 160, 244].map((x) =>
+      Array.from(data.slice((100 * width + x) * 4, (100 * width + x) * 4 + 3)),
+    ) as [number[], number[], number[]];
+    expect(left[0]! - left[2]!, `${left}`).toBeGreaterThan(0.45);
+    expect(Math.abs(middle[0]! - middle[2]!), `${middle}`).toBeLessThan(0.08);
+    expect(right[2]! - right[0]!, `${right}`).toBeGreaterThan(0.45);
   }
 });
 

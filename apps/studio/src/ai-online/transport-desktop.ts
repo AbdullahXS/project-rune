@@ -1,4 +1,4 @@
-/** In the Windows app the Rust side keeps the key and sends the requests (src-tauri/src/ai.rs). */
+/** In the app the Rust side keeps the key and sends the requests (src-tauri/src/ai.rs). */
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { AiProblem, stopped, Unreached } from "./problem.ts";
 import type { Connection, Reply, Transport } from "./transport.ts";
@@ -12,7 +12,7 @@ const ask = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
 
 export function desktopTransport(): Transport {
   return {
-    keeps: "windows",
+    keeps: "app",
     connection: () => ask<Connection | null>("ai_connection"),
     connect: (provider, base, key) =>
       ask<Connection>("ai_connect", { provider, base, key: key || null }),

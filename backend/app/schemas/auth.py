@@ -10,6 +10,8 @@ class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=10, max_length=128)
     display_name: str = Field(default="", max_length=120)
+    # The token of the invitation that brought this person here, where sign-ups are closed.
+    invitation: str | None = Field(default=None, max_length=200)
 
 
 class LoginIn(BaseModel):

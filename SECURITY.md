@@ -14,7 +14,7 @@ You can expect an acknowledgement within a few business days. We will agree on a
 
 ## Supported versions
 
-Rune is in alpha. Security fixes go into the `main` branch and the next alpha version; older versions are not updated.
+Rune is in beta. Security fixes go into the `main` branch and the next version; older versions are not updated.
 
 ## Scope and trust model
 

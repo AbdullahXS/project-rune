@@ -39,6 +39,9 @@ export interface AudioPlayer {
   dispose(): void;
 }
 
+/** Milliseconds a browser may take to let sound out. */
+const PATIENCE = 5000;
+
 interface Run {
   compositionId: string;
   loop: { start: number; end: number } | null;
@@ -198,8 +201,19 @@ export function createAudioPlayer(options: {
       };
       run = next;
       stoppedAt = first / rate;
-      await Promise.all([context.resume(), mixer.prepare(doc, clipsOf(next))]);
+      const [speaks] = await Promise.all([
+        // Never answered while the browser holds sound back or there is nothing to play it on.
+        Promise.race([
+          context.resume().then(() => true),
+          new Promise<boolean>((done) => setTimeout(done, PATIENCE, false)),
+        ]),
+        mixer.prepare(doc, clipsOf(next)),
+      ]);
       if (next.stopped) return;
+      if (!speaks) {
+        stop();
+        throw new Error("The sound did not start");
+      }
       next.startedAt = context.currentTime + LEAD;
       void pump(next).catch(fail);
     },

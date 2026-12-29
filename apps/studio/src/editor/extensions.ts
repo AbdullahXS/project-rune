@@ -10,7 +10,6 @@ import {
   Gamepad2,
   History,
   LibraryBig,
-  type LucideIcon,
   Package,
   ShieldCheck,
   Sparkles,
@@ -19,6 +18,8 @@ import {
 import { type ComponentType, createElement, type LazyExoticComponent, lazy, Suspense } from "react";
 import { Openers } from "../create/Openers.tsx";
 import { RecipeSection } from "../create/RecipeSection.tsx";
+import { entriesOf } from "../entries/index.ts";
+import type { EntryInspector, EntryPanel } from "../entries/types.ts";
 import { SpeechAction } from "../local-ai/SpeechAction.tsx";
 import { StudioSection } from "../studios/StudioSection.tsx";
 import { DraftingActions } from "./drafting/DraftingActions.tsx";
@@ -86,26 +87,12 @@ export interface EditorExtensions {
   /** Buttons at the right of the top bar, e.g. an export dialog trigger. */
   topBar: { id: string; Component: ComponentType }[];
   /** Extra sections under the style inspector, e.g. motion or quality. */
-  inspector: {
-    id: string;
-    applies(node: RuneNode): boolean;
-    Component: ComponentType<{ node: RuneNode }>;
-  }[];
+  inspector: EntryInspector[];
   /**
    * Page-level drawers (quality, …). Each gets a top bar button labelled `title`; Escape and the
    * close button dismiss it. Open one from code with `store.getState().openPanel(id)`.
    */
-  panels: {
-    id: string;
-    title: string;
-    /** With an icon, the title becomes its tooltip and accessible name. */
-    icon?: LucideIcon;
-    Component: ComponentType<{ onClose: () => void }>;
-    /** Shown inside the panel's top bar button, e.g. a count. */
-    badge?: ComponentType | undefined;
-    /** Draws its own dialog over the whole window instead of a drawer. */
-    full?: boolean;
-  }[];
+  panels: EntryPanel[];
   /** Controls above the asset list (Import SVG, shapes and icons…), with their own dialogs. */
   assets: { id: string; Component: ComponentType }[];
   /**
@@ -215,7 +202,15 @@ export const editorExtensions: EditorExtensions = {
   ],
   panels: [
     { id: "create", title: "Create", icon: Wand2, full: true, Component: lazily(CreatePanel) },
-    { id: "find", title: "Find", icon: LibraryBig, full: true, Component: quietly(FindPanel) },
+    {
+      id: "find",
+      title: "Find",
+      icon: LibraryBig,
+      full: true,
+      // A film takes material from Find; the other panels work on pages.
+      film: true,
+      Component: quietly(FindPanel),
+    },
     { id: "chart", title: "Chart", icon: ChartColumn, full: true, Component: lazily(ChartPanel) },
     {
       id: "packaging",
@@ -258,3 +253,12 @@ export const editorExtensions: EditorExtensions = {
   ],
   vectorEditor: VectorOrDrafting,
 };
+
+/** The panels above and those of the entry files. */
+export const allPanels = (): EntryPanel[] => [...editorExtensions.panels, ...entriesOf("panels")];
+
+/** The sections above and those of the entry files. */
+export const allInspector = (): EntryInspector[] => [
+  ...editorExtensions.inspector,
+  ...entriesOf("inspector"),
+];

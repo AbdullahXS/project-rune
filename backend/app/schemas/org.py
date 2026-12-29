@@ -42,6 +42,8 @@ class OrgProfile(BaseModel):
     industry: str = Field(default="", max_length=120)
     description: str = Field(default="", max_length=2000)
     contact_email: str = Field(default="", max_length=320)
+    # Both are shown to clients on the pages behind share links.
+    privacy_url: str = Field(default="", max_length=500, pattern=r"^(https://[^\s\"'<>]+)?$")
     timezone: str = Field(default="", max_length=64)
 
 

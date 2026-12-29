@@ -2,7 +2,7 @@
  * Where everything on a page lands, worked out from styles alone. Text widths come from each font's own
  * advance widths (estimated by character class for other fonts), so it needs no browser and gives the same answer every time.
  */
-import type { RuneDocument, RuneNode, StyleProps } from "@rune/document";
+import { type RuneDocument, type RuneNode, type StyleProps, slotContents } from "@rune/document";
 import { WIDTHS } from "./widths.ts";
 
 export interface Box {
@@ -208,15 +208,18 @@ function tree(
     ...(breakpoint && style.tablet),
     ...(breakpoint === "mobile" && style.mobile),
   });
-  const walk = (
-    id: string,
-    prefix: string,
-    overrides: Record<string, Record<string, unknown>>,
-    depth: number,
-  ): Item | undefined => {
+  /** What an instance changes, and what it puts into the slots of its component. */
+  interface Scope {
+    prefix: string;
+    overrides: Record<string, Record<string, unknown>>;
+    slots: ReadonlyMap<string, readonly string[]>;
+    outer: Scope | null;
+  }
+  const walk = (id: string, scope: Scope | null, depth: number): Item | undefined => {
     let node = doc.nodes[id];
     if (!node || depth > 32) return undefined;
-    const over = overrides[id];
+    const prefix = scope?.prefix ?? "";
+    const over = scope?.overrides[id];
     if (over?.hidden === true) return undefined;
     if (over) {
       const props = { ...(node.props as Record<string, unknown>) };
@@ -229,18 +232,30 @@ function tree(
     if (node.type === "instance") {
       const component = doc.components?.[node.props.componentId];
       const inner =
-        component && walk(component.rootId, `${node.id}/`, node.props.overrides ?? {}, depth + 1);
+        component &&
+        walk(
+          component.rootId,
+          {
+            prefix: `${node.id}/`,
+            overrides: node.props.overrides ?? {},
+            slots: slotContents(doc, node),
+            outer: scope,
+          },
+          depth + 1,
+        );
       if (!inner) return undefined;
       return { ...inner, id: prefix + node.id, style: { ...inner.style, ...styleOf(node) } };
     }
+    const filled = scope?.slots.get(id);
+    const inside = filled ? (scope?.outer ?? null) : scope;
     return {
       id: prefix + node.id,
       node,
       style: styleOf(node),
-      children: node.children.flatMap((c) => walk(c, prefix, overrides, depth + 1) ?? []),
+      children: (filled ?? node.children).flatMap((c) => walk(c, inside, depth + 1) ?? []),
     };
   };
-  return walk(rootId, "", {}, 0);
+  return walk(rootId, null, 0);
 }
 
 interface Size {
@@ -263,10 +278,56 @@ const content = (node: RuneNode): string | null =>
       : null;
 
 /**
- * Lays one item out in `avail` px. `stretch` makes it fill that width; otherwise it takes only
- * what its content needs.
+ * The widths of a row's items once those that grow have shared the `free` room, as browsers do it:
+ * whoever meets a smallest or largest width keeps to it, and the others share again.
  */
-function layout(doc: RuneDocument, item: Item, avail: number, stretch: boolean): Placed {
+function grown(
+  line: readonly Placed[],
+  free: number,
+  limit: (b: Placed, side: "minWidth" | "maxWidth") => number | undefined,
+): number[] {
+  const widths = line.map((b) => b.width);
+  const share = line.map((b) => b.item.style.flexGrow ?? 0);
+  if (free <= 0) return widths;
+  const open = new Set(share.flatMap((g, i) => (g > 0 ? [i] : [])));
+  let room = free;
+  while (open.size) {
+    let sum = 0;
+    for (const i of open) sum += share[i] as number;
+    // Shares that come to less than one hand out only that part of the room.
+    const part = Math.max(0, room) / Math.max(1, sum);
+    const wanted = [...open].map((i) => {
+      const b = line[i] as Placed;
+      const to = b.width + part * (share[i] as number);
+      const kept = Math.max(
+        limit(b, "minWidth") ?? 0,
+        Math.min(to, limit(b, "maxWidth") ?? Number.POSITIVE_INFINITY),
+      );
+      return { i, kept, off: kept - to };
+    });
+    const off = wanted.reduce((a, w) => a + w.off, 0);
+    const settled = wanted.filter((w) => (off > 0 ? w.off > 0 : off < 0 ? w.off < 0 : true));
+    for (const { i, kept } of settled) {
+      open.delete(i);
+      room -= kept - (line[i] as Placed).width;
+      widths[i] = kept;
+    }
+  }
+  return widths;
+}
+
+/**
+ * Lays one item out in `avail` px. `stretch` makes it fill that width; otherwise it takes only
+ * what its content needs. `given` is the width a row has decided on: it counts before the one that
+ * is set.
+ */
+function layout(
+  doc: RuneDocument,
+  item: Item,
+  avail: number,
+  stretch: boolean,
+  given?: number,
+): Placed {
   const s = item.style;
   const px = (v: unknown, base = avail) => length(doc, v, base);
   const pad = {
@@ -275,7 +336,7 @@ function layout(doc: RuneDocument, item: Item, avail: number, stretch: boolean):
     b: px(s.paddingBottom) ?? 0,
     l: px(s.paddingLeft) ?? 0,
   };
-  let width = px(s.width);
+  let width = given ?? px(s.width);
   const maxWidth = px(s.maxWidth);
   const minHeight = px(s.minHeight, 0) ?? 0;
   const fixedHeight = typeof s.height === "number" ? s.height : undefined;
@@ -390,14 +451,10 @@ function layout(doc: RuneDocument, item: Item, avail: number, stretch: boolean):
           line[line.indexOf(b)] = { ...layout(doc, b.item, next, false), width: next };
         }
       }
-      const grow = line.reduce((a, b) => a + (b.item.style.flexGrow ?? 0), 0);
-      const free = inner - total();
-      if (grow > 0 && free > 0) {
-        for (const [i, b] of line.entries()) {
-          const share = ((b.item.style.flexGrow ?? 0) / grow) * free;
-          if (share > 0)
-            line[i] = { ...layout(doc, b.item, b.width + share, true), width: b.width + share };
-        }
+      const wide = grown(line, inner - total(), (b, side) => px(b.item.style[side], inner));
+      for (const [i, b] of line.entries()) {
+        const width = wide[i] as number;
+        if (width !== b.width) line[i] = { ...layout(doc, b.item, width, true, width), width };
       }
       const left = Math.max(0, inner - total());
       const between =

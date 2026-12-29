@@ -26,10 +26,11 @@ import { mixColor, parseHex, pathAt, type Rgba, sample } from "./interpolate.ts"
 import { isAnimated } from "./keys.ts";
 import { IDENTITY, invert, type Matrix, multiply, transformMatrix } from "./matrix.ts";
 import type { ParticleField } from "./particles.ts";
+import { sourceTime } from "./playback.ts";
 import { repeatCopies } from "./repeat.ts";
 import { type SceneFrame, sceneAt } from "./scene.ts";
 import { type FrameSelector, selectorAt } from "./selector.ts";
-import { stabiliseMatrix } from "./stabilise.ts";
+import { type Steady, steadyOf } from "./stabilise.ts";
 import { type TransitionSpan, transitionProgress, transitionSpans } from "./transition.ts";
 
 /** Everything the renderer needs to draw one moment. Plain data: no keys, tokens or DOM. */
@@ -106,8 +107,8 @@ export type FrameContent =
     }
   | { type: "image" | "vector"; assetId: string }
   /** `time` is inside the file, in seconds. */
-  /** `steady` moves the picture inside its frame, in pixels from its middle. */
-  | { type: "video"; assetId: string; time: number; steady?: Matrix }
+  /** `steady` moves the picture inside its frame. */
+  | { type: "video"; assetId: string; time: number; steady?: Steady }
   | { type: "comp"; frame: Frame }
   | { type: "scene"; scene: SceneFrame }
   /** `from` is the layer the particles come from, as it looks when they begin. */
@@ -342,29 +343,36 @@ function contentAt(
       // A transition may need more than the file has: its first or last picture stands still.
       const time =
         mediaTime(layer, asset.storage.duration, t) ??
-        (held ? (t < layer.start ? 0 : lastPicture(asset.storage)) : null);
+        // Along a curve a clip runs into the ends of its file, where the picture stays.
+        (held || layer.props.time
+          ? sourceTime(layer, t) <= 0
+            ? 0
+            : lastPicture(asset.storage)
+          : null);
       if (time === null) return null;
       const { stabilise } = layer.props;
+      const camera = stabilise && asset.cameraPaths?.[stabilise.path];
       const { width, height } = asset.storage;
       return {
         type: "video",
         assetId: asset.id,
         time,
-        ...(stabilise && { steady: stabiliseMatrix(stabilise, width, height, time) }),
+        ...(camera && { steady: steadyOf(stabilise, camera, width, height) }),
       };
     }
     case "comp": {
       const nested = doc.compositions?.[layer.props.compId];
       if (!nested || depth >= 32) return null;
-      let time = (t - layer.start) * layer.props.speed + layer.props.offset;
-      if (held) time = Math.max(0, Math.min(time, nested.duration - 1 / nested.fps));
+      let time = sourceTime(layer, t);
+      if (held || layer.props.time)
+        time = Math.max(0, Math.min(time, nested.duration - 1 / nested.fps));
       if (time < 0 || time >= nested.duration) return null;
       return { type: "comp", frame: frameAt(doc, nested, time, depth + 1) };
     }
     case "scene": {
-      const { sceneId, cameraId, width, height, offset, speed } = layer.props;
+      const { sceneId, cameraId, width, height } = layer.props;
       const scene = doc.scenes?.[sceneId];
-      const time = (t - layer.start) * speed + offset;
+      const time = sourceTime(layer, t);
       if (!scene || depth >= 32) return null;
       return {
         type: "scene",

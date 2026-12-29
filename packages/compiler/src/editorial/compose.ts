@@ -4,7 +4,6 @@
  * knows. All outputs and the canvas read the result, so none of them can disagree.
  */
 import {
-  type Asset,
   applyOverride,
   baselineOf,
   FLOW_TEXT_KEYS,
@@ -21,13 +20,16 @@ import {
   type TextRun,
 } from "@rune/document";
 import { firstStrong, hasRtl } from "@rune/graphics";
+import { inheritedDirection } from "../direction.ts";
 import {
   fillFields,
   fillHref,
+  formatValue,
   hasFields,
   type Lookup,
   noteOf,
   type OffsetMap,
+  pictureFinder,
   recordLookup,
 } from "./fields.ts";
 import { type Made, madeOf, withMade } from "./made.ts";
@@ -95,6 +97,12 @@ export function compose(source: RuneDocument): Composition {
   }
   return composition;
 }
+/** For a changed copy of a composed document, so that it is not composed a second time. */
+export function keepComposition(copy: RuneDocument, composed: RuneDocument): RuneDocument {
+  const own = finished.get(composed);
+  if (own) finished.set(copy, { ...own, doc: copy });
+  return copy;
+}
 export const composeDocument = (source: RuneDocument): RuneDocument => compose(source).doc;
 
 const special = new WeakMap<RuneNode, boolean>();
@@ -150,7 +158,7 @@ class Composer {
   private readonly pageOf = new Map<string, string>();
   private readonly lookups = new Map<string, Lookup>();
   private readonly headings = new Map<string, string>();
-  private readonly assetNames = new Map<string, string>();
+  private readonly findPicture: (name: string) => string | undefined;
   private readonly source: RuneDocument;
   private noteCount = 0;
 
@@ -162,12 +170,7 @@ class Composer {
     for (const flow of Object.values(source.flows ?? {})) {
       for (const id of flow.boxes) this.flows.set(id, flow);
     }
-    for (const asset of Object.values(source.assets) as Asset[]) {
-      if (asset.kind !== "image") continue;
-      const name = asset.name.trim().toLowerCase();
-      this.assetNames.set(name, asset.id);
-      this.assetNames.set(name.replace(/\.[a-z0-9]{2,5}$/, ""), asset.id);
-    }
+    this.findPicture = pictureFinder(source);
   }
 
   run(): Composition {
@@ -358,6 +361,7 @@ class Composer {
     const { source } = this;
     const { record } = source.pages[pageId] as RecordPage;
     const value = recordLookup(source.data, record ?? previewRecord);
+    const currency = source.languages?.list.find((l) => l.lang === source.meta.lang)?.currency;
     const label = this.labels.get(pageId)?.number ?? "#";
     const count =
       record === undefined
@@ -367,7 +371,7 @@ class Composer {
       if (name === "page") return label;
       if (name === "pages") return this.labels.has(pageId) ? String(count) : "#";
       if (name === "heading") return this.headings.get(pageId) ?? "";
-      return value(name);
+      return value(name) ?? formatValue(name, source.meta.lang, currency, value);
     };
     this.lookups.set(pageId, own);
     return own;
@@ -407,10 +411,7 @@ class Composer {
     }
     if (typeof props.href === "string") props.href = fillHref(props.href, lookup);
     if (node.type === "image" && node.props.field) {
-      const name = lookup(node.props.field)?.toString().trim().toLowerCase();
-      const file = name?.split(/[\\/]/).at(-1) ?? "";
-      const assetId =
-        this.assetNames.get(file) ?? this.assetNames.get(file.replace(/\.[a-z0-9]{2,5}$/, ""));
+      const assetId = this.findPicture(lookup(node.props.field)?.toString() ?? "");
       if (assetId) props.assetId = assetId;
       delete props.field;
     }
@@ -622,7 +623,7 @@ class Composer {
     if (linked) {
       // A box that goes on with a paragraph runs the way that paragraph began.
       if (from > 0 && story.text[from - 1] !== "\n" && hasRtl(story.text)) {
-        const setting = box.style.base.direction;
+        const setting = box.style.base.direction ?? inheritedDirection({ nodes: this.nodes }, box);
         const began = story.text.lastIndexOf("\n", from - 1) + 1;
         if (setting !== "ltr" && setting !== "rtl") {
           attrs.dir = firstStrong(story.text.slice(began)) ?? "ltr";

@@ -2,7 +2,7 @@
 import { parseColor, toHex } from "@rune/graphics";
 import { encode } from "./encode.ts";
 import type { Box, PageLayout } from "./layout.ts";
-import { pageSvg } from "./raster.ts";
+import { ONLY_MARKED, pageSvg } from "./raster.ts";
 import { loadImage, rasterOf } from "./vector.ts";
 
 export const boxOf = (el: Element): Box => {
@@ -71,8 +71,8 @@ export async function pictureOf(
   if (width < 1 || height < 1) return null;
   el.setAttribute("data-xp", "");
   const css = own
-    ? "html,body{background:none!important}*{visibility:hidden!important}[data-xp]{visibility:visible!important;color:transparent!important;text-shadow:none!important}"
-    : "html,body{background:none!important}*{visibility:hidden!important}[data-xp],[data-xp] *{visibility:visible!important}";
+    ? `${ONLY_MARKED}[data-xp]{visibility:visible!important;color:transparent!important;text-shadow:none!important}`
+    : `${ONLY_MARKED}[data-xp],[data-xp] *{visibility:visible!important}`;
   let svg: string;
   try {
     svg = pageSvg(layout.document, layout.width, layout.height, css);

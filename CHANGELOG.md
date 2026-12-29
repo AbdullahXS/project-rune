@@ -2,25 +2,59 @@
 
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
-## [0.4.0-alpha.1]
-**From one design to all of them, and from Rune straight to the web.** Every kind of work now has an editor of its own, a design can live in many sizes at once, and a finished site gets an address without leaving Rune.
+## [0.5.0-beta.1]
+**From one design to all of them, and from Rune straight to the web.** Every kind of work now has an editor of its own, a design can live in many sizes at once, a finished site gets an address without leaving Rune, and Rune in the browser works with fingers and pen. This is the first beta.
+
+### Please read before you update
+- **Print PDFs of artboards had wrong colours.** With "Print PDF", greys and dark colours came out white or much too light. This is mended. If you made such a file with 0.2.0-alpha.1 or 0.3.0-alpha.1, export it again before it goes to a printer.
+- **Pictures were missing in some files.** In PowerPoint and email every placed picture was blank, and background pictures and uploaded fonts were missing in images and PDFs. Mended: export such files again.
+- **Private parts of pictures stay with you.** What you crop away, and where and when a photo was taken, is no longer in any export or published page. Publish sites with cropped pictures or photos again; until then the old files stay on the web.
+- **Review links show only the pages you choose.** Until now such a link answered with the whole project, hidden layers included. Links you sent before wait until your team opens Rune once; it prepares them by itself.
+- **Deleted work is now really erased, after 30 days.** Projects, library files and organisations wait in "Recently deleted" and can be brought back until then. What was deleted before this update gets 30 days from the day of the update. If you run your own server, make a backup first; `DELETED_KEEP_DAYS` changes the days, and 0 switches the erasing off.
 
 ### The big things
+- **Work together in one project.** Open it at the same time as others of your organisation: what they change appears in your design by itself, and you see what they have selected, with their name. Nobody has to choose a version any more. Work without a connection and it comes together when you are back. If two of you change the same thing, Rune says so, keeps the later one and puts the other in the history. What one deletes while another works on it stays.
+- **Open what the client sent.** Drop an SVG, Photoshop, PDF or Illustrator file on Rune and go on working with live words, groups, masks and pictures.
+- **My assets.** Every file of all your projects in one place, with tags, collections, search, licences and where it is used. Save your own templates, and collect everything for a hand-over.
+- **Mock-ups.** Put a page on a phone, a book, a box, a shirt or a billboard, as a 3D scene that follows your page.
+- **Films under review.** Your client plays the film on any phone without an account and comments on a moment. The next round shows what they asked and what changed.
+- **Change it once.** A phone number changed? Rune finds every delivered file that still shows the old one, makes the new versions, shows both side by side with the change marked, and sends them in one go. Your client opens them under the same link and sees which files are new.
 - **Publish to the web.** Give a website or an interactive prototype its own address, with a password if you like. Publish again, go back to an earlier version, or take it down. Your own server needs a second domain for this.
+- **Prototypes that feel like the finished thing.** Link screens, choose how one moves to the next, let something happen on hover or after a moment, and keep a menu in place while the page changes behind it. Walk through it in Rune or at its own address.
 - **Hear from your visitors.** Put a contact form on a published site and read the messages in Rune. Count how often each page is opened, if you switch it on, without cookies or anything about who came. Check at any time whether the site answers and its links work.
 - **One design, every size.** Make it once and keep the post, the story, the banner and the poster in step. Change the master and the others follow; what you adjusted by hand in one size stays. Export them all together.
 - **16 editors, each with its own set-up.** Tools, panels, material and parts fit the work at hand: price tags for ads, invoice lines for documents, nutrition tables for packaging. 111 new parts are ready to insert, and everything else is still one step away.
 - **A 3D editor you can simply use.** Click anything to pick it, then move, turn or scale it with clear handles and live numbers. Orbit, pan and zoom through the scene, or click an axis for front, side and top. New objects land beside the others, lights point where you drag them, and "Edit shape" pulls a side out of a box.
+- **One design in several languages.** Translate in a list beside the design, or hand a file to your translator and read it back. Each language is exported and published as its own page, with links between them, dates, numbers and prices written its way.
+- **3D shapes joined, cut and dropped.** Join two bodies, cut one out of the other or let them fall, also in the Windows app and on your own server.
 - **Arabic, Hebrew and Urdu.** Right-to-left and mixed text runs correctly on pages, in films, and in website, SVG, PDF, PowerPoint and email files.
 - **A second monitor.** Move layers, inspector, timeline or a full preview into a window of their own.
+- **Fingers and pen.** The canvases for pages, drawings, films, 3D and photos answer to touch, and the whole editor fits a tablet or a phone.
+
+### On tablets, phones and other browsers
+- **Fingers:** tap to pick, drag to move, hold for the menu. Two fingers move and zoom the view; a tap with two undoes, with three redoes.
+- **Pen:** draw with pressure. Once a pen is in use, one finger moves the view while you draw, and a resting hand is ignored.
+- **A layout for small screens:** on a phone the tools lie below the canvas and panels open as sheets. Every tool is still there.
+- **Rune on the home screen:** add it from your browser, and it opens like an app and works without a connection.
+- **Safari and Firefox:** where a browser cannot write a kind of picture, sound or film, Rune uses the nearest one that works, or says so before you export. Saving goes on after the browser has put a tab to sleep.
+
+### Files that print and read well
+- **PDF with real text** and working links, and PDFs that can be read aloud.
+- **Hundreds of designs from Excel**, each row checked for missing pictures and text that does not fit.
+- **Print preview** on coated or uncoated paper or with your printer's profile, and colours with an ink of their own.
+- **Design tokens** in the W3C format, in and out.
 
 ### Film
+- **Speed:** let a clip change its speed, stand still or run backwards.
+- **Exports go on in the background**, one after another, and long films need no more memory than short ones.
+- **Music made on your device**, written to the length of your film.
 - **Cut between several cameras.** Clips line up by their sound; watch them side by side and cut with a click or a number key.
 - **Steady shaky footage**, as strongly as you like, without empty edges.
 - **Find works in films:** sounds, colour looks, pictures and icons, straight into the film.
 
 ### Find the right thing faster
 - **Best fit first.** With a picture frame selected, results are ordered by how well they suit it and how readable your text stays.
+- **Fonts by the slider.** Where a font has them, set width, softness, optical size or an exact weight, on the canvas, in websites and in print.
 - **Try before you place.** Step through pictures inside your own design with the arrow keys.
 - **Never the same picture twice by accident.** Rune tells you when you already used one in another project.
 - **Missing a font?** See the open font that moves your lines least, and switch in one step.
@@ -35,12 +69,19 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 ### Working with clients
 - **Live:** reviews, comments and deliveries appear as they happen, and you see who else has a project open.
 - **Deliveries that stay current:** see when a design has moved on and what changed, and send the new version. Old links can lead to it.
+- **Find any delivered file** by the words, colours, pictures and fonts in it. A file you send again counts on (`_v2`, `_v3`); an unchanged one keeps its name.
+- **Take everything out:** projects, library, delivered files and records of an organisation in one archive.
+- **See who did what:** a log of important changes for the organisation, and your own recent sign-ins, refused ones included.
 - **Know what a file is made of.** Every delivery lists its pictures, fonts and sounds with source and licence. The list goes to the recipient too.
 - **"Which file is this?"** Drop any file on Rune and see whether, when and to whom you delivered it. **Make again** rebuilds an earlier delivery as a new draft.
 - **Earlier comments** in a new review round show whether their part of the design has changed since.
 - **QR codes** for links, on screen or saved for print.
 
 ### Easier on the eye
+- Choose your own keyboard shortcuts. Rune warns when one is taken, and shows Mac signs on a Mac.
+- Spelling is checked while you write, with a switch in Settings.
+- Choose the picture that chat apps and social networks show for a link to your site.
+- On websites, a button with a link keeps its words in the middle. Until now they slipped to the top left as soon as the button had a fixed size.
 - Words and icons stand on one line in every button, list and menu.
 - Dropdowns, search fields, switches, tick boxes and windows look the same everywhere.
 

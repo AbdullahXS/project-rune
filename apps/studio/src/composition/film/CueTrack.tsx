@@ -1,7 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { seek } from "../actions.ts";
 import { useSession, useView } from "../context.tsx";
-import { drag } from "../gesture.ts";
+import { drag, isFree } from "../gesture.ts";
 import type { Axis } from "../TrackRow.tsx";
 import { snapTime } from "../timeline-math.ts";
 import { type CaptionLayer, moveCue, putCues, trimCue, zero } from "./captions.ts";
@@ -34,7 +34,7 @@ export function CueTrack({ layer, axis }: { layer: CaptionLayer; axis: Axis }) {
     drag(e, {
       move(ev, dx) {
         let t = anchor + dx / axis.pps;
-        if (!ev.ctrlKey) t = snapTime(t, times, axis.pps);
+        if (!isFree(ev)) t = snapTime(t, times, axis.pps);
         const next =
           part === "move" ? moveCue(comp, layer, i, t - anchor) : trimCue(comp, layer, i, part, t);
         edit.update(putCues(comp, layer, next));

@@ -3,7 +3,7 @@
  * screen at the same time, and the textures their frames are drawn into.
  */
 import { compositionContents, type RuneDocument } from "@rune/document";
-import type { Frame, FrameContent } from "@rune/motion";
+import type { Frame, FrameContent, FrameLayer, Matrix } from "@rune/motion";
 import type { Input, InputVideoTrack } from "mediabunny";
 import { CanvasTexture, LinearFilter } from "three";
 import { centred } from "../bounds.ts";
@@ -53,7 +53,7 @@ function drawFrame(
   sample: NonNullable<FrameStream["current"]>,
   width: number,
   height: number,
-  steady: readonly [number, number, number, number, number, number] | undefined,
+  steady: Matrix | undefined,
   box: { width: number; height: number },
 ) {
   context.imageSmoothingQuality = "high";
@@ -215,6 +215,13 @@ export class Footage {
     }
   }
 
+  /** Which frames of the footage a picture shows have been decoded, for whoever keeps the picture. */
+  arrived(layers: readonly FrameLayer[]): string {
+    return videoUses(layers)
+      .map((use) => this.shown.get(useKey(use))?.stream.current?.timestamp ?? "")
+      .join();
+  }
+
   /** The frame for one layer, at no more detail than it has or than is seen. */
   parts(
     doc: RuneDocument,
@@ -253,9 +260,10 @@ export class Footage {
       picture = { canvas, context: context2d(canvas), texture, drawn: "" };
       decoder.picture = picture;
     }
-    const drawn = `${sample.timestamp} ${content.steady ?? ""}`;
+    const drawn = `${sample.timestamp} ${content.steady?.key ?? ""}`;
     if (picture.drawn !== drawn) {
-      drawFrame(picture.context, sample, width, height, content.steady, box);
+      const begins = sample.timestamp - (this.opened.get(decoder.sha)?.origin ?? 0);
+      drawFrame(picture.context, sample, width, height, content.steady?.at(begins), box);
       picture.texture.needsUpdate = true;
       this.gpu.three.initTexture(picture.texture);
       picture.drawn = drawn;

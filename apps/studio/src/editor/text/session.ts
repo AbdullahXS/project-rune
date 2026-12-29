@@ -4,9 +4,10 @@ import { inheritedDirection } from "@rune/compiler";
 import type { Operation, StyleKey, StyleProps } from "@rune/document";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import type { EditorStore } from "../../store/editor-store.ts";
+import { type EditorStore, shownDoc } from "../../store/editor-store.ts";
 import { run, styleTarget } from "../commands.ts";
 import { storyPart } from "../editorial/story.ts";
+import { panelView } from "../panels/view.ts";
 import { useEditorStore } from "../store-context.tsx";
 import {
   beginRichEdit,
@@ -157,7 +158,7 @@ export function beginTextEdit(
 ): RichEdit {
   const state = textSession(store);
   // A linked box holds only its part of a longer text.
-  const part = storyPart(store.getState().doc, node.id);
+  const part = storyPart(shownDoc(store.getState()), node.id);
   let shown = (part?.node ?? node).props.text;
   let box = "";
   const drawn = () => {
@@ -178,7 +179,8 @@ export function beginTextEdit(
   const session = beginRichEdit({
     el,
     node: part?.node ?? node,
-    around: inheritedDirection(store.getState().doc, node),
+    around: inheritedDirection(shownDoc(store.getState()), node),
+    spelling: panelView.getState().spelling,
     onCommit: (steps) => {
       // The canvas may draw the element again from here on.
       editing.delete(node.id);

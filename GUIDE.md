@@ -4,7 +4,7 @@ Rune is a design program. You can make web pages, app screens, pictures, motion,
 
 You do not need to know anything about design to start. Words you may not know are in the [Glossary](#glossary).
 
-Rune is still in alpha. Expect faults and changes. Keep copies of work that matters.
+Rune is in beta. Expect faults and changes. Keep copies of work that matters.
 
 ## Install on Windows
 
@@ -171,6 +171,10 @@ The panel display button above the pages offers **Comfortable** or **Compact** s
 - A small bar of actions also appears near what you select.
 - Press `Ctrl+K` to open **Commands**. Type the name of almost any action and press `Enter`.
 
+### Find and replace
+
+Press `Ctrl+F`, or choose **Edit**, then **Find and replace**. It looks on every page, in components, tables, forms and films. Untick what should stay, then press **Replace**. Click a line to go to its place. One `Ctrl+Z` takes everything back.
+
 ### Words
 
 Double-click words to type in them, or select them and press `Enter`. While typing, a text bar offers bold, italic, underline, colour, alignment and links.
@@ -227,13 +231,48 @@ Select something, or nothing to work on the whole page. Guided shows only the st
 
 Exact values are in **Advanced**.
 
+## Files from other programs
+
+If Rune does not understand everything in a file, it brings in what it can and a report names what was changed and what was left out. Your original file is only read and never changed.
+
+Drop an SVG, Photoshop, PDF or Illustrator file on a project, paste it, or choose **File**, then **Import file**. On the start page the file becomes a project of its own. **Show** in the report leads to what came in. If a file cannot be read at all, Rune says why, and nothing in your project changes.
+
+A font that is not on your device is replaced by the closest one. The report names both.
+
+### SVG
+
+- **Kept:** shapes, words, groups, embedded pictures, gradients, patterns and cut-outs.
+- **Left out:** scripts, links, animations, embedded web pages, files on the internet, soft masks, filter effects other than a plain shadow or blur, and style rules with complex selectors.
+- **Changed:** words on a path or standing upright are set straight. Repeating gradients are drawn once. A gradient with more than 8 colours is simplified.
+- **Size:** up to 24 MB.
+
+### Photoshop (PSD, PSB)
+
+- **Kept:** groups, words, shapes, pictures, masks, blend modes and drop shadows. You can still change the masks and adjustments of a picture in the photo editor.
+- **Left out on a page:** inner shadows, inner glows, bevels, satin, patterns laid over a layer, masks on words and shapes, a second shadow, and outlines or gradients laid over a picture.
+- **Changed:** smart objects become pictures. Bent, leaning or upright words are set straight. Words with several fonts keep the main one. Blend modes that Rune does not have become the closest one. CMYK and Lab become RGB. A page shows 8 bits a channel, the photo editor has all 16.
+- **In the photo editor:** smart objects, words, shadow, glow and outline stay, one of each effect to a layer.
+- **Size:** up to 100 million pixels a page.
+
+### PDF and Illustrator
+
+Choose the pages, then how they come in. **Editable** gives words, shapes and pictures to work with. **Pictures** keeps the exact look, with words that can be searched.
+
+- **Kept as objects:** words, shapes, pictures, gradients, cut-outs, transparency, and spot colours as they look on the screen.
+- **Left out:** scripts, links, form actions, attached files and hidden layers. Form fields and comments stay as they are drawn.
+- **Changed:** each line or paragraph is a text of its own. Colour meshes and parts that fade out, such as soft shadows, become pictures. Patterns on words and outlines get one colour. Upright words are set from left to right. CMYK becomes RGB.
+- **Pictures that cannot be read:** a picture that is damaged or packed in a way Rune cannot read is missing, and the report says so.
+- **Illustrator:** save the file with a PDF inside (**Create PDF Compatible File**). Others cannot be opened.
+- **Password:** Rune asks for it and does not keep it.
+- **Size:** up to 300 MB.
+
 ## Pictures
 
 Press `I`, drag a picture file onto the canvas, or paste one. You can also use **Assets**, then **Images**. Rune accepts PNG, JPEG, GIF, WebP and AVIF pictures.
 
 Select a picture to change it in the inspector:
 
-- **Crop**, with ratios and straighten. **Uncrop** brings the whole picture back.
+- **Crop**, with ratios and straighten. **Uncrop** brings the whole picture back. Files you export do not hold the part you cut off, nor the place, date and camera noted in a photo. The photographer's copyright line can stay. A `.rune` file keeps everything. A picture that only runs past the edge of its frame can still be whole in the file: to really take something out, crop it or paint it out.
 - Flip it or turn it right.
 - **Looks**: ready-made styles, with a strength slider.
 - **Light and colour**, such as brightness, warmth and two colours.
@@ -364,7 +403,7 @@ The design system keeps your colours, fonts and sizes in one place. Change one h
 Press **Design system** at the bottom of the left panel.
 
 - **Colours**, with contrast checks that tell you if text can be read.
-- **Typography**: fonts and text styles. You can use Google Fonts, system fonts or your own font files (WOFF2, WOFF, TTF or OTF).
+- **Typography**: fonts and text styles. You can use Google Fonts, system fonts or your own font files (WOFF2, WOFF, TTF or OTF). A variable font has sliders for its axes, such as an exact weight, width or softness: select a text and open "More type settings" under Typography. Websites, SVG and print keep them.
 - **Scales**: spacing, corner radius, shadows, easing and timing.
 - **Presets**: ready-made palettes, type pairings and scales. You can also make a palette from one brand colour.
 - **Brand kits**: save your design system and use it in another project. **Apply** shows what will change first.
@@ -380,24 +419,66 @@ A component is a part you make once and use many times. Change the main one, and
 
 A copy is called an instance. You can change its words, links and pictures, and show or hide parts. **Edit component** changes the main one. **Detach instance** turns a copy back into ordinary parts.
 
+A component can keep a place open for elements of your own:
+
+1. Open the main one with **Edit component** and select the frame that should stay open.
+2. Under **Component**, choose **Add property**, then **Slot for elements**.
+3. Select a copy. Press the plus beside the name of the slot to add an element, or drag one into it.
+
+A copy that puts nothing there shows what the component has in that place. **Reset** brings it back.
+
 ## Prototype
 
 A prototype lets you click through your design like a real app or website.
 
 1. Select a button or link.
-2. In the inspector, set **Link address** to a page, such as one in the list shown.
+2. In the inspector, set **Leads to** and choose a screen by its name. **Address…** is for a link to the outside. On a website the field is called **Link address**, and pages are in the list shown.
 3. Or, in the all pages view, switch on **Prototype links** below the canvas. Then drag the round handle from the button to another frame.
 4. Press **Preview**. Click your links. Use **Previous screen** and **Restart**. Press `Esc` to close.
+
+Under **Interactions** in the inspector you can also choose:
+
+- **On hover**: what happens when the pointer reaches the element. On a touch screen a tap does it.
+- **Transition**, on **Go to page** and **Open**: slide, push or dissolve. Going back plays it the other way round.
+- **Stay while scrolling**: the element keeps its place while the screen scrolls, like a bar at the bottom.
+
+With nothing selected, the inspector shows the page. **Starting screen** makes the preview and the published site begin there. **After a delay** leads on by itself. To preview another page, choose **View**, then **Preview this screen**.
+
+In the preview, **Device** shows every screen at the size of a phone, tablet or computer. What is longer scrolls. If your system asks for less movement, screens change at once.
+
+## Languages
+
+One design can speak several languages. Choose **Edit**, then **Languages**.
+
+1. Set the **Language of the design**. Browsers, screen readers and hyphenation follow it.
+2. Under **Add a language**, choose another one. The list shows every text that is still to do.
+3. Write the translation beside each text. Numbers in brackets such as `<1>now</1>` keep a word bold or linked.
+
+For a translator, press **Save for translator**: CSV opens in spreadsheets, XLIFF in translation programs. **Read file** puts the finished file back. A text you change later is marked **Out of date** until you translate it again or press **Still right**.
+
+The button with the language below the canvas switches what you see. What you type there goes into that language; colours, sizes and places are the same for all. Pages in Arabic, Hebrew and other languages written from the right run from right to left.
+
+While you write on the canvas, words that are not known are underlined. Right-click one for suggestions. Your browser does the checking: Firefox follows the language of the design; Chrome and Edge use the languages chosen in their own settings, so add the language there. Rune sends your words nowhere for this. Some browsers have an "enhanced" spelling check that you can switch on in their settings; it sends what you type to the maker of the browser, and Rune cannot see or stop that. To switch off the check in Rune, use **Settings**, **Check spelling**.
+
+**Add links for visitors** puts a link to each language on the open page of a website. A link you write yourself, such as `/de/about`, does the same.
+
+For days and amounts, add a field from **Text flow**: `{{date: 2027-03-14}}`, `{{number: 1200.5}}` or `{{price: 1200 EUR}}`. Each language writes it in its own way. A language can have its own currency; Rune does not convert the amount.
+
+A website is exported and published with all its languages. For other formats, tick the languages in **Export**; each gets its own folder.
+
+Text in films is not translated yet.
 
 ## Checks and history
 
 ### Quality
 
-The **Quality** button (a shield) checks your design: for example, weak contrast, small text, small buttons, missing picture descriptions and broken links. Choose a problem to see where it is. Some have a **Fix** button. Checks run on your computer. You can switch them off in **Settings**.
+The **Quality** button (a shield) checks your design: for example, weak contrast, small text, small buttons, missing picture descriptions, broken links and screens without a way out. **Licences** lists files whose licence is unknown, has ended or ends soon. Choose a problem to see where it is. Some have a **Fix** button. Checks run on your computer. You can switch them off in **Settings**.
 
 ### History
 
 The **History** button keeps earlier versions. Rune keeps one when a project opens, and about every ten minutes while you work. Type a name and press **Keep** to keep a version for good. You can restore everything, one page, or bring back one deleted element.
+
+If the project is in the cloud, choose **Cloud** at the top of the panel. There you see the versions of everyone who works on it. Restoring one makes it the newest version; what was there before is kept as **Before restoring**.
 
 ## Business hub
 
@@ -460,10 +541,10 @@ A client does not need an account. They open a secure link. You can add a passco
 A delivery is a set of final files sent to someone.
 
 1. In **Deliveries**, press **New delivery**.
-2. Add files. You can upload them or make them from a project.
+2. Add files. Rune makes them from a project in any format of the export window, or you take them from your computer. Rune leaves out where and with what device your photos and films were taken, unless you keep that.
 3. Press **Mark ready**, then **Send…**.
 
-If a file is not approved, Rune asks why you are sending it anyway. A sent delivery cannot be changed. The recipient can download the files and confirm receipt. The delivery keeps a record of when it was sent and downloaded.
+If a file is not approved, or a licence in it is unknown or has ended, Rune asks why you are sending it anyway. A sent delivery cannot be changed. The recipient can download the files and confirm receipt. The delivery keeps a record of when it was sent and downloaded.
 
 ## Extensions
 
@@ -512,6 +593,8 @@ On Windows, projects are in `%LOCALAPPDATA%\dev.rune.desktop`. Close Rune before
 ### Cloud copies
 
 If you sign in to a server, you can **Upload** a project and Rune keeps it in step. If it changed in two places, Rune asks what to keep: the cloud version, both, or your changes discarded.
+
+To delete a cloud project, open its **…** menu on the start page and choose **Delete**. If a copy is also on this device, tick **Delete the cloud copy too**. A published site goes offline with it. You can bring the cloud copy back from **Recently deleted** in your account, or in the organisation it belongs to.
 
 ## Exporting
 
@@ -594,11 +677,16 @@ Lottie holds shapes, pictures, masks, mattes and their motion. Text, video, soun
 
 On a Mac, use `Cmd` where this says `Ctrl`.
 
+Tools and commands can have other keys. Press `?`, click the keys of a command and press the new ones. If they belong to something else, Rune says so first; that command is then without keys. `Delete` leaves a command without keys, and "Usual keys" brings everything back. Your keys are kept on this device. Undo, copying, saving, moving and zooming always keep theirs.
+
 ### Editing
 
 | Keys | Action |
 |---|---|
 | `Ctrl+K` or `Ctrl+/` | Commands |
+| `Ctrl+F` | Find and replace |
+| `Ctrl+S` | Save now |
+| `Ctrl+Shift+S` | Save a `.rune` copy |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |
 | `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | Copy, cut, paste |

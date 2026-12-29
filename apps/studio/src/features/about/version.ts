@@ -1,5 +1,5 @@
 import { CURRENT_SCHEMA_VERSION } from "@rune/document";
-import { getPlatform } from "../../platform/index.ts";
+import { appName } from "../../platform/device.ts";
 
 /** One number for the whole product, from apps/desktop/src-tauri/tauri.conf.json (vite.config.ts). */
 declare const __RUNE_VERSION__: string;
@@ -73,7 +73,7 @@ export function facts(agent = navigator.userAgent): Fact[] {
   return [
     { label: "Version", value: VERSION },
     { label: "Stage", value: stageOf(VERSION) },
-    { label: "Runs as", value: getPlatform().updates ? "Windows app" : "Web app" },
+    { label: "Runs as", value: appName() },
     { label: "Browser engine", value: shown },
     { label: "Project format", value: String(CURRENT_SCHEMA_VERSION) },
   ];

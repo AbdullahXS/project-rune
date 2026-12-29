@@ -53,8 +53,27 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+.publish-note {
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.publish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.publish-ask {
+  flex: 1 0 100%;
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+}
 .publish-versions li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -76,7 +95,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: min(420px, 50vh);
+  max-height: min(420px, 50dvh);
   overflow: auto;
 }
 .publish-messages li {
@@ -105,7 +124,7 @@
   overflow-wrap: anywhere;
 }
 .publish-scroll {
-  max-height: min(320px, 40vh);
+  max-height: min(320px, 40dvh);
   overflow: auto;
 }
 .publish-table {

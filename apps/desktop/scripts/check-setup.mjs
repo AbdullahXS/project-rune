@@ -9,6 +9,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { watchOwnFolders } from "./own-folders.mjs";
+
+watchOwnFolders();
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const made = join(root, "apps/desktop/src-tauri/target/release/bundle/setup");
@@ -50,7 +53,11 @@ mkdirSync(join(data, "library"), { recursive: true });
 const project = join(data, "library/kept.txt");
 writeFileSync(project, "a project");
 
-if (former) run("an earlier version", former, ["/S", `/D=${folder}`]);
+if (former) {
+  run("an earlier version", former, ["/S", `/D=${folder}`]);
+  // The next one goes where Windows says, so that has to be here.
+  need(registry(APP, "/v", "InstallLocation")?.includes(folder), "It went to another folder");
+}
 run("installed", setup, former ? ["/S"] : ["/S", `/D=${folder}`]);
 const installed = () => {
   for (const f of ["rune.exe", "uninstall.exe", "service/python/python.exe", "fonts"])

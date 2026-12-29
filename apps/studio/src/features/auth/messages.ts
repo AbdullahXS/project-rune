@@ -20,8 +20,25 @@ const FIELD_TEXT: Record<AuthField, string> = {
   displayName: "That name is too long (120 characters at most).",
 };
 
+/** A server that does not take everybody says why (`SIGN_UPS`, ADR-0041). */
+const CLOSED: Record<string, AuthFeedback> = {
+  sign_up_invited: {
+    fields: {},
+    form: "New accounts here need an invitation. Ask your team for one, then open its link.",
+  },
+  sign_up_domain: {
+    fields: { email: "This server only takes addresses of the organisation." },
+  },
+  email_unconfirmed: {
+    fields: {},
+    form: "Confirm your address first: open the link in the message we sent you, then sign in.",
+  },
+};
+
 /** Turns an API failure into plain-language text, attached to the field it concerns when known. */
 export function authFeedback(error: ApiError, mode: AuthMode): AuthFeedback {
+  const closed = CLOSED[error.code];
+  if (closed) return closed;
   switch (error.kind) {
     case "network":
       return {

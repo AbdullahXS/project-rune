@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,10 +11,18 @@ from app.models import Project
 from app.repositories import base as repo
 from app.repositories import projects as project_repo
 from app.repositories import snapshots as snapshot_repo
-from app.services import access, asset_service, live, publication_service
+from app.services import (
+    access,
+    asset_service,
+    keeping,
+    live,
+    publication_service,
+    version_keeper,
+)
 from app.services.activity_service import record_activity
 from app.services.document_validation import default_document, ensure_valid_document
 from app.services.pagination import decode_cursor, page
+from app.services.rule_keepers import ensure_rules_kept
 from app.storage import Storage
 
 
@@ -166,9 +174,12 @@ async def move_to_workspace(
     return project
 
 
-async def get_project(session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID) -> Project:
-    project, _ = await access.authorize_project(session, user_id, project_id)
-    return project
+async def get_project(
+    session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID
+) -> tuple[Project, str | None]:
+    """With the role of the reader in its organisation; None for a personal project."""
+    project, ctx = await access.authorize_project(session, user_id, project_id)
+    return project, ctx.role if ctx else None
 
 
 async def update_project(
@@ -180,6 +191,22 @@ async def update_project(
     return await project_repo.update_meta(session, project, values)
 
 
+class Saved(NamedTuple):
+    revision: int
+    updated_at: datetime
+    # Of the writer in the organisation; None for a personal project.
+    role: str | None
+
+
+def _conflict(project: Project, base_revision: int) -> AppError:
+    return AppError(
+        409,
+        "revision_conflict",
+        "The project has a newer revision",
+        {"current_revision": project.revision, "base_revision": base_revision},
+    )
+
+
 async def put_document(
     session: AsyncSession,
     user_id: uuid.UUID,
@@ -187,9 +214,16 @@ async def put_document(
     base_revision: int,
     document: dict[str, Any],
     max_bytes: int,
-) -> tuple[int, datetime]:
-    project, _ = await access.authorize_project(session, user_id, project_id, "edit")
+) -> Saved:
+    project, ctx = await access.authorize_project(session, user_id, project_id, "edit")
     schema_version = ensure_valid_document(document, max_bytes)
+    if ctx is not None:
+        if project.revision != base_revision:
+            # Compared with another version, the rules would say nothing about this change.
+            raise _conflict(project, base_revision)
+        ensure_rules_kept(project.document, document, ctx.role)
+    if project.revision == base_revision:
+        await version_keeper.before_save(session, project, user_id)
     result = await project_repo.replace_document(
         session,
         project.id,
@@ -202,12 +236,7 @@ async def put_document(
     if result is None:
         # Re-read: the CAS lost, report the revision that won.
         await session.refresh(project)
-        raise AppError(
-            409,
-            "revision_conflict",
-            "The project has a newer revision",
-            {"current_revision": project.revision, "base_revision": base_revision},
-        )
+        raise _conflict(project, base_revision)
     await asset_service.sync_document(session, user_id, project, document)
     await live.publish(
         session,
@@ -219,12 +248,12 @@ async def put_document(
         users=None if project.org_id else [project.owner_id],
         revision=result[0],
     )
-    return result
+    return Saved(*result, ctx.role if ctx else None)
 
 
 async def delete_project(session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID) -> None:
     project, _ = await access.authorize_project(session, user_id, project_id, "edit")
-    await project_repo.soft_delete(session, project, datetime.now(UTC))
+    await repo.update(session, project, keeping.deletion(session, datetime.now(UTC)))
     await publication_service.project_deleted(session, user_id, project_id)
     await _log(session, user_id, project, "project.deleted")
 
@@ -232,8 +261,11 @@ async def delete_project(session: AsyncSession, user_id: uuid.UUID, project_id: 
 async def list_snapshots(
     session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID, limit: int
 ) -> list[Any]:
-    await access.authorize_project(session, user_id, project_id)
-    return await snapshot_repo.list_for_project(session, project_id, limit)
+    """Each with its author, for whoever may see the people of the organisation."""
+    _, ctx = await access.authorize_project(session, user_id, project_id)
+    rows = await snapshot_repo.list_for_project(session, project_id, limit)
+    hidden = ctx is not None and ctx.is_guest
+    return [row._asdict() | ({"author": None} if hidden else {}) for row in rows]
 
 
 async def create_snapshot(

@@ -2,17 +2,17 @@
  * Boxes and overflow of the open page at the three screen sizes, measured off screen. The pages are
  * kept between checks and only the parts that changed are laid out again, a few at a time.
  */
-import {
-  compileNodeCss,
-  compileStylesheet,
-  renderPage,
-  type StyleContext,
-  toHtml,
-} from "@rune/compiler";
+import { compileNodeCss, renderPage, type StyleContext, toHtml } from "@rune/compiler";
 import type { RuneDocument, RuneNode } from "@rune/document";
 import type { LayoutInput, Viewport } from "@rune/quality";
 import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
-import { type Box, loadResources, measureBoxes, type Resources } from "../export/layout.ts";
+import {
+  type Box,
+  exportStyles,
+  loadResources,
+  measureBoxes,
+  type Resources,
+} from "../export/layout.ts";
 import { sameNodes, sectionsOf } from "./sections.ts";
 import { slicer } from "./slices.ts";
 
@@ -108,9 +108,7 @@ export function createMeasurer() {
       const bare = { ...doc, nodes: { ...doc.nodes, [root.id]: { ...root, children: [] } } };
       baseCss = [
         loaded.fontCss,
-        fixedViewportUnits(
-          compileStylesheet(bare, [pageId], { mode: "export", assetUrl, motion: false }),
-        ),
+        exportStyles(bare, pageId, loaded.assetUrls),
         "html,body{margin:0}html{overflow:hidden}",
       ].join("\n");
       sheets = viewports.map((viewport) =>
@@ -127,6 +125,7 @@ export function createMeasurer() {
       }
     }
 
+    // Background pictures change no box, so the parts are laid out without them.
     // Render what changed. Node rules are cached by the canvas's own unit, one node at a time.
     const sections = sectionsOf(doc, pageId);
     const ctx: StyleContext & { breakpoints: RuneDocument["settings"]["breakpoints"] } = {

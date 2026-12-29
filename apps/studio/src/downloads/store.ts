@@ -110,16 +110,29 @@ export function createDesktopStore(shelf: string, call: Call = invoke): Download
 }
 
 interface DownloadsDB extends DBSchema {
-  files: { key: [shelf: string, sha256: string]; value: Blob };
+  /** Bytes where the browser cannot store a Blob, as in a private window of Safari. */
+  files: { key: [shelf: string, sha256: string]; value: Blob | ArrayBuffer };
 }
 
 export function createWebStore(shelf: string, name = "rune-downloads"): DownloadStore {
   let opened: ReturnType<typeof openDB<DownloadsDB>> | undefined;
   const db = () => {
-    opened ??= openDB<DownloadsDB>(name, 1, {
+    if (opened) return opened;
+    // Opened again after a failure, or when the browser cut the connection of a sleeping tab.
+    const forget = () => {
+      if (opened === opening) opened = undefined;
+    };
+    const opening = openDB<DownloadsDB>(name, 1, {
       upgrade: (database) => void database.createObjectStore("files"),
+      terminated: forget,
     });
-    return opened;
+    opening.catch(forget);
+    opened = opening;
+    return opening;
+  };
+  const read = async (key: [string, string]) => {
+    const found = await (await db()).get("files", key);
+    return found instanceof ArrayBuffer ? new Blob([found]) : found;
   };
   /** Checked, and not stored yet: a reload forgets them, so nothing half done stays. */
   const waiting = new Map<string, Blob>();
@@ -130,13 +143,13 @@ export function createWebStore(shelf: string, name = "rune-downloads"): Download
       return Promise.all(
         mine.map(async (key) => ({
           sha256: key[1],
-          bytes: (await (await db()).get("files", key))?.size ?? 0,
+          bytes: (await read(key))?.size ?? 0,
           whole: true,
         })),
       );
     },
     async open(sha256) {
-      return waiting.get(sha256) ?? (await (await db()).get("files", [shelf, sha256])) ?? null;
+      return waiting.get(sha256) ?? (await read([shelf, sha256])) ?? null;
     },
     async take(chosen, { sha256, bytes }, { signal, onProgress } = {}) {
       if (chosen.size !== bytes) throw new Error("This is another file.");
@@ -154,8 +167,13 @@ export function createWebStore(shelf: string, name = "rune-downloads"): Download
       if (quota !== undefined && usage !== undefined && quota - usage < file.size) {
         throw new StorageFullError();
       }
+      const put = async (value: Blob | ArrayBuffer) =>
+        void (await (await db()).put("files", value, [shelf, sha256]));
       try {
-        await (await db()).put("files", file, [shelf, sha256]);
+        await put(file).catch(async (error: Error) => {
+          if (error?.name !== "DataCloneError") throw error;
+          await put(await file.arrayBuffer());
+        });
       } catch (error) {
         throw (error as Error)?.name === "QuotaExceededError" ? new StorageFullError() : error;
       }

@@ -1,5 +1,13 @@
 export * from "./compose.ts";
-export { FIELD_NAMES, hasFields, noteOf, recordLookup } from "./fields.ts";
+export {
+  FIELD_NAMES,
+  fieldsIn,
+  formatValue,
+  hasFields,
+  noteOf,
+  pictureFinder,
+  recordLookup,
+} from "./fields.ts";
 export {
   hyphenatorFor,
   PATTERN_FILES,

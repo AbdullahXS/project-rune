@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { vectorAssetIssues } from "../integrity.ts";
+import { isScreen } from "../interactions.ts";
 import { AssetSchema } from "../schema/assets.ts";
 import { TOKEN_VALUE_SCHEMAS } from "../schema/dna.ts";
 import {
@@ -9,10 +10,18 @@ import {
   LayoutGridSchema,
   PagePositionSchema,
   PageSchema,
+  PrototypeSchema,
   SeoSchema,
   SlugSchema,
 } from "../schema/document.ts";
 import type { RuneNode } from "../schema/nodes.ts";
+import {
+  AssetCreditSchema,
+  assetRecordShape,
+  LibraryOriginSchema,
+  MAX_TAGS,
+  TagSchema,
+} from "../schema/origin.ts";
 import {
   AssetIdSchema,
   NodeIdSchema,
@@ -38,6 +47,7 @@ import {
 } from "./core.ts";
 import { copyLinks, releasePage } from "./editorial-ops.ts";
 import { dropOverlay } from "./interaction-ops.ts";
+import { copyTreeWords } from "./language-ops.ts";
 import { carryModeValues } from "./mode-ops.ts";
 
 // ── tokens ────────────────────────────────────────────────────────────────────
@@ -67,6 +77,15 @@ export const tokenUpsert = defineOp({
   apply(draft, p) {
     if (p.group === "text" && !Object.hasOwn(draft.dna.font, p.value.font)) {
       throw new OpError("INVALID_TARGET", `Font token "${p.value.font}" does not exist`);
+    }
+    if (p.group === "font") {
+      const { source, assetId } = p.value;
+      if (source === "asset" && !assetId) {
+        throw new OpError("INVALID_TARGET", "This font needs its file");
+      }
+      if (assetId && !Object.hasOwn(draft.assets, assetId)) {
+        throw new OpError("NOT_FOUND", `Asset ${assetId} does not exist`);
+      }
     }
     const group = draft.dna[p.group] as Record<string, unknown>;
     group[p.key] = structuredClone(p.value);
@@ -303,6 +322,7 @@ export const pageDuplicate = defineOp({
     draft.pages[newId] = { ...copy, id: newId, name: p.name, slug: p.slug, rootId };
     draft.pageOrder.splice(draft.pageOrder.indexOf(page.id) + 1, 0, newId);
     copyLinks(draft, page.rootId, rootId, ctx);
+    copyTreeWords(draft, page.rootId, rootId);
   },
 });
 
@@ -316,7 +336,7 @@ export const pageDelete = defineOp({
     if (draft.pageOrder.length <= 1)
       throw new OpError("INVALID_TARGET", "Cannot delete the last page");
     assertEditable(draft, page.rootId, ctx, "subtree");
-    releasePage(draft, page.id);
+    releasePage(draft, page.id, ctx);
     for (const id of subtreeIds(draft, page.rootId)) delete draft.nodes[id];
     draft.pageOrder.splice(draft.pageOrder.indexOf(page.id), 1);
     delete draft.pages[page.id];
@@ -357,7 +377,12 @@ export const metaUpdate = defineOp({
     if (p.name !== undefined) draft.meta.name = p.name;
     if (p.kind !== undefined) draft.meta.kind = p.kind;
     if (p.workspace !== undefined) draft.meta.workspace = p.workspace;
-    if (p.lang !== undefined) draft.meta.lang = p.lang;
+    if (p.lang !== undefined) {
+      if (draft.languages?.list.some((l) => l.lang === p.lang)) {
+        throw new OpError("CONFLICT", "The design has words in this language already");
+      }
+      draft.meta.lang = p.lang;
+    }
     if (p.seo === null) delete draft.meta.seo;
     else if (p.seo !== undefined) {
       if (p.seo.ogImage) assertImageAsset(draft, p.seo.ogImage);
@@ -368,19 +393,46 @@ export const metaUpdate = defineOp({
 
 export const settingsUpdate = defineOp({
   type: "settings.update",
-  summary: "Change responsive breakpoints (max-width px; tablet must exceed mobile).",
+  summary:
+    "Change responsive breakpoints (max-width px; tablet must exceed mobile), or the first screen and the device of the prototype (null clears).",
   params: z.strictObject({
-    breakpoints: z.strictObject({
-      tablet: z.number().int().min(600).max(1600),
-      mobile: z.number().int().min(320).max(900),
-    }),
+    breakpoints: z
+      .strictObject({
+        tablet: z.number().int().min(600).max(1600),
+        mobile: z.number().int().min(320).max(900),
+      })
+      .optional(),
+    prototype: PrototypeSchema.nullable().optional(),
   }),
   actors: ALL_ACTORS,
   apply(draft, p) {
-    if (p.breakpoints.tablet <= p.breakpoints.mobile) {
-      throw new OpError("INVALID_TARGET", "Tablet breakpoint must be larger than mobile");
+    if (p.breakpoints) {
+      if (p.breakpoints.tablet <= p.breakpoints.mobile) {
+        throw new OpError("INVALID_TARGET", "Tablet breakpoint must be larger than mobile");
+      }
+      draft.settings.breakpoints = { ...p.breakpoints };
     }
-    draft.settings.breakpoints = { ...p.breakpoints };
+    const { startPageId, device } = p.prototype ?? {};
+    if (startPageId && !isScreen(asDoc(draft), startPageId)) {
+      throw new OpError("INVALID_TARGET", "A prototype begins with an ordinary page");
+    }
+    if (startPageId || device) draft.settings.prototype = structuredClone(p.prototype ?? {});
+    else if (p.prototype !== undefined) delete draft.settings.prototype;
+  },
+});
+
+export const settingsKeepRules = defineOp({
+  type: "settings.keepRules",
+  summary:
+    "In an organisation: the least role that may change or remove rules on objects; null lets everyone who can edit do it.",
+  params: z.strictObject({
+    role: z.enum(["creator", "manager", "admin", "owner"]).nullable(),
+  }),
+  // As with the rules themselves, only a person decides this.
+  actors: ["user"],
+  apply(draft, p) {
+    if (p.role) draft.settings.rulesBy = p.role;
+    else delete draft.settings.rulesBy;
   },
 });
 
@@ -460,6 +512,10 @@ export const assetSwap = defineOp({
       // What an adjusted picture is made from belongs to its adjustments.
       if (id !== p.assetId || use.at === "source" || (only && !only.has(use.key))) return undefined;
       swapped++;
+      const layer =
+        use.at === "layer" && draft.compositions?.[use.compositionId]?.layers[use.layerId];
+      // The shake was measured on the old file.
+      if (layer && layer.type === "video") delete layer.props.stabilise;
       return p.withId;
     });
     if (swapped === 0) throw new OpError("NOT_FOUND", `Asset ${p.assetId} is not used there`);
@@ -475,6 +531,56 @@ export const assetRename = defineOp({
     const asset = Object.hasOwn(draft.assets, p.assetId) ? draft.assets[p.assetId] : undefined;
     if (!asset) throw new OpError("NOT_FOUND", `Asset ${p.assetId} does not exist`);
     asset.name = p.name;
+  },
+});
+
+const CREDIT_KEYS = Object.keys(AssetCreditSchema.shape) as [
+  keyof typeof AssetCreditSchema.shape,
+  ...(keyof typeof AssetCreditSchema.shape)[],
+];
+const TagList = z.array(TagSchema).max(MAX_TAGS);
+
+export const assetDescribe = defineOp({
+  type: "asset.describe",
+  summary:
+    "Change what is noted about one or several assets: tags to add and remove, details of the licence, the library they came from, the day they were added.",
+  params: z.strictObject({
+    assetIds: z.array(AssetIdSchema).min(1).max(5000),
+    addTags: TagList.optional(),
+    removeTags: TagList.optional(),
+    /** Only what is given changes. */
+    credit: AssetCreditSchema.optional(),
+    clearCredit: z.array(z.enum(CREDIT_KEYS)).optional(),
+    from: LibraryOriginSchema.nullable().optional(),
+    addedAt: assetRecordShape.addedAt,
+  }),
+  // Who made something and what is allowed is for a person to say.
+  actors: ["user", "system"],
+  apply(draft, p) {
+    for (const id of new Set(p.assetIds)) {
+      const asset = Object.hasOwn(draft.assets, id) ? draft.assets[id] : undefined;
+      if (!asset) throw new OpError("NOT_FOUND", `Asset ${id} does not exist`);
+      if (p.addTags || p.removeTags) {
+        const gone = new Set(p.removeTags);
+        const tags = [
+          ...new Set([...(asset.tags ?? []).filter((t) => !gone.has(t)), ...(p.addTags ?? [])]),
+        ];
+        if (tags.length > MAX_TAGS) {
+          throw new OpError("LIMIT", `"${asset.name}" can have ${MAX_TAGS} tags`);
+        }
+        if (tags.length > 0) asset.tags = tags;
+        else delete asset.tags;
+      }
+      if (p.credit || p.clearCredit) {
+        const credit = { ...plainCopy(asset.credit ?? {}), ...structuredClone(p.credit ?? {}) };
+        for (const key of p.clearCredit ?? []) delete credit[key];
+        if (Object.keys(credit).length > 0) asset.credit = credit;
+        else delete asset.credit;
+      }
+      if (p.from) asset.from = { ...p.from };
+      else if (p.from === null) delete asset.from;
+      if (p.addedAt) asset.addedAt = p.addedAt;
+    }
   },
 });
 
@@ -504,9 +610,11 @@ export const DOC_OPS = [
   pageReorder,
   metaUpdate,
   settingsUpdate,
+  settingsKeepRules,
   assetAdd,
   assetReplace,
   assetSwap,
   assetRename,
+  assetDescribe,
   assetRemove,
 ] as const;

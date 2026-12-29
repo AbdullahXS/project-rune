@@ -1,5 +1,6 @@
-import { concentric, cup, dot, dots, mountains, squiggle } from "../art.ts";
+import { concentric, cup, dot, dots, squiggle } from "../art.ts";
 import { padding, token } from "../scene.ts";
+import { mountains } from "../scenery.ts";
 import type { Design } from "./kit.ts";
 
 export const storyDrink: Design = {
@@ -39,7 +40,7 @@ export const storyDrink: Design = {
             ink: on,
             align: "center",
           }),
-          g.text("Kettle & Crumb, Canal Yard", {
+          g.text("Saucer & Rye, Canal Yard", {
             size: u * 2.8,
             ink: on,
             upper: true,
@@ -129,8 +130,8 @@ export const storyTravel: Design = {
     const m = u * 7;
     return [
       g.art(
-        mountains(700, Math.round((700 * H * 0.6) / W)),
-        { x: 0, y: 0, w: W, h: H * 0.6 },
+        mountains(700, Math.round((700 * H * 0.56) / W)),
+        { x: 0, y: 0, w: W, h: H * 0.56 },
         { overflow: "hidden" },
       ),
       g.stack(

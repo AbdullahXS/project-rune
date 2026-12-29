@@ -162,6 +162,10 @@ describe("bridge", () => {
     expect(defaultFrameUrl(true, "Windows NT")).toBe(
       "http://rune-ext.localhost/extension-frame.html",
     );
+    expect(defaultFrameUrl(true, "Linux; Android 15")).toBe(
+      "http://rune-ext.localhost/extension-frame.html",
+    );
+    expect(defaultFrameUrl(true, "iPhone")).toBe("rune-ext://localhost/extension-frame.html");
     expect(defaultFrameUrl(true, "Macintosh")).toBe("rune-ext://localhost/extension-frame.html");
   });
 

@@ -195,6 +195,78 @@ test("sprites: cut a sheet, save it with JSON, read both back, animate", async (
   await expect(page.getByText("walk 4").first()).toBeVisible();
 });
 
+test("sprites: frames are drawn pixel by pixel, by hand and by key", async ({ page }) => {
+  await createProject(page, "Pixels");
+  const panel = await openPanel(page, "Sprites");
+  await panel.getByRole("textbox", { name: "Width" }).fill("16");
+  await panel.getByRole("textbox", { name: "Height" }).fill("16");
+  await panel.getByRole("button", { name: "New frame" }).click();
+  const sheet = panel.getByRole("application", { name: /^Frame/ });
+  const at = async (x: number, y: number) => {
+    const box = (await sheet.boundingBox())!;
+    return [box.x + ((x + 0.5) * box.width) / 16, box.y + ((y + 0.5) * box.height) / 16] as const;
+  };
+  const pixel = (x: number, y: number) =>
+    sheet
+      .locator("canvas")
+      .evaluate(
+        (el: HTMLCanvasElement, [x, y]) => [
+          ...el.getContext("2d")!.getImageData(x!, y!, 1, 1).data,
+        ],
+        [x, y],
+      );
+  await panel.getByRole("radio", { name: "#b0383f" }).check({ force: true });
+  // Three sides of a box, and the fourth with the keys.
+  for (const [from, to] of [
+    [
+      [3, 3],
+      [12, 3],
+    ],
+    [
+      [12, 3],
+      [12, 12],
+    ],
+    [
+      [12, 12],
+      [3, 12],
+    ],
+  ] as const) {
+    await page.mouse.move(...(await at(from[0], from[1])));
+    await page.mouse.down();
+    await page.mouse.move(...(await at(to[0], to[1])), { steps: 3 });
+    await page.mouse.up();
+  }
+  expect(await pixel(7, 3)).toEqual([176, 56, 63, 255]);
+  await page.mouse.click(...(await at(3, 4)));
+  await sheet.focus();
+  for (let y = 5; y < 12; y++) {
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
+  }
+  expect(await pixel(3, 11)).toEqual([176, 56, 63, 255]);
+  await page.keyboard.press("g");
+  await panel.getByRole("radio", { name: "#f4b844" }).check({ force: true });
+  await page.mouse.click(...(await at(8, 8)));
+  expect(await pixel(8, 8)).toEqual([244, 184, 68, 255]);
+  expect(await pixel(1, 1)).toEqual([0, 0, 0, 0]);
+  await panel.getByRole("button", { name: "Undo drawing" }).click();
+  expect(await pixel(8, 8)).toEqual([0, 0, 0, 0]);
+  await page.keyboard.press("Control+y");
+  expect(await pixel(8, 8)).toEqual([244, 184, 68, 255]);
+
+  await panel.getByRole("button", { name: "Duplicate frame" }).click();
+  const items = panel.getByRole("list", { name: "Frames" }).getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await panel.getByRole("radio", { name: "Eraser" }).click();
+  await page.mouse.click(...(await at(8, 8)));
+  expect(await pixel(8, 8)).toEqual([0, 0, 0, 0]);
+  await page.screenshot({ path: "test-results/import/pixels.png" });
+  await items.first().getByRole("button").click();
+  await expect.poll(() => pixel(8, 8)).toEqual([244, 184, 68, 255]);
+  await panel.getByRole("button", { name: "Keep in Assets" }).click();
+  await expect(panel).toBeHidden();
+});
+
 test("sprites: a file that is not a picture is refused in words", async ({ page }) => {
   await createProject(page, "Refuse");
   const panel = await openPanel(page, "Sprites");

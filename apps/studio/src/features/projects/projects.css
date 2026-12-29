@@ -268,7 +268,7 @@
 }
 .np-stage {
   flex: none;
-  height: clamp(160px, 26vh, 320px);
+  height: clamp(160px, 26dvh, 320px);
 }
 .np-caption {
   margin: 0;
@@ -517,6 +517,12 @@
   text-align: left;
   transition: background var(--dur) var(--ease);
 }
+.home-line {
+  width: calc(100% - 24px);
+  margin: 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
 .home-source > svg {
   flex: none;
   width: 24px;
@@ -629,7 +635,7 @@
   align-items: center;
   justify-content: center;
   gap: 20px;
-  padding-bottom: 8vh;
+  padding-bottom: 8dvh;
 }
 .home-art {
   display: flex;
@@ -862,4 +868,35 @@
 }
 .np-words {
   margin-bottom: 10px;
+}
+/* A phone, or a tablet held upright, has room for the magnifier only. Pressed, the field lies over
+   the whole bar; with something in it, the magnifier says so. */
+@media (max-width: 640px), (pointer: coarse) and (max-width: 899px) {
+  .home-bar .home-search:not(:focus) {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-color: transparent;
+    background-color: transparent;
+    background-position: center;
+    color: transparent;
+    cursor: pointer;
+  }
+  .home-bar .home-search:not(:focus)::placeholder,
+  .home-bar .home-search:not(:focus)::-webkit-search-cancel-button {
+    opacity: 0;
+  }
+  .home-bar .home-search:not(:focus, :placeholder-shown) {
+    background-color: var(--accent-bg);
+    border-color: var(--accent);
+  }
+  .home-bar .home-search:focus {
+    position: absolute;
+    inset: 6px var(--gutter);
+    z-index: 1;
+    width: auto;
+    height: auto;
+    background-color: var(--bg-raised);
+  }
 }

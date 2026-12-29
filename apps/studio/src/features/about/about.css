@@ -27,7 +27,7 @@
   user-select: text;
 }
 .about-news {
-  max-height: min(420px, 50vh);
+  max-height: min(420px, 50dvh);
   overflow: auto;
   border-block: 1px solid var(--border);
 }

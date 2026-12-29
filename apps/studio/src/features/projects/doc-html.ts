@@ -8,9 +8,10 @@ import {
   overlaysOf,
   renderPage,
   toHtml,
+  usedAxes,
 } from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
-import { APP_FONTS, fontSource } from "../fonts.ts";
+import { APP_FONTS_POLICY, fontSource } from "../fonts.ts";
 
 /** Website pages have no fixed size; they are previewed as a desktop screen. */
 export const WEB_PREVIEW = { width: 1280, height: 800 };
@@ -20,8 +21,8 @@ export const frameSize = (doc: RuneDocument, pageId: string) =>
 
 const POLICY = [
   "default-src 'none'",
-  `style-src 'unsafe-inline' https://fonts.googleapis.com ${APP_FONTS}`,
-  `font-src https://fonts.gstatic.com ${APP_FONTS} data:`,
+  `style-src 'unsafe-inline' https://fonts.googleapis.com ${APP_FONTS_POLICY}`,
+  `font-src https://fonts.gstatic.com ${APP_FONTS_POLICY} data:`,
   "img-src data: blob:",
 ].join("; ");
 
@@ -47,9 +48,9 @@ export function frameHtml(
     placeholders: Boolean(assetUrl),
     assetUrl,
   });
-  const fonts = fontSource(googleFontsHref(doc.dna));
+  const fonts = fontSource(googleFontsHref(doc.dna, usedAxes(doc)));
   const html = [
-    "<!doctype html><html><head><meta charset='utf-8'>",
+    `<!doctype html><html lang="${doc.meta.lang}"><head><meta charset='utf-8'>`,
     `<meta http-equiv="Content-Security-Policy" content="${POLICY}">`,
     fonts ? `<link rel="stylesheet" href="${fonts.replaceAll("&", "&amp;")}">` : "",
     `<style>${compilePageCss(doc, pageId, { mode: "canvas", assetUrl })}`,
@@ -81,12 +82,13 @@ export function previewHtml(
     overlays,
     live: "preview",
   });
-  const fonts = fontSource(googleFontsHref(doc.dna));
+  const fonts = fontSource(googleFontsHref(doc.dna, usedAxes(doc)));
   return [
-    "<!doctype html><html><head><meta charset='utf-8'>",
+    `<!doctype html><html lang="${doc.meta.lang}"><head><meta charset='utf-8'>`,
     `<meta http-equiv="Content-Security-Policy" content="${POLICY}">`,
     fonts ? `<link rel="stylesheet" href="${fonts.replaceAll("&", "&amp;")}">` : "",
-    `<style>${css}html{height:auto}body{min-height:0}</style></head>`,
+    // The window is the screen of a device, and those show no scroll bars.
+    `<style>${css}html{height:auto;scrollbar-width:none}html::-webkit-scrollbar{display:none}body{min-height:0}</style></head>`,
     `<body class="${page.className}"${page.dir ? ` dir="${page.dir}"` : ""}>${toHtml([...page.children, ...page.overlays])}</body></html>`,
   ].join("");
 }

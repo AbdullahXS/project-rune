@@ -87,7 +87,6 @@ export const fitness: Screens = {
     ]);
   },
   workouts: (u) => {
-    const { s } = u;
     return u.screen([
       u.statusBar(),
       u.appBar("Workouts", { action: "search", actionLabel: "Search" }),

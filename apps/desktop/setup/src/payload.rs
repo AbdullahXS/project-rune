@@ -1,7 +1,8 @@
 //! What the installer carries behind its own program: blocks of files, a list of them, and the
 //! installer of WebView2 for computers that lack it. Written by scripts/build-setup.mjs.
 //!
-//! End of the file: offset and length of the list (u64, little endian), then the mark.
+//! End of the file: offset and length of the list (u64, little endian), then the mark. A signature of
+//! Windows comes behind that, so the end is where the signature starts.
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
@@ -45,6 +46,31 @@ fn bad(what: &str) -> io::Error {
     )
 }
 
+/// Where a program keeps the place of its signature, and that place: 0 when it is not signed.
+fn signature(start: &[u8]) -> Option<(usize, u64)> {
+    let number = |at: usize, size: usize| {
+        let bytes = start.get(at..at.checked_add(size)?)?;
+        Some(
+            bytes
+                .iter()
+                .rev()
+                .fold(0usize, |n, b| (n << 8) | *b as usize),
+        )
+    };
+    let header = number(0x3c, 4)?;
+    if start.get(..2)? != b"MZ" || start.get(header..header.checked_add(4)?)? != b"PE\0\0" {
+        return None;
+    }
+    // The table of places is 16 bytes further down in 64-bit programs. The signature is its fifth.
+    let table = match number(header + 24, 2)? {
+        0x10b => 96,
+        0x20b => 112,
+        _ => return None,
+    };
+    let entry = header + 24 + table + 4 * 8;
+    Some((entry, number(entry, 4)? as u64)).filter(|_| start.len() >= entry + 8)
+}
+
 /// Only plain names below the folder.
 fn inside(path: &str) -> io::Result<PathBuf> {
     let path = PathBuf::from(path);
@@ -60,12 +86,17 @@ impl Payload {
     /// None when this program carries nothing, as the installed copy that removes Rune.
     pub fn open(source: &Path) -> io::Result<Option<Self>> {
         let mut file = File::open(source)?;
-        let length = file.metadata()?.len();
+        let mut length = file.metadata()?.len();
+        let mut start = Vec::new();
+        (&mut file).take(4096).read_to_end(&mut start)?;
+        if let Some((_, at)) = signature(&start).filter(|(_, at)| *at > 0) {
+            length = length.min(at);
+        }
         if length < 24 {
             return Ok(None);
         }
         let mut end = [0u8; 24];
-        file.seek(SeekFrom::End(-24))?;
+        file.seek(SeekFrom::Start(length - 24))?;
         file.read_exact(&mut end)?;
         if &end[16..] != MARK {
             return Ok(None);
@@ -137,7 +168,8 @@ impl Payload {
         Ok(Some(made))
     }
 
-    /// This program without what it carries, which starts at the first block.
+    /// This program without what it carries, which starts at the first block, and without the place of
+    /// a signature that was made for the whole.
     pub fn program(&self) -> io::Result<Vec<u8>> {
         let length = self
             .blocks
@@ -147,6 +179,9 @@ impl Payload {
             .ok_or_else(|| bad("its list"))?;
         let mut bytes = vec![0; length as usize];
         File::open(&self.source)?.read_exact(&mut bytes)?;
+        if let Some((entry, _)) = signature(&bytes) {
+            bytes[entry..entry + 8].fill(0);
+        }
         Ok(bytes)
     }
 
@@ -311,6 +346,44 @@ mod tests {
         assert_eq!(fs::read(dir.path().join("to/a/one")).unwrap(), b"one");
         assert_eq!(fs::read(dir.path().join("to/b/two")).unwrap(), b"four");
         assert_eq!(done.into_inner(), 7);
+    }
+
+    #[test]
+    fn a_signed_installer_still_opens() {
+        // The least a program needs for Windows to find its signature.
+        let mut program = vec![0u8; 512];
+        program[..2].copy_from_slice(b"MZ");
+        program[0x3c] = 0x80;
+        program[0x80..0x84].copy_from_slice(b"PE\0\0");
+        program[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
+        let entry = 0x98 + 112 + 32;
+        let raw = pack(b"one");
+        let mut crc = Crc::new();
+        crc.update(b"one");
+        let list = format!("V 1.2.3\nB 512 {} 3 {}\nF 3 one\n", raw.len(), crc.sum());
+        let list = pack(list.as_bytes());
+        let mut out = program.clone();
+        out.extend(&raw);
+        let at = out.len() as u64;
+        out.extend(&list);
+        out.extend(at.to_le_bytes());
+        out.extend((list.len() as u64).to_le_bytes());
+        out.extend(MARK);
+        let end = out.len() as u32;
+        out[entry..entry + 4].copy_from_slice(&end.to_le_bytes());
+        out[entry + 4..entry + 8].copy_from_slice(&40u32.to_le_bytes());
+        out.extend([7u8; 40]);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("setup.exe");
+        fs::write(&file, out).unwrap();
+
+        let payload = Payload::open(&file).unwrap().unwrap();
+        assert_eq!(payload.version, "1.2.3");
+        let to = dir.path().join("to");
+        payload.unpack(&to, dir.path(), &AtomicU64::new(0)).unwrap();
+        assert_eq!(fs::read(to.join("one")).unwrap(), b"one");
+        // The copy that removes Rune is not signed, and does not say that it is.
+        assert_eq!(payload.program().unwrap(), program);
     }
 
     #[test]

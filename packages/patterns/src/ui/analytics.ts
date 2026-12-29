@@ -9,7 +9,7 @@ const NAV: TabItem[] = [
   { icon: "credit-card", label: "Billing", key: "billing" },
 ];
 
-const bar = (u: Ui, active: string) => u.sidebar("Meridian", "activity", NAV, active);
+const bar = (u: Ui, active: string) => u.sidebar("Azimund", "activity", NAV, active);
 
 const panel = (
   u: Ui,
@@ -117,10 +117,10 @@ export const analytics: Screens = {
           "Recent invoices",
           ["Customer", "Plan", "Amount", "Status"],
           [
-            ["Bluefin Logistics", "Business", "€2,400", "Paid"],
-            ["Oakridge Dental", "Team", "€320", "Paid"],
-            ["Paloma Studio", "Team", "€288", "Due 28 Dec"],
-            ["Verdant Farms", "Starter", "€0", "Trial"],
+            ["Gurnard Logistics", "Business", "€2,400", "Paid"],
+            ["Brindlecote Dental", "Team", "€320", "Paid"],
+            ["Velanda Studio", "Team", "€288", "Due 28 Dec"],
+            ["Sallowfield Farms", "Starter", "€0", "Trial"],
           ],
         ),
       ]),
@@ -218,12 +218,12 @@ export const analytics: Screens = {
           "Accounts",
           ["Name", "Owner", "Seats", "Plan", "Health"],
           [
-            ["Bluefin Logistics", "R. Okafor", "48", "Business", "Healthy"],
-            ["Oakridge Dental", "M. Silva", "12", "Team", "Healthy"],
-            ["Paloma Studio", "J. Novak", "9", "Team", "Attention"],
-            ["Verdant Farms", "A. Haas", "3", "Starter", "Trial"],
-            ["Cinder & Co", "T. Mori", "21", "Team", "Healthy"],
-            ["Larkspur School", "P. Iqbal", "64", "Business", "Healthy"],
+            ["Gurnard Logistics", "R. Okafor", "48", "Business", "Healthy"],
+            ["Brindlecote Dental", "M. Silva", "12", "Team", "Healthy"],
+            ["Velanda Studio", "J. Novak", "9", "Team", "Attention"],
+            ["Sallowfield Farms", "A. Haas", "3", "Starter", "Trial"],
+            ["Brackenhob", "T. Mori", "21", "Team", "Healthy"],
+            ["Tansy Hill School", "P. Iqbal", "64", "Business", "Healthy"],
             ["Mosswood Press", "E. Laurent", "7", "Team", "At risk"],
           ],
         ),
@@ -270,9 +270,14 @@ export const analytics: Screens = {
           "Invoices",
           ["Invoice", "Date", "Amount", "Status"],
           [
-            ["MER-2041", "1 December", "€432", "Paid"],
-            ["MER-1987", "1 November", "€432", "Paid"],
-            ["MER-1921", "1 October", "€408", "Paid"],
+            ["AZ-2041", "1 December", "€432", "Paid"],
+            ["AZ-1987", "1 November", "€432", "Paid"],
+            ["AZ-1921", "1 October", "€408", "Paid"],
+            ["AZ-1860", "1 September", "€408", "Paid"],
+            ["AZ-1802", "1 August", "€360", "Paid"],
+            ["AZ-1744", "1 July", "€360", "Paid"],
+            ["AZ-1691", "1 June", "€336", "Paid"],
+            ["AZ-1633", "1 May", "€336", "Paid"],
           ],
         ),
       ]),

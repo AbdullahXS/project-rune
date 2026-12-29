@@ -3,6 +3,7 @@ import type { OutputSpace, Settings } from "@rune/raw";
 import { useRef, useState } from "react";
 import { Amount } from "../editor/vector/Amount.tsx";
 import { getPlatform } from "../platform/index.ts";
+import { canWrite } from "../platform/web-canvas.ts";
 import { Button, Dialog, Segmented } from "../ui/primitives.tsx";
 import type { SaveFormat } from "./protocol.ts";
 import type { RawSession } from "./session.ts";
@@ -67,7 +68,7 @@ export function SaveDialog({
           onChange={setFormat}
           options={[
             { id: "jpeg", label: "JPEG" },
-            { id: "webp", label: "WebP" },
+            ...(canWrite("image/webp") ? [{ id: "webp" as const, label: "WebP" }] : []),
             { id: "png", label: "PNG" },
             { id: "tiff", label: "TIFF", title: "16 bits a colour, for work in other programs" },
           ]}

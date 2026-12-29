@@ -1,13 +1,23 @@
 import { type InputVideoTrack, VideoSample } from "mediabunny";
+import { hdrKind, toNormal } from "./hdr.ts";
 
 export type Retag = (sample: VideoSample) => Promise<VideoSample>;
 
 /**
  * Some decoders hand out full-range frames labelled BT.601 whatever the file says, which shifts
- * BT.709 footage's colours. Such frames are given the file's own tags back.
+ * BT.709 footage's colours. Such frames are given the file's own tags back. HDR footage comes out
+ * at normal brightness.
  */
 export async function retagger(track: InputVideoTrack): Promise<Retag> {
   const declared = await track.getColorSpace();
+  if (hdrKind(declared)) {
+    return async (sample) => {
+      // Where the decoder keeps the raw values to itself, the browser's own conversion is shown.
+      const normal = await toNormal(sample, declared).catch(() => null);
+      if (normal) sample.close();
+      return normal ?? sample;
+    };
+  }
   return async (sample) => {
     const { format } = sample;
     if (!format || !declared.fullRange || !declared.matrix) return sample;

@@ -19,7 +19,7 @@ import {
   type TableText,
 } from "@rune/document";
 import { artboardSection, backgroundToken } from "../../features/projects/artboards.ts";
-import type { EditorStore } from "../../store/editor-store.ts";
+import { type EditorStore, shownDoc } from "../../store/editor-store.ts";
 import { getBridge } from "../bridge.ts";
 import { run } from "../commands.ts";
 import type { Point, Rect } from "../geometry/rect.ts";
@@ -216,7 +216,8 @@ export function insertField(store: EditorStore, field: string): void {
     session.insert(words);
     return;
   }
-  const { doc, selection } = store.getState();
+  const { selection } = store.getState();
+  const doc = shownDoc(store.getState());
   const id = flowOf(doc, selection ?? "")?.boxes[0] ?? selection;
   const node = doc.nodes[id ?? ""];
   if (node?.type === "image" && !field.startsWith("note:")) {

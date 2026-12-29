@@ -1,6 +1,7 @@
-import { createDocument } from "@rune/document";
+import { commit, createDocument, type Operation, sequentialIds } from "@rune/document";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  buildExport,
   defaultSettings,
   FORMATS,
   filePath,
@@ -164,5 +165,47 @@ it("writes tokens for CSS, SCSS, Tailwind and DTCG that agree", () => {
   expect(files.get("tokens.scss")).not.toContain("var(--");
   const json = JSON.parse(files.get("tokens.json")!) as Record<string, Record<string, unknown>>;
   expect(json.color!.$type).toBe("color");
-  expect(json.color![first!]).toEqual({ $value: value });
+  expect(json.color![first!]).toMatchObject({
+    $value: { colorSpace: "srgb", hex: value.toLowerCase() },
+  });
+});
+
+it("exports the languages that are chosen, each in its own folder", async () => {
+  const doc = createDocument({ name: "Shop", ids: sequentialIds() });
+  const pageId = doc.pageOrder[0] as string;
+  const op = (type: string, params: object) => ({ type, params }) as unknown as Operation;
+  const made = commit(
+    doc,
+    [
+      op("node.insert", {
+        parentId: doc.pages[pageId]?.rootId,
+        node: {
+          type: "section",
+          children: [{ type: "text", id: "n_text00001", props: { text: "Bread" } }],
+        },
+      }),
+      op("language.set", { lang: "de" }),
+      op("language.translate", { lang: "de", texts: { n_text00001: { words: { text: "Brot" } } } }),
+    ],
+    { actor: "user" },
+  );
+  if (!made.ok) throw new Error(made.error.message);
+  const run = (format: "react" | "website" | "tokens", languages: string[] | undefined) =>
+    buildExport(
+      made.doc,
+      { ...defaultSettings(made.doc, pageId), format, languages },
+      { selection: [] },
+    );
+  const folders = (files: string[]) => [...new Set(files.map((f) => f.split("/")[0]))].sort();
+  const both = await run("react", ["en", "de", "fr"]);
+  expect(folders(both.files)).toEqual(["de", "en"]);
+  expect(both.fileName).toBe("shop-react.zip");
+  expect(await run("react", ["de"])).toMatchObject({
+    files: (await run("react", undefined)).files,
+  });
+  // A website has all of them in one, and tokens have no words.
+  expect((await run("website", ["de"])).files).toEqual(
+    expect.arrayContaining(["index.html", "de.html"]),
+  );
+  expect((await run("tokens", ["en", "de"])).files).toEqual((await run("tokens", undefined)).files);
 });

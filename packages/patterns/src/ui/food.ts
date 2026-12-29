@@ -76,7 +76,7 @@ export const food: Screens = {
             ],
             { flexGrow: 1 },
           ),
-          u.roundButton("search", "Search", "kitchen"),
+          u.tap(u.roundButton("search", "Search", "kitchen"), u.forward("kitchen")),
         ],
         { ...padding(6, 20), flexShrink: 0 },
       ),
@@ -91,13 +91,16 @@ export const food: Screens = {
                 10,
                 [
                   s.heading("Free delivery all week", 1, { size: 26, ink: on, lh: 1.1 }),
-                  u.action("Order now", "kitchen", {
-                    fill: "bg",
-                    ink: "text",
-                    height: 36,
-                    size: 13,
-                    radius: 9999,
-                  }),
+                  u.tap(
+                    u.action("Order now", "kitchen", {
+                      fill: "bg",
+                      ink: "text",
+                      height: 36,
+                      size: 13,
+                      radius: 9999,
+                    }),
+                    u.forward("kitchen"),
+                  ),
                 ],
                 { flexGrow: 1, alignItems: "flex-start" },
               ),
@@ -112,9 +115,12 @@ export const food: Screens = {
           ),
           u.chips(["All", "Burgers", "Pizza", "Bowls"]),
           u.label("Near you", "See all", "kitchen"),
-          dish(u, burger(), "Stack House", "Burgers · 20–30 min", "€2.50 delivery"),
-          dish(u, pizza(), "Forno Verde", "Pizza · 25–35 min", "Free delivery"),
-          dish(u, bowl(), "Leaf & Grain", "Bowls · 15–25 min", "€1.90 delivery"),
+          dish(u, burger(), "Stackwell Grill", "Burgers · 20–30 min", "€2.50 delivery"),
+          dish(u, pizza(), "Forno Pomolino", "Pizza · 25–35 min", "Free delivery"),
+          u.tap(
+            dish(u, bowl(), "Sprig & Barley", "Bowls · 15–25 min", "€1.90 delivery"),
+            u.forward("kitchen"),
+          ),
         ],
         14,
       ),
@@ -125,7 +131,12 @@ export const food: Screens = {
     const { s } = u;
     return u.screen([
       u.statusBar(),
-      u.appBar("Leaf & Grain", { back: "browse", action: "heart", actionLabel: "Save kitchen" }),
+      u.appBar("Sprig & Barley", {
+        back: "browse",
+        returns: true,
+        action: "heart",
+        actionLabel: "Save kitchen",
+      }),
       u.body(
         [
           s.col("Cover", 0, [s.vec(bowl(), 210, 170)], {
@@ -153,20 +164,23 @@ export const food: Screens = {
             { justifyContent: "center", flexShrink: 0 },
           ),
           u.chips(["Popular", "Bowls", "Sides", "Drinks"]),
-          dish(u, bowl(), "Green goddess bowl", "Quinoa, avocado, herbs", "€11.50"),
+          u.tap(
+            dish(u, bowl(), "Green goddess bowl", "Quinoa, avocado, herbs", "€11.50"),
+            u.forward("dish"),
+          ),
           dish(u, bowl(), "Sesame salmon bowl", "Rice, edamame, ginger", "€13.00"),
           dish(u, cup(), "Cold brew", "Slow steeped, 300 ml", "€4.20"),
         ],
         14,
       ),
-      u.footer([u.primary("View basket · €24.50", "basket")]),
+      u.footer([u.tap(u.primary("View basket · €24.50", "basket"), u.rise("basket"))]),
     ]);
   },
   dish: (u) => {
     const { s } = u;
     return u.screen([
       u.statusBar(),
-      u.appBar("Dish", { back: "kitchen" }),
+      u.appBar("Dish", { back: "kitchen", returns: true }),
       u.body(
         [
           s.col("Picture", 0, [s.vec(bowl(), 270, 218)], {
@@ -198,9 +212,46 @@ export const food: Screens = {
           ],
           { justifyContent: "center" },
         ),
-        u.primary("Add to basket · €13.00", "basket"),
+        u.tap(u.primary("Add to basket · €13.00", "basket"), u.open("added") ?? u.rise("basket")),
       ]),
     ]);
+  },
+  added: (u) => {
+    const { s } = u;
+    return u.screen(
+      [
+        s.col(
+          "Sheet",
+          18,
+          [
+            s.box("Handle", {
+              width: 40,
+              height: 4,
+              borderRadius: 9999,
+              backgroundColor: token("border"),
+              alignSelf: "center",
+              flexShrink: 0,
+            }),
+            s.row("Added", 12, [
+              s.badge("check", 36, "accent", s.readable("accent", "onAccent", 3), 9999),
+              s.heading("In your basket", 1, { size: 22, style: { flexGrow: 1 } }),
+            ]),
+            dish(u, bowl(), "Green goddess bowl", "1 × with soft egg", "€13.00"),
+            s.col(
+              "Sheet actions",
+              10,
+              [
+                u.tap(u.primary("View basket", "basket"), u.rise("basket")),
+                u.tap(u.secondary("Keep choosing", "kitchen"), u.open("added") && { do: "close" }),
+              ],
+              { alignItems: "stretch" },
+            ),
+          ],
+          { ...padding(16, 20), alignItems: "stretch" },
+        ),
+      ],
+      u.open("added") ? { height: "100%" } : {},
+    );
   },
   basket: (u) => {
     const { s } = u;
@@ -216,7 +267,7 @@ export const food: Screens = {
       ]);
     return u.screen([
       u.statusBar(),
-      u.appBar("Your basket", { back: "kitchen" }),
+      u.appBar("Your basket", { back: "kitchen", returns: true }),
       u.body(
         [
           dish(u, bowl(), "Green goddess bowl", "1 × with soft egg", "€13.00"),
@@ -237,7 +288,7 @@ export const food: Screens = {
         ],
         12,
       ),
-      u.footer([u.primary("Place order", "tracking")]),
+      u.footer([u.tap(u.primary("Place order", "tracking"), u.forward("tracking"))]),
     ]);
   },
   tracking: (u) => {

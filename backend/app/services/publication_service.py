@@ -33,6 +33,8 @@ RESERVED = frozenset(
     system terms test verify www
     """.split()  # noqa: SIM905
 )
+# From this exporter on, pictures are cut to what is shown and hold no camera notes.
+CLEAN_EXPORTER = 1
 PASSWORD_MIN = 8
 PASSWORD_MAX = 128
 
@@ -96,6 +98,8 @@ async def _status(
         {i for i in [site.published_by, site.unpublished_by] if i}
         | {v.created_by for v in versions if v.created_by},
     )
+    older = [v.id for v in versions if v.exporter < CLEAN_EXPORTER]
+    risky = await publication_repo.with_pictures(session, older) if older else set()
     origin = settings.publish_origin
     if site.blocked_at:
         state = "blocked"
@@ -123,6 +127,7 @@ async def _status(
                 "created_by": names.get(v.created_by, ""),
                 "bytes": v.bytes,
                 "live": v.number == site.live_number,
+                "before_repair": v.id in risky,
             }
             for v in versions
         ],
@@ -138,7 +143,12 @@ async def status(
 
 
 async def _log(
-    session: AsyncSession, user_id: uuid.UUID, project: Project, site: Publication, verb: str
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    project: Project,
+    site: Publication,
+    verb: str,
+    **more: int,
 ) -> None:
     security_event(verb.replace(".", "_"), user_id=user_id, publication_id=site.id)
     if project.org_id is not None:
@@ -150,7 +160,7 @@ async def _log(
             object_type="project",
             object_id=project.id,
             workspace_id=project.workspace_id,
-            meta={"name": project.name},
+            meta={"name": project.name, **more},
         )
 
 
@@ -184,8 +194,10 @@ async def publish(
     name: str | None,
     password: str | None,
     indexable: bool | None,
+    exporter: int = 0,
 ) -> dict[str, Any]:
-    """`password` and `indexable` left out keep what the site has; "" removes the password."""
+    """`password` and `indexable` left out keep what the site has; "" removes the password.
+    `exporter` is only told to the people who publish: every upload is cleaned the same."""
     require_configured(settings)
     project, _ = await access.authorize_publishing(session, user_id, project_id, change=True)
     site = await publication_repo.of_project(session, project_id, for_update=True)
@@ -213,14 +225,16 @@ async def publish(
         site.indexable = indexable
 
     versions = await publication_repo.versions(session, site.id)
+    site.last_number += 1
     version = await repo.add(
         session,
         PublicationVersion(
             org_id=project.org_id,
             publication_id=site.id,
-            number=versions[0].number + 1 if versions else 1,
+            number=site.last_number,
             home=home,
             bytes=sum(len(f.data) for f in files),
+            exporter=exporter,
             forms={
                 key: {"form": form.model_dump(), "page": page}
                 for key, (form, page) in built.forms.items()
@@ -304,6 +318,29 @@ async def restore(
         raise access.not_found("That version is not kept any more")
     _go_live(site, number, user_id)
     await _log(session, user_id, project, site, "project.published")
+    await session.flush()
+    return await _status(session, settings, site)
+
+
+async def delete_version(
+    session: AsyncSession,
+    settings: Settings,
+    user_id: uuid.UUID,
+    project_id: uuid.UUID,
+    number: int,
+) -> dict[str, Any]:
+    """Its files go with the next clean-up, unless something else uses them. Like taking a site
+    down, this works without a publishing address."""
+    project, site = await _own_site(session, user_id, project_id)
+    version = await publication_repo.version(session, site.id, number)
+    if version is None:
+        raise access.not_found("That version is not kept any more")
+    if number == site.live_number:
+        raise AppError(
+            409, "version_on_show", "This version is on show. Publish or restore another"
+        )
+    await publication_repo.delete_versions(session, [version.id])
+    await _log(session, user_id, project, site, "project.version_deleted", number=number)
     await session.flush()
     return await _status(session, settings, site)
 

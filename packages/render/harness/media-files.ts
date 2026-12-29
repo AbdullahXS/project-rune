@@ -45,6 +45,12 @@ export interface FileSpec {
     flashes?: number[];
     /** Instead of the pattern: every pixel these video levels, tagged as said. */
     levels?: { y: number; u: number; v: number; matrix: "bt709" | "smpte170m"; fullRange: boolean };
+    /** Instead of the pattern: greys of these signals side by side, tagged as HDR. */
+    hdr?: { transfer: "pq" | "hlg"; signals: number[]; bits: 8 | 10 };
+    /** Seconds from one key frame to the next; 1 when not given. */
+    group?: number;
+    /** Instead of the pattern: a half see-through disc on nothing. */
+    clear?: true;
   };
   sound?: SoundSpec;
 }
@@ -125,6 +131,37 @@ function flat(
   });
 }
 
+/** Upright bars of grey in BT.2020, limited range, with the tags of HDR. */
+function bars(
+  { transfer, signals, bits }: NonNullable<NonNullable<FileSpec["video"]>["hdr"]>,
+  width: number,
+  height: number,
+  timestamp: number,
+  duration: number,
+) {
+  const luma = width * height;
+  const steps = 2 ** (bits - 8);
+  const data = bits === 8 ? new Uint8Array(luma * 1.5) : new Uint16Array(luma * 1.5);
+  data.fill(128 * steps, luma);
+  for (let i = 0; i < luma; i++) {
+    const bar = Math.floor(((i % width) * signals.length) / width);
+    data[i] = Math.round((16 + 219 * (signals[bar] as number)) * steps);
+  }
+  return new VideoSample(new Uint8Array(data.buffer), {
+    format: bits === 8 ? "I420" : "I420P10",
+    codedWidth: width,
+    codedHeight: height,
+    timestamp,
+    duration,
+    colorSpace: {
+      primaries: "bt2020",
+      transfer,
+      matrix: "bt2020-ncl",
+      fullRange: false,
+    } as unknown as VideoColorSpaceInit,
+  });
+}
+
 export async function makeFile(spec: FileSpec): Promise<Blob> {
   const target = new BufferTarget();
   const output = new Output({ format: formatOf(spec.container), target });
@@ -135,7 +172,11 @@ export async function makeFile(spec: FileSpec): Promise<Blob> {
     pictures = new VideoSampleSource({
       codec: video.codec,
       quality: new Quality({ bitrate: 2_000_000 }),
-      keyFrameInterval: 1,
+      keyFrameInterval: video.group ?? 1,
+      ...(video.clear && { alpha: "keep" as const }),
+      ...(video.hdr?.bits === 10 && {
+        fullCodecString: video.codec === "vp9" ? "vp09.02.10.10.01.09.16.09.00" : "av01.0.01M.10",
+      }),
     });
     output.addVideoTrack(pictures, { rotation: video.rotation ?? 0 });
   }
@@ -176,11 +217,19 @@ export async function makeFile(spec: FileSpec): Promise<Blob> {
     for (let n = 0; n < times.length; n++) {
       const time = times[n] as number;
       await feed(time + 0.5);
-      drawFrame(ctx, n, video.flashes?.includes(n) ?? false);
+      if (video.clear) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "rgb(255 80 0 / 0.5)";
+        ctx.beginPath();
+        ctx.arc(canvas.width / 2, canvas.height / 2, canvas.height / 3, 0, 7);
+        ctx.fill();
+      } else drawFrame(ctx, n, video.flashes?.includes(n) ?? false);
       const duration = (times[n + 1] ?? time + (time - (times[n - 1] ?? time - 1 / 30))) - time;
       const sample = video.levels
         ? flat(video.levels, canvas.width, canvas.height, time, duration)
-        : new VideoSample(canvas, { timestamp: time, duration });
+        : video.hdr
+          ? bars(video.hdr, canvas.width, canvas.height, time, duration)
+          : new VideoSample(canvas, { timestamp: time, duration });
       await pictures.add(sample);
       sample.close();
     }

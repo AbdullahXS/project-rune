@@ -47,7 +47,14 @@ async def on_show(session: AsyncSession, name: str) -> Publication | None:
             # A personal site goes with its owner's account; an organisation's stays.
             (Project.org_id.is_not(None)) | (User.deleted_at.is_(None)),
         )
+        .execution_options(populate_existing=True)  # as it is now, also when asked again
     )
+
+
+async def hold(session: AsyncSession, publication_id: uuid.UUID) -> None:
+    """Whoever else holds the site waits until this transaction ends. Readers do not."""
+    stmt = select(Publication.id).where(Publication.id == publication_id)
+    await session.execute(stmt.with_for_update(key_share=True))
 
 
 async def versions(session: AsyncSession, publication_id: uuid.UUID) -> list[PublicationVersion]:
@@ -79,6 +86,17 @@ async def set_reports_org(
         .where(PublicationReport.publication_id == publication_id)
         .values(org_id=org_id)
     )
+
+
+async def with_pictures(session: AsyncSession, ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these versions hold a picture."""
+    stmt = (
+        select(PublishedFile.version_id)
+        .join(Blob, Blob.id == PublishedFile.blob_id)
+        .where(PublishedFile.version_id.in_(ids), Blob.mime.startswith("image/"))
+        .distinct()
+    )
+    return set((await session.scalars(stmt)).all())
 
 
 async def delete_versions(session: AsyncSession, ids: list[uuid.UUID]) -> None:

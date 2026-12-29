@@ -5,6 +5,7 @@ import { FAMILIES, fontFor, nearestWeight, weightOps } from "./fonts.ts";
 import { linkAround, rangeLook } from "./look.ts";
 import { cleanText, pastedSegments, segmentsFromHtml } from "./paste.ts";
 import { offsetAt, placeAt } from "./rich-edit.ts";
+import { withoutExactWeight } from "./use-type.ts";
 
 describe("pasted text", () => {
   it("keeps basic formatting and nothing else", () => {
@@ -127,5 +128,18 @@ describe("fonts", () => {
     }
     expect(nearestWeight([400], 900)).toBe(400);
     expect(looksFor(dna, 40)).toHaveLength(6);
+  });
+});
+
+describe("an exact weight", () => {
+  it("goes when a named one is chosen, and the other axes stay", () => {
+    const bold = { set: { fontWeight: 600 } };
+    expect(withoutExactWeight(bold, { wght: 640 })).toEqual({ ...bold, unset: ["fontAxes"] });
+    expect(withoutExactWeight(bold, { wght: 640, wdth: 90 })).toEqual({
+      set: { fontWeight: 600, fontAxes: { wdth: 90 } },
+    });
+    expect(withoutExactWeight(bold, { wdth: 90 })).toBe(bold);
+    const slider = { set: { fontWeight: 600, fontAxes: { wght: 610 } } };
+    expect(withoutExactWeight(slider, { wght: 640 })).toBe(slider);
   });
 });

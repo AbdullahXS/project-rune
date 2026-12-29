@@ -1,5 +1,6 @@
 import type { Composition, Layer, LayerOf, RuneDocument, SoundFx } from "@rune/document";
 import { bindExpressions, numberAt } from "./expression/values.ts";
+import { sourceTime, spansInside } from "./playback.ts";
 import { type TransitionSpan, transitionSpans } from "./transition.ts";
 
 /** What is heard and when. Pure data, so preview and export mix exactly the same. */
@@ -15,6 +16,13 @@ export interface AudioClip {
   /** File seconds per composition second. */
   speed: number;
   loop: boolean;
+  /**
+   * The second of the file at a composition time, for a clip whose speed changes. It then counts
+   * instead of `offset` and `speed`; below 0 and past the end there is silence, unless it loops.
+   */
+  place?: (t: number) => number;
+  /** The pitch stays as recorded whatever the speed. */
+  keepPitch?: boolean;
   /** Another clip goes on exactly where this one begins or ends: a cut nobody should hear. */
   joined?: { start: boolean; end: boolean };
   /** Done to the sound before its volume. */
@@ -27,7 +35,7 @@ type MediaLayer = LayerOf<"video"> | LayerOf<"audio">;
 
 /** Place inside the file at composition time `t`, or null when the file has ended. */
 export function mediaTime(layer: MediaLayer, duration: number, t: number): number | null {
-  const time = (t - layer.start) * layer.props.speed + layer.props.offset;
+  const time = sourceTime(layer, t);
   if (time < 0) return null;
   if (layer.props.loop) return time % duration;
   return time < duration - 1e-6 ? time : null;
@@ -40,11 +48,17 @@ interface Crossing {
 }
 
 /** One file playing on over the cut: its two halves are the same sound and simply add up. */
-function carriesOn({ from: a, to: b }: TransitionSpan): boolean {
+function carriesOn(span: TransitionSpan): boolean {
+  const { from: a, to: b } = span;
   if (!a || !b || (a.type !== "video" && a.type !== "audio") || a.type !== b.type) return false;
   const [p, q] = [a.props, b.props as typeof a.props];
-  const place = p.offset + (b.start - a.start) * p.speed;
-  return p.assetId === q.assetId && p.speed === q.speed && Math.abs(place - q.offset) < 1e-4;
+  const [from, to] = [sourceTime(a, b.start), sourceTime(b as typeof a, b.start)];
+  if (p.assetId !== q.assetId || Math.abs(from - to) >= 1e-4) return false;
+  if (!p.time && !q.time) return p.speed === q.speed;
+  // Along curves the two have to run alike for as long as both are heard.
+  return [span.start, span.end].every(
+    (t) => Math.abs(sourceTime(a, t) - sourceTime(b as typeof a, t)) < 1e-4,
+  );
 }
 
 const cross = (span: TransitionSpan, t: number, rising: boolean) => {
@@ -63,9 +77,14 @@ const fade = (layer: MediaLayer, t: number, { arrive, leave }: Crossing = {}) =>
   return crossed * Math.sin((Math.max(0, Math.min(rise, fall)) * Math.PI) / 2);
 };
 
+const placeAt = (c: AudioClip, t: number) =>
+  c.place ? c.place(t) : c.offset + (t - c.start) * c.speed;
+const speedAt = (c: AudioClip, t: number) =>
+  c.place ? (c.place(t + 5e-4) - c.place(t - 5e-4)) / 1e-3 : c.speed;
+
 /** Marks clips that carry on one another: same file, same speed, same place, same volume. */
 function join(clips: AudioClip[]): AudioClip[] {
-  const key = (c: AudioClip, t: number) => `${c.assetId} ${c.speed} ${Math.round(t * 1e5)}`;
+  const key = (c: AudioClip, t: number) => `${c.assetId} ${Math.round(t * 1e5)}`;
   const starts = new Map<string, AudioClip[]>();
   for (const c of clips) {
     if (c.loop) continue;
@@ -76,12 +95,15 @@ function join(clips: AudioClip[]): AudioClip[] {
   const after = new Set<AudioClip>();
   for (const a of clips) {
     if (a.loop) continue;
-    const place = a.offset + (a.end - a.start) * a.speed;
+    const place = placeAt(a, a.end);
+    const speed = speedAt(a, a.end);
     const next = (starts.get(key(a, a.end)) ?? []).find(
       (b) =>
         !before.has(b) &&
         JSON.stringify(a.sound) === JSON.stringify(b.sound) &&
-        Math.abs(b.offset - place) < 1e-5 * a.speed + 1e-6 &&
+        Boolean(a.keepPitch) === Boolean(b.keepPitch) &&
+        Math.abs(speedAt(b, b.start) - speed) <= (a.place || b.place ? 0.02 : 0) &&
+        Math.abs(placeAt(b, b.start) - place) < 1e-5 * Math.abs(speed) + 1e-6 &&
         Math.abs(a.gain(a.end) - b.gain(b.start)) < 0.01,
     );
     if (!next) continue;
@@ -126,6 +148,32 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
       if (asset?.kind !== layer.type || props.muted) continue;
       if (asset.kind === "video" && !asset.storage.hasAudio) continue;
       const { duration } = asset.storage;
+      const shared = {
+        assetId: asset.id,
+        ...(props.sound && { sound: props.sound }),
+        ...(props.keepPitch && { keepPitch: true }),
+        gain: (t: number) => numberAt(props.volume, t) * fade(layer, t, crossing),
+      };
+      if (props.time) {
+        const place = (t: number) => sourceTime(layer, t);
+        const marks = (props.time.keys ?? []).map((k) => k.t);
+        const spans = props.loop
+          ? [[from, to] as [number, number]]
+          : spansInside(place, from, to, 0, duration, marks);
+        spans.forEach(([start, end], i) => {
+          out.push({
+            ...shared,
+            id: i ? `${id}#${i}` : id,
+            start,
+            end,
+            offset: place(start),
+            speed: 1,
+            loop: props.loop ?? false,
+            place,
+          });
+        });
+        continue;
+      }
       // A crossing may begin before the file does.
       if (!props.loop) from = Math.max(from, layer.start - props.offset / props.speed);
       const offset = (from - layer.start) * props.speed + props.offset;
@@ -134,20 +182,41 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
       const end = loop ? to : Math.min(to, from + (duration - offset) / props.speed);
       if (end <= from) continue;
       out.push({
+        ...shared,
         id,
-        assetId: asset.id,
         start: from,
         end,
         offset: loop ? ((offset % duration) + duration) % duration : offset,
         speed: props.speed,
         loop,
-        ...(props.sound && { sound: props.sound }),
-        gain: (t) => numberAt(props.volume, t) * fade(layer, t, crossing),
       });
     } else if (layer.type === "comp" && depth < 32) {
       const nested = doc.compositions?.[layer.props.compId];
       if (!nested) continue;
-      const { speed, offset } = layer.props;
+      const { speed, offset, time } = layer.props;
+      if (time) {
+        const inner = (t: number) => sourceTime(layer, t);
+        const marks = (time.keys ?? []).map((k) => k.t);
+        for (const clip of collect(doc, nested, depth + 1)) {
+          const last = Math.min(clip.end, nested.duration);
+          spansInside(inner, from, to, Math.max(0, clip.start), last, marks).forEach(
+            ([start, end], i) => {
+              const place = (t: number) => placeAt(clip, inner(t));
+              out.push({
+                ...clip,
+                id: `${id}/${clip.id}${i ? `#${i}` : ""}`,
+                start,
+                end,
+                offset: place(start),
+                speed: 1,
+                place,
+                gain: (t) => clip.gain(inner(t)),
+              });
+            },
+          );
+        }
+        continue;
+      }
       // Nested time = (t - layer.start) * speed + offset.
       const outer = (inner: number) => (inner - offset) / speed + layer.start;
       const inner = (t: number) => (t - layer.start) * speed + offset;
@@ -162,6 +231,7 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
           end,
           offset: clip.offset + (inner(start) - clip.start) * clip.speed,
           speed: clip.speed * speed,
+          ...(clip.place && { place: (t: number) => placeAt(clip, inner(t)) }),
           gain: (t) => clip.gain(inner(t)),
         });
       }

@@ -1,5 +1,6 @@
 /** The screen's side of the worker: calls with answers, and what the worker reports. */
 import type { Editor, Histogram, Rect } from "@rune/raster";
+import { sweep } from "./disk.ts";
 import type { Command, FromWorker, Jobs, PhotoState, Shown, ToWorker } from "./protocol.ts";
 
 /** The message is meant for the person. */
@@ -166,6 +167,8 @@ export class PhotoClient {
   close(): void {
     this.over = true;
     this.worker.terminate();
+    // Its file is let go a moment later. If not, the next visit removes it.
+    setTimeout(sweep, 2000);
     for (const w of this.waiting.values()) w.reject(new Error("Closed"));
     this.waiting.clear();
   }

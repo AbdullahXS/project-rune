@@ -6,7 +6,7 @@ import type { FontFile, RenderAssets } from "../../types.ts";
 import type { PieceSurface, SolidMaker, SolidPiece } from "../solids.ts";
 import { type ExtrudeOptions, extrude } from "./extrude.ts";
 import { type Face, facesFor, type Lettering, letter, placeUnits, unitArea } from "./letters.ts";
-import { type LogoPart, logoParts } from "./logo.ts";
+import { type LogoPart, logoParts, unitOf } from "./logo.ts";
 import { type Body, bodyOf, MeshFiles, modified, type Shown, show } from "./meshes.ts";
 import { disposeModel, type Model, openModel } from "./model.ts";
 import type { Ring } from "./outline.ts";
@@ -276,9 +276,11 @@ export class Solids implements SolidMaker {
   }
 
   private solid(key: string, area: () => Ring[], options: ExtrudeOptions): BufferGeometry {
-    const { depth, bevel, unit } = options;
+    const { depth, bevel, unit, flat = "" } = options;
     const cut = bevel ? `${bevel.size},${bevel.profile},${bevel.segments}` : "";
-    return this.geometries.get(`${key}|${depth}|${cut}|${unit}`, () => extrude(area(), options));
+    return this.geometries.get(`${key}|${depth}|${cut}|${unit}|${flat}`, () =>
+      extrude(area(), options),
+    );
   }
 
   private text(shape: Shape<"text">): SolidPiece[] {
@@ -309,10 +311,16 @@ export class Solids implements SolidMaker {
     // Both are replaced when anything in them changes, brand colours included.
     const drawing = `${idOf(asset)}|${colored ? idOf(doc.dna.color) : ""}`;
     const parts = this.logos.get(drawing, () => logoParts(doc, asset, colored));
-    const unit = Math.max(asset.viewBox[2], asset.viewBox[3], 1e-3);
-    return parts.map(({ color, area }, i) => ({
-      geometry: this.solid(`v|${drawing}|${i}`, () => area, { ...shape, unit }),
-      surfaces: surfacesOf(shape.materials, colored ? color : undefined),
+    const unit = unitOf(asset);
+    const { front, side, bevel } = shape.materials;
+    const flat = side === front || bevel === front ? "all" : "ends";
+    return parts.map(({ color, area, wash }, i) => ({
+      geometry: this.solid(`v|${drawing}|${i}`, () => area, {
+        ...shape,
+        unit,
+        ...(wash && { flat }),
+      }),
+      surfaces: surfacesOf(shape.materials, colored ? { color, ...(wash && { wash }) } : {}),
       matrix: HERE,
       opacity: 1,
     }));
@@ -362,11 +370,11 @@ export class Solids implements SolidMaker {
 /** Sides without a finish of their own take the front's colour as well. */
 function surfacesOf(
   { front, side, bevel }: { front: string; side: string; bevel: string },
-  color?: Rgba,
+  drawing: Pick<Extract<PieceSurface, { type: "scene" }>, "color" | "wash"> = {},
 ): PieceSurface[] {
   return [front, side, bevel].map((material) => ({
     type: "scene",
     material,
-    ...(color && material === front && { color }),
+    ...(material === front && drawing),
   }));
 }

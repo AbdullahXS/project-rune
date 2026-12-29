@@ -1,7 +1,15 @@
 import { checkIntegrity, type Issue } from "./integrity.ts";
+import { onlyNewer } from "./newer.ts";
 import { DocumentSchema, type RuneDocument } from "./schema/document.ts";
 
-export type ValidationResult = { ok: true; doc: RuneDocument } | { ok: false; issues: Issue[] };
+export type ValidationResult =
+  | { ok: true; doc: RuneDocument }
+  | {
+      ok: false;
+      issues: Issue[];
+      /** All that is wrong is that it has fields or kinds this version does not know. */
+      newer?: true;
+    };
 
 /** Full validation: Zod schema, then semantic integrity (tree, references, uniqueness). */
 export function validateDocument(input: unknown): ValidationResult {
@@ -9,6 +17,7 @@ export function validateDocument(input: unknown): ValidationResult {
   if (!parsed.success) {
     return {
       ok: false,
+      ...(onlyNewer(input, parsed.error.issues) && { newer: true as const }),
       issues: parsed.error.issues.slice(0, 50).map((issue) => ({
         code: "schema",
         message: issue.message,

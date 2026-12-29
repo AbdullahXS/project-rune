@@ -18,6 +18,7 @@ import {
 import { hasLine } from "./line-widths.ts";
 import type { StylePatch } from "./model.ts";
 import { ArtPreview, Choice } from "./Preview.tsx";
+import { READY_BRUSHES, readyName } from "./ready-brushes.ts";
 import "./lines.css";
 
 type Style = (patch: StylePatch, label: string, key?: string) => void;
@@ -72,6 +73,11 @@ export function BrushSection({
   if (!hasLine(node)) return null;
   const { brush } = node;
   const fallback = basicMotifs()[0] as MotifChoice;
+  const take = (ready: Brush) => {
+    const least = (ready.kind === "pen" ? 8 : 20) / scale;
+    const width = node.strokeWidth ?? 1;
+    onStyle({ brush: ready, ...(width < least && { strokeWidth: least }) }, "Choose brush");
+  };
   const choose = (kind: BrushKind | "none") => {
     if (kind === (brush?.kind ?? "none")) return;
     if (kind === "none") return onStyle({ brush: undefined }, "Remove brush");
@@ -109,6 +115,7 @@ export function BrushSection({
           </Choice>
         ))}
       </div>
+      <Ready brush={brush} onPick={take} />
       {brush ? (
         <>
           {brush.kind === "pen" ? (
@@ -301,6 +308,27 @@ function MotifFields({
         </>
       )}
     </>
+  );
+}
+
+/** Finished brushes, each drawn by itself. */
+function Ready({ brush, onPick }: { brush: Brush | undefined; onPick: (b: Brush) => void }) {
+  const now = brush && readyName(brush);
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="br-ready" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{now ? `Ready brushes · ${now}` : "Ready brushes"}</summary>
+      {open ? (
+        <div className="sf-looks br-kinds" role="radiogroup" aria-label="Ready brushes">
+          {READY_BRUSHES.map((b) => (
+            <Choice key={b.name} isOn={b.name === now} onClick={() => onPick(b.brush)}>
+              <ArtPreview asset={sample(b.brush)} />
+              {b.name}
+            </Choice>
+          ))}
+        </div>
+      ) : null}
+    </details>
   );
 }
 

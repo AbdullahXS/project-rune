@@ -153,12 +153,15 @@ export const A11ySchema = z.strictObject({
 });
 export type A11y = z.infer<typeof A11ySchema>;
 
+/** The most elements one container holds directly. */
+export const MAX_CHILDREN = 2000;
+
 export const AnchorSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 
 const baseShape = {
   id: NodeIdSchema,
   parentId: NodeIdSchema.nullable(),
-  children: z.array(NodeIdSchema).max(2000),
+  children: z.array(NodeIdSchema).max(MAX_CHILDREN),
   name: z.string().max(120).optional(),
   hidden: z.boolean().optional(),
   /** Locked nodes (and their descendants) cannot be changed by AI operations. */
@@ -173,6 +176,10 @@ const baseShape = {
   interactions: InteractionsSchema.optional(),
   bind: BindingsSchema.optional(),
   rules: NodeRulesSchema.optional(),
+  /** Keeps its place on the screen while the page scrolls under it, like a bar at the bottom. */
+  stays: z.literal(true).optional(),
+  /** On a child of an instance: the slot of the component whose contents it takes the place of. */
+  fills: NodeIdSchema.optional(),
 };
 
 const nodeOf = <T extends NodeType>(type: T) =>
@@ -193,6 +200,16 @@ export const NodeSchema = z.discriminatedUnion("type", [
   nodeOf("instance"),
 ]);
 export type RuneNode = z.infer<typeof NodeSchema>;
+
+/** What an instance holds are the elements that fill its slots. */
+export const fillsSlot = (
+  parent: NodeType,
+  child: { type: NodeType; fills?: string | undefined },
+) =>
+  parent === "instance" &&
+  child.fills !== undefined &&
+  child.type !== "root" &&
+  child.type !== "section";
 
 /** Containment rules. Pages hold sections; sections and frames hold content; the rest are leaves. */
 export function canContain(parent: NodeType, child: NodeType): boolean {

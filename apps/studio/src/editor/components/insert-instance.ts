@@ -3,6 +3,7 @@ import type { EditorStore } from "../../store/editor-store.ts";
 import { getBridge } from "../bridge.ts";
 import { run } from "../commands.ts";
 import { ancestors, viewArtboard, viewRootId } from "../selection.ts";
+import { placeForNew, placeInSlot } from "../structure.ts";
 
 /** Places an instance after (or inside) the selection. False when nothing on the page can hold it. */
 export function insertInstance(store: EditorStore, componentId: string): boolean {
@@ -12,24 +13,25 @@ export function insertInstance(store: EditorStore, componentId: string): boolean
   const root = component && doc.nodes[component.rootId];
   if (!component || !root) return false;
   const viewRoot = viewRootId(state);
-  const chain = selection ? [selection, ...ancestors(doc, selection)] : [];
   const id = createId("n");
   let parentId: string | undefined;
   let index: number | undefined;
+  const slot = root.type === "section" ? null : placeInSlot(state);
   if (root.type === "section") {
     parentId = state.componentId ? undefined : viewRoot;
+    const chain = selection ? [selection, ...ancestors(doc, selection)] : [];
     const current = chain.find((n) => doc.nodes[n]?.parentId === viewRoot);
     if (current) index = doc.nodes[viewRoot]!.children.indexOf(current) + 1;
+  } else if (slot) {
+    ({ parentId, index } = slot);
   } else {
-    parentId =
-      chain.find((n) => ["section", "frame"].includes(doc.nodes[n]!.type)) ??
-      (doc.nodes[viewRoot]?.type === "root"
-        ? doc.nodes[viewRoot]?.children.find((n) => doc.nodes[n]?.type === "section")
-        : viewRoot);
+    const near = placeForNew(state, ["frame"]);
+    parentId = near?.parentId;
+    if (!viewArtboard(state)) index = near?.index;
   }
   if (!parentId) return false;
   const style: Record<string, unknown> = {};
-  if (viewArtboard(state) && root.type !== "section") {
+  if (viewArtboard(state) && root.type !== "section" && !slot) {
     const bridge = getBridge(store);
     const centre = bridge?.viewCentre() ?? { x: 0, y: 0 };
     const origin = bridge?.rect(parentId) ?? { x: 0, y: 0 };
@@ -42,7 +44,13 @@ export function insertInstance(store: EditorStore, componentId: string): boolean
     params: {
       parentId,
       ...(index !== undefined && { index }),
-      node: { id, type: "instance", props: { componentId }, style: { base: style } },
+      node: {
+        id,
+        type: "instance",
+        ...(slot && { fills: slot.fills }),
+        props: { componentId },
+        style: { base: style },
+      },
     },
   };
   if (!run(store, [op], "Insert component")) return false;

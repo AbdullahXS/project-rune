@@ -73,7 +73,7 @@ function contentFor(
     ...(patternId === "contact-block" && {
       items: [
         ["Email", mail, `mailto:${mail}`],
-        ["Phone", "+31 20 555 0100", "tel:+31205550100"],
+        ["Phone", "+49 30 23125 100", "tel:+493023125100"],
         ["Visit", "By appointment", `mailto:${mail}?subject=Visit`],
       ],
     }),

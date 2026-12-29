@@ -98,4 +98,5 @@ def downgrade() -> None:
     op.drop_index("ix_deliveries_replaces_id", "deliveries")
     op.drop_constraint("fk_deliveries_replaces_id_deliveries", "deliveries")
     op.drop_column("deliveries", "replaces_id")
+    op.drop_column("deliveries", "old_links")
     op.drop_table("presence")

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assetRecordShape } from "./origin.ts";
 import { AssetIdSchema } from "./primitives.ts";
 
 /** A colour look: a .cube file, kept as it came so that it can be saved again for other programs. */
@@ -16,5 +17,6 @@ export const LookAssetSchema = z.strictObject({
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
   }),
   origin: z.enum(["upload", "generated", "library"]),
+  ...assetRecordShape,
 });
 export type LookAsset = z.infer<typeof LookAssetSchema>;

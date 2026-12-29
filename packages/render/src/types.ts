@@ -144,6 +144,8 @@ export interface ExportRequest {
   fps?: number;
   signal?: AbortSignal;
   onProgress?(done: number, total: number): void;
+  /** Waited for between frames: a host lets the person who goes on working go first. */
+  pause?(): Promise<void> | void;
 }
 
 /** `preview` while playing, `still` once the picture rests. */

@@ -10,7 +10,17 @@ let held: { id: string; cancelled: boolean; undo: (() => void) | null } | null =
 /** The drag that is going on, for the store's `dispatch`. */
 export const currentGesture = () => held;
 
+let down = false;
+/** Something is being dragged or drawn, on the canvas too. */
+export const pointerDown = () => down;
+
 if (typeof window !== "undefined") {
+  const set = (on: boolean) => () => {
+    down = on;
+  };
+  window.addEventListener("pointerdown", set(true), true);
+  for (const type of ["pointerup", "pointercancel", "blur"])
+    window.addEventListener(type, set(false), true);
   window.addEventListener(
     "pointerdown",
     (e) => {

@@ -34,6 +34,7 @@ import {
   Readout,
 } from "../../controls/index.tsx";
 import type { AlignMode } from "../../geometry/align.ts";
+import { keysNow } from "../../own-keys.ts";
 import { isFree } from "../../selection.ts";
 import { useEditorStore } from "../../store-context.tsx";
 import {
@@ -309,7 +310,13 @@ export function ArrangePanel() {
           }
         >
           {ORDER.map(([id, label, icon, hint]) => (
-            <MenuItem key={id} id={id} icon={icon} hint={hint} onAction={() => reorderZ(store, id)}>
+            <MenuItem
+              key={id}
+              id={id}
+              icon={icon}
+              hint={keysNow(hint)}
+              onAction={() => reorderZ(store, id)}
+            >
               {label}
             </MenuItem>
           ))}

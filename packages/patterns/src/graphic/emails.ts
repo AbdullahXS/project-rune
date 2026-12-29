@@ -1,7 +1,9 @@
 /** Emails: one column that reads from top to bottom, with buttons large enough for a thumb. */
+
 import type { NodeSpec } from "@rune/document";
-import { type Art, cup, mountains, plant, stripes } from "../art.ts";
+import { type Art, cup, plant, stripes } from "../art.ts";
 import { token } from "../scene.ts";
+import { mountains } from "../scenery.ts";
 import { petalMark } from "./brand.ts";
 import type { Design, Gfx } from "./kit.ts";
 
@@ -92,7 +94,7 @@ export const newsletter: Design = {
       );
     return [
       column(g, [
-        banner(g, "Fieldnotes", "Issue 24"),
+        banner(g, "Muddy Margins", "Issue 24"),
         s.vec(mountains(W * 2, picture * 2), W, picture),
         s.col(
           "Main story",
@@ -115,7 +117,7 @@ export const newsletter: Design = {
         ),
         story(cup(), "The hut that opens at six", "Fresh bread, strong coffee, no signal."),
         story(plant(), "What still grows in December", "Six plants you can find without digging."),
-        foot(g, ["Fieldnotes, 12 Mill Lane, Bakewell"]),
+        foot(g, ["Muddy Margins, 12 Mill Lane, Bakewell"]),
       ]),
     ];
   },
@@ -146,7 +148,7 @@ export const offer: Design = {
       );
     return [
       column(g, [
-        banner(g, "Aster & Oak", "Winter list"),
+        banner(g, "Teasel & Ash", "Winter list"),
         s.col(
           "Offer",
           n(16),
@@ -204,7 +206,7 @@ export const offer: Design = {
           { paddingTop: n(18), paddingBottom: n(8), paddingLeft: side, paddingRight: side },
         ),
         s.vec(stripes(W, 14), W, n(14)),
-        foot(g, ["Prices include the discount.", "Aster & Oak, Harbour Street 8"]),
+        foot(g, ["Prices include the discount.", "Teasel & Ash, Harbour Street 8"]),
       ]),
     ];
   },
