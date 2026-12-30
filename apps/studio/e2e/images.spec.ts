@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { type Command, commit, createDocument, createId } from "@rune/document";
+import { commit, createDocument, createId } from "@rune/document";
 import { packRune } from "../src/features/rune-file.ts";
 import { expect, test } from "./fixtures.ts";
 import { canvas, createProject, insertSection, PATTERNS, undo, waitSaved } from "./helpers.ts";
@@ -203,7 +203,7 @@ test("large pictures are in the exported image, in the page and as a background"
           },
         },
       },
-    ] as Command[],
+    ] as Parameters<typeof commit>[1],
     { actor: "user", ids: createId },
   );
   if (!made.ok) throw new Error(JSON.stringify(made.error));
