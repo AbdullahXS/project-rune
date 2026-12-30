@@ -4,9 +4,9 @@
 
 **Design websites, app screens and graphics in one editor, and run the client work around them.**
 
-Works offline. Runs in the browser and on Windows. Needs no AI service.
+An app for Windows, and in the browser on computers, tablets and phones. Works offline. Needs no AI service.
 
-[Download for Windows](https://github.com/AbdullahXS/project-rune/releases) · [Run from source](#run-from-source) · [Documentation](#documentation) · [Changelog](CHANGELOG.md)
+[Download for Windows](https://github.com/AbdullahXS/project-rune/releases) · [Platforms](#platforms) · [Run from source](#run-from-source) · [Documentation](#documentation) · [Changelog](CHANGELOG.md)
 
 [![CI](https://github.com/AbdullahXS/project-rune/actions/workflows/ci.yml/badge.svg)](https://github.com/AbdullahXS/project-rune/actions/workflows/ci.yml)
 
@@ -40,7 +40,7 @@ A design job is more than the design. Someone asks for it, someone approves it, 
 
 **Yours to keep**
 - Projects are saved on your computer as you work, with earlier versions to go back to
-- Cloud sync is optional, on a server you run yourself. If a project changes in two places, you choose what to keep
+- Cloud sync is optional, on a server you run yourself. Changes from two places are put together. Where both changed the same thing, the later one stays and the other is in the history
 
 <table>
 <tr>
@@ -48,6 +48,19 @@ A design job is more than the design. Someone asks for it, someone approves it, 
 <td width="50%"><img src="docs/images/slides.png" alt="A six-slide pitch deck open in the Rune editor"></td>
 </tr>
 </table>
+
+## Platforms
+
+| Where | How you get it | State |
+|---|---|---|
+| **Windows 10 and 11** (64-bit) | [Installer](#install-on-windows), updates itself | Beta |
+| **Browser** on Windows, macOS or Linux | From [your own server](docs/guides/deployment.md) or [from source](#run-from-source) | Beta. Chrome and Edge can do the most; what Firefox and Safari lack is in [Browsers](docs/guides/browsers.md) |
+| **Browser on a tablet or phone**, with fingers or a pen | From your own server | Beta |
+| **App for macOS** 13.3 or later | No download yet | In development: starts and opens a project in the automatic tests. Saving is not tested there yet |
+| **App for Android** 8 or later | No download yet | In development: opens, saves and exports on an emulator. The editor's top bar still lies under the clock |
+| **App for iPhone and iPad**, iOS 16.4 or later | No download yet | In development: starts and opens a project in the simulator |
+
+There is no public Rune website to open in a browser yet. The tests run in Chromium, Firefox and WebKit, the engine of Safari, but not in Safari itself or on real phones.
 
 ## Install on Windows
 
@@ -86,7 +99,7 @@ Tests, the Windows build and everything else are in the [development guide](docs
 | Folder | What it holds |
 |---|---|
 | `apps/studio` | The app: editor and client work (React, Vite) |
-| `apps/desktop` | The Windows app (Tauri) |
+| `apps/desktop` | The Windows app, and the ones for macOS, Android and iOS in development (Tauri) |
 | `packages/document` | The project format, changes, undo and validation |
 | `packages/compiler` | Turns a design into HTML, CSS, React and SVG |
 | `packages/graphics` | Vector drawing, icons, SVG import and export |
@@ -99,6 +112,7 @@ Tests, the Windows build and everything else are in the [development guide](docs
 ## Documentation
 
 - [Windows guide](docs/guides/windows-app.md)
+- [Browsers](docs/guides/browsers.md)
 - [Keep your work safe: backup, project files, offline](docs/guides/keeping-work.md)
 - [Record a voice-over](docs/guides/voice-over.md)
 - [Development guide](docs/guides/development.md)

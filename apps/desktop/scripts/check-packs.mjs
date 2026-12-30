@@ -173,7 +173,8 @@ try {
   let sheet = await openPacks();
   await sheet.getByRole("button", { name: `Add ${name}` }).click();
   await expect
-    .poll(() => sheet.locator("progress").getAttribute("value").then(Number))
+    // The server above sends slowly on purpose, and a busy machine is slower still.
+    .poll(() => sheet.locator("progress").getAttribute("value").then(Number), { timeout: 60_000 })
     .toBeGreaterThan(20e6);
   await sheet.getByRole("button", { name: `Pause ${name}` }).click();
   await expect(sheet.getByRole("button", { name: `Resume ${name}` })).toBeVisible();

@@ -2,6 +2,12 @@
 
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
+## [0.5.0-beta.2]
+In development, not released yet.
+
+### Changed
+- The readme says where Rune runs today, and which apps are still in development.
+
 ## [0.5.0-beta.1]
 **From one design to all of them, and from Rune straight to the web.** Every kind of work now has an editor of its own, a design can live in many sizes at once, a finished site gets an address without leaving Rune, and Rune in the browser works with fingers and pen. This is the first beta.
 
