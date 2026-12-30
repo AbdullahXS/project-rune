@@ -227,9 +227,9 @@ for (const space of SPACES) {
     await setUpFor(page, space);
 
     await page.goto("/");
-    await expect(
-      page.locator(".project-meta").getByText(space.label, { exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".project-meta").getByText(space.label, { exact: true })).toBeVisible(
+      { timeout: 30_000 },
+    );
   });
 }
 

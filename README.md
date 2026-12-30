@@ -4,9 +4,9 @@
 
 **Design websites, app screens and graphics in one editor, and run the client work around them.**
 
-An app for Windows, and in the browser on computers, tablets and phones. Works offline. Needs no AI service.
+An app for Windows, Mac, Android, iPhone and iPad, and in the browser. Works offline. Needs no AI service.
 
-[Download for Windows](https://github.com/AbdullahXS/project-rune/releases) · [Platforms](#platforms) · [Run from source](#run-from-source) · [Documentation](#documentation) · [Changelog](CHANGELOG.md)
+[Download](#download) · [Platforms](#platforms) · [Run from source](#run-from-source) · [Documentation](#documentation) · [Changelog](CHANGELOG.md)
 
 [![CI](https://github.com/AbdullahXS/project-rune/actions/workflows/ci.yml/badge.svg)](https://github.com/AbdullahXS/project-rune/actions/workflows/ci.yml)
 
@@ -15,6 +15,20 @@ An app for Windows, and in the browser on computers, tablets and phones. Works o
 </div>
 
 > **Rune is in beta.** Expect faults and changes, and keep copies of work that matters.
+
+## Download
+
+Version 0.5.0-beta.2:
+
+| Your device | Download | Then |
+|---|---|---|
+| **Windows** 10 or 11, 64-bit | [Installer, 89 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_x64-setup.exe) | [Open it](#install-on-windows) |
+| **Windows** without internet | [Offline installer, 382 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_x64-offline-setup.exe) | [Open it](#install-on-windows) |
+| **Android** 8 or later | [APK, 71 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_android.apk) | [Open it on the device](docs/guides/other-devices.md#android) |
+| **Mac**, macOS 13.3 or later | [Disk image, 55 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_macos.dmg) | [Drag Rune into Applications and allow it once](docs/guides/other-devices.md#mac) |
+| **iPhone and iPad**, iOS 16.4 or later | [IPA, 31 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_ios_unsigned.ipa) | [Sign it with your own Apple ID first](docs/guides/other-devices.md#iphone-and-ipad). It does not install directly |
+
+The apps for Android, Mac, iPhone and iPad are new and have been tried by automatic tests only. Checksums and older versions are on the [Releases](https://github.com/AbdullahXS/project-rune/releases) page.
 
 ## What it does
 
@@ -53,12 +67,12 @@ A design job is more than the design. Someone asks for it, someone approves it, 
 
 | Where | How you get it | State |
 |---|---|---|
-| **Windows 10 and 11** (64-bit) | [Installer](#install-on-windows), updates itself | Beta |
+| **Windows 10 and 11** (64-bit) | [Installer](#download), updates itself | Beta |
 | **Browser** on Windows, macOS or Linux | From [your own server](docs/guides/deployment.md) or [from source](#run-from-source) | Beta. Chrome and Edge can do the most; what Firefox and Safari lack is in [Browsers](docs/guides/browsers.md) |
 | **Browser on a tablet or phone**, with fingers or a pen | From your own server | Beta |
-| **App for Android** 8 or later | [`.apk`](docs/guides/other-devices.md#android) from 0.5.0-beta.2 | Early: opens, saves and exports on an emulator |
-| **App for macOS** 13.3 or later | [`.dmg`](docs/guides/other-devices.md#mac) from 0.5.0-beta.2 | Early: opens, draws, saves and restarts in the automatic tests |
-| **App for iPhone and iPad**, iOS 16.4 or later | [`.ipa`](docs/guides/other-devices.md#iphone-and-ipad) from 0.5.0-beta.2, to be signed with your own Apple ID | Early: starts and opens a project in the simulator, never tried on a real iPhone |
+| **App for Android** 8 or later | [`.apk`](#download) | Early: opens, saves and exports on an emulator |
+| **App for macOS** 13.3 or later | [`.dmg`](#download) | Early: opens, draws, saves and restarts in the automatic tests |
+| **App for iPhone and iPad**, iOS 16.4 or later | [`.ipa`](#download), to be signed with your own Apple ID | Early: starts and opens a project in the simulator, never tried on a real iPhone |
 
 There is no public Rune website to open in a browser yet. The tests run in Chromium, Firefox and WebKit, the engine of Safari, but not in Safari itself or on real phones.
 
@@ -66,10 +80,10 @@ There is no public Rune website to open in a browser yet. The tests run in Chrom
 
 You need Windows 10 or 11 (64-bit) and 8 GB of memory.
 
-1. Download `Rune_<version>_x64-setup.exe` from [Releases](https://github.com/AbdullahXS/project-rune/releases).
+1. [Download the installer](#download).
 2. Open it. It installs for your account only and needs no administrator.
 
-The installer is not signed yet, so Windows shows "Windows protected your PC". If the file came from the Releases page above, choose **More info**, then **Run anyway**.
+The installer is not signed yet, so Windows shows "Windows protected your PC". If the file came from the links above or the Releases page, choose **More info**, then **Run anyway**.
 
 More in the [Windows guide](docs/guides/windows-app.md).
 

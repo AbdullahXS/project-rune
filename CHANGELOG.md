@@ -2,6 +2,12 @@
 
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
+## [0.5.0-beta.3]
+In development, not released yet.
+
+### Changed
+- For developers: the test of the start page waits longer on computers without a graphics card.
+
 ## [0.5.0-beta.2]
 **Rune for Android, Mac, iPhone and iPad.** The same Rune as on Windows, as an app for each of them. How to install each one is in the guide "Rune on Android, Mac and iPhone".
 
