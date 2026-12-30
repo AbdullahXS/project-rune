@@ -3,10 +3,16 @@
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
 ## [0.5.0-beta.2]
-In development, not released yet.
+**Rune for Android, Mac, iPhone and iPad.** The same Rune as on Windows, as an app for each of them. How to install each one is in the guide "Rune on Android, Mac and iPhone".
 
-### Changed
-- The readme says where Rune runs today, and which apps are still in development.
+### New
+- **Android.** An app for phones and tablets with Android 8 or later.
+- **Mac.** One app for Apple silicon and Intel, from macOS 13.3.
+- **iPhone and iPad.** An app file for iOS 16.4 or later. Apple lets no iPhone open it directly: you sign it with your own Apple ID first.
+
+### Good to know
+- These three are new and have been tried by automatic tests only, not by hand on real devices. Keep copies of work that matters.
+- The local service of the Windows app is not part of them.
 
 ## [0.5.0-beta.1]
 **From one design to all of them, and from Rune straight to the web.** Every kind of work now has an editor of its own, a design can live in many sizes at once, a finished site gets an address without leaving Rune, and Rune in the browser works with fingers and pen. This is the first beta.

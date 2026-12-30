@@ -290,8 +290,7 @@ jobs:
           pnpm --filter @rune/desktop exec tauri ios init --ci
           pnpm --filter @rune/desktop exec tauri icon app-icon.svg --ios-color "#000"
 
-      # A real iPhone takes only what an Apple Developer account signed, so there is no file for one. That
-      # the code compiles for it is checked all the same.
+      # That the code compiles for a real iPhone is checked first; the app for it is made at the end.
       - name: Compile for a real device
         working-directory: apps/desktop/src-tauri
         run: |
@@ -334,6 +333,35 @@ jobs:
           xcrun simctl bootstatus "$phone" -b
           # Without pnpm: beside a simulator that just started, it once gave up on itself after 30 seconds.
           node apps/desktop/scripts/check-device.mjs ios "$APP"
+
+      # Without a signature: an iPhone takes it once the person signs it with an Apple ID of their own.
+      - name: Build for a real device
+        id: device
+        if: ${{ !cancelled() && steps.project.outcome == 'success' }}
+        run: |
+          # Without a signature the last step, the export for a shop, has nothing to do and may say so.
+          # What counts is the archive, which is looked at below.
+          pnpm --filter @rune/desktop exec tauri ios build --ci --no-sign --target aarch64 || echo "::notice::The export ended with an error; the archive decides"
+          build="$PWD/apps/desktop/src-tauri/gen/apple/build"
+          app="$(find "$build" -path '*.xcarchive/Products/Applications/*' -name '*.app' -type d | head -1)"
+          test -n "$app" || { find "$build" -maxdepth 5; exit 1; }
+          program="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          vtool -show-build "$program"
+          vtool -show-build "$program" | grep -Eq 'platform (IOS|2)$'
+          test "$(lipo -archs "$program")" = arm64
+          version="$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+          rm -rf Payload device && mkdir -p Payload device
+          ditto "$app" Payload/Rune.app
+          zip -qry "device/Rune_${version}_ios_unsigned.ipa" Payload
+          ls -la device
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && inputs.keep_apps && steps.device.outcome == 'success' }}
+        with:
+          name: Rune for iPhone and iPad (unsigned)
+          path: device/*
+          retention-days: 7
+          if-no-files-found: error
 
       - name: What the simulator said
         if: failure()

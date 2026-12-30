@@ -1,6 +1,8 @@
 package dev.rune.android
 
 import android.app.Activity
+import android.content.res.Configuration
+import android.graphics.Color
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -48,6 +50,10 @@ class KeysPlugin(private val activity: Activity) : Plugin(activity) {
         super.load(webView)
         activity.runOnUiThread {
             val content = activity.findViewById<View>(android.R.id.content)
+            // Black or white, like Rune itself. The system chose the colour of its clock by the same rule.
+            val mode = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            val night = mode == Configuration.UI_MODE_NIGHT_YES
+            content.setBackgroundColor(if (night) Color.BLACK else Color.WHITE)
             ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
                 val taken = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() or

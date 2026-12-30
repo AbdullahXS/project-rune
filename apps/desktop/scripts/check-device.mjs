@@ -186,6 +186,7 @@ async function part(name, work) {
   }
 }
 
+picture("0-before.png");
 const started = await part("It starts", async () => {
   here.start();
   await wait(30);

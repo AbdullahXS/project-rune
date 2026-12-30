@@ -56,9 +56,9 @@ A design job is more than the design. Someone asks for it, someone approves it, 
 | **Windows 10 and 11** (64-bit) | [Installer](#install-on-windows), updates itself | Beta |
 | **Browser** on Windows, macOS or Linux | From [your own server](docs/guides/deployment.md) or [from source](#run-from-source) | Beta. Chrome and Edge can do the most; what Firefox and Safari lack is in [Browsers](docs/guides/browsers.md) |
 | **Browser on a tablet or phone**, with fingers or a pen | From your own server | Beta |
-| **App for macOS** 13.3 or later | No download yet | In development: starts and opens a project in the automatic tests. Saving is not tested there yet |
-| **App for Android** 8 or later | No download yet | In development: opens, saves and exports on an emulator. The editor's top bar still lies under the clock |
-| **App for iPhone and iPad**, iOS 16.4 or later | No download yet | In development: starts and opens a project in the simulator |
+| **App for Android** 8 or later | [`.apk`](docs/guides/other-devices.md#android) from 0.5.0-beta.2 | Early: opens, saves and exports on an emulator |
+| **App for macOS** 13.3 or later | [`.dmg`](docs/guides/other-devices.md#mac) from 0.5.0-beta.2 | Early: opens, draws, saves and restarts in the automatic tests |
+| **App for iPhone and iPad**, iOS 16.4 or later | [`.ipa`](docs/guides/other-devices.md#iphone-and-ipad) from 0.5.0-beta.2, to be signed with your own Apple ID | Early: starts and opens a project in the simulator, never tried on a real iPhone |
 
 There is no public Rune website to open in a browser yet. The tests run in Chromium, Firefox and WebKit, the engine of Safari, but not in Safari itself or on real phones.
 
@@ -112,6 +112,7 @@ Tests, the Windows build and everything else are in the [development guide](docs
 ## Documentation
 
 - [Windows guide](docs/guides/windows-app.md)
+- [Rune on Android, Mac and iPhone](docs/guides/other-devices.md)
 - [Browsers](docs/guides/browsers.md)
 - [Keep your work safe: backup, project files, offline](docs/guides/keeping-work.md)
 - [Record a voice-over](docs/guides/voice-over.md)
