@@ -167,13 +167,17 @@ export async function drawPage(
       ctx.fillRect(0, 0, size.width, size.height);
     }
     const k = Math.min(size.width / crop.width, size.height / crop.height);
-    const dx = (size.width - crop.width * k) / 2;
-    const dy = (size.height - crop.height * k) / 2;
+    // A side that was rounded to whole pixels is filled, or its edges would be slightly see-through.
+    const filled = (side: number, of: number) => (Math.abs(side - of * k) < 1 ? side / of : k);
+    const kx = filled(size.width, crop.width);
+    const ky = filled(size.height, crop.height);
+    const dx = (size.width - crop.width * kx) / 2;
+    const dy = (size.height - crop.height * ky) / 2;
     ctx.beginPath();
-    ctx.rect(dx, dy, crop.width * k, crop.height * k);
+    ctx.rect(dx, dy, crop.width * kx, crop.height * ky);
     ctx.clip();
     // The destination is given in full so that the vector content is drawn at output resolution.
-    ctx.drawImage(image, dx - crop.x * k, dy - crop.y * k, layout.width * k, layout.height * k);
+    ctx.drawImage(image, dx - crop.x * kx, dy - crop.y * ky, layout.width * kx, layout.height * ky);
     return { canvas, warnings: resources.warnings };
   } finally {
     layout.dispose();

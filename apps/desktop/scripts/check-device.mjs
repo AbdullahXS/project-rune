@@ -202,7 +202,12 @@ if (here.page && found.length > 0) {
     page = await here.page();
     // Its picture may add words of its own to the button.
     const project = page.locator(".project-open", { hasText: "From outside" }).first();
-    await expect(project.or(heading(page)).first()).toBeVisible({ timeout: 30_000 });
+    // Either the start page or the project itself. A frame cannot be part of an "or".
+    await expect
+      .poll(async () => (await project.isVisible()) || (await heading(page).isVisible()), {
+        timeout: 30_000,
+      })
+      .toBe(true);
     if (await project.isVisible()) await project.click();
     await expect(heading(page)).toBeVisible({ timeout: 30_000 });
     picture("4-again.png");

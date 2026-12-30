@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page, TestInfo } from "@playwright/test";
+import { writeBmp } from "@rune/print";
 import { unzipSync } from "fflate";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { BUILT, expect, NEEDS_SOURCES, test } from "./fixtures.ts";
@@ -621,6 +622,8 @@ test("every other format of the dialog opens as what it says it is", async ({ pa
   await pick("BMP");
   await width.fill("300");
   const bmp = await exportFile(page);
+  // The page is solid up to its edges, also where its height is no whole number of pixels.
+  expect(bmp.bytes.readUInt16LE(28)).toBe(24);
   expect((await decode(page, bmp.bytes, "image/bmp")).size[0]).toBe(300);
   // These two are offered only where the browser can write them.
   for (const name of ["WebP", "AVIF"]) {
@@ -684,6 +687,39 @@ test("every other format of the dialog opens as what it says it is", async ({ pa
   expect(await wellFormed(html.replace(/<!DOCTYPE[^>]*>/i, ""))).toBe(true);
   expect(html).toContain("<table");
   expect(html).not.toMatch(/<script|<link |class="rp-/);
+});
+
+test("a see-through BMP opens", async ({ page, browserName }) => {
+  await page.goto("/");
+  const data = new Uint8Array(16 * 16 * 4).map((_, i) => (i % 4 === 3 ? i % 256 : 90));
+  const ours = Buffer.from(writeBmp({ width: 16, height: 16, data }));
+  const opens = (bytes: Buffer) =>
+    decode(page, bytes, "image/bmp").then(
+      ({ size }) => size[0] === 16,
+      () => false,
+    );
+  if (browserName !== "webkit" || process.platform !== "darwin") {
+    expect(await opens(ours)).toBe(true);
+    return;
+  }
+  // macOS refused the version 4 header on 2026-12-30: the log says which ones it reads.
+  const pixels = ours.subarray(122);
+  const withHeader = (size: number, compression: number) => {
+    const head = Buffer.alloc(14 + size);
+    ours.copy(head, 0, 0, Math.min(122, head.length));
+    head.writeUInt32LE(head.length + pixels.length, 2);
+    head.writeUInt32LE(head.length, 10);
+    head.writeUInt32LE(size, 14);
+    head.writeUInt32LE(compression, 30);
+    return Buffer.concat([head, pixels]);
+  };
+  const seen = {
+    "version 4": await opens(ours),
+    "version 5": await opens(withHeader(124, 3)),
+    "version 3 with masks": await opens(withHeader(56, 3)),
+    "32 bit without masks": await opens(withHeader(40, 0)),
+  };
+  console.log("BMP headers that open on this Mac:", JSON.stringify(seen));
 });
 
 test("a composition as GIF, animated PNG, animated WebP and Lottie", async ({ page }) => {
