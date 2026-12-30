@@ -5,8 +5,9 @@
  * from outside, as the Dock does it: Rune first says no, lets the page save, and ends by itself.
  *
  * Android's emulator lets the page itself be reached. There a section is added, the app is ended and
- * started again, and the page is exported through the system's own dialog. A Mac and an iPhone have no
- * such way in, so that part is not proven there.
+ * started again, and the page is exported through the system's own dialog. On a Mac a rectangle is drawn
+ * with the mouse and the keyboard, and has to be in the kept project before and after a restart. An
+ * iPhone has no such way in, so that part is not proven there.
  *
  *   node scripts/check-device.mjs macos <Rune.app>
  *   node scripts/check-device.mjs ios <Rune.app>       (a simulator is booted)
@@ -15,7 +16,7 @@
  * It writes into the app's real folder, so on a Mac it refuses to run once there is a library.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -45,6 +46,29 @@ const QUIET = { stdio: "ignore", timeout: 30_000 };
 const wait = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 const listed = (folder) => (existsSync(folder) ? readdirSync(folder) : []);
 
+/** Mouse and keyboard on a Mac, in points of the screen. The page lies left of its middle. */
+const DRAW = `
+ObjC.import("CoreGraphics");
+const mouse = (kind, x, y) => {
+  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, kind, { x, y }, 0));
+  delay(0.1);
+};
+const [down, up, move, drag] = [1, 2, 5, 6];
+mouse(move, 510, 560);
+mouse(down, 510, 560);
+mouse(up, 510, 560);
+delay(0.5);
+for (const pressed of [true, false]) {
+  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateKeyboardEvent(null, 15, pressed));
+  delay(0.1);
+}
+delay(0.5);
+mouse(move, 420, 200);
+mouse(down, 420, 200);
+for (let i = 1; i <= 10; i++) mouse(drag, 420 + i * 15, 200 + i * 5);
+mouse(up, 570, 250);
+`;
+
 /** Each names how to start the app, hand it the file, and see its projects. */
 const systems = {
   macos() {
@@ -56,6 +80,12 @@ const systems = {
       hand: () => run("open", "-a", app, file),
       projects: () => listed(join(data, "library/documents")),
       picture: (to) => run("screencapture", "-x", to),
+      kept: () =>
+        listed(join(data, "library/documents"))
+          .map((name) => readFileSync(join(data, "library/documents", name), "latin1"))
+          .join(""),
+      /** Presses R and draws in the middle of the window, as a hand does. */
+      draw: () => execFileSync("osascript", ["-l", "JavaScript", "-e", DRAW], QUIET),
       // Rune answers "not now", which the script calls an error.
       quit: () => execFileSync("osascript", ["-e", `tell application id "${ID}" to quit`], QUIET),
     };
@@ -195,6 +225,9 @@ if (here.page && found.length > 0) {
       timeout: 30_000,
     });
     picture("3-changed.png");
+    // The tools at the bottom must not lie under the buttons of the system, nor the top under the clock.
+    const hidden = await page.evaluate(() => screen.height - innerHeight);
+    if (hidden < 40) throw new Error(`Only ${hidden} px are left for the clock and the buttons`);
     here.end();
     await wait(3);
     here.start();
@@ -230,6 +263,18 @@ if (here.page && found.length > 0) {
   }
 }
 
+let drawn = false;
+if (here.draw && found.length > 0) {
+  drawn = await part("What is drawn is kept", async () => {
+    await wait(5);
+    if (here.kept().includes('"rectangle"')) throw new Error("There is a rectangle already");
+    here.draw();
+    picture("3-drawn.png");
+    for (let tries = 0; tries < 30 && !here.kept().includes('"rectangle"'); tries++) await wait(1);
+    if (!here.kept().includes('"rectangle"')) throw new Error("The project was not kept with it");
+  });
+}
+
 if (here.quit && here.alive()) {
   await part("It ends when it is told to", async () => {
     try {
@@ -240,7 +285,17 @@ if (here.quit && here.alive()) {
     for (let tries = 0; tries < 20 && here.alive(); tries++) await wait(1);
     if (here.alive()) throw new Error("It is still there after 20 seconds");
     if (here.projects().length !== found.length) throw new Error("Quitting lost a project");
+    if (drawn && !here.kept().includes('"rectangle"')) throw new Error("Quitting lost a change");
   });
+  if (drawn) {
+    await part("It starts again with the change", async () => {
+      here.start();
+      await wait(15);
+      picture("4-again.png");
+      if (!here.alive()) throw new Error("The app ended by itself");
+      if (!here.kept().includes('"rectangle"')) throw new Error("The change is gone");
+    });
+  }
 }
 // The connection to the emulator would otherwise keep this script alive for ever.
 process.exit(faults.length > 0 ? 1 : 0);

@@ -4,6 +4,10 @@ import android.app.Activity
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import android.view.View
+import android.webkit.WebView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -36,6 +40,27 @@ private const val TAG_BITS = 128
  */
 @TauriPlugin
 class KeysPlugin(private val activity: Activity) : Plugin(activity) {
+    /**
+     * The app draws behind the clock and the buttons of the system. The page hears of a notch only, and
+     * not of the buttons, so the window keeps clear of all of them itself, and of the keyboard.
+     */
+    override fun load(webView: WebView) {
+        super.load(webView)
+        activity.runOnUiThread {
+            val content = activity.findViewById<View>(android.R.id.content)
+            ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+                val taken = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or
+                        WindowInsetsCompat.Type.displayCutout() or
+                        WindowInsetsCompat.Type.ime(),
+                )
+                view.setPadding(taken.left, taken.top, taken.right, taken.bottom)
+                WindowInsetsCompat.CONSUMED
+            }
+            ViewCompat.requestApplyInsets(content)
+        }
+    }
+
     @Command
     fun get(invoke: Invoke) {
         val name = invoke.parseArgs(Question::class.java).name
