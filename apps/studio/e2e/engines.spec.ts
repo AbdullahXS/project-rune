@@ -142,7 +142,9 @@ test("no sound output: the picture still plays, and Rune says why it is silent",
   await page.getByRole("button", { name: "Play", exact: true }).click();
   const time = page.getByRole("textbox", { name: "Current time" });
   await expect.poll(() => time.inputValue()).toMatch(/^00:0[12]:/);
-  await expect(page.getByRole("alert")).toHaveText("The sound could not be played");
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveText(
+    "The sound could not be played",
+  );
 });
 
 /** The left channel of an exported WAV. */

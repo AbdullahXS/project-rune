@@ -45,7 +45,7 @@ test("a page lies on a phone and follows the design", async ({ page, traffic, ba
   });
   await sheet.getByRole("button", { name: "Create" }).click();
   await expect(sheet).toBeHidden({ timeout: 60_000 });
-  await expect(page.getByRole("img", { name: "Composition preview" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Laptop by the window preview" })).toBeVisible();
 
   const before = await stored(page);
   expect(Object.keys(before.scenes ?? {})).toHaveLength(1);

@@ -40,8 +40,19 @@ const PAIRS = "()[]{}<>«»‹›⟨⟩⁅⁆≤≥（）［］｛｝「」『�
 const MIRRORED = new Map([...PAIRS].map((c, i) => [c, PAIRS[i % 2 ? i - 1 : i + 1]!]));
 /** The characters to shape for a piece that reads from the right. */
 export const mirrored = (text: string) => [...text].map((c) => MIRRORED.get(c) ?? c).join("");
-/** Keeps a mirrored shape apart from the same shape read as itself. */
-const TURNED = 0x20000;
+/** More than any font has glyphs, so numbers above it are free. */
+const GLYPHS = 0x10000;
+
+/**
+ * The number of a shape that stands for these characters. Several can share one shape: a mirrored
+ * bracket is the other one, and in the middle of an Arabic word teh and yeh are the same tooth with
+ * dots of their own. A file says one thing per number, so every meaning gets its own.
+ */
+function numberOf(glyphs: FontProgram["glyphs"], id: number, unicode: string): number {
+  let number = id;
+  while (glyphs.has(number) && glyphs.get(number)!.unicode !== unicode) number += GLYPHS;
+  return number;
+}
 
 export interface Shaped {
   font: string;
@@ -294,21 +305,20 @@ export class FontBook {
         // A turned shape still stands for the character that was typed.
         const [code] = glyph.codePoints;
         const mirror = glyph.codePoints.length === 1 && turned.has(code!);
-        const id = mirror ? glyph.id + TURNED : glyph.id;
+        const unicode = mirror
+          ? MIRRORED.get(String.fromCodePoint(code!))!
+          : String.fromCodePoint(...glyph.codePoints);
+        const id = numberOf(program.glyphs, glyph.id, unicode);
         if (!program.glyphs.has(id)) {
-          program.glyphs.set(id, {
-            advance: glyph.advanceWidth,
-            path: outline(glyph),
-            unicode: mirror
-              ? MIRRORED.get(String.fromCodePoint(code!))!
-              : String.fromCodePoint(...glyph.codePoints),
-          });
+          program.glyphs.set(id, { advance: glyph.advanceWidth, path: outline(glyph), unicode });
         }
         const placed = { id, x: pen + at.xOffset * em, y: y - at.yOffset * em };
         // A joined pair takes the share of both letters.
         pen += at.xAdvance * em + spacing + tracking * Math.max(1, glyph.codePoints.length);
         return placed;
       });
+      // Readers turn the letters of a run round by themselves, but not signs without a letter.
+      if (style.rtl && !/[\p{L}\p{N}]/u.test(part)) glyphs.reverse();
       return {
         font: face.key,
         glyphs,
@@ -316,6 +326,8 @@ export class FontBook {
         ...(style.weight >= 600 && face.heaviest < 600 && { bolder: fakeBold(style.size) }),
       };
     });
+    // Readers take runs in the order of the file, wherever they lie, so the first one read is first.
+    if (style.rtl) runs.reverse();
     return { runs, width: pen - x };
   }
 

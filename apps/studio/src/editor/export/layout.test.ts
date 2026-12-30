@@ -1,6 +1,7 @@
+import { exportPageSvg } from "@rune/compiler";
 import { type Asset, commit, createDocument, createId } from "@rune/document";
 import { afterEach, describe, expect, it } from "vitest";
-import { exportFonts, exportStyles, toDataUrl, today } from "./layout.ts";
+import { exportFonts, exportStyles, toDataUrl, today, withSizes } from "./layout.ts";
 
 const file = (kind: "image" | "font", mime: string, n: string) =>
   ({
@@ -139,4 +140,41 @@ describe("the day in a file name", () => {
     expect(moment.slice(0, 10)).not.toBe(day);
     expect(today(now)).toBe(day);
   });
+});
+
+it("draws words without a size of their own as large as the page shows them", () => {
+  const start = createDocument({ name: "Test", kind: "graphic" });
+  const pageId = start.pageOrder[0]!;
+  const parentId = start.pages[pageId]!.rootId;
+  const at = { position: "absolute", left: 10, top: 10, width: 200, height: 40 };
+  const words = (type: string, props: object, more: object = {}) => ({
+    type,
+    props,
+    style: { base: { ...at, ...more } },
+  });
+  const children = [
+    words("link", { text: "walks.example", href: "https://walks.example/" }),
+    words("heading", { text: "Walks", level: 3 }),
+    words("text", { text: "Small" }, { fontSize: 11 }),
+  ];
+  const node = { type: "section", style: { base: { width: 400, height: 300 } }, children };
+  const result = commit(
+    start,
+    [{ type: "node.insert", params: { parentId, node } }] as Parameters<typeof commit>[1],
+    { actor: "user", ids: createId },
+  );
+  if (!result.ok) throw new Error(JSON.stringify(result));
+  const made = exportPageSvg(
+    withSizes(result.doc, pageId, (key) => (key ? 18.72 : 16)),
+    pageId,
+    { view: { width: 400, height: 300 } },
+  );
+  if (!made.ok) throw new Error(made.reason);
+  const size = (text: string) =>
+    new RegExp(`<text[^>]* font-size="([\\d.]+)"[^>]*>(?:<tspan[^>]*>)?${text}`).exec(
+      made.svg,
+    )?.[1];
+  expect([size("walks.example"), size("Walks"), size("Small")]).toEqual(["16", "18.72", "11"]);
+  // The design itself stays as it is.
+  expect(result.doc.nodes[parentId]!.style.base.fontSize).toBeUndefined();
 });

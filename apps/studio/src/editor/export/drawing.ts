@@ -17,8 +17,10 @@ import {
   type PageLayout,
   type Resources,
   STILL,
+  sizesIn,
   toDataUrl,
   under,
+  withSizes,
 } from "./layout.ts";
 import { outgoingFile } from "./outgoing.ts";
 import { ONLY_MARKED, pageSvg } from "./raster.ts";
@@ -236,8 +238,9 @@ export async function drawPageAsShapes(
     const key = keyOf(el);
     if (key) elements.set(key, el);
   }
+  const sized = withSizes(doc, pageId, sizesIn(layout.document));
   const draw = () => {
-    const made = exportPageSvg(doc, pageId, {
+    const made = exportPageSvg(sized, pageId, {
       assets,
       boxes,
       lines,

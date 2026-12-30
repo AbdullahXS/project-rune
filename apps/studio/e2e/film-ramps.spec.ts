@@ -167,8 +167,10 @@ test("a clip with two speeds, a standstill and backwards is the same in the film
       .toBeLessThan(14);
   }
 
-  await inspector.getByRole("switch", { name: "Smooth changes of speed" }).click({ force: true });
-  await expect(inspector.getByRole("switch", { name: "Smooth changes of speed" })).toBeChecked();
+  const smooth = inspector.getByRole("switch", { name: "Smooth changes of speed" });
+  // What a person sees and presses is the label around the hidden input.
+  await inspector.locator("label").filter({ has: smooth }).click();
+  await expect(smooth).toBeChecked();
   await inspector.getByRole("button", { name: "Reverse", exact: true }).click();
   await expect(inspector.getByRole("textbox", { name: "Speed from 0:00.0" })).toHaveValue("-200");
   await page.screenshot({ path: info.outputPath("reversed.png") });

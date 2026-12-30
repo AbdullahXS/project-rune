@@ -586,8 +586,9 @@ const decode = (page: Page, bytes: Buffer, type: string) =>
   page.evaluate(
     async ([data, type, frames]) => {
       const buffer = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer;
-      const Decoder = (window as unknown as { ImageDecoder?: new (o: object) => any }).ImageDecoder;
-      if (!Decoder) {
+      const Decoder = (window as unknown as { ImageDecoder?: any }).ImageDecoder;
+      // Chromium's has none for icons, and then waits for ever instead of saying so.
+      if (!(await Decoder?.isTypeSupported(type))) {
         // As an element: WebKit makes no bitmap of every kind of picture it can show.
         const image = new Image();
         image.src = URL.createObjectURL(new Blob([buffer], { type }));

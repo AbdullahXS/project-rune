@@ -173,38 +173,37 @@ test("white things under an even white sky vanish: no light is lost or made", as
   }
 });
 
-test("agrees with the usual picture where that is exact", async () => {
-  // One matte thing without neighbours, under every studio set and under a lamp.
-  const clay = material("matte", { color: v("#b06a4a") });
-  const cases: [string, RuneDocument][] = (["soft", "contrast", "rim", "daylight"] as const).map(
-    (preset) => [
-      preset,
-      single({
-        objects: [solid("sphere", clay, [0, 0, 0], [150, 150, 150])],
-        materials: [clay],
-        set: studio(preset),
-      }),
-    ],
-  );
-  for (const kind of ["area", "point", "spot", "sun"] as const) {
-    cases.push([
-      kind,
-      single({
-        objects: [
-          solid("sphere", clay, [0, 0, 0], [150, 150, 150]),
-          light({
-            light: kind,
-            position: v([0, 60, 400]),
-            rotation: v([-8, 0, 0]),
-            intensity: v(3),
-          }),
-        ],
-        materials: [clay],
-        set: { ...dark },
-      }),
-    ]);
-  }
-  for (const [name, doc] of cases) {
+// One matte thing without neighbours, under every studio set and under a lamp. Each is a test of its
+// own: without a graphics card one of them alone takes more than a minute.
+for (const under of [
+  "soft",
+  "contrast",
+  "rim",
+  "daylight",
+  "area",
+  "point",
+  "spot",
+  "sun",
+] as const) {
+  test(`agrees with the usual picture where that is exact: ${under}`, async () => {
+    const clay = material("matte", { color: v("#b06a4a") });
+    const ball = solid("sphere", clay, [0, 0, 0], [150, 150, 150]);
+    const lamp = under === "area" || under === "point" || under === "spot" || under === "sun";
+    const doc = lamp
+      ? single({
+          objects: [
+            ball,
+            light({
+              light: under,
+              position: v([0, 60, 400]),
+              rotation: v([-8, 0, 0]),
+              intensity: v(3),
+            }),
+          ],
+          materials: [clay],
+          set: { ...dark },
+        })
+      : single({ objects: [ball], materials: [clay], set: studio(under) });
     const [a, b] = [await traced(doc, 96), await usual(doc)];
     for (const [x, y] of [
       [160, 100],
@@ -213,14 +212,12 @@ test("agrees with the usual picture where that is exact", async () => {
     ] as const) {
       const [p, q] = [around(a, x, y), around(b, x, y)];
       for (let c = 0; c < 3; c++) {
-        expect(Math.abs(p[c]! - q[c]!), `${name} at ${x},${y}: ${p} against ${q}`).toBeLessThan(
-          0.05,
-        );
+        expect(Math.abs(p[c]! - q[c]!), `${x},${y}: ${p} against ${q}`).toBeLessThan(0.05);
       }
     }
-    expect(around(a, 160, 100)[0], name).toBeGreaterThan(0.02);
-  }
-});
+    expect(around(a, 160, 100)[0]).toBeGreaterThan(0.02);
+  });
+}
 
 test("light bounces from one thing to the next", async () => {
   // A white wall beside a red one: only a traced picture shows red on it.

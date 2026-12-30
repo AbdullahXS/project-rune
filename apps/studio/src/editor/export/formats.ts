@@ -35,9 +35,11 @@ import {
   measureLines,
   type Resources,
   STILL,
+  sizesIn,
   toDataUrl,
   today,
   under,
+  withSizes,
 } from "./layout.ts";
 import { outgoing, outgoingFile, withParts } from "./outgoing.ts";
 import { DEFAULT_PRINT } from "./print-settings.ts";
@@ -313,9 +315,10 @@ async function makePictures(
             measureBoxes(layout.document),
             measureLines(layout.document),
           ]);
+          const sized = withSizes(doc, pageId, sizesIn(layout.document));
           const result = await withParts(
             doc,
-            (cut) => exportPageSvg(doc, pageId, { assets, boxes, lines, cut }),
+            (cut) => exportPageSvg(sized, pageId, { assets, boxes, lines, cut }),
             toDataUrl,
           );
           if (!result.ok) throw new Error(`${page.name}: ${result.reason}`);

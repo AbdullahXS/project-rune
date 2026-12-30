@@ -334,6 +334,9 @@ test("paste in place and over, copy as SVG and PNG", async ({ page }) => {
     test.info().project.name === "webkit" && !process.env.CI,
     "uses the clipboard of the person at this computer",
   );
+  // Chromium under test forbids what it allows a person's own window. The others ask nobody.
+  if (test.info().project.name === "chromium")
+    await page.context().grantPermissions(["clipboard-write"]);
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("searchbox", { name: "Search commands" }).fill("copy svg");
   await page.keyboard.press("Enter");

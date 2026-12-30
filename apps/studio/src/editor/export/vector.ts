@@ -718,7 +718,7 @@ export async function vectorise(svgText: string, context: VectorContext): Promis
       cap: look["stroke-linecap"] === "round" ? 1 : look["stroke-linecap"] === "square" ? 2 : 0,
       join: look["stroke-linejoin"] === "round" ? 1 : look["stroke-linejoin"] === "bevel" ? 2 : 0,
       miter: Number(look["stroke-miterlimit"] ?? 4),
-      ...(dash.length && dash.every((d) => d > 0) && { dash }),
+      ...(dash.length && dash.every((d) => d >= 0) && dash.some((d) => d > 0) && { dash }),
       dashOffset: Number.parseFloat(look["stroke-dashoffset"] ?? "0"),
     } satisfies Stroke;
   };

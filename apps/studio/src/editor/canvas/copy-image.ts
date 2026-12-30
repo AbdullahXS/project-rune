@@ -4,7 +4,14 @@ import type { RuneDocument } from "@rune/document";
 import type { EditorStore } from "../../store/editor-store.ts";
 import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
 import { targetsOf } from "../commands.ts";
-import { layoutPage, loadResources, measureBoxes, measureLines } from "../export/layout.ts";
+import {
+  layoutPage,
+  loadResources,
+  measureBoxes,
+  measureLines,
+  sizesIn,
+  withSizes,
+} from "../export/layout.ts";
 import { outgoing, outgoingFile } from "../export/outgoing.ts";
 import { renderPageImage, unionBox } from "../export/raster.ts";
 import { ancestors } from "../selection.ts";
@@ -66,7 +73,8 @@ async function svg(source: RuneDocument, pageId: string, ids: readonly string[])
     const boxes = measureBoxes(layout.document);
     const crop = unionBox(ids.flatMap((id) => boxes[id] ?? []));
     if (!crop) throw new Error("The selection is not visible on this page.");
-    const result = exportPageSvg(isolated(doc, ids), pageId, {
+    const sized = withSizes(doc, pageId, sizesIn(layout.document));
+    const result = exportPageSvg(isolated(sized, ids), pageId, {
       assets: await pictures(doc),
       boxes,
       lines: measureLines(layout.document),

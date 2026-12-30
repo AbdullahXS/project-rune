@@ -102,7 +102,7 @@ const entry = {
   examples: [],
 };
 
-/** Where each request began. The first is slow, so that it can be stopped on the way. */
+/** Where each request began. The first stands still on the way, so that it can only be stopped there. */
 const asked = [];
 const server = createServer((request, response) => {
   const from = Number(/^bytes=(\d+)-$/.exec(request.headers.range ?? "")?.[1] ?? 0);
@@ -116,10 +116,16 @@ const server = createServer((request, response) => {
     ...(from && { "content-range": `bytes ${from}-${size - 1}/${size}` }),
   });
   const file = createReadStream(path, { start: from, highWaterMark: 1 << 20 });
-  const slow = asked.length === 1;
+  const first = asked.length === 1;
+  let sent = 0;
   file.on("data", (piece) => {
     file.pause();
-    const next = () => setTimeout(() => file.resume(), slow ? 100 : 0);
+    sent += piece.length;
+    const next = () => {
+      if (!first) file.resume();
+      // Slowly, or the app would not say how far it is before all of it has come.
+      else if (sent < 25e6) setTimeout(() => file.resume(), 100);
+    };
     if (response.write(piece)) next();
     else response.once("drain", next);
   });

@@ -181,12 +181,13 @@ if (started) {
 }
 
 if (here.page && found.length > 0) {
+  // Clicks, not taps: a page reached this way counts as one without touch, and Playwright refuses.
   const heading = (page) => page.frameLocator('iframe[title="Page preview"]').locator("h1");
   const kept = await part("What is changed is there after a restart", async () => {
     let page = await here.page();
     await expect(page.locator(".project-title")).toHaveText("From outside", { timeout: 30_000 });
-    await page.getByRole("button", { name: "Insert", exact: true }).first().tap();
-    await page.getByRole("menuitem", { name: /^Hero, centered/ }).tap();
+    await page.getByRole("button", { name: "Insert", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: /^Hero, centered/ }).click();
     await expect(heading(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeAttached({
       timeout: 30_000,
@@ -199,16 +200,16 @@ if (here.page && found.length > 0) {
     page = await here.page();
     const project = page.getByRole("button", { name: /^From outside/ }).first();
     await expect(project.or(heading(page)).first()).toBeVisible({ timeout: 30_000 });
-    if (await project.isVisible()) await project.tap();
+    if (await project.isVisible()) await project.click();
     await expect(heading(page)).toBeVisible({ timeout: 30_000 });
     picture("4-again.png");
   });
   if (kept) {
     await part("It exports through the system's dialog", async () => {
       const page = await here.page();
-      await page.getByRole("button", { name: "Export", exact: true }).first().tap();
+      await page.getByRole("button", { name: "Export", exact: true }).first().click();
       const dialog = page.getByRole("dialog", { name: "Export" });
-      await dialog.getByRole("button", { name: "Export file" }).tap();
+      await dialog.getByRole("button", { name: "Export file" }).click();
       await here.press(/text="save"/i);
       let files = "";
       for (let tries = 0; tries < 20 && !/from-outside-website/.test(files); tries++) {
@@ -233,4 +234,5 @@ if (here.quit && here.alive()) {
     if (here.projects().length !== found.length) throw new Error("Quitting lost a project");
   });
 }
-if (faults.length > 0) process.exitCode = 1;
+// The connection to the emulator would otherwise keep this script alive for ever.
+process.exit(faults.length > 0 ? 1 : 0);

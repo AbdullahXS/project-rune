@@ -49,6 +49,9 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - **Hundreds of designs from Excel**, each row checked for missing pictures and text that does not fit.
 - **Outlined words are there in Firefox too.** Letters with an outline in another colour were missing from PDFs opened there. Export such PDFs again.
 - **Hebrew and Arabic can be searched in every PDF**, also where the words had to become a picture.
+- **Arabic copied from a PDF is spelt right.** Letters that look alike in the middle of a word could be mixed up. Brackets beside Hebrew are read in their place. Export such PDFs again.
+- **Dotted lines** are dotted in PDFs. They came out as one solid line. Export such PDFs again.
+- **Links without a type size of their own** are as large in PDF and SVG files as on the page, and stay text instead of becoming a picture.
 - **The photographer's name stays** in the pictures of PowerPoint and email files, as in the other files.
 - **Print preview** on coated or uncoated paper or with your printer's profile, and colours with an ink of their own.
 - **Design tokens** in the W3C format, in and out.

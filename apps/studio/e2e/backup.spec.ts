@@ -26,7 +26,8 @@ const kept = (page: Page) =>
       });
     const found = {
       projects: await all("documents", "getAll"),
-      summaries: await all("summaries", "getAll"),
+      // Which open editor wrote it last is no part of the project: that one is gone.
+      summaries: (await all("summaries", "getAll")).map((s) => ({ ...(s as object), by: null })),
       kits: await all("kits", "getAll"),
       history: (await all("history", "getAll")).flat().map((v) => {
         const { at, label, reason, files } = v as Record<string, unknown>;

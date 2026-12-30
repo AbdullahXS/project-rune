@@ -80,6 +80,33 @@ describe("right-to-left text in a print PDF", () => {
     expect(await read([{ text: "سلام", x: 10, family: "Arabic" }])).toBe("سلام");
   });
 
+  it("tells letters apart that share a shape in the middle of a word", async () => {
+    // Whichever comes first in the file must not speak for the others.
+    for (const text of ["الكتاب الجديد", "الجديد الكتاب", "بيت نبيل"]) {
+      expect(await read([{ text, x: 10, family: "Arabic" }])).toBe(text);
+    }
+    const fonts = book();
+    const line = fonts.shape("تتت ييي", 0, 0, style("Arabic"))!;
+    const program = fonts.programs().get(line.runs[0]!.font)!;
+    const middle = (letter: string) =>
+      line.runs[0]!.glyphs.map((g) => program.glyphs.get(g.id)!).filter(
+        (g) => g.unicode === letter,
+      )[1]!;
+    expect(middle("ت").path).toEqual(middle("ي").path);
+  });
+
+  it("reads a bracket from another font file where it stands", async () => {
+    // The pieces of one line, as the browser divides it: the bracket and its space are in the file
+    // for Latin, the word after them in the one for Hebrew.
+    const said = await read([
+      { text: "(", x: 270, family: "Hebrew", rtl: true },
+      { text: "Rune", x: 180, family: "Hebrew", rtl: false },
+      { text: "), היום", x: 60, family: "Hebrew", rtl: true },
+    ]);
+    // pdf.js sees no space where the next word lies further left, so only the order is checked.
+    expect(said.replace(/\s+/g, "")).toBe("(Rune),היום");
+  });
+
   it("mirrors brackets in right-to-left pieces and copies them as typed", async () => {
     const fonts = book();
     const glyph = (text: string, rtl: boolean) => {

@@ -22,7 +22,19 @@ import {
 
 /** Seconds in one stretch. */
 const LENGTH = 4;
-const EARLY = 6;
+/**
+ * Seconds heard twice, and the fewest packets for it. Opus tells the loudness of a packet by the one
+ * before: after 0.12 s Firefox was still 3 % off, which is a faint click at each joint.
+ */
+const EARLY = 0.5;
+const EARLY_PACKETS = 6;
+
+/** The packets at the end of a stretch that the next one begins with. */
+export function runUp<T extends { timestamp: number }>(packets: readonly T[], end: number): T[] {
+  const from = packets.findIndex((p) => p.timestamp > end - EARLY);
+  const first = from < 0 ? packets.length : Math.max(0, from - 1);
+  return packets.slice(Math.max(0, Math.min(first, packets.length - EARLY_PACKETS)));
+}
 
 const mp4 = () => new Mp4OutputFormat({ fastStart: "in-memory" });
 const ogg = () => new OggOutputFormat();
@@ -144,7 +156,7 @@ class StretchDecoder extends CustomAudioDecoder {
         }),
       );
     }
-    this.packets = packets.slice(-EARLY);
+    this.packets = runUp(packets, last.timestamp + last.duration);
     this.early = this.packets.length;
   }
 }

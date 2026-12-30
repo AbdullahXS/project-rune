@@ -42,6 +42,7 @@ test("a web page and a leaflet keep their looks, their words and their links", a
     expect(said).toContain(part);
   }
   expect(await addresses(web)).toEqual(["https://harbour.example/times"]);
+  expect(web.warnings.join(" ")).not.toContain("font that cannot");
 
   const leaflet = await exported(page, FOLDER);
   for (const n of [1, 2]) expect(await compare(page, leaflet, n, "leaflet")).toBeLessThan(LIMIT);

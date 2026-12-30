@@ -268,6 +268,43 @@ export function under<T>(doc: Document, css: string, use: () => T): T {
   }
 }
 
+/**
+ * The design with the sizes the browser gave to words that have none of their own. Without them the
+ * compiler would draw such words, a plain link for one, larger than the page shows them.
+ */
+export function withSizes(
+  doc: RuneDocument,
+  pageId: string,
+  /** The size of an element, or of the page itself without a name. */
+  sizeOf: (key?: string) => number | undefined,
+): RuneDocument {
+  const rootId = doc.pages[pageId]?.rootId;
+  const nodes = { ...doc.nodes };
+  const give = (id: string, fontSize: number | undefined) => {
+    const node = nodes[id];
+    if (!node || !fontSize || node.style.base.fontSize || node.style.base.textStyle) return;
+    nodes[id] = {
+      ...node,
+      style: { ...node.style, base: { ...node.style.base, fontSize } },
+    } as typeof node;
+  };
+  // What is in the page takes its size from it. Headings have sizes of their own in a browser.
+  if (rootId) give(rootId, sizeOf());
+  for (const node of Object.values(doc.nodes)) {
+    if (node.type === "heading") give(node.id, sizeOf(node.id));
+  }
+  return { ...doc, nodes };
+}
+
+/** The sizes of a laid-out page, for `withSizes`. */
+export const sizesIn = (layout: Document) => (key?: string) => {
+  const el = key
+    ? layout.querySelector(`[data-rune-id="${key}"],[data-rune-part="${key}"]`)
+    : layout.body;
+  const size = el && layout.defaultView?.getComputedStyle(el).fontSize;
+  return (size && Number.parseFloat(size)) || undefined;
+};
+
 /** Nothing turned, moved or enlarged: a drawing does that itself, to things in their own place. */
 export const STILL = "[data-rune-id],[data-rune-part]{transform:none!important}";
 

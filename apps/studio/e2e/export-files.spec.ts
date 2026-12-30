@@ -555,6 +555,10 @@ for (const format of ["gif", "apng", "webp", "webm-vp9"] as const) {
             video.onloadeddata = done;
             video.onerror = () => fail(new Error("The film does not open"));
           });
+          // Before it is told to show a picture, there may be none to draw.
+          const shown = new Promise((done) => video.addEventListener("seeked", done));
+          video.currentTime = 0.01;
+          await shown;
           g.getContext("2d")!.drawImage(video, 0, 0, 900, 600);
         } else {
           const image = Object.assign(new Image(), { src: url });
