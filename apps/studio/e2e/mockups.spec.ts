@@ -45,7 +45,10 @@ test("a page lies on a phone and follows the design", async ({ page, traffic, ba
   });
   await sheet.getByRole("button", { name: "Create" }).click();
   await expect(sheet).toBeHidden({ timeout: 60_000 });
-  await expect(page.getByRole("img", { name: "Laptop by the window preview" })).toBeVisible();
+  // The film editor is loaded the first time it is needed.
+  await expect(page.getByRole("img", { name: "Laptop by the window preview" })).toBeVisible({
+    timeout: 60_000,
+  });
 
   const before = await stored(page);
   expect(Object.keys(before.scenes ?? {})).toHaveLength(1);

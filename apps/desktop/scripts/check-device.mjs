@@ -150,6 +150,8 @@ async function part(name, work) {
   } catch (error) {
     faults.push(name);
     console.log(`::error title=${name}::${error.message.split("\n")[0]}`);
+    console.log(error.stack);
+    picture(`fault-${faults.length}.png`);
     return false;
   }
 }
@@ -198,7 +200,8 @@ if (here.page && found.length > 0) {
     here.start();
     await wait(15);
     page = await here.page();
-    const project = page.getByRole("button", { name: /^From outside/ }).first();
+    // Its picture may add words of its own to the button.
+    const project = page.locator(".project-open", { hasText: "From outside" }).first();
     await expect(project.or(heading(page)).first()).toBeVisible({ timeout: 30_000 });
     if (await project.isVisible()) await project.click();
     await expect(heading(page)).toBeVisible({ timeout: 30_000 });

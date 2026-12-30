@@ -588,19 +588,23 @@ const decode = (page: Page, bytes: Buffer, type: string) =>
       const buffer = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer;
       const Decoder = (window as unknown as { ImageDecoder?: any }).ImageDecoder;
       // Chromium's has none for icons, and then waits for ever instead of saying so.
-      if (!(await Decoder?.isTypeSupported(type))) {
-        // As an element: WebKit makes no bitmap of every kind of picture it can show.
-        const image = new Image();
-        image.src = URL.createObjectURL(new Blob([buffer], { type }));
-        await image.decode();
-        return { size: [image.naturalWidth, image.naturalHeight], frames };
+      if (await Decoder?.isTypeSupported(type)) {
+        try {
+          const decoder = new Decoder({ data: buffer, type });
+          await decoder.completed;
+          const { image } = await decoder.decode();
+          const size = [image.displayWidth, image.displayHeight];
+          image.close();
+          return { size, frames: decoder.tracks.selectedTrack.frameCount as number };
+        } catch {
+          // Safari's says it reads BMP and then does not. Whether it shows the file is seen below.
+        }
       }
-      const decoder = new Decoder({ data: buffer, type });
-      await decoder.completed;
-      const { image } = await decoder.decode();
-      const size = [image.displayWidth, image.displayHeight];
-      image.close();
-      return { size, frames: decoder.tracks.selectedTrack.frameCount as number };
+      // As an element: WebKit makes no bitmap of every kind of picture it can show.
+      const image = new Image();
+      image.src = URL.createObjectURL(new Blob([buffer], { type }));
+      await image.decode();
+      return { size: [image.naturalWidth, image.naturalHeight], frames };
     },
     [bytes.toString("base64"), type!, framesOf(bytes, type)] as const,
   );

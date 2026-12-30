@@ -286,7 +286,9 @@ export function TopBar() {
             ))}
           </div>
           <div className="tb-group">
-            <Notices />
+            <span className="tb-notices">
+              <Notices />
+            </span>
             <div className="topbar-wide topbar-account">
               <AccountMenu />
             </div>

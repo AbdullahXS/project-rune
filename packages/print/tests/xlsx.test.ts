@@ -89,14 +89,16 @@ it("writes numbers by their format", () => {
 
 describe("a file made to do harm", () => {
   it("cannot swell beyond its limit, whatever it says about its size", () => {
-    const bytes = book("", { "xl/sharedStrings.xml": " ".repeat(30_000_000) });
+    const bytes = book('<row><c t="s"><v>0</v></c></row>', {
+      "xl/sharedStrings.xml": " ".repeat(30_000_000),
+    });
     expect(bytes.length).toBeLessThan(100_000);
-    const file = new XlsxFile(
-      book('<row><c t="s"><v>0</v></c></row>', { "xl/sharedStrings.xml": " ".repeat(30_000_000) }),
-      { unpacked: 1_000_000 },
-    );
+    const file = new XlsxFile(bytes, { unpacked: 1_000_000 });
+    const started = performance.now();
     expect(() => file.table(0)).toThrow(/unpacks/);
-  });
+    // It stops at the limit. What takes long on a busy machine is packing the file above.
+    expect(performance.now() - started).toBeLessThan(2_000);
+  }, 30_000);
 
   it("cannot define entities or ask for other files", () => {
     const bomb = '<!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b SYSTEM "file:///etc/passwd">]><sst/>';

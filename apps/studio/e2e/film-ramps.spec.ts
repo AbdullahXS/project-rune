@@ -167,7 +167,8 @@ test("a clip with two speeds, a standstill and backwards is the same in the film
       .toBeLessThan(14);
   }
 
-  const smooth = inspector.getByRole("switch", { name: "Smooth changes of speed" });
+  // Looked for inside each label, so it must not begin at the inspector.
+  const smooth = page.getByRole("switch", { name: "Smooth changes of speed" });
   // What a person sees and presses is the label around the hidden input.
   await inspector.locator("label").filter({ has: smooth }).click();
   await expect(smooth).toBeChecked();

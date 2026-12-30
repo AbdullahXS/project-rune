@@ -39,9 +39,10 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - **Pen:** draw with pressure. Once a pen is in use, one finger moves the view while you draw, and a resting hand is ignored.
 - **A layout for small screens:** on a phone the tools lie below the canvas and panels open as sheets. Every tool is still there. In 3D, the buttons beside the view no longer lie over the arrows that move an object.
 - **Technical drawings on a phone** use the whole width: tools above, settings below.
-- **Narrow phones:** every button of the top bar fits on 360 px, also when you can request a review.
+- **Narrow phones:** every button of the top bar fits on 360 px, also when you can request a review. Where there is no room for the bell, you find it on the start page.
 - **Without a connection** the canvas shows the fonts of your design, not a stand-in.
 - **Rune on the home screen:** add it from your browser, and it opens like an app and works without a connection.
+- **Large photos and background pictures are in every file you export from Safari**, on a Mac, an iPhone or an iPad. They could be missing without a word. If you exported there before, look at those files again.
 - **Safari and Firefox:** where a browser cannot write a kind of picture, sound or film, Rune uses the nearest one that works, or says so before you export. Saving goes on after the browser has put a tab to sleep. Where it cannot draw films and 3D at all, Rune now says so instead of "Something went wrong."
 
 ### Files that print and read well

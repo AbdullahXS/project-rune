@@ -131,7 +131,14 @@ try {
       await new Promise((ok) => setTimeout(ok, 500));
     });
   }
-  const page = browser.contexts()[0].pages()[0];
+  // The browser answers a moment before the app's window has its page.
+  let page;
+  for (let i = 0; !page; i++) {
+    page = browser.contexts()[0]?.pages()[0];
+    if (page) break;
+    if (i > 60) throw new Error("The app showed no page within 30 seconds");
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
   await page.waitForFunction(() => "start" in window && "__TAURI_INTERNALS__" in window);
   const keys = () =>
     page.evaluate(() =>

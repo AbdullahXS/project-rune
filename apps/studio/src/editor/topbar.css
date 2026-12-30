@@ -131,7 +131,7 @@
 .tb-project {
   gap: 8px;
 }
-span:is(.tb-roomy, .tb-undo) {
+span:is(.tb-roomy, .tb-undo, .tb-notices) {
   display: contents;
 }
 .window-bar .topbar .btn {
@@ -270,6 +270,9 @@ span:is(.tb-roomy, .tb-undo) {
 .window-bar .topbar[data-least] .btn-primary {
   margin: 0;
   padding: 0 8px;
+}
+.topbar[data-full] span.tb-notices {
+  display: none;
 }
 .window-bar .topbar[data-least] .ws-switch {
   padding-inline: 4px;

@@ -206,22 +206,30 @@ fn retire(places: &Places) -> io::Result<()> {
     patiently(|| fs::rename(app, &places.old))
 }
 
-/// Moves what a person kept in Rune's folder from the old version to the new one.
-fn bring_back(from: &Path, to: &Path) -> io::Result<()> {
+/// Moves what a person kept in Rune's folder from the old version to the new one. Says whether the old
+/// folder is gone: what is in both places stays where it is.
+fn bring_back(from: &Path, to: &Path) -> io::Result<bool> {
     if !from.exists() {
-        return Ok(());
+        return Ok(true);
     }
+    let mut emptied = true;
     for entry in fs::read_dir(from)? {
         let from = entry?.path();
         let to = to.join(from.file_name().unwrap_or_default());
         if !to.exists() {
-            patiently(|| fs::rename(&from, &to))?;
+            match patiently(|| fs::rename(&from, &to)) {
+                // Deleted before, and gone only now that nobody holds it any more.
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                done => done?,
+            }
         } else if from.is_dir() {
-            bring_back(&from, &to)?;
+            emptied &= bring_back(&from, &to)?;
+        } else {
+            emptied = false;
         }
     }
-    _ = fs::remove_dir(from);
-    Ok(())
+    // Waits only for a folder that can go.
+    Ok(emptied && patiently(|| fs::remove_dir(from)).is_ok())
 }
 
 fn webview(payload: &Payload, places: &Places) -> io::Result<()> {
@@ -321,5 +329,30 @@ mod tests {
             .contains("new"));
         // Never overwritten, never deleted.
         assert!(old.join("both").exists());
+    }
+
+    #[test]
+    fn an_emptied_folder_goes_as_soon_as_nobody_holds_it() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (old, new) = (dir.path().join("old"), dir.path().join("new"));
+        fs::create_dir_all(old.join("fonts")).unwrap();
+        fs::create_dir_all(new.join("fonts")).unwrap();
+        // As a virus scanner does: open, and nobody may delete it meanwhile.
+        let held = [old.join("fonts"), old.clone()].map(|folder| {
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(3)
+                .custom_flags(0x0200_0000) // FILE_FLAG_BACKUP_SEMANTICS, needed for a folder
+                .open(folder)
+                .unwrap()
+        });
+        let scanner = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(held);
+        });
+        bring_back(&old, &new).unwrap();
+        scanner.join().unwrap();
+        assert!(!old.exists());
     }
 }

@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { type Command, commit, createDocument, createId } from "@rune/document";
+import { packRune } from "../src/features/rune-file.ts";
 import { expect, test } from "./fixtures.ts";
 import { canvas, createProject, insertSection, PATTERNS, undo, waitSaved } from "./helpers.ts";
 
@@ -118,4 +122,129 @@ test("an image can be dropped onto the canvas and pasted, each as one undo step"
   await expect(frame.locator("img")).toHaveCount(1);
   await undo(page);
   await expect(frame.locator("img")).toHaveCount(0);
+});
+
+test("large pictures are in the exported image, in the page and as a background", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(disablePickers);
+  await page.goto("/");
+  // As large as photographs: WebKit decodes these late, and small ones at once.
+  const [photo, back] = await Promise.all(
+    [
+      [30, 160, 60],
+      [40, 60, 200],
+    ].map(async (colour) =>
+      Buffer.from(
+        await page.evaluate(([r, g, b]) => {
+          const c = document.createElement("canvas");
+          c.width = 1600;
+          c.height = 1200;
+          const context = c.getContext("2d")!;
+          const picture = context.createImageData(1600, 1200);
+          for (let i = 0; i < picture.data.length; i += 4) {
+            const grain = Math.random() * 30;
+            picture.data.set([r! + grain, g! + grain, b! + grain, 255], i);
+          }
+          context.putImageData(picture, 0, 0);
+          return c.toDataURL("image/png").split(",")[1]!;
+        }, colour),
+        "base64",
+      ),
+    ),
+  );
+  const start = createDocument({ name: "Large", kind: "graphic" });
+  const pageId = start.pageOrder[0]!;
+  const files = new Map<string, Uint8Array>();
+  const asset = (name: string, bytes: Buffer) => {
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    files.set(sha256, new Uint8Array(bytes));
+    const storage = { key: `local/${sha256}`, sha256, mime: "image/png", bytes: bytes.length };
+    return {
+      id: createId("a"),
+      kind: "image",
+      name,
+      origin: "upload",
+      storage: { ...storage, width: 1600, height: 1200 },
+    };
+  };
+  const [a, b] = [asset("Photo", photo!), asset("Background", back!)];
+  const half = (left: number, more: object) => ({
+    base: { position: "absolute", left, top: 0, width: 400, height: 600, ...more },
+  });
+  const made = commit(
+    start,
+    [
+      ...[a, b].map((asset) => ({ type: "asset.add", params: { asset } })),
+      { type: "page.update", params: { pageId, artboard: { width: 800, height: 600 } } },
+      {
+        type: "node.insert",
+        params: {
+          parentId: start.pages[pageId]!.rootId,
+          node: {
+            type: "section",
+            style: { base: { width: 800, height: 600, position: "relative" } },
+            children: [
+              {
+                type: "image",
+                props: { assetId: a.id },
+                style: half(0, { objectFit: "cover" }),
+                a11y: { alt: "Photo" },
+              },
+              {
+                type: "frame",
+                style: half(400, {
+                  backgroundLayers: [{ type: "image", assetId: b.id, size: "cover" }],
+                }),
+                children: [],
+              },
+            ],
+          },
+        },
+      },
+    ] as Command[],
+    { actor: "user", ids: createId },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made.error));
+  const file = await packRune(made.doc, files);
+
+  const open = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import .rune" }).click();
+  await (await open).setFiles({
+    name: "large.rune",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(await file.arrayBuffer()),
+  });
+  await expect.poll(() => loaded(canvas(page).locator("img"))).toBe(1600);
+
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export" });
+  await dialog.getByRole("radio", { name: "PNG", exact: true }).check();
+  const download = page.waitForEvent("download", { timeout: 60_000 });
+  await dialog.getByRole("button", { name: "Export file" }).click();
+  const saved = testInfo.outputPath("large.png");
+  await (await download).saveAs(saved);
+  const colours = await page.evaluate(
+    async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const c = document.createElement("canvas");
+      c.width = 2;
+      c.height = 1;
+      const g = c.getContext("2d")!;
+      g.drawImage(image, 0, 0, 2, 1);
+      return [0, 1].map((x) => [...g.getImageData(x, 0, 1, 1).data.slice(0, 3)]);
+    },
+    (await readFile(saved)).toString("base64"),
+  );
+  for (const [i, want] of [
+    [45, 175, 75],
+    [55, 75, 215],
+  ].entries()) {
+    const far = Math.max(...want.map((v, c) => Math.abs(v - colours[i]![c]!)));
+    expect(far, `${i ? "background" : "photo"} is ${colours[i]}`).toBeLessThan(25);
+  }
 });

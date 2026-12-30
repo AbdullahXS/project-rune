@@ -84,8 +84,31 @@ export function backgroundCss(background = "page"): string {
 export const ONLY_MARKED =
   "html,body{background:none!important}html *{visibility:hidden!important}";
 
+const PICTURE = /url\("(data:image\/(?:png|jpeg|webp|avif|gif);base64,[\w+/=]+)"\)/g;
+const NOTHING = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+/** Background pictures that are drawn at once: blended with nothing, they count as computed. */
+export const drawnAtOnce = (css: string) =>
+  css.replace(PICTURE, `-webkit-cross-fade(url("$1"),url("${NOTHING}"),0)`);
+
+/**
+ * WebKit (Safari, every browser on an iPhone, the Mac app) decodes larger pictures only when they are
+ * first drawn, and leaves them out of that drawing. A canvas is drawn once, so they would be missing
+ * from the file; `load` and `decode()` of the SVG around them do not wait for them.
+ */
+function withPicturesReady(html: Element) {
+  for (const image of html.querySelectorAll("img")) image.setAttribute("decoding", "sync");
+  if (!navigator.vendor.startsWith("Apple")) return;
+  for (const style of html.querySelectorAll("style")) {
+    style.textContent = drawnAtOnce(style.textContent ?? "");
+  }
+  for (const element of html.querySelectorAll("[style*='data:image/']")) {
+    element.setAttribute("style", drawnAtOnce(element.getAttribute("style") ?? ""));
+  }
+}
+
 export function pageSvg(doc: Document, width: number, height: number, extra = ""): string {
   const html = doc.documentElement.cloneNode(true) as Element;
+  withPicturesReady(html);
   // The page's own background has to reach the bottom edge.
   const style = doc.createElement("style");
   style.textContent = `html,body{min-height:${height}px}${extra}`;
