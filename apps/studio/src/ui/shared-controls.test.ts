@@ -15,7 +15,7 @@ it("no screen draws its own version of a shared control", () => {
     return [
       /appearance:\s*none/,
       /summary[^{,]*::(?:before|after|marker|-webkit-details-marker)/,
-      /select[^{,]*option/,
+      /select[^{},;]*option/,
       /backdrop-filter:\s*blur\(30px\)/,
     ].flatMap((rule) => (rule.test(css) ? [`${file}: ${rule.source}`] : []));
   });
