@@ -46,7 +46,10 @@ const QUIET = { stdio: "ignore", timeout: 30_000 };
 const wait = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 const listed = (folder) => (existsSync(folder) ? readdirSync(folder) : []);
 
-/** Mouse and keyboard on a Mac, in points of the screen. The page lies left of its middle. */
+/**
+ * Mouse and keyboard on a Mac, in points of the screen. The page lies left of its middle, and its upper
+ * third under the settings of the tool, which appear once the tool is chosen.
+ */
 const DRAW = `
 ObjC.import("CoreGraphics");
 const mouse = (kind, x, y) => {
@@ -63,11 +66,14 @@ for (const pressed of [true, false]) {
   delay(0.1);
 }
 delay(0.5);
-mouse(move, 420, 200);
-mouse(down, 420, 200);
-for (let i = 1; i <= 10; i++) mouse(drag, 420 + i * 15, 200 + i * 5);
-mouse(up, 570, 250);
+mouse(move, 400, 215);
+mouse(down, 400, 215);
+for (let i = 1; i <= 10; i++) mouse(drag, 400 + i * 15, 215 + i * 4);
+mouse(up, 550, 255);
 `;
+
+/** What only a drawing made by hand leaves in a project (live-shape.ts). */
+const DRAWN = '"origin":"drawn"';
 
 /** Each names how to start the app, hand it the file, and see its projects. */
 const systems = {
@@ -268,11 +274,11 @@ let drawn = false;
 if (here.draw && found.length > 0) {
   drawn = await part("What is drawn is kept", async () => {
     await wait(5);
-    if (here.kept().includes('"rectangle"')) throw new Error("There is a rectangle already");
+    if (here.kept().includes(DRAWN)) throw new Error("There is a rectangle already");
     here.draw();
     picture("3-drawn.png");
-    for (let tries = 0; tries < 30 && !here.kept().includes('"rectangle"'); tries++) await wait(1);
-    if (!here.kept().includes('"rectangle"')) throw new Error("The project was not kept with it");
+    for (let tries = 0; tries < 30 && !here.kept().includes(DRAWN); tries++) await wait(1);
+    if (!here.kept().includes(DRAWN)) throw new Error("The project was not kept with it");
   });
 }
 
@@ -286,7 +292,7 @@ if (here.quit && here.alive()) {
     for (let tries = 0; tries < 20 && here.alive(); tries++) await wait(1);
     if (here.alive()) throw new Error("It is still there after 20 seconds");
     if (here.projects().length !== found.length) throw new Error("Quitting lost a project");
-    if (drawn && !here.kept().includes('"rectangle"')) throw new Error("Quitting lost a change");
+    if (drawn && !here.kept().includes(DRAWN)) throw new Error("Quitting lost a change");
   });
   if (drawn) {
     await part("It starts again with the change", async () => {
@@ -294,7 +300,7 @@ if (here.quit && here.alive()) {
       await wait(15);
       picture("4-again.png");
       if (!here.alive()) throw new Error("The app ended by itself");
-      if (!here.kept().includes('"rectangle"')) throw new Error("The change is gone");
+      if (!here.kept().includes(DRAWN)) throw new Error("The change is gone");
     });
   }
 }

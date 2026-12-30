@@ -10,6 +10,9 @@ All notable changes to Project Rune. Format based on Keep a Changelog; versions 
 - **Mac.** One app for Apple silicon and Intel, from macOS 13.3.
 - **iPhone and iPad.** An app file for iOS 16.4 or later. Apple lets no iPhone open it directly: you sign it with your own Apple ID first.
 
+### Mended
+- Dragging from the bar with a tool's settings no longer selects the words of the whole window.
+
 ### Good to know
 - These three are new and have been tried by automatic tests only, not by hand on real devices. Keep copies of work that matters.
 - The local service of the Windows app is not part of them.

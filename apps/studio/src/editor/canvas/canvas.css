@@ -113,6 +113,16 @@
   font-size: 12px;
   white-space: nowrap;
 }
+/* A drag that begins on a bar would otherwise select the words of the whole window. */
+.tool-options,
+.quick-bar {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:is(.tool-options, .quick-bar) input {
+  -webkit-user-select: text;
+  user-select: text;
+}
 .tool-options {
   top: 12px;
   left: 50%;
