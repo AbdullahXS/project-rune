@@ -498,7 +498,9 @@ export function ProjectsHome() {
             )}
           </>
         )}
-        {empty || team ? null : (
+        {/* Not before the projects are read: without any, the button in the middle takes its place,
+            and a press on this one would be lost. */}
+        {!loaded || empty || team ? null : (
           <Button
             variant="primary"
             className="home-new"

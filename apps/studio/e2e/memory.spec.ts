@@ -157,6 +157,8 @@ test("a photo of 24 megapixels with three layers", async ({ page, browser }) => 
 });
 
 test("a 3D scene of a dozen bodies", async ({ page, browser }) => {
+  // What counts is the memory. Without a graphics card, drawing alone takes minutes.
+  test.setTimeout(600_000);
   await measure("3D scene", page, browser, async () => {
     await page.getByRole("button", { name: "New project" }).first().click();
     const dialog = page.getByRole("dialog");

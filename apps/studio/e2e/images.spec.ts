@@ -88,6 +88,28 @@ test("an imported image survives reload and a .rune round trip into a clean brow
   await context.close();
 });
 
+test("a picture goes in although its preview arrives during the click", async ({ page }) => {
+  await createProject(page, "Quick");
+  await page.getByRole("tab", { name: "Assets" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload images" }).click();
+  await (await chooser).setFiles({
+    name: "quick.png",
+    mimeType: "image/png",
+    buffer: await png(page),
+  });
+  const tile = page.getByRole("button", { name: /^Insert quick/ });
+  await expect(tile.locator("img")).toBeVisible();
+  await tile.hover();
+  await page.mouse.down();
+  // As when the preview takes the place of the symbol: what was pressed is gone.
+  await tile.evaluate((el) =>
+    el.replaceChildren(...[...el.childNodes].map((c) => c.cloneNode(true))),
+  );
+  await page.mouse.up();
+  await expect(canvas(page).locator("img")).toHaveCount(1);
+});
+
 test("an image can be dropped onto the canvas and pasted, each as one undo step", async ({
   page,
 }) => {

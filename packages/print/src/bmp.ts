@@ -1,4 +1,7 @@
-/** Windows bitmaps: 24 bit, or 32 bit with transparency (the version 4 header says where it is). */
+/**
+ * Windows bitmaps: 24 bit, or 32 bit with transparency. The version 5 header says where it is: macOS
+ * and Safari do not open version 4.
+ */
 import { Bytes, checkRaster, hasTransparency, type Raster } from "./bytes.ts";
 
 export function writeBmp(raster: Raster, options: { dpi?: number | undefined } = {}): Uint8Array {
@@ -7,7 +10,7 @@ export function writeBmp(raster: Raster, options: { dpi?: number | undefined } =
   const alpha = hasTransparency(raster);
   const bpp = alpha ? 4 : 3;
   const stride = Math.ceil((width * bpp) / 4) * 4;
-  const headerSize = alpha ? 108 : 40;
+  const headerSize = alpha ? 124 : 40;
   const offset = 14 + headerSize;
   const perMetre = Math.round((options.dpi ?? 96) / 0.0254);
   const out = new Bytes();
@@ -26,7 +29,8 @@ export function writeBmp(raster: Raster, options: { dpi?: number | undefined } =
   out.u32(perMetre, true).u32(perMetre, true).u32(0, true).u32(0, true);
   if (alpha) {
     out.u32(0x00ff0000, true).u32(0x0000ff00, true).u32(0x000000ff, true).u32(0xff000000, true);
-    out.text("BGRs").put(new Uint8Array(48));
+    // sRGB, no curves of its own; then how to convert (as a picture), and no profile inside.
+    out.text("BGRs").put(new Uint8Array(48)).u32(4, true).put(new Uint8Array(12));
   }
   const row = new Uint8Array(stride);
   // Rows run from the bottom up, channels blue first.

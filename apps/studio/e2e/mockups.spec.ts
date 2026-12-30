@@ -1,12 +1,13 @@
 import type { Page } from "@playwright/test";
 import type { RuneDocument } from "@rune/document";
 import { expect, test } from "./fixtures.ts";
-import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
+import { canvas, createProject, insertSection, PATTERNS } from "./helpers.ts";
 
 /** A page on a real thing, and that the thing keeps showing the page as it is now. */
 
 async function stored(page: Page): Promise<RuneDocument> {
-  await waitSaved(page);
+  // Saving waits its turn while 3D is drawn without a graphics card.
+  await expect(page.locator('.save-state[data-state="saved"]')).toBeVisible({ timeout: 60_000 });
   const docs = await page.evaluate(async () => {
     for (const { name } of await indexedDB.databases()) {
       const db = await new Promise<IDBDatabase>((ok, no) => {
@@ -30,7 +31,7 @@ const faces = (doc: RuneDocument) =>
   );
 
 test("a page lies on a phone and follows the design", async ({ page, traffic, baseURL }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   await createProject(page, "On a phone");
   await insertSection(page, PATTERNS.hero);
   await page.getByRole("button", { name: "Mock-ups", exact: true }).first().click();
@@ -61,7 +62,7 @@ test("a page lies on a phone and follows the design", async ({ page, traffic, ba
   const film = page.getByRole("region", { name: "Compositions" });
   await film.getByRole("button", { name: "Laptop by the window", exact: true }).click();
   await expect
-    .poll(async () => faces(await stored(page))[0]?.storage.sha256, { timeout: 60_000 })
+    .poll(async () => faces(await stored(page))[0]?.storage.sha256, { timeout: 180_000 })
     .not.toBe(faces(before)[0]?.storage.sha256);
   const after = await stored(page);
   expect(faces(after)).toHaveLength(1);

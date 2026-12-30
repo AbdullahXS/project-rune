@@ -588,8 +588,9 @@ const decode = (page: Page, bytes: Buffer, type: string) =>
     async ([data, type, frames]) => {
       const buffer = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer;
       const Decoder = (window as unknown as { ImageDecoder?: any }).ImageDecoder;
-      // Chromium's has none for icons, and then waits for ever instead of saying so.
-      if (await Decoder?.isTypeSupported(type)) {
+      // Chromium's has none for icons, and then waits for ever instead of saying so. Safari's answers
+      // with an error where it means no.
+      if (await Decoder?.isTypeSupported(type).catch(() => false)) {
         try {
           const decoder = new Decoder({ data: buffer, type });
           await decoder.completed;
@@ -689,37 +690,11 @@ test("every other format of the dialog opens as what it says it is", async ({ pa
   expect(html).not.toMatch(/<script|<link |class="rp-/);
 });
 
-test("a see-through BMP opens", async ({ page, browserName }) => {
+test("a see-through BMP opens", async ({ page }) => {
   await page.goto("/");
   const data = new Uint8Array(16 * 16 * 4).map((_, i) => (i % 4 === 3 ? i % 256 : 90));
-  const ours = Buffer.from(writeBmp({ width: 16, height: 16, data }));
-  const opens = (bytes: Buffer) =>
-    decode(page, bytes, "image/bmp").then(
-      ({ size }) => size[0] === 16,
-      () => false,
-    );
-  if (browserName !== "webkit" || process.platform !== "darwin") {
-    expect(await opens(ours)).toBe(true);
-    return;
-  }
-  // macOS refused the version 4 header on 2026-12-30: the log says which ones it reads.
-  const pixels = ours.subarray(122);
-  const withHeader = (size: number, compression: number) => {
-    const head = Buffer.alloc(14 + size);
-    ours.copy(head, 0, 0, Math.min(122, head.length));
-    head.writeUInt32LE(head.length + pixels.length, 2);
-    head.writeUInt32LE(head.length, 10);
-    head.writeUInt32LE(size, 14);
-    head.writeUInt32LE(compression, 30);
-    return Buffer.concat([head, pixels]);
-  };
-  const seen = {
-    "version 4": await opens(ours),
-    "version 5": await opens(withHeader(124, 3)),
-    "version 3 with masks": await opens(withHeader(56, 3)),
-    "32 bit without masks": await opens(withHeader(40, 0)),
-  };
-  console.log("BMP headers that open on this Mac:", JSON.stringify(seen));
+  const bytes = Buffer.from(writeBmp({ width: 16, height: 16, data }));
+  expect((await decode(page, bytes, "image/bmp")).size).toEqual([16, 16]);
 });
 
 test("a composition as GIF, animated PNG, animated WebP and Lottie", async ({ page }) => {

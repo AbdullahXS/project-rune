@@ -1785,6 +1785,10 @@ select:disabled {
     repeating-conic-gradient(var(--bg-hover) 0 25%, var(--bg-raised) 0 50%) 0 0 / 12px 12px;
   overflow: hidden;
 }
+/* The tile is what is pressed. A preview that arrives during a click would take the click with it. */
+.asset-thumb > * {
+  pointer-events: none;
+}
 .asset-thumb img {
   max-width: 100%;
   max-height: 100%;

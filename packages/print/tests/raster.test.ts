@@ -249,7 +249,11 @@ it("BMP states its size, depth and rows from the bottom", () => {
   const at = opaque.readUInt32LE(10) + 2 * 16;
   // The first row of the picture is the last row of the file, blue first.
   expect([opaque[at], opaque[at + 1], opaque[at + 2]]).toEqual([120, 0, 0]);
-  expect(Buffer.from(writeBmp(picture(9, 9, true))).readUInt16LE(28)).toBe(32);
+  const clear = Buffer.from(writeBmp(picture(9, 9, true)));
+  expect(clear.readUInt16LE(28)).toBe(32);
+  // Version 5, which macOS opens; the picture starts right after it.
+  expect([clear.readUInt32LE(14), clear.readUInt32LE(10)]).toEqual([124, 138]);
+  expect(clear.length).toBe(138 + 9 * 9 * 4);
 });
 
 it("ICO points at each PNG", () => {
