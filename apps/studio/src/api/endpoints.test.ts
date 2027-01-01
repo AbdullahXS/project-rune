@@ -171,4 +171,13 @@ describe("error messages", () => {
       ),
     ).toBe("Check contact email: value is not a valid email.");
   });
+
+  it("says how long to wait, and how much one account may keep", () => {
+    const of = (status: number, code: string, details: unknown) =>
+      errorMessage(toApiError(status, { error: { code, message: "server text", details } }));
+    expect(of(429, "rate_limited", { retry_after: 30 })).toMatch(/Wait a minute,/);
+    expect(of(429, "rate_limited", { retry_after: 280 })).toMatch(/Wait 5 minutes,/);
+    expect(of(429, "rate_limited", null)).toMatch(/Wait a minute,/);
+    expect(of(402, "storage_full", { used: 9, max: 5 * 1024 ** 3 })).toMatch(/limit is 5120 MB\./);
+  });
 });

@@ -42,7 +42,7 @@ export { ApngWriter, crc32, type PngOptions, writePng } from "./png.ts";
 export * from "./pptx.ts";
 export { ALPHA_CUT, type Dither, Histogram, indexPixels, type Palette } from "./quantize.ts";
 export { compose, type Placed, packSprites, spriteJson } from "./sheet.ts";
-export { copyrightOf, jpegFacts, stripPicture } from "./strip.ts";
+export { copyrightOf, jpegFacts, stripFilm, stripPicture } from "./strip.ts";
 export { type TiffOptions, writeTiff } from "./tiff.ts";
 export * from "./units.ts";
 export { type WebpFrame, webpChunks, writeAnimatedWebp } from "./webp.ts";

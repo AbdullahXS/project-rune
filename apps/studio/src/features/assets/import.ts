@@ -22,9 +22,10 @@ import {
 } from "./sniff.ts";
 
 export const MAX_INPUT_BYTES = 50 * 1024 * 1024;
-/** Larger images are scaled down on import. */
+/** The longest side of a picture that is made smaller. */
 export const MAX_DIMENSION = 4096;
-const REENCODE_ABOVE = 8 * 1024 * 1024;
+/** What the server takes of one picture (services/media.py). Larger ones are made smaller. */
+const KEPT = { side: 16_384, pixels: 40_000_000, bytes: 25 * 1024 * 1024 };
 /** What the photo editor can hold (MAX_SIDE and MAX_PIXELS of @rune/raster). */
 const WHOLE = { side: 16_384, pixels: 100_000_000 };
 /** RAW files of cameras: opened by `raw/raw-asset.ts`, loaded when the first one comes. */
@@ -39,7 +40,9 @@ export const IMAGE_ACCEPT = [
 ];
 export const FONT_ACCEPT = [".woff2", ".woff", ".ttf", ".otf"];
 
-export type ImportResult<T = Asset> = { ok: true; asset: T } | { ok: false; message: string };
+/** `note`: for the person to read, although it worked. */
+export type ImportResult<T = Asset> =
+  { ok: true; asset: T; note?: string } | { ok: false; message: string };
 
 export const assetName = (fileName: string) =>
   fileName
@@ -94,8 +97,8 @@ async function encode(
 }
 
 /**
- * Sniffs, decodes, shrinks if needed and stores an image. The caller adds the asset. `whole` keeps
- * every pixel, for a photo that is going to be worked on.
+ * Sniffs, decodes and stores an image, made smaller if it is very large. The caller adds the asset.
+ * `whole` keeps every pixel of those too, for a photo that is going to be worked on.
  */
 export async function importImage(
   file: File,
@@ -116,10 +119,12 @@ export async function importImage(
     return fail("could not be decoded. The file may be damaged.");
   }
   let { width, height } = bitmap;
-  const keep = whole && Math.max(width, height) <= WHOLE.side && width * height <= WHOLE.pixels;
+  const most = whole ? { ...WHOLE, bytes: MAX_INPUT_BYTES } : KEPT;
+  let note: string | undefined;
   if (
-    !keep &&
-    (width > MAX_DIMENSION || height > MAX_DIMENSION || bytes.byteLength > REENCODE_ABOVE)
+    Math.max(width, height) > most.side ||
+    width * height > most.pixels ||
+    bytes.byteLength > most.bytes
   ) {
     if (mime === "image/gif") {
       bitmap.close();
@@ -138,6 +143,11 @@ export async function importImage(
     } catch {
       return fail("could not be made smaller. Try a smaller picture.");
     }
+    const now = `${target.width} × ${target.height}`;
+    note =
+      target.width === width
+        ? `${file.name}: is a very large file and was compressed.`
+        : `${file.name}: is very large and was made smaller, from ${width} × ${height} to ${now} pixels.`;
     ({ width, height } = target);
     bytes = out.bytes;
     mime = out.mime;
@@ -148,6 +158,7 @@ export async function importImage(
   const wide = await isWideFile(new Blob([bytes]));
   return {
     ok: true,
+    ...(note && { note }),
     asset: {
       id: createId("a"),
       kind: "image",

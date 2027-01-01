@@ -135,16 +135,15 @@ export function resample([left, right]: Stereo, x: number, step: number, out: [n
   out[1] = r / sum;
 }
 
-/** The clip's sound before volume and edges, reaching as far as its file does on both sides. */
+/** The clip's sound before volume, balance and edges, reaching as far as its file does on both sides. */
 export function bare(clip: AudioClip, duration: number): AudioClip {
   const long = 1e6;
+  const { sound: _, pan: __, ...rest } = clip;
   if (clip.place) {
-    const { sound: _, ...rest } = clip;
     const joined = { start: true, end: true };
     return { ...rest, start: -long, end: long, joined, gain: () => 1 };
   }
   const before = clip.loop ? long : clip.offset / clip.speed;
-  const { sound: _, ...rest } = clip;
   return {
     ...rest,
     start: clip.start - before,
@@ -153,6 +152,47 @@ export function bare(clip: AudioClip, duration: number): AudioClip {
     joined: { start: true, end: true },
     gain: () => 1,
   };
+}
+
+/**
+ * What each side gets of a clip, read every `CONTROL` samples on an absolute grid, so that where a
+ * piece begins does not change a single sample. A clip placed left or right is turned down on the
+ * far side only: nothing gets louder, and in the middle everything stays as recorded.
+ */
+class Level {
+  private block = Number.NaN;
+  private readonly now: [number, number] = [0, 0];
+  private readonly next: [number, number] = [0, 0];
+  private readonly clip: AudioClip;
+  private readonly rate: number;
+
+  constructor(clip: AudioClip, rate: number) {
+    this.clip = clip;
+    this.rate = rate;
+  }
+
+  private read(sample: number, into: [number, number]) {
+    const { clip, rate } = this;
+    const t = Math.min(clip.end, Math.max(clip.start, sample / rate));
+    const volume = clip.gain(t);
+    const pan = clip.pan?.(t) ?? 0;
+    into[0] = volume * (1 - Math.max(0, pan));
+    into[1] = volume * (1 + Math.min(0, pan));
+  }
+
+  /** Writes the two levels at output sample `n`. */
+  at(n: number, into: [number, number]) {
+    const block = Math.floor(n / CONTROL);
+    if (block !== this.block) {
+      this.block = block;
+      this.read(block * CONTROL, this.now);
+      this.read((block + 1) * CONTROL, this.next);
+    }
+    const x = n - block * CONTROL;
+    const [l, r] = this.now;
+    into[0] = l + ((this.next[0] - l) * x) / CONTROL;
+    into[1] = r + ((this.next[1] - r) * x) / CONTROL;
+  }
 }
 
 /** Adds sound that has been through the clip's effects, with the clip's volume and edges. */
@@ -164,29 +204,21 @@ export function mixReady(
   ready: Stereo,
   from: number,
 ) {
-  const volume = (sample: number) =>
-    clip.gain(Math.min(clip.end, Math.max(clip.start, sample / rate)));
+  const level = new Level(clip, rate);
+  const gain: [number, number] = [0, 0];
   const ramp = EDGE * rate;
-  let block = Number.NaN;
-  let g0 = 0;
-  let g1 = 0;
   for (let i = 0; i < ready[0].length; i++) {
     const n = from + i;
-    const at = Math.floor(n / CONTROL);
-    if (at !== block) {
-      block = at;
-      g0 = volume(at * CONTROL);
-      g1 = volume((at + 1) * CONTROL);
-    }
+    level.at(n, gain);
     const edge = Math.min(
       1,
       clip.joined?.start ? 1 : (n - clip.start * rate) / ramp,
       clip.joined?.end ? 1 : (clip.end * rate - n) / ramp,
     );
-    const gain = (g0 + ((g1 - g0) * (n - at * CONTROL)) / CONTROL) * Math.max(0, edge);
+    const open = Math.max(0, edge);
     const k = n - base;
-    out[0][k] = (out[0][k] as number) + (ready[0][i] as number) * gain;
-    out[1][k] = (out[1][k] as number) + (ready[1][i] as number) * gain;
+    out[0][k] = (out[0][k] as number) + (ready[0][i] as number) * (gain[0] * open);
+    out[1][k] = (out[1][k] as number) + (ready[1][i] as number) * (gain[1] * open);
   }
 }
 
@@ -200,8 +232,8 @@ export function mixSegment(
   segment: Segment,
   pcm: Pcm,
 ): void {
-  const volume = (sample: number) =>
-    clip.gain(Math.min(clip.end, Math.max(clip.start, sample / rate)));
+  const level = new Level(clip, rate);
+  const gain: [number, number] = [0, 0];
   const step = stepOf(clip, rate, pcm.rate);
   const value: [number, number] = [0, 0];
   const origin = segment.position * pcm.rate - pcm.from;
@@ -211,18 +243,8 @@ export function mixSegment(
   // Samples of output from the start of the loop's turn to the segment, and the turn's length.
   const intoTurn = (segment.position / clip.speed) * rate;
   const turn = (duration / clip.speed) * rate;
-  let block = Number.NaN;
-  let g0 = 0;
-  let g1 = 0;
   for (let n = segment.from; n < segment.to; n++) {
-    // Read on an absolute grid, so chunk boundaries do not change a single sample.
-    const at = Math.floor(n / CONTROL);
-    if (at !== block) {
-      block = at;
-      g0 = volume(at * CONTROL);
-      g1 = volume((at + 1) * CONTROL);
-    }
-    let gain = g0 + ((g1 - g0) * (n - at * CONTROL)) / CONTROL;
+    level.at(n, gain);
     let edge = Math.min(
       1,
       clip.joined?.start ? 1 : (n - startSample) / ramp,
@@ -232,12 +254,13 @@ export function mixSegment(
       const k = intoTurn + (n - segment.from);
       edge = Math.min(edge, k / ramp, (turn - k) / ramp);
     }
-    gain *= Math.max(0, edge);
-    if (gain === 0) continue;
+    const open = Math.max(0, edge);
+    const [l, r] = [gain[0] * open, gain[1] * open];
+    if (l === 0 && r === 0) continue;
     const x = origin + (n - segment.from) * step;
     const i = n - base;
     resample(pcm.data, x, step, value);
-    out[0][i] = (out[0][i] as number) + value[0] * gain;
-    out[1][i] = (out[1][i] as number) + value[1] * gain;
+    out[0][i] = (out[0][i] as number) + value[0] * l;
+    out[1][i] = (out[1][i] as number) + value[1] * r;
   }
 }

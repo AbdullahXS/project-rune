@@ -20,6 +20,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { Form, Menu, MenuTrigger, Popover, Button as RacButton } from "react-aria-components";
 import { api, type RemoteProjectSummary } from "../../api/client.ts";
 import type { Org } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
+import { copyPlace, hasWorkspace, useOffer } from "../../api/server.ts";
 import { navigate } from "../../app/router.ts";
 import { reportError } from "../../engine/errors.ts";
 import { entriesOf } from "../../entries/index.ts";
@@ -41,6 +43,7 @@ import { Notices } from "../notices/Notices.tsx";
 import { ConflictDialog } from "../sync/ConflictDialog.tsx";
 import { SyncBadge } from "../sync/SyncBadge.tsx";
 import { updates, useUpdates } from "../updates.ts";
+import { DeletedProjects, emptyOld } from "./DeletedProjects.tsx";
 import { DeleteProject } from "./DeleteProject.tsx";
 import { timeAgo, typeLabel } from "./format.ts";
 import { ProjectThumb } from "./ProjectThumb.tsx";
@@ -184,6 +187,8 @@ export function ProjectsHome() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
+  const [deleted, setDeleted] = useState<ProjectSummary[]>([]);
+  const [binOpen, setBinOpen] = useState(false);
   const [deleting, setDeleting] = useState<ProjectRow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [remote, setRemote] = useState<RemoteProjectSummary[] | null>(null);
@@ -211,6 +216,7 @@ export function ProjectsHome() {
   };
   const session = useSession();
   const signedIn = session.status === "signedIn";
+  const workspace = useOffer(hasWorkspace);
 
   const refresh = useCallback(async () => {
     try {
@@ -220,6 +226,7 @@ export function ProjectsHome() {
       setProjects([]);
       setNotice("Local storage is unavailable, so saved projects cannot be shown.");
     }
+    await emptyOld().then(setDeleted, (error) => reportError(error, "deleted projects"));
   }, []);
   useEffect(() => void refresh(), [refresh]);
 
@@ -242,8 +249,8 @@ export function ProjectsHome() {
       setRemote(null);
       setCloudNote(
         r.error.kind === "network"
-          ? "Offline. Cloud projects are hidden."
-          : "Cloud projects could not be loaded.",
+          ? `Offline. Projects in the ${copyPlace()} are hidden.`
+          : `Projects in the ${copyPlace()} could not be loaded.`,
       );
     }
   }, []);
@@ -363,7 +370,7 @@ export function ProjectsHome() {
         ) : null}
         {local && row.badge === "local" && signedIn ? (
           <MenuItem icon={CloudUpload} onAction={() => void upload(local)}>
-            Upload
+            {localChosen() ? "Add to workspace" : "Upload"}
           </MenuItem>
         ) : null}
         <MenuItem icon={Trash2} onAction={() => setDeleting(row)}>
@@ -536,9 +543,16 @@ export function ProjectsHome() {
               All projects
             </MenuItem>
           ) : null}
-          <MenuItem icon={Building2} onAction={() => (window.location.hash = "#/b/")}>
-            Organisations
-          </MenuItem>
+          {workspace ? (
+            <MenuItem icon={Building2} onAction={() => (window.location.hash = "#/b/")}>
+              {localChosen() ? "Workspace" : "Organisations"}
+            </MenuItem>
+          ) : null}
+          {deleted.length > 0 ? (
+            <MenuItem icon={Trash2} onAction={() => setBinOpen(true)}>
+              Recently deleted
+            </MenuItem>
+          ) : null}
           <MenuItem icon={SettingsIcon} onAction={() => setSettingsOpen(true)}>
             Settings
           </MenuItem>
@@ -647,7 +661,9 @@ export function ProjectsHome() {
                     </span>
                   </button>
                   <span className="home-side">
-                    {signedIn || row.badge !== "local" ? <SyncBadge badge={row.badge} /> : null}
+                    {signedIn || (workspace && row.badge !== "local") ? (
+                      <SyncBadge badge={row.badge} />
+                    ) : null}
                     {row.local && row.badge === "conflict" ? (
                       <Button onPress={() => setResolving(row.local ?? null)}>Resolve</Button>
                     ) : null}
@@ -706,6 +722,13 @@ export function ProjectsHome() {
         onClose={() => setResolving(null)}
         onResolved={() => void Promise.all([refresh(), refreshRemote()])}
       />
+      {binOpen ? (
+        <DeletedProjects
+          projects={deleted}
+          onClose={() => setBinOpen(false)}
+          onChanged={() => void refresh()}
+        />
+      ) : null}
       {deleting ? (
         <DeleteProject
           row={deleting}

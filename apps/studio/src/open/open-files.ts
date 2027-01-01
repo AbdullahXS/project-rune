@@ -17,7 +17,10 @@ export const START_IMPORT = {
   accept: [".rune", ...DESIGN_ACCEPT, ...PICTURES],
 };
 /** The same on a page, where a project cannot be opened into another. */
-export const PAGE_IMPORT = { label: "Import", accept: [...DESIGN_ACCEPT, ...PICTURES] };
+export const PAGE_IMPORT = {
+  label: "Import",
+  accept: [...DESIGN_ACCEPT, ...PICTURES, ".mp4", ".webm"],
+};
 
 /** An open project, and the place on its page. */
 export interface OpenOnPage {

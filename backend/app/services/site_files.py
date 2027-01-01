@@ -51,6 +51,8 @@ TYPES = {
     "woff": "font/woff",
     "ttf": "font/ttf",
     "otf": "font/otf",
+    "mp4": "video/mp4",
+    "webm": "video/webm",
 }
 _MAGIC = {
     "png": lambda d: d.startswith(b"\x89PNG\r\n\x1a\n"),
@@ -62,24 +64,26 @@ _MAGIC = {
     "woff": lambda d: d[:4] == b"wOFF",
     "ttf": lambda d: d[:4] in (b"\x00\x01\x00\x00", b"true"),
     "otf": lambda d: d[:4] == b"OTTO",
+    "mp4": lambda d: media.sniff_media(d) == "video/mp4",
+    "webm": lambda d: media.sniff_media(d) == "video/webm",
 }
 
 _TAGS = frozenset(
     """
     html head meta title link script body div span p a ul ol li section header footer nav main aside
     article figure figcaption h1 h2 h3 h4 h5 h6 blockquote small br wbr hr strong em b i u s sub sup
-    mark code pre time abbr img picture dialog button label table thead tbody tfoot tr td th caption
-    colgroup col svg g path rect circle ellipse line polyline polygon defs clippath mask pattern
-    lineargradient radialgradient stop filter fegaussianblur feoffset feflood fecomposite femerge
-    femergenode fecolormatrix fecomponenttransfer fefunca fefuncb fefuncg fefuncr feblend
-    femorphology feturbulence fedisplacementmap fedropshadow fediffuselighting fespecularlighting
-    fepointlight fedistantlight fespotlight feimage fetile feconvolvematrix image use symbol desc
-    text tspan textpath marker
+    mark code pre time abbr img picture video source dialog button label table thead tbody tfoot tr
+    td th caption colgroup col svg g path rect circle ellipse line polyline polygon defs clippath
+    mask pattern lineargradient radialgradient stop filter fegaussianblur feoffset feflood
+    fecomposite femerge femergenode fecolormatrix fecomponenttransfer fefunca fefuncb fefuncg
+    fefuncr feblend femorphology feturbulence fedisplacementmap fedropshadow fediffuselighting
+    fespecularlighting fepointlight fedistantlight fespotlight feimage fetile feconvolvematrix image
+    use symbol desc text tspan textpath marker
     """.split()  # noqa: SIM905
 )
 _VOID = frozenset(
     """
-    meta link br wbr hr img col
+    meta link br wbr hr img col source
     """.split()  # noqa: SIM905
 )
 _ATTRIBUTE = re.compile(r"^[a-z][a-z0-9_.:-]*\Z")
@@ -355,6 +359,11 @@ def _clean(path: str, data: bytes, forms: Forms) -> SiteFile | None:
     mime = TYPES[found[1]]
     if mime.startswith("image/"):
         data = _without_notes(path, mime, data)
+    elif mime == "video/mp4":
+        film = picture_notes.strip_film(data)
+        if film is None:
+            raise _refused(path, "the film is damaged")
+        data = film
     return SiteFile(path, mime, data)
 
 

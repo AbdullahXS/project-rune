@@ -70,7 +70,7 @@ export function propertyRange(
 }
 
 const SHARES = new Set(
-  "opacity scale volume inner pathOffset fade start end offset amount".split(" "),
+  "opacity scale volume pan inner pathOffset fade start end offset amount".split(" "),
 );
 const WHOLE = new Set(["dash.offset", "repeat.offset"]);
 

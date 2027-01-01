@@ -53,6 +53,17 @@ export const NARROW = "(max-width: 899px)";
 
 export const VIEWPORT_WIDTH: Record<Viewport, number> = { desktop: 1440, tablet: 834, mobile: 390 };
 
+/** How wide a page is shown for a screen: the usual width, or one where its own changes apply. */
+export function viewportWidth(
+  { settings }: Pick<RuneDocument, "settings">,
+  viewport: Viewport,
+): number {
+  const { tablet, mobile } = settings.breakpoints;
+  if (viewport === "mobile") return Math.min(VIEWPORT_WIDTH.mobile, mobile);
+  if (viewport === "tablet") return Math.max(mobile + 1, Math.min(VIEWPORT_WIDTH.tablet, tablet));
+  return VIEWPORT_WIDTH.desktop;
+}
+
 export interface EditorState {
   doc: RuneDocument;
   history: HistoryState;
@@ -172,31 +183,44 @@ export type EditorStore = StoreApi<EditorState> & { dispose(): void };
 export const shownDoc = ({ doc, lang }: Pick<EditorState, "doc" | "lang">): RuneDocument =>
   inLanguage(doc, lang);
 
+/** After a save that failed. Another program may hold the file for a moment, or the disk is full. */
+const FIRST_WAIT = 5_000;
+const LONGEST_PAUSE = 60_000;
+
 export function createEditorStore(options: EditorStoreOptions): EditorStore {
   const delay = options.autosaveMs ?? 400;
   const now = options.now ?? Date.now;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dirty = false;
+  let disposed = false;
+  let wait = FIRST_WAIT;
   let inflight: Promise<void> = Promise.resolve();
   /** Others have worked in this document: an undo may meet something of theirs that needs it. */
   let shared = false;
 
   const store = createStore<EditorState>((set, get) => {
-    const writeNow = (): Promise<void> => {
+    /** `again`: by itself after one that failed, of which nothing is said. */
+    const writeNow = (again = false): Promise<void> => {
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
       if (!dirty) return inflight;
       dirty = false;
-      set({ saveState: "saving" });
+      if (!again) set({ saveState: "saving" });
       const doc = get().doc;
       inflight = inflight
         .then(() => options.save(doc))
         .then(
           () => {
+            wait = FIRST_WAIT;
             if (!dirty) set({ saveState: "saved" });
           },
           (error: unknown) => {
             const problem = reportError(error, "Autosave");
+            // A change made meanwhile is stored soon anyway.
+            if (!dirty && !disposed) {
+              timer = setTimeout(() => void writeNow(true), wait);
+              wait = Math.min(wait * 2, LONGEST_PAUSE);
+            }
             dirty = true;
             set({ saveProblem: problem, saveState: "error" });
           },
@@ -418,12 +442,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         await inflight;
         return stored;
       },
-      flush: writeNow,
+      flush: () => writeNow(),
     };
   });
 
   return Object.assign(store, {
     dispose() {
+      disposed = true;
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
     },

@@ -296,6 +296,20 @@ class LinkOut(FromRow):
     created_at: datetime
 
 
+class LinkMaker(BaseModel):
+    id: uuid.UUID
+    name: str
+    status: Literal["active", "suspended", "left"]
+
+
+class OpenLink(LinkOut):
+    target_id: uuid.UUID
+    title: str
+    workspace_name: str
+    client_name: str | None
+    maker: LinkMaker
+
+
 class LinkCreated(LinkOut):
     token: str
     email_queued: bool

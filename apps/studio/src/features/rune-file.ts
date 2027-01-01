@@ -1,6 +1,6 @@
 /**
  * The `.rune` package: a zip with the document and the files it refers to. Pictures and fonts are
- * small and handled in memory; footage and sound can be far larger and are only ever streamed.
+ * handled in memory up to a limit; the rest of them, footage and sound are only ever streamed.
  */
 import { assetFiles, type LoadResult, parseDocumentJson, type RuneDocument } from "@rune/document";
 import { strFromU8, strToU8 } from "fflate";
@@ -16,9 +16,11 @@ import {
 
 export const RUNE_FORMAT_VERSION = 1;
 export const MAX_PACKAGE_BYTES = 200 * 1024 * 1024;
-export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
+/** The most the apps store of one design, see MAX_RECORD_BYTES in store.rs. */
+export const MAX_DOCUMENT_BYTES = 64 * 1024 * 1024;
 export const MAX_ASSET_BYTES = 50 * 1024 * 1024;
-export const MAX_TOTAL_ASSET_BYTES = 180 * 1024 * 1024;
+/** Pictures and fonts held in memory at once when a file is opened. */
+export const MAX_HELD_BYTES = 180 * 1024 * 1024;
 export const MAX_ENTRIES = 2000;
 
 const ASSET_PATH = /^assets\/([0-9a-f]{64})$/;
@@ -38,9 +40,9 @@ type Failure = { ok: false; reason: PackageFailureReason; message: string };
 
 export type UnpackResult =
   | (Extract<LoadResult, { ok: true }> & {
-      /** Pictures and fonts. */
+      /** Pictures and fonts, as many as may be held in memory. */
       blobs: Map<string, Uint8Array>;
-      /** Footage and sound, as parts of the package file: read on demand. */
+      /** All other files, as parts of the package file: read on demand. */
       media: Map<string, Blob>;
     })
   | Extract<LoadResult, { ok: false }>
@@ -94,15 +96,11 @@ export async function packRune(
     { name: "document.json", data: document, compress: true },
   ];
   const media = documentMedia(doc);
-  let total = 0;
   for (const sha of documentBlobs(doc).keys()) {
     const data = files.get(sha);
     if (!data) continue;
-    if (!media.has(sha)) {
-      total += sizeOf(data);
-      if (sizeOf(data) > MAX_ASSET_BYTES || total > MAX_TOTAL_ASSET_BYTES) {
-        throw new Error("The project's images and fonts are too large to export");
-      }
+    if (!media.has(sha) && sizeOf(data) > MAX_ASSET_BYTES) {
+      throw new Error("An image or font of the project is too large to export");
     }
     // Images, fonts and media are already compressed.
     inputs.push({ name: `assets/${sha}`, data });
@@ -145,25 +143,30 @@ async function read(zip: ZipReader, fileSize: number): Promise<UnpackResult> {
   // Sizes first, all of them, before any asset is read.
   const declared = documentMedia(loaded.doc);
   const assets: [string, ZipEntry][] = [];
-  let total = 0;
-  let mediaBytes = 0;
+  const streamed = new Set<string>();
+  let held = 0;
+  let streamedBytes = 0;
   for (const entry of zip.entries) {
     const sha = ASSET_PATH.exec(entry.name)?.[1];
     if (!sha) continue;
     const limit = declared.get(sha);
     if (limit === undefined) {
-      total += entry.size;
-      if (entry.size > MAX_ASSET_BYTES || total > MAX_TOTAL_ASSET_BYTES) {
+      const fits = held + entry.size <= MAX_HELD_BYTES;
+      // What was compressed has to be unpacked in memory; the rest can be read where it lies.
+      if (entry.size > MAX_ASSET_BYTES || (!fits && !entry.stored)) {
         return fail("asset-too-large", "The images or fonts in this file are too large");
       }
+      if (fits) held += entry.size;
+      else streamed.add(sha);
     } else {
       // Media is streamed out of the package as it is, so it cannot have been compressed.
       if (entry.size > limit || !entry.stored) return fail("bad-asset", DAMAGED);
-      mediaBytes += entry.size;
+      streamed.add(sha);
     }
+    if (streamed.has(sha)) streamedBytes += entry.size;
     assets.push([sha, entry]);
   }
-  if (fileSize - mediaBytes > MAX_PACKAGE_BYTES) {
+  if (fileSize - streamedBytes > MAX_PACKAGE_BYTES) {
     return fail("too-large", "This file is too large to be a Rune project");
   }
 
@@ -171,10 +174,10 @@ async function read(zip: ZipReader, fileSize: number): Promise<UnpackResult> {
   const blobs = new Map<string, Uint8Array>();
   const media = new Map<string, Blob>();
   for (const [sha, entry] of assets) {
-    if (declared.has(sha)) {
+    if (streamed.has(sha)) {
       const file = await zip.raw(entry);
       if ((await sha256File(file)) !== sha) return fail("bad-asset", DAMAGED);
-      media.set(sha, file);
+      if (wanted.has(sha)) media.set(sha, file);
     } else {
       const data = await zip.bytes(entry);
       if ((await sha256Hex(data)) !== sha) return fail("bad-asset", DAMAGED);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Form } from "react-aria-components";
 import type { OrgCreate } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
 import { endpoints, keys, useAction } from "../query.ts";
 import { go } from "../route.ts";
@@ -42,9 +43,11 @@ export default function CreateOrg({ first }: { first: boolean }) {
             {create.busy ? "Creating…" : "Create organisation"}
           </Button>
         </div>
-        <p className="hint">
-          Invited to one that already exists? Open the invitation link you were sent instead.
-        </p>
+        {localChosen() ? null : (
+          <p className="hint">
+            Invited to one that already exists? Open the invitation link you were sent instead.
+          </p>
+        )}
       </Form>
     </Page>
   );

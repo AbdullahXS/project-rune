@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import security
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.core.rate_limit import SlidingWindowLimiter
 from app.db.session import session_scope
 from app.models import User
 from app.repositories import tokens as token_repo
@@ -73,7 +72,6 @@ def _rate_limit(kind: str):
         if not settings.rate_limit_enabled:
             return
         ip = client_ip(request)
-        limiter: SlidingWindowLimiter = request.app.state.limiter
         if kind == "share":
             # Public and token-addressed: keyed by address only.
             key, limit = f"share:{ip}", settings.rate_limit_default_per_minute
@@ -98,19 +96,31 @@ def _rate_limit(kind: str):
             key, limit = f"gen:{ip}:{who}", settings.rate_limit_default_per_minute
             if kind == "projects" and who:
                 key, limit = f"projects:{ip}:{who}", settings.rate_limit_projects_per_minute
-        allowed, _, retry_after = await rate_service.check(
-            settings, request.app.state.rate_engine, limiter, key, limit
-        )
-        if not allowed:
-            raise AppError(
-                429,
-                "rate_limited",
-                "Too many requests",
-                {"retry_after": retry_after},
-                headers={"Retry-After": str(retry_after)},
-            )
+        await _count(request, settings, key, limit)
 
     return dep
+
+
+async def _count(request: Request, settings: Settings, key: str, limit: int) -> None:
+    state = request.app.state
+    allowed, _, retry_after = await rate_service.check(
+        settings, state.rate_engine, state.limiter, key, limit
+    )
+    if not allowed:
+        raise AppError(
+            429,
+            "rate_limited",
+            "Too many requests",
+            {"retry_after": retry_after},
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+async def limit_refresh(request: Request, settings: Settings, family: uuid.UUID | None) -> None:
+    """By session: everybody in an office shares one address. By address where there is none."""
+    if settings.rate_limit_enabled:
+        who = f"session:{family}" if family else client_ip(request)
+        await _count(request, settings, f"refresh:{who}", settings.rate_limit_auth_per_minute)
 
 
 default_rate_limit = _rate_limit("default")

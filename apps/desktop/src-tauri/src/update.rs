@@ -11,7 +11,11 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 const WHOLE: &str = "windows-x86_64";
 
 #[derive(Default)]
-pub struct Updates(Mutex<Option<Update>>);
+pub struct Updates {
+    found: Mutex<Option<Update>>,
+    /// Its installer, once fetched.
+    installer: Mutex<Option<Vec<u8>>>,
+}
 
 fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
@@ -65,19 +69,20 @@ pub async fn update_check(
         _ => look(None)?.check().await.map_err(text)?,
     };
     let version = found.as_ref().map(|u| u.version.clone());
-    *updates.0.lock().map_err(text)? = found;
+    *updates.installer.lock().map_err(text)? = None;
+    *updates.found.lock().map_err(text)? = found;
     Ok(version)
 }
 
-/// Fetches the version found last, and hands over to its installer, which opens Rune again.
+const NONE: &str = "There is no newer version";
+
+/// Fetches the installer of the version found last, unless it is here already.
 #[tauri::command]
-pub async fn update_install(
-    app: AppHandle,
-    updates: State<'_, Updates>,
-    percent: Channel<u8>,
-) -> Result<(), String> {
-    let update = updates.0.lock().map_err(text)?.clone();
-    let update = update.ok_or("There is no newer version")?;
+pub async fn update_fetch(updates: State<'_, Updates>, percent: Channel<u8>) -> Result<(), String> {
+    let update = updates.found.lock().map_err(text)?.clone().ok_or(NONE)?;
+    if updates.installer.lock().map_err(text)?.is_some() {
+        return Ok(());
+    }
     let (mut have, mut said) = (0u64, 0u8);
     let bytes = update
         .download(
@@ -93,6 +98,16 @@ pub async fn update_install(
         )
         .await
         .map_err(text)?;
+    *updates.installer.lock().map_err(text)? = Some(bytes);
+    Ok(())
+}
+
+/// Hands over to the installer, which opens Rune again. On Windows this ends Rune at once, so
+/// whatever is open has to be saved before.
+#[tauri::command]
+pub async fn update_install(app: AppHandle, updates: State<'_, Updates>) -> Result<(), String> {
+    let update = updates.found.lock().map_err(text)?.clone().ok_or(NONE)?;
+    let bytes = updates.installer.lock().map_err(text)?.take().ok_or(NONE)?;
     let folder = folder(&app)?;
     std::fs::create_dir_all(&folder).map_err(text)?;
     if update.target != WHOLE {

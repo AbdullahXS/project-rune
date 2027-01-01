@@ -53,11 +53,19 @@ const REACT_VALUES: Record<string, (value: string) => Code> = {
   hidden: () => ({ code: "true" }),
   disabled: () => ({ code: "true" }),
   tabindex: (value) => ({ code: value }),
+  ...Object.fromEntries(
+    ["autoplay", "controls", "loop", "muted", "playsinline"].map((name) => [
+      name,
+      () => ({ code: "true" }),
+    ]),
+  ),
 };
 
 function attrName(name: string): string {
   if (name === "class") return "className";
   if (name === "tabindex") return "tabIndex";
+  if (name === "autoplay") return "autoPlay";
+  if (name === "playsinline") return "playsInline";
   if (name === "crossorigin") return "crossOrigin";
   if (name === "colspan") return "colSpan";
   if (name === "rowspan") return "rowSpan";

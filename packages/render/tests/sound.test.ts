@@ -2,7 +2,9 @@ import type { AudioClip } from "@rune/motion";
 import { describe, expect, it } from "vitest";
 import { Limiter } from "../src/audio/limiter.ts";
 import {
+  bare,
   EDGE,
+  mixReady,
   mixSegment,
   type Pcm,
   type Stereo,
@@ -99,6 +101,54 @@ describe("mixing", () => {
     for (const i of [edge, 1000, 24000, RATE - edge]) expect(out[0][i]).toBe(pcm.data[0][i]);
     expect(out[0][0]).toBe(0);
     expect(Math.abs(out[0][RATE - 1] as number)).toBeLessThan(0.02);
+  });
+
+  it("turns the far side down when a sound is placed left or right, and adds nothing", () => {
+    const pcm = ramp(RATE);
+    const centre = run(clip(), 1, RATE, pcm);
+    const right = run(clip({ pan: () => 1 }), 1, RATE, pcm);
+    expect(right[0].every((v) => v === 0)).toBe(true);
+    expect(right[1]).toEqual(centre[1]);
+    const left = run(clip({ pan: () => -0.5 }), 1, RATE, pcm);
+    expect(left[0]).toEqual(centre[0]);
+    expect(left[1][30000]).toBeCloseTo((centre[1][30000] as number) / 2, 6);
+    expect(run(clip({ pan: () => 0 }), 1, RATE, pcm)).toEqual(centre);
+  });
+
+  it("moves a sound from left to right without a step, whatever size the pieces are", () => {
+    const c = clip({ pan: (t) => 2 * t - 1 });
+    const flat: Pcm = { data: stereo(RATE), from: 0, rate: RATE };
+    flat.data[0].fill(0.5);
+    flat.data[1].fill(0.5);
+    const whole = run(c, 1, RATE, flat);
+    expect(run(c, 1, RATE, flat, 977)).toEqual(whole);
+    let step = 0;
+    for (let i = 200; i < RATE - 200; i++) {
+      for (const side of whole) {
+        step = Math.max(step, Math.abs((side[i] as number) - (side[i - 1] as number)));
+      }
+    }
+    expect(step).toBeLessThan(1e-4);
+    expect(whole[0][RATE / 4]).toBeCloseTo(0.5, 6);
+    expect(whole[1][RATE / 4]).toBeCloseTo(0.25, 3);
+  });
+
+  it("places sound that has been through its effects in the same way", () => {
+    const pcm = ramp(4800);
+    const c = clip({ end: 0.1, pan: () => 0.75 });
+    const plain = run(c, 0.1, 4800, pcm);
+    const ready = stereo(4800);
+    mixReady(ready, 0, RATE, c, pcm.data, 0);
+    for (const side of [0, 1] as const) {
+      expect(ready[side][2400]).toBeCloseTo(plain[side][2400] as number, 6);
+    }
+    expect(ready[0][2400]).toBeCloseTo((ready[1][2400] as number) / 4, 6);
+  });
+
+  it("places a clip with effects once, not on the way into them as well", () => {
+    const pan = () => 0.5;
+    expect(bare(clip({ pan }), 1)).not.toHaveProperty("pan");
+    expect(bare(clip({ pan, place: (t) => t }), 1)).not.toHaveProperty("pan");
   });
 
   it("is the same whatever size the pieces are", () => {

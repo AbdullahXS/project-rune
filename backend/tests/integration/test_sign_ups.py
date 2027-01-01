@@ -13,6 +13,7 @@ from tests.conftest import TEST_SECRET
 from tests.integration.biz import PASSWORD, join, make_org, ok
 from tests.integration.prod import studio
 from tests.integration.test_account import login
+from tests.integration.test_password_guessing import later
 
 pytestmark = pytest.mark.integration
 CSRF = {"X-Rune-CSRF": "1"}
@@ -103,7 +104,7 @@ def test_domains_need_mail_to_confirm_them():
     Settings(**values, sign_up_domains="a.example", smtp_host="mail", smtp_from="a@a.example")
 
 
-async def test_everybody_sees_their_own_sign_ins(people):
+async def test_everybody_sees_their_own_sign_ins(people, app):
     ann, bob = await people.make("ann"), await people.make("bob")
     device = people.client()
     body = {"email": ann.email, "password": "wrong password"}
@@ -117,8 +118,9 @@ async def test_everybody_sees_their_own_sign_ins(people):
     assert all(s["ok"] for s in ok(await bob.get("/auth/sign-ins")))
     assert (await people.client().get("/auth/sign-ins")).status_code == 401
     assert ok(await ann.get("/account/export"))["sign_ins"]
-    # Somebody hammering on an account cannot fill the database.
+    # Somebody hammering on an account cannot fill the database, even with patience for each wait.
     for _ in range(25):
+        await later(app, 301)
         await device.post("/auth/login", json=body, headers=headers)
     assert sum(not s["ok"] for s in ok(await ann.get("/auth/sign-ins"))) == 20
 

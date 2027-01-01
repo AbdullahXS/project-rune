@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { isTauri } from "@tauri-apps/api/core";
 import { useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { components } from "../../api/schema.d.ts";
 import { Button, MenuItem, TextField } from "../../ui/primitives.tsx";
@@ -233,7 +234,8 @@ export default function Connections({ org }: { org: Org }) {
         {(items) => (
           <ul className="bz-grants" aria-label="Connections">
             {items
-              .filter((i) => i.kind !== "oidc" || owner)
+              // Nobody signs in to the workspace on this computer from elsewhere.
+              .filter((i) => i.kind !== "oidc" || (owner && !localChosen()))
               .map((i) => (
                 <li key={i.kind}>
                   <span>

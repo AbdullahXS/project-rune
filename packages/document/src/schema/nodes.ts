@@ -43,6 +43,16 @@ export const InstanceOverrideSchema = PartOverrideSchema.extend({
 });
 export type InstanceOverride = z.infer<typeof InstanceOverrideSchema>;
 
+export const FilmSchema = z.strictObject({
+  assetId: AssetIdSchema,
+  /** Begins by itself, then always without sound. */
+  autoplay: z.boolean().optional(),
+  loop: z.boolean().optional(),
+  sound: z.boolean().optional(),
+  controls: z.boolean().optional(),
+});
+export type Film = z.infer<typeof FilmSchema>;
+
 /** The part of the source that is shown, as fractions of its width and height. */
 export const CropSchema = z
   .strictObject({
@@ -100,6 +110,8 @@ export const NODE_PROPS_SCHEMAS = {
     straighten: z.number().min(-45).max(45).optional(),
     /** Column of the project's data that names the picture of each record. */
     field: z.string().min(1).max(100).optional(),
+    /** Footage that plays in place of the picture where something can move (ADR-0057). */
+    film: FilmSchema.optional(),
   }),
   button: z.strictObject({
     label: z.string().max(200),

@@ -2,12 +2,14 @@
 //! It starts when the web layer first asks for it and ends when this process does, because it watches
 //! the pipe that is held open here.
 
+pub mod backup;
+
 use std::{
     fs::{self, File},
     io::{BufRead, BufReader},
     net::TcpListener,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, ChildStdin, Command, Stdio},
     sync::Mutex,
 };
 
@@ -29,6 +31,8 @@ pub struct Service {
     data: PathBuf,
     port: u16,
     running: Mutex<Option<(Child, Owner)>>,
+    /// A backup or a restore under way. It stops when this is let go.
+    copying: Mutex<Option<ChildStdin>>,
 }
 
 fn is_free(port: u16) -> bool {
@@ -48,25 +52,11 @@ fn choose_port(data: &Path) -> std::io::Result<u16> {
 }
 
 impl Service {
-    fn start(&self) -> Result<Owner, String> {
-        let mut running = self.running.lock().map_err(|e| e.to_string())?;
-        if let Some((child, owner)) = running.as_mut() {
-            if matches!(child.try_wait(), Ok(None)) {
-                return Ok(owner.clone());
-            }
-        }
-        *running = None;
-        let failed = |e: std::io::Error| format!("The service could not start: {e}");
-        fs::create_dir_all(&self.data).map_err(failed)?;
-        fs::write(self.data.join("port"), self.port.to_string()).map_err(failed)?;
-        // Replaced at every start, so it cannot grow without end.
-        let log = File::create(self.data.join("service.log")).map_err(failed)?;
-
+    /// The bundled Python with one of the modules of the service. It ends when its input is closed.
+    fn python(&self, module: &str, log: File) -> Command {
         let mut command = Command::new(self.program.join("python").join("python.exe"));
         command
-            .args(["-X", "utf8", "-m", "app.local"])
-            .arg(&self.data)
-            .arg(self.port.to_string())
+            .args(["-X", "utf8", "-m", module])
             .current_dir(&self.program)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -77,7 +67,31 @@ impl Service {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = command.spawn().map_err(failed)?;
+        command
+    }
+
+    fn start(&self) -> Result<Owner, String> {
+        let mut running = self.running.lock().map_err(|e| e.to_string())?;
+        if let Some((child, owner)) = running.as_mut() {
+            if matches!(child.try_wait(), Ok(None)) {
+                return Ok(owner.clone());
+            }
+        }
+        *running = None;
+        let failed = |e: std::io::Error| format!("The service could not start: {e}");
+        // One that Rune could not put in its place when it was restored.
+        backup::place_restored(&self.data).map_err(failed)?;
+        fs::create_dir_all(&self.data).map_err(failed)?;
+        fs::write(self.data.join("port"), self.port.to_string()).map_err(failed)?;
+        // Replaced at every start, so it cannot grow without end.
+        let log = File::create(self.data.join("service.log")).map_err(failed)?;
+
+        let mut child = self
+            .python("app.local", log)
+            .arg(&self.data)
+            .arg(self.port.to_string())
+            .spawn()
+            .map_err(failed)?;
         let mut line = String::new();
         if let Some(out) = child.stdout.take() {
             BufReader::new(out).read_line(&mut line).map_err(failed)?;
@@ -139,6 +153,7 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
                 data: app.path().app_local_data_dir()?.join("service"),
                 port,
                 running: Mutex::new(None),
+                copying: Mutex::new(None),
             });
             Ok(())
         })
@@ -189,6 +204,7 @@ mod tests {
             data: data.path().join("data"),
             port: 0,
             running: Mutex::new(None),
+            copying: Mutex::new(None),
         };
         for _ in 0..2 {
             assert!(service.start().err().unwrap().contains("could not start"));

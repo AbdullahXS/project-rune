@@ -14,7 +14,7 @@ from app.core.errors import AppError
 from app.models import Membership, Organisation
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
-from app.services import access, entitlements, keeping, security_events
+from app.services import access, entitlements, keeping, link_service, security_events
 from app.services.access import ROLE_RANK, OrgContext
 from app.services.activity_service import notify, record_activity
 from app.services.security_events import security_event
@@ -159,11 +159,25 @@ async def change_member(
             kind="member.updated",
             title=f"Your membership of {ctx.org.name} changed",
         )
-    return (await org_repo.list_members(session, org_id, [target_id]))[0]
+    member = (await org_repo.list_members(session, org_id, [target_id]))[0]
+    if status == "suspended" and (
+        links := await link_service.count_open(session, org_id, target_id)
+    ):
+        await link_service.tell_managers(session, org_id, target_id, member.display_name, links)
+    return member
 
 
-async def _remove(session: AsyncSession, ctx: OrgContext, target: Membership, verb: str) -> None:
+async def _remove(
+    session: AsyncSession, ctx: OrgContext, target: Membership, verb: str, links: str | None
+) -> None:
+    """`links`: "end" closes what they made for clients. "keep" leaves it open. Without an answer
+    it stays open too, and the owners and admins are told."""
     await _keep_an_owner(session, ctx.org_id, target)
+    [member] = await org_repo.list_members(session, ctx.org_id, [target.user_id])
+    if links == "end":
+        count = await link_service.end_all_of(session, ctx.org_id, ctx.user_id, target.user_id)
+    else:
+        count = await link_service.count_open(session, ctx.org_id, target.user_id)
     await org_repo.remove_person(session, ctx.org_id, target.user_id)
     security_event(
         "membership_removed", org_id=ctx.org_id, user_id=ctx.user_id, target_id=target.user_id
@@ -175,16 +189,25 @@ async def _remove(session: AsyncSession, ctx: OrgContext, target: Membership, ve
         verb=verb,
         object_type="user",
         object_id=target.user_id,
+        meta={"links": "ended" if links == "end" else "kept", "count": count} if count else None,
     )
+    if count and links is None:
+        await link_service.tell_managers(
+            session, ctx.org_id, target.user_id, member.display_name, count
+        )
 
 
 async def remove_member(
-    session: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID, target_id: uuid.UUID
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    org_id: uuid.UUID,
+    target_id: uuid.UUID,
+    links: str | None = None,
 ) -> None:
     ctx = await _locked(session, user_id, org_id, "admin")
-    await _remove(session, ctx, await _target(session, ctx, target_id), "member.removed")
+    await _remove(session, ctx, await _target(session, ctx, target_id), "member.removed", links)
 
 
 async def leave(session: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID) -> None:
     ctx = await _locked(session, user_id, org_id, "guest")
-    await _remove(session, ctx, ctx.membership, "member.left")
+    await _remove(session, ctx, ctx.membership, "member.left", None)

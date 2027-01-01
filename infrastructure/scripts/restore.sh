@@ -8,7 +8,10 @@ if [ "$tables" != "0" ]; then
   echo "Refusing to restore: the target database is not empty ($tables tables)." >&2
   exit 1
 fi
-# Roles are not part of a dump; the migrations expect this one.
-psql -v ON_ERROR_STOP=1 -qc "DO \$\$ BEGIN CREATE ROLE rune_app NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$; GRANT rune_app TO CURRENT_USER;"
+# Roles are not part of a dump, but the rights in it name these. `migrate` lets the last two sign in.
+for role in rune_app rune_api rune_publish; do
+  psql -v ON_ERROR_STOP=1 -qc "DO \$\$ BEGIN CREATE ROLE $role NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;"
+done
+psql -v ON_ERROR_STOP=1 -qc "GRANT rune_app TO CURRENT_USER;"
 pg_restore --no-owner --exit-on-error --single-transaction --dbname="$PGDATABASE" "$file"
 echo "restore complete"

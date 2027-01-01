@@ -1,5 +1,6 @@
 import { CloudUpload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { copyPlace, hasWorkspace } from "../../api/server.ts";
 import { useReopenEditor } from "../../editor/reopen-context.tsx";
 import { type CloudLink, getPlatform } from "../../platform/index.ts";
 import type { LocalOnlyFile } from "../../sync/engine.ts";
@@ -46,8 +47,8 @@ function useLocalOnly(projectId: string, link: CloudLink | null | undefined): Lo
 }
 
 const WHY: Record<LocalOnlyFile["reason"], string> = {
-  "too-large": "too large for the cloud",
-  refused: "not accepted by the cloud",
+  "too-large": "too large for the",
+  refused: "not accepted by the",
 };
 
 /** Quiet sync status that sits next to the save status in the top bar. */
@@ -79,13 +80,17 @@ export function EditorSyncStatus({
     setTick((t) => t + 1);
   }, [flush, projectId]);
 
-  if (link === undefined) return null;
+  if (link === undefined || !hasWorkspace()) return null;
 
   if (!link) {
     if (session.status !== "signedIn") return null;
     return (
       <>
-        <IconButton icon={CloudUpload} label="Upload to cloud" onPress={() => void upload()} />
+        <IconButton
+          icon={CloudUpload}
+          label={`Upload to ${copyPlace()}`}
+          onPress={() => void upload()}
+        />
         {notice ? (
           <span className="sync-status" data-state="error" role="status">
             {notice}
@@ -133,7 +138,7 @@ export function EditorSyncStatus({
       } else if (onlyHere.length) {
         text = `Synced, ${onlyHere.length === 1 ? "1 file" : `${onlyHere.length} files`} only on this device`;
         state = "dirty";
-        details = onlyHere.map((f) => `${f.name}: ${WHY[f.reason]}`).join("\n");
+        details = onlyHere.map((f) => `${f.name}: ${WHY[f.reason]} ${copyPlace()}`).join("\n");
       } else {
         text = "Synced";
         state = "synced";

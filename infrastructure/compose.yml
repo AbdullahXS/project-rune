@@ -1,19 +1,25 @@
 # Single-server production setup. See docs/guides/deployment.md.
 name: rune
 
-x-api: &api
+x-image: &image
   build:
     context: ..
     dockerfile: infrastructure/api.Dockerfile
   image: rune-api
+  restart: unless-stopped
+
+x-api: &api
+  <<: *image
   env_file: .env
-  environment: &api-env
+  environment:
     APP_ENV: prod
-    DATABASE_URL: postgresql+asyncpg://rune:${POSTGRES_PASSWORD:?set in infrastructure/.env}@db:5432/rune
+    # Its own role in the database (ADR-0055); `migrate` writes the address into this folder.
+    SECRETS_DIR: /secrets/api
+    # In .env for `db`, `migrate` and `backup`. It opens everything, so the API does not get it.
+    POSTGRES_PASSWORD: ""
     # Where the API asks whether the publishing server is up.
     PUBLISH_CHECK_URL: http://publish:8000
-  volumes: [files:/data]
-  restart: unless-stopped
+  volumes: ["files:/data", "api-access:/secrets/api:ro"]
 
 services:
   db:
@@ -29,9 +35,15 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # The only one of Rune's services that owns the tables: brings them up to date, then the roles
+  # of the other two. Both can be repeated at any time.
   migrate:
-    <<: *api
-    command: ["alembic", "upgrade", "head"]
+    <<: *image
+    command: ["sh", "-c", "alembic upgrade head && python -m app.db_roles"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://rune:${POSTGRES_PASSWORD:?set in infrastructure/.env}@db:5432/rune
+      ACCESS_DIR: /secrets
+    volumes: ["api-access:/secrets/api", "publish-access:/secrets/publish"]
     restart: "no"
     depends_on:
       db: { condition: service_healthy }
@@ -58,9 +70,27 @@ services:
       migrate: { condition: service_completed_successfully }
 
   # Published websites, on an origin of their own (ADR-0029). Answers nothing until PUBLISH_URL
-  # is set. No access log: visitors are not recorded.
+  # is set. No access log: visitors are not recorded. It talks to everybody, so it gets no .env:
+  # only the settings named here (those without a value are passed on where .env sets them), a
+  # role of its own in the database and a secret of its own, both written by `migrate`.
   publish:
-    <<: *api
+    <<: *image
+    environment:
+      APP_ENV: prod
+      SECRETS_DIR: /secrets/publish
+      # One process counts for itself; its role may not touch the counts of the API.
+      RATE_LIMIT_BACKEND: memory
+      PUBLISH_URL:
+      PUBLISH_FORM_MIN_SECONDS:
+      STORAGE_BACKEND:
+      STORAGE_DIR:
+      S3_BUCKET:
+      S3_ENDPOINT_URL:
+      S3_REGION:
+      # A key that may only read, if your storage can make one.
+      S3_ACCESS_KEY_ID: ${PUBLISH_S3_ACCESS_KEY_ID:-${S3_ACCESS_KEY_ID:-}}
+      S3_SECRET_ACCESS_KEY: ${PUBLISH_S3_SECRET_ACCESS_KEY:-${S3_SECRET_ACCESS_KEY:-}}
+    volumes: ["files:/data:ro", "publish-access:/secrets/publish:ro"]
     command:
       [
         "uvicorn",
@@ -133,3 +163,6 @@ volumes:
   db:
   files:
   caddy:
+  # How the API and the publishing server sign in to the database. Made again by `migrate` if lost.
+  api-access:
+  publish-access:

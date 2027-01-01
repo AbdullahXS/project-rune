@@ -9,11 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.models import Project
 from app.repositories import base as repo
+from app.repositories import blob_gc as usage_repo
 from app.repositories import projects as project_repo
 from app.repositories import snapshots as snapshot_repo
 from app.services import (
     access,
     asset_service,
+    entitlements,
     keeping,
     live,
     publication_service,
@@ -84,6 +86,8 @@ async def _create(
 ) -> Project:
     doc = document if document is not None else default_document(name, kind)
     schema_version = ensure_valid_document(doc, max_bytes)
+    if org_id is None:
+        await entitlements.require_personal_room(session, user_id, 1)
     project = await project_repo.create(
         session,
         owner_id=user_id,
@@ -276,6 +280,9 @@ async def create_snapshot(
     session: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID, label: str, reason: str
 ) -> Any:
     project, _ = await access.authorize_project(session, user_id, project_id, "edit")
+    if project.org_id is None:
+        size = await usage_repo.stored_size(session, project.id)
+        await entitlements.require_personal_room(session, project.owner_id, size)
     return await snapshot_repo.create(
         session,
         project_id=project.id,

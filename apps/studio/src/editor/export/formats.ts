@@ -21,9 +21,11 @@ import {
 import { escapeText } from "@rune/graphics";
 import type { Raster } from "@rune/print";
 import { zipSync } from "fflate";
+import type { Origin } from "../../exports/save.ts";
 import { runeFileOf } from "../../features/project-files.ts";
 import { runeFileName } from "../../features/rune-file.ts";
 import { canvasSpace } from "../../raw/wide.ts";
+import { settleMeasures } from "../editorial/measurer.ts";
 import { encode } from "./encode.ts";
 import { loadWebFonts, selfHostFonts } from "./font-cache.ts";
 import {
@@ -41,7 +43,7 @@ import {
   under,
   withSizes,
 } from "./layout.ts";
-import { outgoing, outgoingFile, withParts } from "./outgoing.ts";
+import { outgoing, outgoingFile, webPicture, withParts } from "./outgoing.ts";
 import { DEFAULT_PRINT } from "./print-settings.ts";
 import { drawPage, renderPageImage } from "./raster.ts";
 import {
@@ -53,10 +55,12 @@ import {
   isRaster,
   type PictureFormat,
   parseRange,
+  siteAddress,
   usesPages,
 } from "./settings.ts";
 import { tokenFiles } from "./tokens.ts";
 import { rasterOf } from "./vector.ts";
+import { webFilm } from "./web-film.ts";
 
 export * from "./settings.ts";
 
@@ -76,6 +80,8 @@ export interface ExportOutcome {
   files: string[];
   warnings: string[];
   problems: { file: string; message: string }[];
+  /** What it shows, for the list of exports. */
+  from: Origin;
 }
 
 const EXT: Record<PictureFormat, string> = {
@@ -133,17 +139,21 @@ export function uniquePath(path: string, taken: ReadonlySet<string>): string {
   }
 }
 
-async function exportAssets(doc: RuneDocument, warnings: string[]) {
+async function exportAssets(doc: RuneDocument, warnings: string[], web = false) {
   const out = new Map<string, ExportAsset>();
   for (const asset of Object.values(doc.assets)) {
-    // Pages never show footage or sound.
+    if (web && asset.kind === "video") {
+      const film = await webFilm(doc, asset, warnings);
+      if (film) out.set(asset.id, { bytes: film, fileName: asset.name });
+    }
     if (asset.kind === "vector" || isMediaAsset(asset)) continue;
-    const bytes = await outgoingFile(doc, asset);
+    const small = web && asset.kind === "image" ? await webPicture(doc, asset) : null;
+    const bytes = small?.bytes ?? (await outgoingFile(doc, asset));
     if (!bytes) {
       warnings.push(`"${asset.name}" is not stored on this device and was left out.`);
       continue;
     }
-    out.set(asset.id, { bytes, fileName: asset.name });
+    out.set(asset.id, { bytes, fileName: asset.name, ...(small && { mime: small.mime }) });
   }
   return out;
 }
@@ -164,6 +174,8 @@ interface Made {
   files: Map<string, Uint8Array | string>;
   warnings: string[];
   problems: ExportOutcome["problems"];
+  /** The page of a file that shows one. */
+  pages: Map<string, string>;
 }
 
 async function encodeRaster(
@@ -343,7 +355,9 @@ async function makePictures(
             { ...values, width: String(layout.width), height: String(layout.height) },
             "svg",
           );
-          made.files.set(uniquePath(path, new Set(made.files.keys())), svg);
+          const own = uniquePath(path, new Set(made.files.keys()));
+          made.files.set(own, svg);
+          made.pages.set(own, pageId);
         } finally {
           layout.dispose();
         }
@@ -354,7 +368,9 @@ async function makePictures(
           { ...values, width: String(image.width), height: String(image.height) },
           EXT[format],
         );
-        made.files.set(uniquePath(path, new Set(made.files.keys())), image.bytes);
+        const own = uniquePath(path, new Set(made.files.keys()));
+        made.files.set(own, image.bytes);
+        made.pages.set(own, pageId);
       }
       done++;
     }
@@ -369,7 +385,7 @@ async function makeOne(
 ): Promise<Made> {
   const project = slugify(source.meta.name, "project");
   const { format, pageIds } = settings;
-  const made: Made = { files: new Map(), warnings: [], problems: [] };
+  const made: Made = { files: new Map(), warnings: [], problems: [], pages: new Map() };
   const { files, warnings } = made;
   const onPage = (done: number, label: string) => context.onProgress?.(done, pageIds.length, label);
   context.signal?.throwIfAborted();
@@ -398,17 +414,20 @@ async function makeOne(
   if (format === "website" || format === "react") {
     context.onProgress?.(0, 1, "Building files");
     await breathe();
-    const assets = await exportAssets(doc, warnings);
-    const build = format === "website" ? exportSite : exportReact;
-    const result = build(doc, { assets });
+    const assets = await exportAssets(doc, warnings, true);
+    const href = format === "website" ? googleFontsHref(doc.dna, usedAxes(doc)) : null;
+    const fonts = href ? await loadWebFonts(href, documentText(doc), context.signal) : null;
+    // Lines that Rune sets are as long as the fonts make them, so these have to be here first.
+    await settleMeasures(doc, outputPages(doc));
+    const baseUrl = siteAddress(settings.address ?? "") || undefined;
+    const result =
+      format === "website" ? exportSite(doc, { assets, baseUrl }) : exportReact(doc, { assets });
     warnings.push(...result.warnings);
     const { refusedFonts } = await import("./fontbook.ts");
     for (const [family, why] of await refusedFonts(doc)) {
       warnings.push(`Check the licence of ${family} before you publish: ${why}.`);
     }
     if (format === "website") {
-      const href = googleFontsHref(doc.dna, usedAxes(doc));
-      const fonts = href ? await loadWebFonts(href, documentText(doc), context.signal) : null;
       if (fonts) selfHostFonts(result.files, fonts);
       else if (href) {
         warnings.push(
@@ -489,6 +508,7 @@ async function makeOne(
       });
       const folder = pageIds.length > 1 ? `${slugify(page.name, "page")}/` : "";
       files.set(`${folder}index.html`, mail.html);
+      made.pages.set(`${folder}index.html`, pageId);
       for (const [name, bytes] of mail.files) files.set(`${folder}${name}`, bytes);
       warnings.push(...mail.notes);
       if (mail.files.size) {
@@ -535,6 +555,7 @@ export async function buildExport(
   const files = new Map<string, Uint8Array | string>();
   const warnings: string[] = [];
   const problems: ExportOutcome["problems"] = [];
+  const partOf = new Map<string, string>();
   for (const [i, { format, lang }] of jobs.entries()) {
     const label = FORMATS.find((f) => f.id === format)?.label ?? format;
     const made = await makeOne(
@@ -554,7 +575,10 @@ export async function buildExport(
     const set = formats.length > 1 && SETS.includes(format) ? `${format}/` : "";
     const own = languages.length > 1 && !holdsLanguages(format) ? `${lang}/${set}` : set;
     for (const [path, content] of made.files) {
-      files.set(uniquePath(own + path, new Set(files.keys())), content);
+      const placed = uniquePath(own + path, new Set(files.keys()));
+      files.set(placed, content);
+      const page = made.pages.get(path);
+      if (page) partOf.set(placed, page);
     }
   }
   const [first] = files;
@@ -564,6 +588,14 @@ export async function buildExport(
     files: [...files.keys()],
     warnings: [...new Set(warnings)],
     problems,
+    from: {
+      doc,
+      parts: formats.every(usesPages) ? pageIds : [],
+      partOf,
+      ...(formats.length === 1 && {
+        format: FORMATS.find((f) => f.id === formats[0])?.label ?? "",
+      }),
+    },
   });
   if (files.size === 1 && first && !SETS.includes(settings.format)) {
     const [path, content] = first;

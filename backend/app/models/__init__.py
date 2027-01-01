@@ -1,4 +1,12 @@
-from app.models.account import EmailToken, RecoveryCode, SecurityLog, SignIn, UserMfa
+from app.models.account import (
+    EmailToken,
+    PushDevice,
+    RecoveryCode,
+    SecurityLog,
+    SignIn,
+    SignInWait,
+    UserMfa,
+)
 from app.models.activity import Activity, Notification, QueuedJob
 from app.models.delivery import Delivery, DeliveryContent, DeliveryEvent, DeliveryItem
 from app.models.organisation import (
@@ -119,6 +127,7 @@ __all__ = [
     "PublicationReport",
     "PublicationVersion",
     "PublishedFile",
+    "PushDevice",
     "QueuedJob",
     "RateWindow",
     "RecoveryCode",
@@ -139,6 +148,7 @@ __all__ = [
     "SecurityLog",
     "ShareLink",
     "SignIn",
+    "SignInWait",
     "SnapshotReason",
     "SsoIdentity",
     "Subscription",

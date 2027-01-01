@@ -5,6 +5,7 @@
  */
 import { type Asset, type ImageAsset, parseTable, type TableText } from "@rune/document";
 import { api } from "../../api/client.ts";
+import { offersServer } from "../../api/server.ts";
 import { run } from "../../editor/commands.ts";
 import { importImage } from "../../features/assets/import.ts";
 import { UNKNOWN } from "../../licences/check.ts";
@@ -54,7 +55,11 @@ export async function fetchLink(
     return readCapped(response, MAX[kind]);
   }
   if (!api.isSignedIn()) {
-    throw new OnlineError("This address cannot be read from here. Sign in to fetch it.");
+    throw new OnlineError(
+      offersServer()
+        ? "This address cannot be read from here. Sign in to fetch it."
+        : "This address cannot be read from here. Download the file and open it instead.",
+    );
   }
   const got = await api.http.call(() =>
     api.http.client.POST("/links/file", {

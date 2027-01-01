@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page, TestInfo } from "@playwright/test";
 import { createLayer, type Layer } from "@rune/document";
-import { openFilm, threeClips } from "./film-helpers.ts";
+import { openFilm, threeClips, watch } from "./film-helpers.ts";
 import { expect, needs, test } from "./fixtures.ts";
 
 /** A clip that slows down, stands still and runs backwards, played from the exported file. */
@@ -37,32 +37,8 @@ const BLUE = [0x29, 0x80, 0xb9];
 const GREEN = [0x27, 0xae, 0x60];
 
 /** The upper left of the picture at some seconds, as the browser's own player shows it. */
-async function played(page: Page, file: Buffer, seconds: number[]) {
-  return page.evaluate(
-    async ({ data, seconds }) => {
-      const video = document.createElement("video");
-      video.muted = true;
-      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-      video.src = URL.createObjectURL(new Blob([bytes]));
-      await new Promise((done, fail) => {
-        video.onloadeddata = done;
-        video.onerror = () => fail(new Error(video.error?.message));
-      });
-      const context = new OffscreenCanvas(16, 9).getContext("2d");
-      const out: number[][] = [];
-      for (const second of seconds) {
-        video.currentTime = second;
-        await new Promise((done) => {
-          video.onseeked = done;
-        });
-        context?.drawImage(video, 0, 0, 16, 9);
-        out.push([...(context?.getImageData(3, 2, 1, 1).data ?? [])].slice(0, 3));
-      }
-      return out;
-    },
-    { data: file.toString("base64"), seconds },
-  );
-}
+const played = async (page: Page, file: Buffer, seconds: number[]) =>
+  (await watch(page, file, seconds, { x: 0.2, y: 0.25 })).colours;
 /** The same place on the stage, once the picture of that second is there. */
 async function onStage(page: Page) {
   const picture = await page.locator(".comp-paper canvas").screenshot();

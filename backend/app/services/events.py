@@ -17,6 +17,8 @@ from app.services import queue
 SEND_WEBHOOK = "webhook.send"
 NOTIFY_CHAT = "integration.notify"
 EXPORT_DELIVERY = "integration.export"
+PUSH_NOTICES = "push.notices"
+SEND_PUSH = "push.send"
 
 EVENTS: dict[str, str] = {
     "project.created": "A project was created",

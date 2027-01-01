@@ -27,6 +27,9 @@ vi.mock("../../sync/instance.ts", () => ({
 }));
 vi.mock("../../editor/reopen-context.tsx", () => ({ useReopenEditor: () => () => {} }));
 
+// The status is there only where there is something to sync with (ADR-0060).
+vi.stubEnv("VITE_RUNE_SERVER", "1");
+
 it("does not say Synced between a change being saved and its upload", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);

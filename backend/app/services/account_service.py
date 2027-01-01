@@ -17,7 +17,7 @@ from app.repositories import orgs as org_repo
 from app.repositories import platform as platform_repo
 from app.repositories import security as security_repo
 from app.repositories import tokens as token_repo
-from app.services import account_jobs, queue
+from app.services import account_jobs, link_service, queue, sign_in_waits
 from app.storage import Storage
 
 
@@ -60,7 +60,9 @@ async def request_password_reset(session: AsyncSession, settings: Settings, emai
     )
 
 
-async def reset_password(session: AsyncSession, token: str, new_password: str) -> None:
+async def reset_password(
+    session: AsyncSession, token: str, new_password: str, user_agent: str | None = None
+) -> None:
     """Revokes every session. MFA stays in place."""
     user = await _spend(session, "reset", token)
     user.password_hash = security.hash_password(new_password)
@@ -68,6 +70,7 @@ async def reset_password(session: AsyncSession, token: str, new_password: str) -
         user.email_verified_at = datetime.now(UTC)  # the link proved the inbox
     await token_repo.revoke_user(session, user.id, datetime.now(UTC))
     await platform_repo.unlink_sso(session, user.id)  # the inbox owner takes the account back
+    await sign_in_waits.owner_is_here(session, user, user_agent)
 
 
 async def change_password(
@@ -177,6 +180,11 @@ async def delete_account(
         for key in (blob.storage_key, blob.thumb_key)
         if key
     ]
+    left_open = [
+        (org.id, count)
+        for _, org in await account_repo.memberships_of(session, user.id)
+        if (count := await link_service.count_open(session, org.id, user.id))
+    ]
     await account_repo.erase_personal_data(session, user.id, user.email)
     await token_repo.delete_for_user(session, user.id)
     await repo.update(
@@ -190,6 +198,8 @@ async def delete_account(
             "deleted_at": datetime.now(UTC),
         },
     )
+    for org_id, count in left_open:
+        await link_service.tell_managers(session, org_id, user.id, "a deleted account", count)
     await session.commit()  # only remove bytes once the rows are really gone
     for key in keys:
         await storage.delete(key)

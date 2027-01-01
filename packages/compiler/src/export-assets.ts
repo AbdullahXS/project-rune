@@ -4,6 +4,8 @@ import { composeDocument } from "./editorial/compose.ts";
 export interface ExportAsset {
   bytes: Uint8Array;
   fileName: string;
+  /** When it is another kind of file than the one in the project. */
+  mime?: string;
 }
 
 export type ExportFiles = Map<string, string | Uint8Array>;
@@ -14,6 +16,8 @@ const EXTENSIONS: Record<string, string> = {
   "image/webp": "webp",
   "image/avif": "avif",
   "image/gif": "gif",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
   "font/woff2": "woff2",
   "font/woff": "woff",
   "font/ttf": "ttf",
@@ -41,7 +45,10 @@ export function referencedAssets(source: RuneDocument, nodeIds: readonly string[
   for (const nodeId of nodeIds) {
     const node = doc.nodes[nodeId];
     if (!node) continue;
-    if (node.type === "image") add(node.props.assetId);
+    if (node.type === "image") {
+      add(node.props.assetId);
+      add(node.props.film?.assetId);
+    }
     if (node.type === "instance") {
       for (const o of Object.values(node.props.overrides ?? {})) {
         add(o.assetId);
@@ -85,7 +92,7 @@ export function collectAssets(
       continue;
     }
     const base = slugify(data.fileName.replace(/\.[^.]*$/, ""), asset.kind);
-    const path = `assets/${base}-${hashBytes(data.bytes)}.${EXTENSIONS[asset.storage.mime] ?? "bin"}`;
+    const path = `assets/${base}-${hashBytes(data.bytes)}.${EXTENSIONS[data.mime ?? asset.storage.mime] ?? "bin"}`;
     files.set(`${dir}${path}`, data.bytes);
     paths.set(id, path);
   }

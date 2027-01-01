@@ -6,7 +6,7 @@ import type { Collection, Folder, Org, Resource, Workspace } from "../../api/end
 import { getPlatform } from "../../platform/index.ts";
 import { Button, IconButton, TextField } from "../../ui/primitives.tsx";
 import { keptFor } from "../deleted/kept.ts";
-import { atLeast, canEditLibrary, editableWorkspaces } from "../permissions.ts";
+import { atLeast, canEditLibrary, editableWorkspaces, everywhere } from "../permissions.ts";
 import { endpoints, keys, unwrap, useAction, useCapabilities } from "../query.ts";
 import { ConfirmDialog, Load, Notice, Select } from "../ui.tsx";
 import { describeResource } from "./ResourceGrid.tsx";
@@ -128,7 +128,7 @@ export function Detail({
 
   const folderOptions = folders.filter((f) => f.workspace_id === resource.workspace_id);
   const places = [
-    ...(atLeast(org.role, "creator") ? [{ value: "", label: "Organisation-wide" }] : []),
+    ...(atLeast(org.role, "creator") ? [{ value: "", label: everywhere() }] : []),
     ...editableWorkspaces(workspaces).map((w) => ({ value: w.id, label: w.name })),
   ];
   const owned = collections.filter((c) => canEditLibrary(org.role, c.workspace_id, workspaces));

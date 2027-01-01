@@ -99,6 +99,13 @@ async def signed_in(
             )  # fmt: skip
 
 
+async def place_known(
+    session: AsyncSession, user_id: uuid.UUID, method: str, agent: str | None
+) -> None:
+    session.add(_row(session, user_id, method, agent, True))
+    await session.flush()
+
+
 async def sign_in_failed(
     session: AsyncSession, user_id: uuid.UUID, method: str, agent: str | None
 ) -> None:

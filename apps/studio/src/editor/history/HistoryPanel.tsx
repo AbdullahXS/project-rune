@@ -3,6 +3,7 @@ import { loadDocument, type RuneDocument } from "@rune/document";
 import { Ellipsis } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button as RacButton } from "react-aria-components";
+import { localChosen } from "../../api/local.ts";
 import { withoutLost } from "../../assets/old-versions.ts";
 import { reportError } from "../../engine/errors.ts";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
@@ -136,7 +137,7 @@ export default function HistoryPanel() {
           onChange={setPlace}
           options={[
             { id: "device", label: "This device" },
-            { id: "cloud", label: "Cloud" },
+            { id: "cloud", label: localChosen() ? "Workspace" : "Cloud" },
           ]}
         />
       ) : null}

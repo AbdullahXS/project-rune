@@ -794,6 +794,17 @@
             "title": "Publishing",
             "type": "boolean"
           },
+          "push_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Push Key"
+          },
           "sign_up_domains": {
             "items": {
               "type": "string"
@@ -825,7 +836,8 @@
           "sign_ups",
           "sign_up_domains",
           "legal",
-          "app_url"
+          "app_url",
+          "push_key"
         ],
         "title": "Capabilities",
         "type": "object"
@@ -5250,6 +5262,35 @@
         "title": "LinkIn",
         "type": "object"
       },
+      "LinkMaker": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "suspended",
+              "left"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "title": "LinkMaker",
+        "type": "object"
+      },
       "LinkOut": {
         "properties": {
           "created_at": {
@@ -6171,6 +6212,144 @@
         "title": "OnboardingOut",
         "type": "object"
       },
+      "OpenLink": {
+        "properties": {
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "delivery_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Id"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "has_passcode": {
+            "default": false,
+            "title": "Has Passcode",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "maker": {
+            "$ref": "#/components/schemas/LinkMaker"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "recipient_email": {
+            "title": "Recipient Email",
+            "type": "string"
+          },
+          "recipient_name": {
+            "title": "Recipient Name",
+            "type": "string"
+          },
+          "review_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Id"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "target_id": {
+            "format": "uuid",
+            "title": "Target Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "workspace_name": {
+            "title": "Workspace Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "review_id",
+          "delivery_id",
+          "permissions",
+          "expires_at",
+          "revoked_at",
+          "recipient_name",
+          "recipient_email",
+          "last_used_at",
+          "created_at",
+          "target_id",
+          "title",
+          "workspace_name",
+          "client_name",
+          "maker"
+        ],
+        "title": "OpenLink",
+        "type": "object"
+      },
       "OrgCreate": {
         "properties": {
           "kind": {
@@ -6631,6 +6810,32 @@
           "pages"
         ],
         "title": "Person",
+        "type": "object"
+      },
+      "PersonalStorage": {
+        "description": "What belongs to the person and to no organisation.",
+        "properties": {
+          "max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used",
+          "max"
+        ],
+        "title": "PersonalStorage",
         "type": "object"
       },
       "PlanOut": {
@@ -7873,6 +8078,59 @@
           "before_repair"
         ],
         "title": "PublishedVersion",
+        "type": "object"
+      },
+      "PushBrowserIn": {
+        "description": "What the browser's own `PushSubscription.toJSON()` gives.",
+        "properties": {
+          "endpoint": {
+            "maxLength": 2000,
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/PushKeys"
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "title": "PushBrowserIn",
+        "type": "object"
+      },
+      "PushEndpointIn": {
+        "properties": {
+          "endpoint": {
+            "maxLength": 2000,
+            "title": "Endpoint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "title": "PushEndpointIn",
+        "type": "object"
+      },
+      "PushKeys": {
+        "properties": {
+          "auth": {
+            "maxLength": 40,
+            "title": "Auth",
+            "type": "string"
+          },
+          "p256dh": {
+            "maxLength": 120,
+            "title": "P256Dh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "title": "PushKeys",
         "type": "object"
       },
       "ReceiptOut": {
@@ -15352,6 +15610,57 @@
         "summary": "My Sign Ins",
         "tags": [
           "security"
+        ]
+      }
+    },
+    "/auth/storage": {
+      "get": {
+        "operationId": "account_personal_storage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalStorage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Personal Storage",
+        "tags": [
+          "account"
         ]
       }
     },
@@ -24161,6 +24470,7 @@
     },
     "/orgs/{org_id}/members/{user_id}": {
       "delete": {
+        "description": "`links` says what becomes of the links to clients that they made. Without it they stay\nopen and the owners and admins are told.",
         "operationId": "members_remove",
         "parameters": [
           {
@@ -24181,6 +24491,26 @@
               "format": "uuid",
               "title": "User Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "links",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "keep",
+                    "end"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Links"
             }
           }
         ],
@@ -24366,6 +24696,91 @@
         "summary": "Onboarding",
         "tags": [
           "plan"
+        ]
+      }
+    },
+    "/orgs/{org_id}/open-links": {
+      "get": {
+        "description": "Every link that opens something today, with its maker. For managers and above.",
+        "operationId": "share links_list_open_links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maker",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Maker"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OpenLink"
+                  },
+                  "title": "Response Share Links List Open Links",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "List Open Links",
+        "tags": [
+          "share links"
         ]
       }
     },
@@ -33774,6 +34189,114 @@
         "summary": "Get Snapshot",
         "tags": [
           "snapshots"
+        ]
+      }
+    },
+    "/push/browsers": {
+      "post": {
+        "operationId": "notifications_push_on",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushBrowserIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Push On",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/push/browsers/remove": {
+      "post": {
+        "operationId": "notifications_push_off",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushEndpointIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "summary": "Push Off",
+        "tags": [
+          "notifications"
         ]
       }
     },

@@ -1,6 +1,6 @@
 /** Several selected elements, whatever they are, repeated together as one pattern. */
 import { lazy, Suspense, useState } from "react";
-import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
+import { viewportWidth } from "../../store/editor-store.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { getBridge } from "../bridge.ts";
 import { PanelSection } from "../controls/index.tsx";
@@ -36,7 +36,7 @@ export default function PatternSection() {
         format: "png",
         scale: Math.max(1, Math.min(4, 800 / widest)),
         selection: selected,
-        viewportWidth: VIEWPORT_WIDTH[viewport],
+        viewportWidth: viewportWidth(doc, viewport),
       });
       const picture = await new Promise<string>((done, fail) => {
         const reader = new FileReader();

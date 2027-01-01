@@ -8,7 +8,11 @@
     "allow-service-start",
     "allow-service-kept",
     "allow-service-show",
+    "allow-service-backup",
+    "allow-service-restore",
+    "allow-service-copy-stop",
     "allow-update-check",
+    "allow-update-fetch",
     "allow-update-install"
   ]
 }

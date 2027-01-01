@@ -79,6 +79,11 @@ async def test_refresh_rotation_and_reuse_detection(app, client):
         r2 = await dc.post("/auth/refresh", json={"client": "desktop", "refresh_token": t1})
         t2 = r2.json()["refresh_token"]
         assert r2.status_code == 200 and t2 != t1
+        # some time later (at once it is two tabs side by side, test_staying_signed_in.py)
+        async with app.state.engine.begin() as conn:
+            await conn.execute(
+                text("UPDATE refresh_tokens SET revoked_at = revoked_at - interval '1 minute'")
+            )
         # replay of the already-rotated token -> rejected AND the whole family is revoked
         replay = await dc.post("/auth/refresh", json={"client": "desktop", "refresh_token": t1})
         assert replay.status_code == 401

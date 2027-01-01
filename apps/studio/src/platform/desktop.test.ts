@@ -92,6 +92,29 @@ describe.each(adapters)("%s platform contract", (_name, create) => {
     expect(await p.projects.list()).toEqual([]);
   });
 
+  it("puts a deleted project out of sight with its versions, and brings it back", async () => {
+    const p = create();
+    const doc = createDocument({ name: "One" });
+    const names = async (list: Promise<ProjectSummary[]>) => (await list).map((s) => s.name);
+    await p.projects.put(doc);
+    await p.versions.add(doc, { reason: "manual", label: "First" });
+    await p.projects.setDeleted(doc.id, "2026-01-01T00:00:00.000Z");
+    expect(await names(p.projects.list())).toEqual([]);
+    expect(await p.projects.deleted()).toMatchObject([
+      { id: doc.id, name: "One", deletedAt: "2026-01-01T00:00:00.000Z" },
+    ]);
+    await p.projects.setDeleted(doc.id, null);
+    expect(await names(p.projects.list())).toEqual(["One"]);
+    expect(await p.projects.deleted()).toEqual([]);
+    expect(await p.versions.list(doc.id)).toMatchObject([{ label: "First" }]);
+    // An editor that is still open stores its work: then the project is wanted again.
+    await p.projects.setDeleted(doc.id, "2026-01-01T00:00:00.000Z");
+    await p.projects.put(doc);
+    expect(await names(p.projects.list())).toEqual(["One"]);
+    await p.projects.setDeleted("d_missing00", null);
+    expect(await names(p.projects.list())).toEqual(["One"]);
+  });
+
   it("marks linked projects dirty on every write, even concurrent ones", async () => {
     const p = create();
     const doc = createDocument({ name: "Linked" });
@@ -197,7 +220,50 @@ describe.each(adapters)("%s platform contract", (_name, create) => {
   });
 });
 
+it("finds the versions again when their list is damaged", async () => {
+  const { call, store } = fakeRust();
+  const p = createDesktopPlatform(call);
+  const doc = createDocument({ name: "One" });
+  await p.projects.put(doc);
+  const picture = await p.blobs.put(new Uint8Array([4, 5]), "image/png");
+  const asset = { id: "a_pic00001", kind: "image", storage: { sha256: picture.sha256 } };
+  const at = (updatedAt: string, assets = {}) =>
+    ({ ...doc, assets, meta: { ...doc.meta, updatedAt } }) as unknown as typeof doc;
+  const old = at("2026-01-01T00:00:00.000Z", { a_pic00001: asset });
+  const [first, second] = [
+    await p.versions.add(old, { reason: "auto" }),
+    await p.versions.add(at("2026-01-02T00:00:00.000Z"), { reason: "auto" }),
+  ];
+  store.set(`history/${doc.id}`, new TextEncoder().encode('[{"id":"v_'));
+  // Another project's version, and one that cannot be read either.
+  await p.versions.add(createDocument({ name: "Two" }), { reason: "auto" });
+  store.set(`versions/${doc.id}_v_torn`, new Uint8Array([1, 2, 3]));
+
+  const found = await p.versions.list(doc.id);
+  expect(found.map((v) => v.id)).toEqual([second.id, first.id]);
+  expect(found[1]).toMatchObject({ at: "2026-01-01T00:00:00.000Z", pages: 1 });
+  expect((await p.blobs.collectGarbage()).removed).toBe(0);
+  // Nobody knows any more which ones a person made, so none is thinned out by itself.
+  expect(found.every((v) => v.reason === "manual")).toBe(true);
+
+  const third = await p.versions.add(doc, { reason: "auto" });
+  expect((await p.versions.list(doc.id)).map((v) => v.id)).toEqual([third.id, second.id, first.id]);
+  expect(await p.versions.get(doc.id, first.id)).toEqual(old);
+});
+
 describe("desktop specifics", () => {
+  it("deletes a project whose summary was lost", async () => {
+    const { call, store } = fakeRust();
+    const p = createDesktopPlatform(call);
+    const doc = createDocument({ name: "One" });
+    await p.projects.put(doc);
+    store.delete(`summaries/${doc.id}`);
+    expect(await p.projects.list()).toMatchObject([{ name: "One" }]);
+    await p.projects.setDeleted(doc.id, "2026-01-01T00:00:00.000Z");
+    expect(await p.projects.list()).toEqual([]);
+    expect(await p.projects.deleted()).toMatchObject([{ name: "One" }]);
+  });
+
   it("stores a media file again that a collection is just deleting", async () => {
     const rust = fakeRust();
     const film = new Blob([new Uint8Array([9, 9, 9])]);

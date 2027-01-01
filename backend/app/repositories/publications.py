@@ -23,6 +23,12 @@ async def of_project(
 ) -> Publication | None:
     stmt = select(Publication).where(Publication.project_id == project_id)
     if for_update:
+        # First the turn, then the row: a message takes them in that order as well.
+        found = await session.scalar(
+            select(Publication.id).where(Publication.project_id == project_id)
+        )
+        if found is not None:
+            await hold(session, found)
         stmt = stmt.with_for_update().execution_options(populate_existing=True)
     return await session.scalar(stmt)
 
@@ -52,9 +58,10 @@ async def on_show(session: AsyncSession, name: str) -> Publication | None:
 
 
 async def hold(session: AsyncSession, publication_id: uuid.UUID) -> None:
-    """Whoever else holds the site waits until this transaction ends. Readers do not."""
-    stmt = select(Publication.id).where(Publication.id == publication_id)
-    await session.execute(stmt.with_for_update(key_share=True))
+    """Whoever else holds the site or wants to change it waits until this transaction ends. Readers
+    do not. No lock of the row: the publishing server may not change it, and so may not lock it."""
+    key = func.hashtextextended(f"publication:{publication_id}", 0)
+    await session.execute(select(func.pg_advisory_xact_lock(key)))
 
 
 async def versions(session: AsyncSession, publication_id: uuid.UUID) -> list[PublicationVersion]:

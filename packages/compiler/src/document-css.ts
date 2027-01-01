@@ -6,6 +6,7 @@ import {
   type StyleState,
   type VisualDNA,
 } from "@rune/document";
+import { type Band, SCREEN_SIZES } from "./editorial/around.ts";
 import { composeDocument } from "./editorial/compose.ts";
 import { classOf, EDITORIAL_PRELUDE, madeOf, nodeClass } from "./editorial/made.ts";
 import { fontFaceCss } from "./fonts.ts";
@@ -22,7 +23,7 @@ import { modeDeclarations, siteModesCss } from "./modes-css.ts";
 import { compileMotion } from "./motion.ts";
 import { pictureBox, pictureFit, pictureGeometry, pictureRules, pictureShape } from "./picture.ts";
 import { compileStyleProps, type StyleContext } from "./style-css.ts";
-import { TEXT_PRELUDE } from "./text.ts";
+import { bandCount, TEXT_PRELUDE } from "./text.ts";
 import { compileTokens } from "./tokens-css.ts";
 
 const isForm = (node: RuneNode | undefined) => node?.type === "frame" && Boolean(node.props.form);
@@ -63,6 +64,11 @@ const PRELUDE = [
   // Static transitions are decoration: switch them all off for users who ask for reduced motion.
   "@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none !important}}",
 ].join("\n");
+
+/** Like a picture; it fills its place also where its shape is not the picture's. */
+const FILM_CSS = "video{max-width:100%;height:auto;display:block;object-fit:cover}";
+const plays = (node: RuneNode | undefined) =>
+  node?.type === "image" && node.props.film !== undefined;
 
 const block = (selector: string, decls: string[]): string | null =>
   decls.length === 0 ? null : `${selector}{${decls.join(";")};}`;
@@ -130,6 +136,26 @@ export interface NodeCssParts {
   mobile: string | null;
 }
 
+/** Sizes and the space inside, which a drawing cannot take over from its box. */
+const SIZING = /^(?:(?:min|max)?(?:width|height)$|padding|border(?:Top|Right|Bottom|Left)?Width$)/i;
+
+/**
+ * A shape of a set width that may get narrower with its place. In a group that is as wide as its
+ * content, a browser lets only a picture do that: so the drawing gets the width, and the box
+ * goes around it.
+ */
+function shrinks({ type, style }: RuneNode): boolean {
+  if (type !== "vector" && type !== "icon") return false;
+  const { base = {}, ...others } = style ?? {};
+  const sizes = Object.entries(base).filter(([key, v]) => SIZING.test(key) && v !== undefined);
+  return (
+    typeof base.width === "number" &&
+    base.maxWidth === "100%" &&
+    sizes.length === 2 &&
+    !Object.values(others).some((props) => Object.keys(props ?? {}).some((k) => SIZING.test(k)))
+  );
+}
+
 /** Rules for one node, split by target so a page can group media queries. */
 export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssParts {
   const sel = `.${classOf(node)}`;
@@ -166,21 +192,80 @@ export function compileNodeParts(node: RuneNode, ctx: StyleContext): NodeCssPart
     return node.hidden ? decls.filter((d) => !d.startsWith("display:")) : decls;
   };
   if (node.hidden) base.push("display:none");
+  const drawing = shrinks(node)
+    ? `${sel}>svg{${base.findLast((d) => d.startsWith("width:"))};min-width:100%;max-width:100%;height:auto;}`
+    : null;
+  if (drawing) base.push("width:fit-content");
   // A stroke outside the box is an outline, which must not take the place of the focus ring.
   const stroked = Object.values(set ?? {}).some((props) => props?.outlineWidth !== undefined);
   const ring = stroked ? `${sel}:focus-visible{outline:revert;outline-offset:revert;}` : null;
   const rules = [
     block(sel, base),
-    picture && pictureRules(sel, picture),
+    picture && pictureRules(sel, picture, plays(node)),
+    drawing,
     swappedShapes(node, ctx),
     ring,
   ];
-  return {
-    base: rules.filter(Boolean).join("\n") || null,
-    hover: stateRules(sel, set, overrides),
-    tablet: block(sel, overrides(set?.tablet)),
-    mobile: block(sel, overrides(set?.mobile)),
+  const around = aroundRules(sel, node);
+  const at = (size: "tablet" | "mobile") => {
+    const own = [block(sel, [...around.sizes[size], ...overrides(set?.[size])]), ...around[size]];
+    return own.filter(Boolean).join("\n") || null;
   };
+  return {
+    base: [...rules, ...around.base].filter(Boolean).join("\n") || null,
+    hover: stateRules(sel, set, overrides),
+    tablet: at("tablet"),
+    mobile: at("mobile"),
+  };
+}
+
+/**
+ * Text that runs around something (ADR-0053). Where a screen size has its own room, the lines set
+ * for the large screen are let go, and pairs of floats hold the pictures' places free.
+ */
+function aroundRules(sel: string, node: RuneNode) {
+  const made = madeOf(node);
+  const around = made?.around;
+  const out = {
+    base: [] as string[],
+    tablet: [] as string[],
+    mobile: [] as string[],
+    sizes: { tablet: [] as string[], mobile: [] as string[] },
+  };
+  if (!around) return out;
+  const count = bandCount(around);
+  const side = (k: number, width: number, height: number) =>
+    `${sel} .rw:nth-child(${k}){width:${width}px;height:${height}px;}`;
+  const held = (bands: readonly Band[]) =>
+    Array.from({ length: count }, (_, i) => {
+      const { left, right, height } = bands[i] ?? { left: 0, right: 0, height: 0 };
+      const round = (v: number) => Math.round(v * 100) / 100;
+      return [
+        side(2 * i + 1, round(left), round(height)),
+        side(2 * i + 2, round(right), round(height)),
+      ];
+    }).flat();
+  if (count > 0) {
+    out.base.push(
+      `${sel} .rw{float:left;clear:left;}`,
+      `${sel} .rw:nth-child(2n){float:right;clear:right;}`,
+    );
+  }
+  for (const size of SCREEN_SIZES) {
+    const bands = around[size];
+    if (!bands) continue;
+    if (size !== "base" && made.lines) {
+      out[size].push(
+        `${sel} .rln{display:inline;white-space:inherit;margin:0 !important;padding:0 !important;word-spacing:inherit !important;}`,
+        `${sel} .rln-h::after{content:none;}`,
+        `${sel} .rli{margin-left:0 !important;margin-right:0 !important;}`,
+        `${sel} .rli[dir]{margin-inline-start:1.5em !important;}`,
+      );
+    }
+    if (size !== "base") out.sizes[size].push(...(made.fixed ?? []).map((key) => `${key}:auto`));
+    out[size].push(...held(bands));
+  }
+  return out;
 }
 
 /** Pictures an instance swaps into a cropped or turned frame bring their own shape. */
@@ -352,6 +437,7 @@ export function compileStylesheet(
     PRELUDE,
     ...(ids.some((id) => madeOf(doc.nodes[id] as RuneNode)) ? EDITORIAL_PRELUDE : []),
     ...(ids.some((id) => isForm(doc.nodes[id])) ? FORM_PRELUDE : []),
+    ids.some((id) => plays(doc.nodes[id])) ? FILM_CSS : "",
     bodyDefaults(doc.dna),
     options.live === undefined
       ? ""

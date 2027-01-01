@@ -191,3 +191,16 @@ describe("a drawing", () => {
     expect(draw({}, {}, { x: -500, y: 0, width: 200, height: 100 }).svg).not.toContain("<image");
   });
 });
+
+it("names a file after what it is, also when a smaller copy goes out", () => {
+  const { files } = exportSite(build({}).doc, {
+    assets: new Map([
+      [FIRST, { bytes: encoded("a smaller copy"), fileName: "p.png", mime: "image/webp" }],
+    ]),
+  });
+  expect([...files.keys()].filter((f) => f.startsWith("assets/"))).toEqual([
+    expect.stringMatching(/^assets\/p-.*\.webp$/),
+  ]);
+  // The page lays it out as large as the picture in the project.
+  expect(files.get("index.html")).toMatch(/width="400" height="200"/);
+});

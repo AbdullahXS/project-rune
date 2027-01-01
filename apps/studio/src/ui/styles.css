@@ -773,9 +773,20 @@ input[type="checkbox"]:where(:not(.sw)):disabled {
   margin: 0;
   font-size: 18px;
 }
+.screen-card h2 {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
 .screen-card p {
   margin: 0;
   color: var(--text-muted);
+}
+.recovery-versions {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
 }
 .row {
   display: flex;
@@ -1319,6 +1330,12 @@ input[type="checkbox"]:where(:not(.sw)):disabled {
 .menu-scroll {
   max-height: inherit;
   overflow: auto;
+}
+.menu-note {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: normal;
 }
 .menu-empty {
   padding: 4px 8px;

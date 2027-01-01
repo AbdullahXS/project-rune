@@ -9,6 +9,7 @@ from app.api.deps import (
     auth_rate_limit,
     default_rate_limit,
     enforce_csrf,
+    limit_refresh,
 )
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -78,7 +79,7 @@ async def login(
     return respond_with_tokens(response, settings, issued, desktop=body.client == "desktop")
 
 
-@router.post("/refresh", dependencies=[Depends(auth_rate_limit)])
+@router.post("/refresh")
 async def refresh(
     request: Request,
     response: Response,
@@ -93,6 +94,7 @@ async def refresh(
         enforce_csrf(request, used_cookie=True)
     if not token:
         raise AppError(401, "invalid_refresh_token", "Refresh token is invalid or expired")
+    await limit_refresh(request, settings, await auth_service.session_of(session, token))
     issued = await auth_service.refresh(session, settings, token, request.headers.get("user-agent"))
     return respond_with_tokens(response, settings, issued, desktop)
 

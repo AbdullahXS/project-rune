@@ -142,7 +142,11 @@ describe("commands", () => {
         { ...base, id: "none", label: "None", shown: () => false },
       ],
     });
-    const added = () => menuSections("view", store, menuHost).at(-1);
+    // The app has commands of its own in this menu.
+    const added = () =>
+      menuSections("view", store, menuHost)
+        .at(-1)
+        ?.filter((c) => ["film", "both", "off", "none"].includes(c.id));
     const row = (id: string, disabled: boolean) => expect.objectContaining({ id, disabled });
     expect(added()).toEqual([row("film", true), row("both", false), row("off", true)]);
     expect(commandList(store).map((c) => c.label)).not.toContain("Speed ramp");

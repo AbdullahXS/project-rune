@@ -4,6 +4,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 const KEY = "rune.server";
 const CHOICE = "this-computer";
 const ENTER = "rune.local.enter";
+const LEFT = "rune.local.left";
 
 /** The app names the port before the page loads (src-tauri/src/service.rs). */
 export function localBase(): string | null {
@@ -60,8 +61,19 @@ export function takeEnter(): boolean {
 
 /** After signing out the service stays off until it is chosen again. */
 export function forgetLocal(): void {
-  if (localStorage.getItem(KEY) === CHOICE) localStorage.removeItem(KEY);
+  if (localStorage.getItem(KEY) !== CHOICE) return;
+  localStorage.removeItem(KEY);
+  localStorage.setItem(LEFT, "1");
 }
+
+/** The projects linked here belong to the workspace on this computer, which was closed. */
+export const localLeft = () => {
+  try {
+    return localStorage.getItem(LEFT) !== null;
+  } catch {
+    return false;
+  }
+};
 
 interface SignIn {
   login(email: string, password: string): Promise<{ ok: boolean; error?: { code?: string } }>;

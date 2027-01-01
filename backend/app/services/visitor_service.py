@@ -14,12 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.models import FormMessage, Project, Publication
-from app.repositories import base as repo
 from app.repositories import publications as publication_repo
 from app.repositories import visitors as visitor_repo
-from app.services import access, activity_service
+from app.services import access, activity_service, queue
 from app.services.security_events import security_event
 
+TELL = "visitors.tell"
 MAX_KEPT = 1000
 PAGE_SIZE = 100
 VISIT_DAYS = 400
@@ -46,7 +46,7 @@ async def count(session: AsyncSession, site: Publication, page: str) -> None:
 async def receive(
     session: AsyncSession, site: Publication, page: str, answers: list[list[str]]
 ) -> bool:
-    """Keeps a message and tells the people who may read it. False: the site's box is full."""
+    """Keeps a message and leaves word for those who may read it. False: the box is full."""
     # One at a time: messages that arrive together would all find the last free place.
     await publication_repo.hold(session, site.id)
     kept = await visitor_repo.message_count(session, site.id)
@@ -56,16 +56,29 @@ async def receive(
     now = datetime.now(UTC)
     since = now - timedelta(seconds=now.timestamp() % NOTIFY_EVERY.total_seconds())
     quiet = await visitor_repo.message_since(session, site.id, since)
-    await repo.add(
-        session,
-        FormMessage(org_id=site.org_id, publication_id=site.id, page=page, answers=answers),
-    )
+    # Not read back: the publishing server may leave a message, not read what is in one.
+    session.add(FormMessage(org_id=site.org_id, publication_id=site.id, page=page, answers=answers))
+    await session.flush()
     if kept + 1 == MAX_KEPT:
-        text = "New messages are refused until you delete some"
-        await _tell(session, site, "Message box full", text)
+        await queue.enqueue(session, TELL, {"publication_id": str(site.id), "full": True})
     elif not quiet:
-        await _tell(session, site, "New message")
+        await queue.enqueue(session, TELL, {"publication_id": str(site.id), "full": False})
     return True
+
+
+@queue.handler(TELL)
+async def tell(ctx: queue.JobContext, payload: dict[str, Any]) -> None:
+    """In the worker: the publishing server may not read who the members are."""
+    async with ctx.session_factory() as session, session.begin():
+        session.info["settings"] = ctx.settings
+        site = await session.get(Publication, uuid.UUID(payload["publication_id"]))
+        if site is None:
+            return
+        if payload["full"]:
+            text = "New messages are refused until you delete some"
+            await _tell(session, site, "Message box full", text)
+        else:
+            await _tell(session, site, "New message")
 
 
 async def _tell(session: AsyncSession, site: Publication, what: str, text: str = "") -> None:

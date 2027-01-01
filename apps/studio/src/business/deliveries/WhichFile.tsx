@@ -1,13 +1,11 @@
 /** Drop or choose any file and learn whether it was delivered. Only its hash leaves the device. */
-import { useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { FoundFile } from "../../api/production.ts";
-import { Button, Dialog } from "../../ui/primitives.tsx";
+import FileQuestion from "../../exports/WhichFile.tsx";
 import { production } from "../query.ts";
 import { href } from "../route.ts";
-import { formatDate, Notice } from "../ui.tsx";
-import { fileHash } from "./hash.ts";
+import { formatDate } from "../ui.tsx";
 
 const STATE = {
   current: "Design unchanged",
@@ -46,69 +44,19 @@ function Found({ org, file }: { org: Org; file: FoundFile }) {
   );
 }
 
+/** Besides the list on this device, the deliveries of the organisation. */
 export function WhichFile({ org, onClose }: { org: Org; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ name: string; found: FoundFile[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const check = async (file: File | undefined) => {
-    if (!file) return;
-    setBusy(true);
-    setError(null);
-    setResult(null);
-    try {
-      const got = await production.deliveries.find(org.id, await fileHash(file));
-      if (!got.ok) throw new Error(errorMessage(got.error));
-      setResult({ name: file.name, found: got.data });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "The file couldn't be read.");
-    }
-    setBusy(false);
+  const deliveries = async (sha256: string) => {
+    const got = await production.deliveries.find(org.id, sha256);
+    if (!got.ok) throw new Error(errorMessage(got.error));
+    if (got.data.length === 0) return <p>Not found in your deliveries</p>;
+    return (
+      <ul className="bz-grants">
+        {got.data.map((f) => (
+          <Found key={`${f.delivery_id}:${f.item_id}`} org={org} file={f} />
+        ))}
+      </ul>
+    );
   };
-
-  return (
-    <Dialog title="Which file?" isOpen onOpenChange={(o) => !o && onClose()}>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: dropping is a second way; the input inside is the first */}
-      <div
-        className="bz-dropzone"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          void check(e.dataTransfer.files[0]);
-        }}
-      >
-        <label>
-          Drop or choose a file
-          <input
-            type="file"
-            onChange={(e) => {
-              void check(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
-      </div>
-      {busy ? <p role="status">Checking…</p> : null}
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {result ? (
-        <section aria-label="Result" aria-live="polite">
-          <p>
-            <strong>{result.name}</strong>
-          </p>
-          {result.found.length === 0 ? (
-            <p>Not found in your deliveries</p>
-          ) : (
-            <ul className="bz-grants">
-              {result.found.map((f) => (
-                <Found key={`${f.delivery_id}:${f.item_id}`} org={org} file={f} />
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : null}
-      <div className="dialog-actions">
-        <Button onPress={onClose}>Close</Button>
-      </div>
-    </Dialog>
-  );
+  return <FileQuestion onClose={onClose} deliveries={deliveries} />;
 }

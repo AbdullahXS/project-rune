@@ -51,7 +51,7 @@ export function ImagePicker({
       .getState()
       .dispatch([{ type: "asset.add", params: { asset: result.asset } }], { label: "Add asset" });
     if (!added.ok) return setError(added.error.message);
-    setError(null);
+    setError(result.note ?? null);
     onPick(result.asset.id);
   };
   const urls = useAssetUrls(assets);

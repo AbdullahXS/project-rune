@@ -14,7 +14,7 @@ import { expect } from "./fixtures.ts";
 
 /** Ready-made films, opened from a file as a person would. */
 
-type Make = (comp: Composition, ids: ReturnType<typeof sequentialIds>) => Layer[];
+export type Make = (comp: Composition, ids: ReturnType<typeof sequentialIds>) => Layer[];
 
 export async function openFilm(page: Page, make: Make, set: Partial<Composition> = {}) {
   const ids = sequentialIds();
@@ -54,4 +54,42 @@ export const threeClips: Make = (comp, ids) =>
           fill: { v: colours[i] as string },
         },
       }) as Layer,
+  );
+
+/** A film as a player sees it: its length, and one place of the picture at some seconds. */
+export const watch = (page: Page, file: Buffer, seconds: number[], place = { x: 0.5, y: 0.5 }) =>
+  page.evaluate(
+    async ({ data, seconds, place }) => {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      const video = document.createElement("video");
+      video.muted = true;
+      video.src = URL.createObjectURL(new Blob([bytes]));
+      // Only a film on the page tells which picture it shows.
+      document.body.append(video);
+      await new Promise((done, fail) => {
+        video.onloadeddata = done;
+        video.onerror = () => fail(new Error(video.error?.message));
+      });
+      const context = new OffscreenCanvas(16, 9).getContext("2d");
+      const colours: number[][] = [];
+      for (const second of seconds) {
+        // "seeked" can come while the picture from before is still the one that is drawn.
+        await new Promise<void>((done, fail) => {
+          const late = setTimeout(() => fail(new Error(`No picture of second ${second}`)), 20_000);
+          const look = (_: number, { mediaTime }: VideoFrameCallbackMetadata) => {
+            if (Math.abs(mediaTime - second) > 0.1) return video.requestVideoFrameCallback(look);
+            clearTimeout(late);
+            done();
+          };
+          video.requestVideoFrameCallback(look);
+          video.currentTime = second;
+        });
+        context?.drawImage(video, 0, 0, 16, 9);
+        const at = [Math.floor(place.x * 16), Math.floor(place.y * 9)] as const;
+        colours.push([...(context?.getImageData(...at, 1, 1).data ?? [])].slice(0, 3));
+      }
+      video.remove();
+      return { duration: video.duration, colours };
+    },
+    { data: file.toString("base64"), seconds, place },
   );

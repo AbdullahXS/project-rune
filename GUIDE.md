@@ -74,6 +74,7 @@ The start page lists your projects.
 - You can filter by type, sort by **Last edited** or **Name**, and switch between **Grid** and **List**.
 - Each project has a **…** menu with **Rename**, **Duplicate** and **Delete**. If you are signed in, it may also have **Upload**.
 - The **…** menu at the top has **Import .rune**, **Organisations**, **Settings**, **Error log** and **Help**.
+- **Which file?** in the same menu tells you where a file came from. Drop a picture, PDF, website or film you saved with Rune: it names the project, the page and the day, and says whether the design has changed since. A file that another program has changed or made smaller is not known, and neither is one saved with an older Rune.
 - The sun or moon button switches between the light and dark theme.
 - The account button signs you in.
 
@@ -170,6 +171,7 @@ The panel display button above the pages offers **Comfortable** or **Compact** s
 - Right-click for a menu: cut, copy, paste, duplicate, repeat, group, order, align, flip, hide, lock and more.
 - A small bar of actions also appears near what you select.
 - Press `Ctrl+K` to open **Commands**. Type the name of almost any action and press `Enter`.
+- In **Commands** you can also type a change: "make all headings 48", "h2 bold", "buttons radius 8", "text colour #333". The first line says what will change; `Enter` does it. Name headings (or `h1` to `h6`), text, buttons, links, images, sections or frames, or name nothing to change what is selected. Add "everywhere" to reach the other pages. It knows size, weight, bold, colour, background, radius, opacity, gap, left, center and right.
 
 ### Find and replace
 
@@ -178,6 +180,13 @@ Press `Ctrl+F`, or choose **Edit**, then **Find and replace**. It looks on every
 ### Words
 
 Double-click words to type in them, or select them and press `Enter`. While typing, a text bar offers bold, italic, underline, colour, alignment and links.
+
+Right-click words for two more things:
+
+- **Set on a curve:** puts them on an arc. Under **Text on a curve** on the right you change the words, the bend, the size, the spacing and the font. A bend of 100% is a full circle, and a negative one bends the other way. If you change the font of the project later, change something here too, and the words follow.
+- **Turn into outlines:** makes a shape of every letter. The words can then no longer be typed.
+
+**Text around a picture.** Lay a picture or shape over a text that is placed freely, select it and turn on **Wrap text** under **Arrange** (Advanced). **Distance to text** sets the room between them, and a phone can have it off. The box of the picture counts, not its outline. Text in the layout of a web page does not run around pictures.
 
 ## Tools and keys
 
@@ -283,6 +292,20 @@ Select a picture to change it in the inspector:
 
 **Hold to see the original** shows the picture before your changes.
 
+### A film on a page
+
+Drop an MP4 or WebM file onto a web page. It is placed as a picture, and in the exported website the film plays there. PDF, images, slides and mail show the picture.
+
+In the inspector, under **Film**:
+
+- **By itself** or **When pressed**. A film that starts by itself has no sound: browsers do not allow it. Turn on **Pause button** if it runs longer than a few seconds, so that people can stop it.
+- **Repeat**.
+- **Use this moment as the picture**: stop the player where you like it.
+
+People who asked their device for less motion see the picture of a film that would start by itself. The place and the device noted in an MP4 are taken out of the website; notes in a WebM file stay. A film for a website can have up to 200 MB.
+
+A film in another format goes into a composition first (see Video), and out of it as MP4.
+
 On web pages, also give each picture **Alt text**: a short description for people who cannot see it. Or mark it **Decorative**.
 
 In **Assets**, **Where used** shows every place a picture is used, and can replace it everywhere.
@@ -363,7 +386,7 @@ Video work uses compositions. Make a new composition, then **Add**, **Footage…
 
 - Move a layer on the timeline with the mouse, or trim its ends.
 - Cut a layer in two at the current time with `Ctrl+Shift+D`.
-- In the inspector you can set **Speed**, **Loop**, **Fade in**, **Fade out** and **Mute**.
+- In the inspector you can set **Speed**, **Loop**, **Fade in**, **Fade out** and **Mute**. **Balance** moves a sound to the left or right, and can change over time like the volume.
 
 ## 3D
 
@@ -502,7 +525,7 @@ Everyone needs an account on the same Rune server and has to be a member of the 
 
 The business hub is for client work. Open it with **Organisations** in the **…** menu on the start page. You need to sign in.
 
-On Windows, you can choose **Use on this computer** when you sign in. Rune then runs a private workspace on your computer, with no password and no outside server. Clients on other computers cannot reach it. To work with others, connect to a Rune server.
+On Windows, choose **On this computer** on the start page, then **Open**. Rune then runs a private workspace on your computer, with no password and no outside server. Clients on other computers cannot reach it. To work with others, connect to a Rune server.
 
 An organisation has these areas. Which ones you see depends on your role.
 
@@ -604,7 +627,7 @@ A `.rune` file holds a whole project.
 
 Keep these files somewhere safe, such as another drive. A browser can delete its stored data. If Rune warns "This browser may delete your projects.", press **Keep them**.
 
-In one `.rune` file, each picture or font can be up to 50 MB, and all of them together up to 180 MB.
+In one `.rune` file, each picture or font can be up to 50 MB, and the design itself up to 64 MB.
 
 On Windows, projects are in `%LOCALAPPDATA%\dev.rune.desktop`. Close Rune before you copy that folder.
 

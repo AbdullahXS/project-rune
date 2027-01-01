@@ -34,16 +34,20 @@ import {
   Paintbrush,
   Pencil,
   PenTool,
+  Rainbow,
   Scaling,
   Scissors,
   Shuffle,
+  Spline,
   TextCursor,
   Trash2,
   Ungroup,
   Unlink,
   Unlock,
 } from "lucide-react";
+import { reachesOthers } from "../api/server.ts";
 import { talk, writeComment } from "../comments/talk.ts";
+import { reportError } from "../engine/errors.ts";
 import { engineSettings } from "../engine/settings.ts";
 import type { EditorStore } from "../store/editor-store.ts";
 import { duplicateAgain } from "./canvas/duplicates.ts";
@@ -173,9 +177,23 @@ export function nodeActions(store: EditorStore): NodeAction[] {
   if (words) {
     add("edit-text", "Edit text", TextCursor, () => getView(store)?.editText(node.id), "Enter");
   }
+  if (ids.length === 1 && (node.type === "text" || node.type === "heading")) {
+    add("outline-text", "Turn into outlines", Spline, () => {
+      import("./text/outline-text.ts")
+        .then((m) => m.outlineText(store, node.id))
+        .catch((e: unknown) => reportError(e, "outline text").message)
+        .then((problem) => problem && getView(store)?.report(problem));
+    });
+    add("bend-text", "Set on a curve", Rainbow, () => {
+      import("./text/bend-command.ts")
+        .then((m) => m.bendText(store, node.id))
+        .catch((e: unknown) => reportError(e, "bend text").message)
+        .then((problem) => problem && getView(store)?.report(problem));
+    });
+  }
   add("duplicate", "Duplicate", CopyPlus, () => duplicateAgain(store, ids), "Ctrl+D");
   // Only where there is somebody to talk to.
-  if (ids.length === 1 && talk.getState().talk?.can_comment) {
+  if (ids.length === 1 && reachesOthers() && talk.getState().talk?.can_comment) {
     add("comment-on", "Comment on this…", MessageCirclePlus, () => writeComment(store));
   }
   if (node.type !== "section") {

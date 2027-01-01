@@ -26,8 +26,8 @@ export const BACKUP_VERSION = 1;
 export const BACKUP_ENDING = ".runebackup";
 /** What the directory of a zip may list (zip.ts reads 8 MB of it at most). */
 const MAX_ENTRIES = 60_000;
-const MAX_LIST_BYTES = 32 * 1024 * 1024;
-const MAX_TEXT_BYTES = 2 * MAX_DOCUMENT_BYTES;
+/** No more is unpacked, whatever a file claims, so no more is packed. */
+const MAX_LIST_BYTES = 128 * 1024 * 1024;
 
 /**
  * What a person set up for themselves. Not the server, the sign-in, the online AI or anything half
@@ -106,10 +106,12 @@ export interface Steps {
   signal?: AbortSignal;
 }
 
-const pack = (value: unknown) =>
-  new Response(
-    new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream("gzip")),
-  ).blob();
+/** Nothing when it is larger than `most`: then it could not be unpacked again. */
+async function pack(value: unknown, most: number): Promise<Blob | undefined> {
+  const text = new Blob([JSON.stringify(value)]);
+  if (text.size > most) return undefined;
+  return new Response(text.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+}
 
 /** Unpacks no more than `most` bytes, whatever the file claims. */
 async function unpack(zip: ZipReader, name: string, most: number): Promise<unknown> {
@@ -186,12 +188,18 @@ export async function makeBackup(
   const entries: ZipInput[] = [];
   const used = new Set<string>();
   const large = new Set<string>();
-  const keep = async (entry: string, doc: unknown) => {
+  /** Whether it is a whole design. Undefined: it is not in the backup. */
+  const keep = async (entry: string, what: string, doc: unknown) => {
+    const data = await pack(doc, MAX_DOCUMENT_BYTES);
+    if (!data) {
+      missing.push(`${what}: too large for a backup`);
+      return undefined;
+    }
     // Raw text too: a damaged project is kept as it is, and so are its files.
     referencedHashes(doc, used);
     const read = typeof doc === "string" ? null : loadDocument(doc);
     if (read?.ok) for (const sha of documentMedia(read.doc).keys()) large.add(sha);
-    entries.push({ name: entry, data: await pack(doc) });
+    entries.push({ name: entry, data });
     return read?.ok === true;
   };
 
@@ -210,17 +218,19 @@ export async function makeBackup(
         entry: `projects/${n}.json.gz`,
         versions: [],
       };
-      if (!(await keep(saved.entry, doc))) missing.push(`${name}: kept as it is, but damaged`);
+      const whole = await keep(saved.entry, name, doc);
+      if (whole === undefined) continue;
+      if (!whole) missing.push(`${name}: kept as it is, but damaged`);
       const versions = await attempt(`${name}: earlier versions`, () => platform.versions.list(id));
       for (const version of (versions ?? []).toReversed()) {
         signal?.throwIfAborted();
-        const old = await attempt(`${name}: version of ${version.at.slice(0, 10)}`, () =>
-          platform.versions.get(id, version.id),
-        );
+        const what = `${name}: version of ${version.at.slice(0, 10)}`;
+        const old = await attempt(what, () => platform.versions.get(id, version.id));
         if (old === undefined) continue;
         const entry = `versions/${n}-${saved.versions.length}.json.gz`;
         // What an old version only lists may be cleaned up; that is not a loss.
-        await keep(entry, await storedWithoutLost(old, platform.blobs));
+        const kept = await storedWithoutLost(old, platform.blobs);
+        if ((await keep(entry, what, kept)) === undefined) continue;
         const { at, label, reason } = version;
         saved.versions.push({ at, label, reason, entry });
       }
@@ -257,7 +267,9 @@ export async function makeBackup(
     }
     if (lost > 0) missing.push(`${lost} ${lost === 1 ? "file" : "files"}`);
     contents.missing = [...new Set(missing)];
-    entries.push({ name: "contents.json.gz", data: await pack(contents) });
+    const listed = await pack(contents, MAX_LIST_BYTES);
+    if (!listed) throw new Error("Your saved items are too large for one backup");
+    entries.push({ name: "contents.json.gz", data: listed });
     if (entries.length > MAX_ENTRIES) throw new Error("There are too many files for one backup");
     const file = await writeZip(entries);
     onStep?.(1);
@@ -363,7 +375,7 @@ export async function restoreBackup(
     }
     for (const entry of texts) {
       next();
-      await unpack(zip, entry, MAX_TEXT_BYTES);
+      await unpack(zip, entry, MAX_DOCUMENT_BYTES);
     }
   } catch {
     signal?.throwIfAborted();
@@ -449,6 +461,7 @@ export async function restoreBackup(
         const twin = await findTwin(platform, doc, beside);
         if (twin) {
           id = twin.id;
+          await platform.projects.setDeleted(id, null);
           result.stayed.push(twin.meta.name);
         } else {
           id = beside.id;
@@ -493,6 +506,6 @@ async function findTwin(
 
 /** Null when it was damaged already: that does not keep the others from coming back. */
 async function readProject(zip: ZipReader, entry: string): Promise<RuneDocument | null> {
-  const read = loadDocument(await unpack(zip, entry, MAX_TEXT_BYTES));
+  const read = loadDocument(await unpack(zip, entry, MAX_DOCUMENT_BYTES));
   return read.ok ? read.doc : null;
 }

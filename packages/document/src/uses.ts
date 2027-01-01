@@ -4,7 +4,7 @@ import { STYLE_TARGETS } from "./schema/style.ts";
 
 /** One place that shows or needs a file. Several references in one place count as one use. */
 export type AssetUse = { key: string } & (
-  | { at: "node"; nodeId: string; as: "content" | "icon" | "background" | "override" }
+  | { at: "node"; nodeId: string; as: "content" | "film" | "icon" | "background" | "override" }
   /** The picture shown when a link is shared; no page means the whole project. */
   | { at: "share"; pageId: string | null }
   | { at: "font"; token: string }
@@ -34,13 +34,14 @@ export function visitAssets(
     for (const layer of style?.backgroundLayers ?? []) if (layer.type === "image") at(use, layer);
   };
   for (const node of Object.values(doc.nodes)) {
-    const use = (as: "content" | "icon" | "background" | "override"): AssetUse => ({
+    const use = (as: "content" | "film" | "icon" | "background" | "override"): AssetUse => ({
       key: `node:${node.id}:${as}`,
       at: "node",
       nodeId: node.id,
       as,
     });
     if ("assetId" in node.props) at(use("content"), node.props);
+    if (node.type === "image") at(use("film"), node.props.film);
     if (node.type === "button") at(use("icon"), node.props.icon);
     if (node.type === "instance") {
       for (const o of Object.values(node.props.overrides ?? {})) {

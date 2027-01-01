@@ -1,5 +1,6 @@
 import {
   applyOverride,
+  type Film,
   type InstanceOverride,
   type RuneDocument,
   type RuneNode,
@@ -57,6 +58,44 @@ export interface RenderOptions {
   anchors?: boolean | undefined;
   /** Add what the interaction runtime needs. Otherwise pages show their first state. */
   live?: boolean | undefined;
+}
+
+/** The footage of a picture, with the picture until it plays. Null: only the picture is there. */
+function filmOf(
+  doc: RuneDocument,
+  film: Film | undefined,
+  options: RenderOptions,
+  poster: string,
+  alt: string,
+  size: Record<string, string>,
+) {
+  const asset = film && doc.assets[film.assetId];
+  const src = asset?.kind === "video" ? options.assetUrl?.(asset.id) : undefined;
+  if (!film || asset?.kind !== "video" || !src) return null;
+  const on = (name: string, is: boolean | undefined) => (is ? { [name]: "" } : {});
+  return {
+    tag: "video",
+    attrs: {
+      poster,
+      ...size,
+      ...(alt ? { "aria-label": alt } : { "aria-hidden": "true" }),
+      ...on("autoplay", film.autoplay),
+      ...on("loop", film.loop),
+      ...on("muted", film.autoplay || !film.sound),
+      // Without them nothing could start it.
+      ...on("controls", film.controls || !film.autoplay),
+      playsinline: "",
+      preload: "metadata",
+    },
+    children: [
+      element("source", {
+        src,
+        type: asset.storage.mime,
+        // Whoever asked for less motion keeps the still, without a script.
+        ...(film.autoplay && { media: "(prefers-reduced-motion: no-preference)" }),
+      }),
+    ],
+  };
 }
 
 /** Hooks for exporters that need to know which node produced which element. */
@@ -220,28 +259,23 @@ export function renderNode(
         const alt = node.a11y?.decorative ? "" : (node.a11y?.alt ?? "");
         const url = asset?.kind === "image" ? options.assetUrl?.(asset.id) : undefined;
         if (asset?.kind === "image" && url !== undefined) {
-          attrs.src = url;
-          attrs.alt = alt;
-          attrs.width = String(asset.storage.width);
-          attrs.height = String(asset.storage.height);
-          attrs.loading = "lazy";
-          attrs.decoding = "async";
-          if (!pictureGeometry(node.props, asset.storage)) return finish("img");
-          // The class goes on a frame; the picture is placed inside it (see picture.ts).
-          const { src, width, height, loading, decoding } = attrs as Record<string, string>;
-          for (const key of ["src", "alt", "width", "height", "loading", "decoding"]) {
-            delete attrs[key];
+          const size = {
+            width: String(asset.storage.width),
+            height: String(asset.storage.height),
+          };
+          const shown = (options.live && filmOf(doc, node.props.film, options, url, alt, size)) || {
+            tag: "img",
+            attrs: { src: url, alt, ...size, loading: "lazy", decoding: "async" },
+            children: [],
+          };
+          if (!pictureGeometry(node.props, asset.storage)) {
+            Object.assign(attrs, shown.attrs);
+            return finish(shown.tag, shown.children);
           }
-          const img = element("img", {
-            src: src!,
-            alt,
-            width: width!,
-            height: height!,
-            loading: loading!,
-            decoding: decoding!,
-          });
+          // The class goes on a frame; the picture is placed inside it (see picture.ts).
+          const inner = element(shown.tag, shown.attrs, shown.children);
           return finish("span", [
-            element("span", { class: "rp-v" }, [element("span", { class: "rp-t" }, [img])]),
+            element("span", { class: "rp-v" }, [element("span", { class: "rp-t" }, [inner])]),
           ]);
         }
         attrs.role = "img";

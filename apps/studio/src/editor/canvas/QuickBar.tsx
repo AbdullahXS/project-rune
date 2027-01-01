@@ -576,6 +576,7 @@ async function replaceImage(store: EditorStore, nodeId: string): Promise<void> {
   if (!file) return;
   const result = await importImage(file);
   if (!result.ok) return getView(store)?.report(result.message);
+  if (result.note) getView(store)?.report(result.note);
   const { asset } = result;
   run(
     store,

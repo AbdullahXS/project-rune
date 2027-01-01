@@ -1,12 +1,12 @@
 /**
  * Saved export settings. The platform adapter has no key/value store, so they are kept in this
- * device's local storage; page choice is left out because pages differ between projects.
+ * device's local storage; pages and the address are left out because they differ between projects.
  */
 import { PAPERS } from "@rune/print";
 import { DEFAULT_PRINT, type PrintSettings } from "./print-settings.ts";
 import { DEFAULT_PATTERN, type ExportSettings, FORMATS } from "./settings.ts";
 
-export type PresetSettings = Omit<ExportSettings, "pageIds" | "selectionOnly">;
+export type PresetSettings = Omit<ExportSettings, "pageIds" | "selectionOnly" | "address">;
 export interface ExportPreset {
   name: string;
   settings: PresetSettings;
@@ -102,7 +102,7 @@ export function parsePresets(raw: string | null): ExportPreset[] {
 export const loadPresets = (): ExportPreset[] => parsePresets(localStorage.getItem(KEY));
 
 export function savePreset(name: string, settings: ExportSettings): ExportPreset[] {
-  const { pageIds: _pages, selectionOnly: _selection, ...rest } = settings;
+  const { pageIds: _pages, selectionOnly: _selection, address: _address, ...rest } = settings;
   const next = [...loadPresets().filter((p) => p.name !== name), { name, settings: rest }];
   localStorage.setItem(KEY, JSON.stringify(next));
   return next;
@@ -112,4 +112,15 @@ export function removePreset(name: string): ExportPreset[] {
   const next = loadPresets().filter((p) => p.name !== name);
   localStorage.setItem(KEY, JSON.stringify(next));
   return next;
+}
+
+const addressKey = (docId: string) => `rune.site-address.${docId}`;
+
+/** The address that the site of a project was last exported for on this device. */
+export const keptAddress = (docId: string): string | undefined =>
+  localStorage.getItem(addressKey(docId)) ?? undefined;
+
+export function keepAddress(docId: string, address: string | undefined): void {
+  if (address?.trim()) localStorage.setItem(addressKey(docId), address.trim());
+  else localStorage.removeItem(addressKey(docId));
 }

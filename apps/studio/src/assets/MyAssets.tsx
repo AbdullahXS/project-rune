@@ -37,6 +37,7 @@ import {
   Button as RacButton,
 } from "react-aria-components";
 import type { Resource } from "../api/endpoints.ts";
+import { localChosen } from "../api/local.ts";
 import { navigate } from "../app/router.ts";
 import { ANY_FILE } from "../editor/assets/asset-commands.ts";
 import { tagsOf } from "../editor/assets/panel-list.ts";
@@ -384,7 +385,7 @@ export function MyAssets({
       ? [
           {
             source: { at: "organisation" } as Source,
-            name: "Organisation",
+            name: localChosen() ? "Workspace" : "Organisation",
             icon: LibraryBig,
           },
         ]

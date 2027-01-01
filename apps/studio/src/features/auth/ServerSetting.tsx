@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api } from "../../api/client.ts";
 import { filmsFrom } from "../../api/films-from.ts";
 import { chooseLocal, localBase, localChosen } from "../../api/local.ts";
-import { apiBase, findApi, parseServer, saveServer } from "../../api/server.ts";
+import { apiBase, findApi, offersServer, parseServer, saveServer } from "../../api/server.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
 
 /** Desktop only: a workspace that needs no server and no password. */
@@ -16,7 +16,7 @@ export function LocalWorkspace({ onEnter, busy }: { onEnter: () => void; busy: b
   };
   return (
     <Button variant="primary" onPress={() => void enter()} isDisabled={busy}>
-      {busy ? "Opening…" : "Use on this computer"}
+      {busy ? "Opening…" : offersServer() ? "Use on this computer" : "Open"}
     </Button>
   );
 }

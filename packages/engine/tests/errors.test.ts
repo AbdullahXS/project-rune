@@ -6,6 +6,8 @@ const named = (name: string, message = "") => Object.assign(new Error(message), 
 describe("classify", () => {
   it.each([
     [named("QuotaExceededError"), "storage-full"],
+    // From the app around the page, which says only a sentence.
+    ["There is not enough free space on this device to store this file.", "storage-full"],
     [new TypeError("Failed to fetch dynamically imported module: http://x/a.js"), "outdated-app"],
     [new TypeError("Failed to fetch"), "offline"],
     [named("InvalidStateError", "The database connection is closing"), "storage-unavailable"],

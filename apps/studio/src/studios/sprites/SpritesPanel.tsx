@@ -31,6 +31,7 @@ import "../../editor/controls/controls.css";
 import { centrePlacement, insertNode } from "../../editor/insert.ts";
 import { useEditor, useEditorStore } from "../../editor/store-context.tsx";
 import { reportError } from "../../engine/errors.ts";
+import { saveExport } from "../../exports/save.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
 import { Check, Choice, Notes, NumberInput, Pair, TextInput } from "../fields.tsx";
@@ -327,7 +328,7 @@ export default function SpritesPanel({ onClose }: { onClose: () => void }) {
       if (!made) return;
       const blob =
         what === "png" ? made.blob : new Blob([describe(made)], { type: "application/json" });
-      await getPlatform().files.save(blob, `${file}.${what}`);
+      await saveExport(blob, `${file}.${what}`, { doc: store.getState().doc });
     });
   const keep = (onPage: boolean) =>
     attempt(async () => {

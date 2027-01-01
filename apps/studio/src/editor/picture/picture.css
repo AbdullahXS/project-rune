@@ -309,3 +309,15 @@
   font-size: 17px;
   font-weight: 600;
 }
+.picture-film {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  background: #000;
+}
+.picture-film-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

@@ -3,6 +3,7 @@
  * keeps controls a role cannot use off the screen.
  */
 import type { Level, Role, Workspace } from "../api/endpoints.ts";
+import { localChosen } from "../api/local.ts";
 
 export const ROLE_RANK: Record<Role, number> = {
   guest: 0,
@@ -51,6 +52,9 @@ export const canManageMember = (mine: Role, theirs: Role) =>
 /** Workspaces where this person can create and change things. Archived ones are read-only. */
 export const editableWorkspaces = (workspaces: Workspace[]) =>
   workspaces.filter((w) => w.level === "edit" && !w.archived_at);
+
+/** The library without a client. On this computer nobody speaks of an organisation. */
+export const everywhere = () => (localChosen() ? "For all clients" : "Organisation-wide");
 
 /** Organisation-wide library items are editable from creator up, and hidden from guests. */
 export const canEditLibrary = (

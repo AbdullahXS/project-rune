@@ -9,6 +9,7 @@ const HOW: Record<string, string> = {
   code: "Password and code",
   sso: "Sign-in service",
   register: "Account created",
+  reset: "Password reset",
 };
 const time = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });

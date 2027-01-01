@@ -13,7 +13,7 @@ from app.models import Activity, Notification, NotificationPreference
 from app.repositories import activity as activity_repo
 from app.repositories import base as repo
 from app.repositories import orgs as org_repo
-from app.services import access, events, live, security_events
+from app.services import access, events, live, queue, security_events
 from app.services.pagination import decode_cursor, page
 
 # Kinds a person can switch off; the value says whether they also go out by email.
@@ -100,6 +100,7 @@ async def notify(
     chosen = await activity_repo.preferences_of(session, list(recipients))
     by_email = []
     in_app = []
+    notices = []
     for user_id in recipients:
         preference = chosen.get(user_id, {}).get(kind, {})
         if NOTIFICATION_KINDS.get(kind) and preference.get("email", True):
@@ -107,21 +108,25 @@ async def notify(
         if not preference.get("in_app", True):
             continue
         in_app.append(user_id)
-        session.add(
-            Notification(
-                user_id=user_id,
-                org_id=org_id,
-                kind=kind,
-                title=title[:200],
-                body=body,
-                object_type=object_type,
-                object_id=object_id,
-            )
+        notice = Notification(
+            user_id=user_id,
+            org_id=org_id,
+            kind=kind,
+            title=title[:200],
+            body=body,
+            object_type=object_type,
+            object_id=object_id,
         )
+        session.add(notice)
+        notices.append(notice)
     await session.flush()
     await live.publish(session, "notifications", users=in_app)
     # The request and worker sessions carry the settings; email goes through the queue.
     settings = session.info.get("settings")
+    if settings is not None and settings.vapid_private_key and notices:
+        # Whose browsers show notices is looked up by the worker (push_service).
+        ids = [str(n.id) for n in notices]
+        await queue.enqueue(session, events.PUSH_NOTICES, {"notifications": ids})
     if settings is not None and by_email:
         for address in (await activity_repo.emails_of(session, by_email)).values():
             text = f"{body or title}\n\n{settings.public_app_url.rstrip('/')}/{path}\n"

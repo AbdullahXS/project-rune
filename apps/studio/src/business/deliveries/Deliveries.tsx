@@ -3,6 +3,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { DeliveryDetail } from "../../api/production.ts";
 import { useLive } from "../../sync/presence.ts";
@@ -158,6 +159,8 @@ function SendDialog({
   const manager = atLeast(org.role, "manager");
   const asks = unapproved.length > 0 || openLicences(delivery.items).length > 0;
   const { people, bad } = parsePeople(who);
+  // Nobody else can open a link to this computer: there the files are handed over by hand.
+  const links = !localChosen();
   if (unapproved.length && !manager)
     return (
       <Dialog title="Approval needed" isOpen onOpenChange={(o) => !o && onClose()}>
@@ -172,8 +175,18 @@ function SendDialog({
     );
   return (
     <FormDialog
-      title="Send delivery"
-      submitLabel={unapproved.length ? "Send unapproved work" : asks ? "Send anyway" : "Send"}
+      title={links ? "Send delivery" : "Mark as sent"}
+      submitLabel={
+        !links
+          ? asks
+            ? "Mark as sent anyway"
+            : "Mark as sent"
+          : unapproved.length
+            ? "Send unapproved work"
+            : asks
+              ? "Send anyway"
+              : "Send"
+      }
       danger={asks}
       onClose={onClose}
       canSubmit={bad.length === 0 && (!asks || reason.trim().length > 0)}
@@ -203,22 +216,30 @@ function SendDialog({
         onReason={setReason}
       />
       {asks ? null : <p>Every file is approved. A sent delivery can't be changed.</p>}
-      <TextField
-        label="Recipients (Name <email>, one per line)"
-        multiline
-        value={who}
-        onChange={setWho}
-      />
-      {bad.length ? <p className="field-error">Not an email address: {bad.join(", ")}</p> : null}
-      <Select
-        label="Links work for"
-        value={days}
-        onChange={setDays}
-        options={["7", "14", "30", "90"].map((d) => ({ value: d, label: `${d} days` }))}
-      />
-      {delivery.replaces_id ? (
-        <Check label="Old links open this version" checked={oldLinks} onChange={setOldLinks} />
-      ) : null}
+      {links ? (
+        <>
+          <TextField
+            label="Recipients (Name <email>, one per line)"
+            multiline
+            value={who}
+            onChange={setWho}
+          />
+          {bad.length ? (
+            <p className="field-error">Not an email address: {bad.join(", ")}</p>
+          ) : null}
+          <Select
+            label="Links work for"
+            value={days}
+            onChange={setDays}
+            options={["7", "14", "30", "90"].map((d) => ({ value: d, label: `${d} days` }))}
+          />
+          {delivery.replaces_id ? (
+            <Check label="Old links open this version" checked={oldLinks} onChange={setOldLinks} />
+          ) : null}
+        </>
+      ) : (
+        <p>Then download all files here and hand them over yourself.</p>
+      )}
     </FormDialog>
   );
 }
@@ -305,7 +326,7 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
                     </Button>
                     {d.status === "ready" ? (
                       <Button variant="primary" onPress={() => setSending(true)}>
-                        Send…
+                        {localChosen() ? "Mark as sent…" : "Send…"}
                       </Button>
                     ) : null}
                   </>
@@ -487,7 +508,7 @@ function DeliveryPage({ org, deliveryId }: { org: Org; deliveryId: string }) {
                     <AddFiles org={org} delivery={d} />
                   </Section>
                 ) : null}
-                {sent && manage ? (
+                {sent && manage && !localChosen() ? (
                   <Section title="Client links">
                     <Sharing org={org} target={{ kind: "delivery", id: d.id }} />
                   </Section>

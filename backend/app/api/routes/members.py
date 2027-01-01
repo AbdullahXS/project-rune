@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Response
 
@@ -33,9 +34,15 @@ async def update_member(
 
 @router.delete("/members/{user_id}", status_code=204)
 async def remove_member(
-    org_id: uuid.UUID, user_id: uuid.UUID, user: CurrentUser, session: SessionDep
+    org_id: uuid.UUID,
+    user_id: uuid.UUID,
+    user: CurrentUser,
+    session: SessionDep,
+    links: Literal["keep", "end"] | None = None,
 ) -> Response:
-    await org_service.remove_member(session, user.id, org_id, user_id)
+    """`links` says what becomes of the links to clients that they made. Without it they stay
+    open and the owners and admins are told."""
+    await org_service.remove_member(session, user.id, org_id, user_id, links)
     return Response(status_code=204)
 
 

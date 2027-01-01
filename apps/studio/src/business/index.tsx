@@ -2,6 +2,7 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.ts";
+import { localChosen } from "../api/local.ts";
 import { Region } from "../engine/Region.tsx";
 import { useAuthDialog } from "../features/auth/auth-dialog-store.ts";
 import { useSession } from "../sync/hooks.ts";
@@ -11,6 +12,7 @@ import { Arrive } from "./projects/Arrive.tsx";
 import { endpoints, keys, queryClient, unwrap } from "./query.ts";
 import { useWaiting } from "./reviews/view/waiting.ts";
 import { go, parsePath } from "./route.ts";
+import { NoticeArrive } from "./shell/NoticeArrive.tsx";
 import { Shell } from "./shell/Shell.tsx";
 import { Empty, Failed, Loading, Page } from "./ui.tsx";
 import "./business.css";
@@ -52,6 +54,14 @@ function SessionGate({ children }: { children: ReactNode }) {
   }, [check]);
 
   if (session.status === "signedIn") return <>{children}</>;
+  if (session.status === "signedOut" && localChosen())
+    return (
+      <Gate title="Workspace on this computer">
+        <Button variant="primary" onPress={() => show("signIn")}>
+          Open
+        </Button>
+      </Gate>
+    );
   if (session.status === "signedOut")
     return (
       <Gate title="Sign in to work with others">
@@ -118,6 +128,15 @@ function Area({ path }: { path: string }) {
       <Shell orgs={list} org={undefined} section="account">
         <Region name="Account">
           <Account tab={route.tab} />
+        </Region>
+      </Shell>
+    );
+
+  if (route.view === "notice")
+    return (
+      <Shell orgs={list} org={undefined} section="notice">
+        <Region name="Notice">
+          <NoticeArrive key={route.id} id={route.id} />
         </Region>
       </Shell>
     );

@@ -23,6 +23,7 @@ import {
   usedAxes,
 } from "@rune/compiler";
 import type { RuneDocument, RuneNode } from "@rune/document";
+import { hasRtl } from "@rune/graphics";
 import { fontSource } from "../../features/fonts.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { loadHyphens } from "./hyphens.ts";
@@ -150,7 +151,16 @@ function cssOf(doc: RuneDocument, nodes: readonly RuneNode[]): string {
 
 let pen: CanvasRenderingContext2D | null | undefined;
 
-function advances(doc: RuneDocument, node: RuneNode, offsets: readonly number[]): Advances | null {
+/** The last word of a range may stand left of the first, so what counts is how wide each part is. */
+const widthOf = (range: Range) =>
+  [...range.getClientRects()].reduce((sum, rect) => sum + rect.width, 0);
+
+function advances(
+  doc: RuneDocument,
+  node: RuneNode,
+  offsets: readonly number[],
+  anyDirection: boolean,
+): Advances | null {
   if (node.type !== "text" && node.type !== "heading") return null;
   void loadHyphens(doc.meta.lang);
   const own = frameFor(doc);
@@ -189,6 +199,8 @@ function advances(doc: RuneDocument, node: RuneNode, offsets: readonly number[])
   let text = walker.nextNode() as Text | null;
   let start = 0;
   let last = 0;
+  const adds = anyDirection && hasRtl(node.props.text);
+  if (adds && text) range.setStart(text, 0);
   const x = offsets.map((offset) => {
     while (text && offset > start + text.length) {
       start += text.length;
@@ -198,6 +210,12 @@ function advances(doc: RuneDocument, node: RuneNode, offsets: readonly number[])
     }
     const at = Math.min(text?.length ?? 0, offset - start);
     if (!text || at <= 0) return last;
+    if (adds) {
+      range.setEnd(text, at);
+      last += widthOf(range);
+      range.setStart(text, at);
+      return last;
+    }
     range.setStart(text, at - 1);
     range.setEnd(text, at);
     const rect = range.getBoundingClientRect();

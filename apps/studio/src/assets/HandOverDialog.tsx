@@ -4,8 +4,8 @@ import { Plus, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useEditor, useEditorStore } from "../editor/store-context.tsx";
 import { reportError } from "../engine/errors.ts";
+import { saveExport } from "../exports/save.ts";
 import { dayOf, licenceFindings } from "../licences/check.ts";
-import { getPlatform } from "../platform/index.ts";
 import { chooseFiles } from "../platform/web.ts";
 import { Button, Dialog, IconButton } from "../ui/primitives.tsx";
 import { type HandOver, handOver } from "./hand-over.ts";
@@ -66,7 +66,7 @@ export default function HandOverDialog({ onClose }: { onClose: () => void }) {
         signal: abort.signal,
         onProgress: (done, label) => setWorking({ done, label }),
       });
-      await getPlatform().files.save(result.file, result.name);
+      await saveExport(result.file, result.name, { doc: now });
       setNotes(result.notes);
     } catch (e) {
       if (!abort.signal.aborted) {

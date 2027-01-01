@@ -1,5 +1,6 @@
 import type { FileOut } from "@rune/render";
 import { isTauri } from "@tauri-apps/api/core";
+import { notedFile, type Origin } from "../../exports/save.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { privateFiles } from "../../platform/private-file.ts";
 import { StorageFullError } from "../../platform/types.ts";
@@ -245,8 +246,14 @@ export async function roomLeft(): Promise<number | null> {
 /**
  * Asks where to save, before the work begins: only a click may open that window in a browser. Null
  * when the person cancels. Browsers that do not ask save to the downloads when it is done.
+ * `origin`: what the film is made from, for the list of exports.
  */
-export async function chooseFile(name: string): Promise<TargetFile | null> {
+export async function chooseFile(name: string, origin: Origin): Promise<TargetFile | null> {
+  const file = await place(name);
+  return file && notedFile(file, name, origin);
+}
+
+async function place(name: string): Promise<TargetFile | null> {
   if (isTauri()) return appFile((await import("../../platform/desktop.ts")).tauriCall, name);
   const pick = picker();
   if (pick) {

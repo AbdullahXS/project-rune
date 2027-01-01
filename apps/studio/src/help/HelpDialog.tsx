@@ -6,10 +6,11 @@ import guide from "../../../../GUIDE.md?raw";
 import { IconButton } from "../ui/primitives.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { parseMarkdown, searchSections, toSections } from "./markdown.ts";
+import { guideFor } from "./without-server.ts";
 import "./help.css";
 
 export default function HelpDialog({ onClose }: { onClose: () => void }) {
-  const sections = useMemo(() => toSections(parseMarkdown(guide)), []);
+  const sections = useMemo(() => toSections(parseMarkdown(guideFor(guide))), []);
   const [query, setQuery] = useState("");
   const [goal, setGoal] = useState<string | null>(null);
   const page = useRef<HTMLElement>(null);

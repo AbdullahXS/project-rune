@@ -90,3 +90,23 @@ async def org_usage(session: AsyncSession, org_id: uuid.UUID) -> tuple[int, int]
     stmt = select(func.coalesce(func.sum(Blob.bytes), 0), func.count()).where(Blob.org_id == org_id)
     total, files = (await session.execute(stmt)).one()
     return int(total), files
+
+
+async def personal_usage(session: AsyncSession, user_id: uuid.UUID) -> int:
+    """Bytes a personal account takes: files, projects and versions, as they lie on the disk.
+    Deleted projects count until they are erased."""
+    files = select(func.coalesce(func.sum(Blob.bytes), 0)).where(Blob.user_id == user_id)
+    mine = (Project.owner_id == user_id, Project.org_id.is_(None))
+    stored = func.coalesce(func.sum(func.pg_column_size(Project.document)), 0)
+    versions = func.coalesce(func.sum(func.pg_column_size(ProjectSnapshot.document)), 0)
+    parts = (
+        files,
+        select(stored).where(*mine),
+        select(versions).join(Project, Project.id == ProjectSnapshot.project_id).where(*mine),
+    )
+    return sum([int(await session.scalar(part) or 0) for part in parts])
+
+
+async def stored_size(session: AsyncSession, project_id: uuid.UUID) -> int:
+    size = select(func.pg_column_size(Project.document)).where(Project.id == project_id)
+    return int(await session.scalar(size) or 0)

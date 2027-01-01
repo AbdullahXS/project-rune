@@ -245,7 +245,8 @@ export function CaptionsSection({
   const put = (cues: readonly CaptionCue[], label: string, next: number | null) => {
     if (!session.run(putCues(comp, layer, cues), label)) session.view.getState().set({ cue: next });
   };
-  const save = (format: "srt" | "vtt") => saveSubtitles(comp, layer, format);
+  const save = (format: "srt" | "vtt") =>
+    saveSubtitles(session.editor.getState().doc, comp, layer, format);
   const number = (
     label: string,
     path: string,

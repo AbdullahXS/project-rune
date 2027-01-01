@@ -1,7 +1,7 @@
 import type { Scene } from "@rune/document";
 import { type OutMaterial, type OutObject, writeGlb, writeObj, writeStl } from "@rune/mesh";
 import { reportError } from "../../engine/errors.ts";
-import { getPlatform } from "../../platform/index.ts";
+import { saveExport } from "../../exports/save.ts";
 import type { Session } from "../session.ts";
 import { stageLink } from "./stage-link.ts";
 
@@ -75,7 +75,10 @@ export async function saveObjects(
       /[\\/:*?"<>|]+/g,
       "-",
     );
-    await getPlatform().files.save(new Blob([write(objects)], { type: mime }), `${name}.${kind}`);
+    await saveExport(new Blob([write(objects)], { type: mime }), `${name}.${kind}`, {
+      doc: session.editor.getState().doc,
+      parts: [session.comp().id],
+    });
     const notes = [
       open && "Some objects have holes and may not print.",
       pictures && "Pictures on materials are not in the file.",

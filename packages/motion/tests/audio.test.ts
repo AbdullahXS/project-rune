@@ -73,6 +73,52 @@ describe("sound", () => {
     expect(gain(4)).toBeCloseTo(0, 9);
   });
 
+  it("knows where a sound is placed, also out of a nested composition", () => {
+    const pan = {
+      v: 0,
+      keys: [
+        { t: 2, v: -1 },
+        { t: 6, v: 1 },
+      ],
+    };
+    const nested = createLayer(outer, "comp", {
+      start: 3,
+      end: 5,
+      props: { compId: comp.id, offset: 2, speed: 2 },
+    }) as Layer;
+    const doc = build([sound({}, { pan }), sound()], [nested]);
+    const [placed, plain] = audioClips(doc, get(doc, comp.id));
+    expect([2, 4, 6].map((t) => placed?.pan?.(t))).toEqual([-1, 0, 1]);
+    expect(plain).not.toHaveProperty("pan");
+    const [inside, other] = audioClips(doc, get(doc, outer.id));
+    expect([3, 4, 5].map((t) => inside?.pan?.(t))).toEqual([-1, 0, 1]);
+    expect(other).not.toHaveProperty("pan");
+  });
+
+  it("goes no further than all left or all right, whatever a curve or a formula says", () => {
+    const keys = [
+      { t: 0, v: 0, out: [0.3, 2.5] },
+      { t: 2, v: 1, in: [0.6, 1.5] },
+    ];
+    const doc = build([
+      sound({}, { pan: { v: 0, keys } }),
+      sound({}, { pan: { v: 0, expr: "-300" } }),
+    ]);
+    const [curve, formula] = audioClips(doc, get(doc, comp.id));
+    const heard = Array.from({ length: 41 }, (_, i) => curve?.pan?.(i / 20) ?? Number.NaN);
+    expect(Math.max(...heard)).toBe(1);
+    expect(formula?.pan?.(1)).toBe(-1);
+  });
+
+  it("hears a cut where the sound changes its place", () => {
+    const halves = (second: object) =>
+      build([sound({ end: 2 }), sound({ start: 2 }, { offset: 2, ...second })]);
+    const joined = (doc: RuneDocument) => audioClips(doc, get(doc, comp.id)).map((c) => !!c.joined);
+    expect(joined(halves({}))).toEqual([true, true]);
+    expect(joined(halves({ pan: { v: 0 } }))).toEqual([true, true]);
+    expect(joined(halves({ pan: { v: 1 } }))).toEqual([false, false]);
+  });
+
   it("leaves out muted, hidden and silent layers", () => {
     const doc = build([sound({ hidden: true }), sound({}, { muted: true }), sound({}, {})]);
     expect(audioClips(doc, get(doc, comp.id))).toHaveLength(1);

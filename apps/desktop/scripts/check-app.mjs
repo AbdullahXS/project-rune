@@ -180,9 +180,12 @@ try {
     await page.evaluate(() => {
       location.hash = "#/";
     });
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.getByRole("button", { name: "Use on this computer" }).click();
-    const account = page.getByRole("button", { name: /^Account: Owner/ });
+    // People get the app without a word of a server (ADR-0060).
+    if (await page.getByRole("button", { name: "Sign in", exact: true }).count())
+      throw new Error("The app offers to sign in to a server");
+    await page.getByRole("button", { name: "Workspace on this computer" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+    const account = page.getByRole("button", { name: "Your workspace" });
     const began = Date.now();
     await expect(account).toBeVisible({ timeout: 90_000 });
     console.log(`the workspace on this computer opens after ${Date.now() - began} ms`);
@@ -224,9 +227,9 @@ try {
     await page.evaluate(() => {
       location.hash = "#/";
     });
-    await page.getByRole("button", { name: /^Account:/ }).click();
-    await page.getByRole("menuitem", { name: "Sign out" }).click();
-    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Your workspace" }).click();
+    await page.getByRole("menuitem", { name: "Close workspace" }).click();
+    await expect(page.getByRole("button", { name: "Workspace on this computer" })).toBeVisible();
     await page.waitForTimeout(500);
   }
   // Being signed out is a 401, which the browser logs by itself.

@@ -12,10 +12,11 @@ from app.core.errors import AppError
 from app.email.jobs import app_link, queue_email
 from app.models import Delivery, Review, Reviewer, ShareLink
 from app.repositories import base as repo
+from app.repositories import orgs as org_repo
 from app.repositories import review as review_repo
 from app.services import access, security_events
 from app.services.access import OrgContext
-from app.services.activity_service import record_activity
+from app.services.activity_service import notify, record_activity
 from app.services.security_events import security_event
 
 ALLOWED = {
@@ -163,3 +164,61 @@ async def revoke_link(
         await security_events.record(
             session, org_id, user_id, "share_link.revoked", "share_link", link.id
         )
+
+
+async def list_open(
+    session: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID, maker: uuid.UUID | None
+) -> list[dict[str, Any]]:
+    """For whoever manages the organisation: they see and edit every workspace of it."""
+    await access.authorize_org(session, user_id, org_id, "manager")
+    rows = await review_repo.open_links(session, org_id, datetime.now(UTC), maker)
+    return [
+        link_fields(row.ShareLink)
+        | {
+            "target_id": row.ShareLink.review_id or row.ShareLink.delivery_id,
+            "title": row.title,
+            "workspace_name": row.workspace_name,
+            "client_name": row.client_name,
+            "maker": {
+                "id": row.ShareLink.created_by,
+                "name": row.maker_name,
+                "status": row.maker_status,
+            },
+        }
+        for row in rows
+    ]
+
+
+async def end_all_of(
+    session: AsyncSession, org_id: uuid.UUID, actor_id: uuid.UUID, maker: uuid.UUID
+) -> int:
+    ended = await review_repo.end_links_of(session, org_id, datetime.now(UTC), maker)
+    for link_id in ended:
+        await security_events.record(
+            session, org_id, actor_id, "share_link.revoked", "share_link", link_id
+        )
+    return len(ended)
+
+
+async def count_open(session: AsyncSession, org_id: uuid.UUID, maker: uuid.UUID) -> int:
+    return await review_repo.count_open_links(session, org_id, datetime.now(UTC), maker)
+
+
+async def tell_managers(
+    session: AsyncSession, org_id: uuid.UUID, maker: uuid.UUID, name: str, count: int
+) -> None:
+    """Clients go on working through these links, so they stay open. Somebody has to know."""
+    title = f"{count} links made by {name} still open"
+    if count == 1:
+        title = f"1 link made by {name} still opens"
+    await notify(
+        session,
+        user_ids=await org_repo.administrators(session, org_id),
+        org_id=org_id,
+        kind="member.links_open",
+        title=title,
+        body="Look at them under Team and end those that nobody needs.",
+        object_type="user",
+        object_id=maker,
+        path=f"#/b/{org_id}/team",
+    )

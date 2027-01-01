@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { localBase, localChosen } from "./local.ts";
+import { useSyncExternalStore } from "react";
+import { localBase, localChosen, localLeft } from "./local.ts";
 
 const KEY = "rune.server";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -46,11 +47,63 @@ export function apiBase(): string | null {
   const fallback = typeof built === "string" && built ? built : null;
   if (!isTauri()) return fallback ?? "/api";
   if (localChosen()) return localBase();
-  let chosen: string | null = null;
+  return parseServer(kept(KEY) ?? "") ?? fallback;
+}
+
+/** What this device keeps under a name; null as well where storage is refused. */
+function kept(key: string): string | null {
   try {
-    chosen = parseServer(localStorage.getItem(KEY) ?? "");
-  } catch {}
-  return chosen ?? fallback;
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+// What the app offers (ADR-0060). Nobody runs a server for the app as people download or open it,
+// so whatever needs one is shown only where there is one.
+
+/** Projects here have a copy on a server. Learned after the start, and never taken back. */
+let linked = false;
+const waiting = new Set<() => void>();
+export function foundLinked(): void {
+  linked = true;
+  for (const tell of waiting) tell();
+}
+
+/** Built for a server of one's own (`VITE_RUNE_SERVER=1`, or an address given to the build). */
+const builtForServer = () =>
+  import.meta.env.VITE_RUNE_SERVER === "1" || Boolean(import.meta.env.VITE_API_URL);
+
+/** This device already works with a server: it is not taken away by an update. */
+function usesServer(): boolean {
+  // Links made by the workspace on this computer lead to no server.
+  if (localChosen()) return false;
+  if (!isTauri()) return linked || kept("rune.business.org") !== null;
+  return parseServer(kept(KEY) ?? "") !== null || (linked && !localLeft());
+}
+
+/** A server may be spoken of: signing in, its address, copies on it. False as people get the app. */
+export const offersServer = (): boolean => builtForServer() || usesServer();
+
+/** There are workspaces: on a server, or the one on this computer. `#/b/` leads to them. */
+export const hasWorkspace = (): boolean => localChosen() || offersServer();
+
+/**
+ * Work here can reach other people: links, invitations, publishing, comments. The workspace on this
+ * computer answers nobody but this computer.
+ */
+export const reachesOthers = (): boolean => offersServer() && !localChosen();
+
+/** What the place of the copies is called, as in "Not in the …". */
+export const copyPlace = () => (localChosen() ? "workspace" : "cloud");
+
+/** One of the three questions above, asked again when the answer may have changed. */
+export const useOffer = (question: () => boolean): boolean =>
+  useSyncExternalStore(listen, question);
+
+function listen(tell: () => void) {
+  waiting.add(tell);
+  return () => void waiting.delete(tell);
 }
 
 /**

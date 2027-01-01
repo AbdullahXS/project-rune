@@ -1,3 +1,4 @@
+export { textCanRunAround } from "./around.ts";
 export * from "./compose.ts";
 export {
   FIELD_NAMES,

@@ -13,6 +13,7 @@ from app.models import Organisation, Subscription
 from app.repositories import billing as billing_repo
 from app.repositories import blob_gc as usage_repo
 from app.repositories import orgs as org_repo
+from app.repositories import users as user_repo
 
 ACTIVE = ("active", "trialing")
 
@@ -95,3 +96,25 @@ async def summary(session: AsyncSession, org_id: uuid.UUID) -> dict[str, Any]:
         "usage": usage,
         "features": {"api": plan.api, "share_branding": plan.share_branding},
     }
+
+
+def personal_limit(session: AsyncSession) -> int | None:
+    settings = session.info.get("settings")
+    return settings.personal_storage_bytes if settings else None
+
+
+async def require_personal_room(session: AsyncSession, user_id: uuid.UUID, adding: int) -> None:
+    """For what belongs to a person and no organisation. Race-safe in the same way: holds the
+    row of the account until the addition commits."""
+    maximum = personal_limit(session)
+    if maximum is None:
+        return
+    await user_repo.lock(session, user_id)
+    used = await usage_repo.personal_usage(session, user_id)
+    if used + adding > maximum:
+        raise AppError(402, "storage_full", "Your storage is full", {"used": used, "max": maximum})
+
+
+async def personal_storage(session: AsyncSession, user_id: uuid.UUID) -> dict[str, int | None]:
+    used = await usage_repo.personal_usage(session, user_id)
+    return {"used": used, "max": personal_limit(session)}

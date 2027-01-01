@@ -4,12 +4,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ProjectRow } from "../../sync/status.ts";
 import { DeleteProject } from "./DeleteProject.tsx";
 
-const { removeLocal, deleteCloudCopy } = vi.hoisted(() => ({
+const { removeLocal, deleteCloudCopy, setDeleted, updateCloud } = vi.hoisted(() => ({
   removeLocal: vi.fn(async (_id: string) => {}),
+  setDeleted: vi.fn(async (_id: string, _at: string | null) => {}),
+  updateCloud: vi.fn(async (_id: string, _update: () => null) => undefined),
   deleteCloudCopy: vi.fn(),
 }));
 vi.mock("../../platform/index.ts", () => ({
-  getPlatform: () => ({ projects: { remove: removeLocal } }),
+  getPlatform: () => ({ projects: { remove: removeLocal, setDeleted, updateCloud } }),
 }));
 vi.mock("../../sync/instance.ts", () => ({ getSyncEngine: () => ({ deleteCloudCopy }) }));
 
@@ -61,12 +63,25 @@ it("deletes a project that is only in the cloud", async () => {
   expect(removeLocal).not.toHaveBeenCalled();
 });
 
-it("says that a project without a cloud copy is gone for good", async () => {
+it("keeps a project without a cloud copy for 30 days", async () => {
   open({ local: { id: "d_1" } as ProjectRow["local"], badge: "local" });
-  expect(said("[role=dialog]")).toContain("from this device. This cannot be undone.");
+  expect(said("[role=dialog]")).toContain(
+    "from this device. You can bring it back from Recently deleted for 30 days.",
+  );
   await press();
-  expect(removeLocal).toHaveBeenCalledWith("d_1");
+  expect(setDeleted).toHaveBeenCalledWith("d_1", expect.stringMatching(/^20/));
+  expect(removeLocal).not.toHaveBeenCalled();
   expect(deleteCloudCopy).not.toHaveBeenCalled();
+});
+
+it("keeps changes that the cloud does not have", async () => {
+  const cloud = { remoteId: "r1", dirtySinceSync: true };
+  open({ remote, local: { id: "d_1", cloud } as ProjectRow["local"], badge: "dirty" });
+  await press();
+  // No longer joined to the cloud's copy, which goes its own way from here.
+  expect(updateCloud.mock.calls[0]?.[1]()).toBeNull();
+  expect(setDeleted).toHaveBeenCalledWith("d_1", expect.stringMatching(/^20/));
+  expect(removeLocal).not.toHaveBeenCalled();
 });
 
 it("leaves the cloud copy alone unless asked", async () => {

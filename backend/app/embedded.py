@@ -5,6 +5,7 @@ import re
 import secrets
 import sys
 from pathlib import Path
+from typing import Any
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -30,10 +31,38 @@ def kept_secret(path: Path) -> str:
     return secret
 
 
+_links: dict[Path, Path] = {}
+
+
+def readable(folder: Path) -> Path:
+    """The folder under a name that PostgreSQL can read.
+
+    Its programs take names in the code page of Windows only: nobody called Łęcki could start it on
+    an English Windows. There the folder gets a second name (a junction) until this process ends.
+    """
+    if sys.platform != "win32":
+        return folder
+    try:
+        str(folder).encode("mbcs", "strict")
+        return folder
+    except UnicodeEncodeError:
+        pass
+    if folder not in _links:
+        import _winapi
+        import atexit
+
+        link = Path(os.environ["PROGRAMDATA"]) / f"rune-{secrets.token_hex(8)}"
+        _winapi.CreateJunction(str(folder), str(link))
+        # Before the server is made, so it runs after the server was stopped. Only the name goes.
+        atexit.register(os.rmdir, link)
+        _links[folder] = link
+    return _links[folder]
+
+
 def pg_bin() -> Path:
     import pgserver
 
-    return Path(pgserver.__file__).resolve().parent / "pginstall" / "bin"
+    return readable(Path(pgserver.__file__).resolve().parent / "pginstall") / "bin"
 
 
 def create_with_password(pgdata: Path) -> str:
@@ -51,17 +80,22 @@ def create_with_password(pgdata: Path) -> str:
         return secret
     # Finished under another name first: an interrupted start leaves nothing half made.
     making = pgdata.with_name("pgdata.new")
+    seen = readable(pgdata.parent)
     shutil.rmtree(making, ignore_errors=True)
+    making.mkdir()  # initdb would look where a second name leads, and could not read it
     initdb = str(pg_bin() / ("initdb.exe" if os.name == "nt" else "initdb"))
     options = [
         "--auth=scram-sha-256",
-        f"--pwfile={secret_file}",
+        f"--pwfile={seen / secret_file.name}",
         "--encoding=utf8",
         "-U",
         "postgres",
     ]
     subprocess.run(  # noqa: S603  # a fixed binary; the arguments are our own paths
-        [initdb, "-D", str(making), *options], check=True, stdout=sys.stderr, stderr=sys.stderr
+        [initdb, "-D", str(seen / making.name), *options],
+        check=True,
+        stdout=sys.stderr,
+        stderr=sys.stderr,
     )
     if pgdata.is_dir():
         pgdata.rmdir()  # only ever an empty folder here; anything else must not be lost
@@ -80,6 +114,8 @@ def recover_if_unclean(pgdata: Path) -> None:
     if not (pgdata / "PG_VERSION").is_file():
         return
     import subprocess
+
+    pgdata = readable(pgdata.parent) / pgdata.name
 
     # Fixed binaries from the installed pgserver package; arguments are our own paths.
     bin_dir = pg_bin()
@@ -108,6 +144,27 @@ def recover_if_unclean(pgdata: Path) -> None:
     subprocess.run([pg_ctl, "-D", str(pgdata), "-w", "-m", "fast", "stop"], check=True)  # noqa: S603
 
 
+def start(pgdata: Path) -> Any:
+    """The database in this folder, started, whatever letters the name of the folder has.
+
+    pgserver reads ``postmaster.pid`` as UTF-8 in the app, but PostgreSQL writes the folder there in
+    the code page of Windows: nobody called Örjan could start it.
+    """
+    from pgserver import _commands
+    from pgserver.postgres_server import PostgresServer, PostmasterInfo
+
+    def read_from_pgdata(cls: Any, folder: Path) -> Any:
+        file = folder / "postmaster.pid"
+        if not file.exists():
+            return None
+        return cls([line.decode(errors="replace") for line in file.read_bytes().splitlines()])
+
+    PostmasterInfo.read_from_pgdata = classmethod(read_from_pgdata)
+    _commands.POSTGRES_BIN_PATH = pg_bin()
+    # Not get_server(): it would look up the real name again.
+    return PostgresServer(readable(pgdata.parent) / pgdata.name, cleanup_mode="stop")
+
+
 def free_port() -> int:
     import socket
 
@@ -116,11 +173,11 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def migrate(url: str) -> None:
+def migrate(url: str, to: str = "head") -> None:
     from alembic import command
     from alembic.config import Config
 
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, to)

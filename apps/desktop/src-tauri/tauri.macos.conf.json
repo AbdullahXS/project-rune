@@ -1,5 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "pnpm --filter @rune/studio build && pnpm --filter @rune/desktop build:licences aarch64-apple-darwin"
+  },
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],

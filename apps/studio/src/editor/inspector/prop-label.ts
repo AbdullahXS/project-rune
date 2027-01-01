@@ -16,6 +16,7 @@ const NAMES: Partial<Record<StyleKey, string>> = {
   color: "Text colour",
   flexDirection: "Direction",
   flexWrap: "Wrap",
+  flowAround: "Wrap text",
   fontFamily: "Font",
   fontWeight: "Weight",
   gridTemplateColumns: "Columns",

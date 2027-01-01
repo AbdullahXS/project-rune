@@ -14,6 +14,7 @@ from app.models import (
     NotificationPreference,
     Organisation,
     Project,
+    PushDevice,
     RecoveryCode,
     SignIn,
     Task,
@@ -120,6 +121,7 @@ async def erase_personal_data(session: AsyncSession, user_id: uuid.UUID, email: 
         EmailToken,
         JobPerson,
         NotificationPreference,
+        PushDevice,
         SignIn,
     ):
         await session.execute(delete(model).where(model.user_id == user_id))

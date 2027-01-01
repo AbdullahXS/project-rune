@@ -14,6 +14,8 @@ import {
 import { lazy, Suspense, useRef, useState } from "react";
 import { Tooltip, TooltipTrigger } from "react-aria-components";
 import { useStore } from "zustand";
+import { localChosen } from "../api/local.ts";
+import { offersServer, useOffer } from "../api/server.ts";
 import { navigate } from "../app/router.ts";
 import { TalkWatch } from "../comments/TalkWatch.tsx";
 import { Region } from "../engine/Region.tsx";
@@ -28,6 +30,7 @@ import {
   selectCanRedo,
   selectCanUndo,
   type Viewport,
+  viewportWidth,
 } from "../store/editor-store.ts";
 import { useSession } from "../sync/hooks.ts";
 import { PresenceStatus } from "../sync/PresenceStatus.tsx";
@@ -72,11 +75,14 @@ export function TopBar() {
   const projectId = useEditor((s) => s.doc.id);
   const mode = useEditor((s) => s.mode);
   const viewport = useEditor((s) => s.viewport);
+  const settings = useEditor((s) => s.doc.settings);
   const saveState = useEditor((s) => s.saveState);
   const saveProblem = useEditor((s) => s.saveProblem);
   const canUndo = useEditor(selectCanUndo);
   const canRedo = useEditor(selectCanRedo);
   const get = store.getState;
+  // Known a moment after the start: the panels and menus are read again then.
+  useOffer(offersServer);
   const panels = useEnabled(allPanels()).filter((p) => !p.quiet);
   const workspace = useEditor((s) => workspaceOf(s.doc).id);
   const signedIn = useSession().status === "signedIn";
@@ -118,7 +124,7 @@ export function TopBar() {
     settings: () => setDialog("settings"),
     errorLog: () => setDialog("log"),
     account: () => {
-      if (signedIn) window.location.hash = "#/b/account/profile";
+      if (signedIn) window.location.hash = localChosen() ? "#/b/" : "#/b/account/profile";
       else signIn("signIn");
     },
   };
@@ -199,9 +205,24 @@ export function TopBar() {
                 onChange={(v) => get().setViewport(v)}
                 iconOnly
                 options={[
-                  { id: "desktop", label: "Desktop", icon: Monitor, title: "Desktop 1440" },
-                  { id: "tablet", label: "Tablet", icon: Tablet, title: "Tablet 834" },
-                  { id: "mobile", label: "Mobile", icon: Smartphone, title: "Mobile 390" },
+                  {
+                    id: "desktop",
+                    label: "Desktop",
+                    icon: Monitor,
+                    title: `Desktop ${viewportWidth({ settings }, "desktop")}`,
+                  },
+                  {
+                    id: "tablet",
+                    label: "Tablet",
+                    icon: Tablet,
+                    title: `Tablet ${viewportWidth({ settings }, "tablet")}`,
+                  },
+                  {
+                    id: "mobile",
+                    label: "Mobile",
+                    icon: Smartphone,
+                    title: `Mobile ${viewportWidth({ settings }, "mobile")}`,
+                  },
                 ]}
               />
             </div>

@@ -92,6 +92,10 @@ Run notes: locally the `pgserver` dev dependency provides the embedded Postgres;
 - The database login role runs the migrations and must be able to `SET ROLE rune_app`. With
   `CREATEROLE` the migration creates and grants it; otherwise a DBA first runs
   `CREATE ROLE rune_app NOLOGIN; GRANT rune_app TO <login role>;`.
+- `python -m app.db_roles`, run after the migrations, makes `rune_api` and `rune_publish` and writes
+  their addresses below `ACCESS_DIR`; the servers read them through `SECRETS_DIR`. What
+  the publishing server reads or writes must be listed there in `PUBLISH_RIGHTS`; the tests run as
+  these roles, so a missing right fails.
 - Run at least one `app.worker`. Set `ENCRYPTION_KEY` so that rotating `JWT_SECRET` does not
   invalidate two-factor secrets.
 - `X-Forwarded-For` is deliberately not trusted (rate limiting keys on the socket peer IP) until a
@@ -121,6 +125,9 @@ Developer documentation is in [`docs/developers/`](../docs/developers/getting-st
   Stripe at `POST /billing/webhook` with `checkout.session.completed`,
   `customer.subscription.created|updated|deleted` and `invoice.payment_failed`.
 - `GET /metrics` (Prometheus) answers only with `METRICS_TOKEN`. Counters are per process.
+- `infrastructure/monitoring` asks for these numbers; a test holds the two together. Errors go to
+  `ERROR_REPORT_DSN` when it is set, without anything about people (`core/error_reports.py`).
+- Notices with Rune closed need `VAPID_PRIVATE_KEY`; the worker sends them.
 - Rate limits are shared through Postgres in prod (`RATE_LIMIT_BACKEND`); if that fails each
   process counts for itself.
 - Security events are log lines with `"event": "security"` and a `type`; they carry ids only.
@@ -139,7 +146,8 @@ them over. New projects without a document are built from the template (fresh id
   allow-listed `CORS_ORIGINS` pass.
 - Desktop/non-browser: `"client": "desktop"` on login/refresh/logout returns/accepts tokens in the
   JSON body; send `Authorization: Bearer <access>` (no CSRF header needed).
-- Refresh tokens rotate on every use; replaying a rotated token revokes the whole family.
+- Refresh tokens rotate on every use; replaying a rotated token revokes the whole family. Within ten
+  seconds, while its successor is unused, it gets that same successor again.
 - Rate limiting is in-memory and single-instance (multi-instance path: Postgres-backed store).
 
 ## Organisations and authorisation

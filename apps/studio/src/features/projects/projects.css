@@ -906,3 +906,29 @@
     background-color: var(--bg-raised);
   }
 }
+
+.deleted-projects {
+  display: grid;
+  gap: 8px;
+  max-height: 60vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.deleted-projects li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.deleted-projects p {
+  display: grid;
+  flex: 1 1 160px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.deleted-projects span {
+  color: var(--text-muted);
+  font-size: 12px;
+}

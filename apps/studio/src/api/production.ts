@@ -19,6 +19,7 @@ export type CreativeRequest = S["RequestOut"];
 export type RequestCreate = Body<Omit<S["RequestCreate"], "brief">, "title" | "workspace_id"> & {
   brief?: BriefContent | null;
 };
+export type OpenLink = S["OpenLink"];
 export type Attachment = S["AttachmentOut"];
 export type Job = S["JobOut"];
 export type JobStatus = Job["status"];
@@ -466,6 +467,8 @@ export function createProductionEndpoints(api: Api) {
         ),
     },
 
+    openLinks: (org_id: string) =>
+      call(() => client.GET("/orgs/{org_id}/open-links", { params: { path: { org_id } } })),
     revokeLink: (org_id: string, link_id: string) =>
       call(() =>
         client.DELETE("/orgs/{org_id}/share-links/{link_id}", {

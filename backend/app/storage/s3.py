@@ -24,8 +24,9 @@ class S3Storage:
                 "s3",
                 endpoint_url=settings.s3_endpoint_url,
                 region_name=settings.s3_region,
-                aws_access_key_id=settings.s3_access_key_id,
-                aws_secret_access_key=settings.s3_secret_access_key,
+                # Empty, as Compose passes on what is not set, means the same as unset.
+                aws_access_key_id=settings.s3_access_key_id or None,
+                aws_secret_access_key=settings.s3_secret_access_key or None,
                 config=Config(signature_version="s3v4"),
             )
         self.client = client

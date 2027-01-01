@@ -1,12 +1,16 @@
 import {
   type Asset,
   createId,
+  type ImageAsset,
   type NodeSpec,
   type Operation,
   type VectorAsset,
+  type VideoAsset,
 } from "@rune/document";
 import { createShape } from "@rune/graphics";
-import { IMAGE_ACCEPT, importImage } from "../features/assets/import.ts";
+import { importFilm } from "../features/assets/film-still.ts";
+import { IMAGE_ACCEPT, type ImportResult, importImage } from "../features/assets/import.ts";
+import { looksLikeMedia } from "../features/assets/sniff.ts";
 import { getPlatform } from "../platform/index.ts";
 import type { EditorStore, Tool } from "../store/editor-store.ts";
 import { getBridge } from "./bridge.ts";
@@ -16,6 +20,7 @@ import { lookOf, toolState } from "./canvas/tool-state.ts";
 import { isHelper } from "./canvas/tools.ts";
 import { run, styleOp } from "./commands.ts";
 import type { Point, Rect } from "./geometry/rect.ts";
+import { newFilm } from "./picture/film-model.ts";
 import { viewArtboard, viewRootId } from "./selection.ts";
 import { placeForNew, placeInSlot } from "./structure.ts";
 
@@ -257,7 +262,7 @@ export function insertNode(
   return id;
 }
 
-/** Imports image files and places them as nodes. Returns messages for files that failed. */
+/** Imports image files, and films with a picture of theirs, and places them as nodes. Returns messages for files that failed or changed. */
 export async function insertImageFiles(
   store: EditorStore,
   files: readonly File[],
@@ -266,12 +271,16 @@ export async function insertImageFiles(
   const errors: string[] = [];
   let offset = 0;
   for (const file of files) {
-    const result = await importImage(file);
+    const moves = looksLikeMedia(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+    const result: ImportResult<ImageAsset> & { film?: VideoAsset } = await (moves
+      ? importFilm(file)
+      : importImage(file));
     if (!result.ok) {
       errors.push(result.message);
       continue;
     }
-    const { asset } = result;
+    if (result.note) errors.push(result.note);
+    const { asset, film } = result;
     const k = Math.min(1, 480 / Math.max(asset.storage.width, asset.storage.height));
     const size = place.size ?? {
       w: Math.round(asset.storage.width * k),
@@ -281,7 +290,14 @@ export async function insertImageFiles(
       store,
       "image",
       { ...place, size, at: { x: place.at.x + offset, y: place.at.y + offset } },
-      { assetId: asset.id, assetOps: [{ type: "asset.add", params: { asset } }] },
+      {
+        assetId: asset.id,
+        assetOps: [asset, ...(film ? [film] : [])].map((a) => ({
+          type: "asset.add",
+          params: { asset: a },
+        })),
+        ...(film && { name: film.name, props: { film: newFilm(film.id) } }),
+      },
     );
     if (!id) errors.push(`${file.name}: could not be placed here.`);
     offset += 24;

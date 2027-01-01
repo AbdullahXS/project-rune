@@ -81,10 +81,11 @@ export function createEndpoints(api: Api) {
             body,
           }),
         ),
-      remove: (org_id: string, user_id: string) =>
+      /** `links`: what happens to the links they made for clients. Kept ones are told about. */
+      remove: (org_id: string, user_id: string, links?: "keep" | "end") =>
         call(() =>
           client.DELETE("/orgs/{org_id}/members/{user_id}", {
-            params: { path: { org_id, user_id } },
+            params: { path: { org_id, user_id }, query: { links } },
           }),
         ),
     },
@@ -563,6 +564,7 @@ export function createEndpoints(api: Api) {
       me: () => call(() => client.GET("/auth/me")),
       updateProfile: (display_name: string) =>
         call(() => client.PATCH("/auth/me", { body: { display_name } })),
+      storage: () => call(() => client.GET("/auth/storage")),
       sessions: () => call(() => client.GET("/auth/sessions")),
       revokeSession: (session_id: string) =>
         call(() =>

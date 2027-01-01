@@ -319,3 +319,25 @@ def strip(data: bytes) -> bytes | None:
     except (_Unsure, IndexError, struct.error):
         pass  # damaged: it reads past its own end
     return None
+
+
+def strip_film(source: bytes) -> bytes | None:
+    """An MP4 without what a phone writes into it: place, device, time, title. The boxes that hold
+    it are blanked where they stand, because the film is found by its position in the file.
+    None: the file cannot be read well enough."""
+    data = bytearray(source)
+
+    def blank(at: int, to: int, depth: int) -> None:
+        for kind, body, end in _boxes(data, at, to):
+            if kind in (b"udta", b"meta", b"uuid", b"free", b"skip"):
+                start = data.rindex(kind, 0, body)
+                data[start : start + 4] = b"free"
+                data[body:end] = bytes(end - body)
+            elif kind in (b"moov", b"trak") and depth < 2:
+                blank(body, end, depth + 1)
+
+    try:
+        blank(0, len(data), 0)
+    except (_Unsure, struct.error):
+        return None
+    return bytes(data)

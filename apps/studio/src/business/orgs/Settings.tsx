@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Form } from "react-aria-components";
 import type { Org, OrgUpdate } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
 import { keptFor, linksStop } from "../deleted/kept.ts";
 import type { SectionProps } from "../nav.ts";
@@ -130,17 +131,19 @@ export default function Settings({ org }: SectionProps) {
             <Archives org={org} />
           </Section>
         ) : null}
-        <Section title="Leave or delete">
+        <Section title={localChosen() ? "Delete" : "Leave or delete"}>
           {leave.error ? <Notice tone="error">{leave.error}</Notice> : null}
-          <div className="bz-danger">
-            <p>
-              Leaving removes your access to everything in {org.name}. Projects and files you made
-              stay with the organisation.
-            </p>
-            <Button variant="danger" onPress={() => setDialog("leave")}>
-              Leave organisation
-            </Button>
-          </div>
+          {localChosen() ? null : (
+            <div className="bz-danger">
+              <p>
+                Leaving removes your access to everything in {org.name}. Projects and files you made
+                stay with the organisation.
+              </p>
+              <Button variant="danger" onPress={() => setDialog("leave")}>
+                Leave organisation
+              </Button>
+            </div>
+          )}
           {org.role === "owner" ? (
             <div className="bz-danger">
               <p>

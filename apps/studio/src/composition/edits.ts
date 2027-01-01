@@ -22,7 +22,7 @@ import {
   shiftKeys,
   snapToFrame,
 } from "@rune/motion";
-import { animOf, layerProps, type Prop, propAt } from "./properties.ts";
+import { animOf, layerProps, type Prop, propAt, worthKeeping } from "./properties.ts";
 import { sceneSetOp, splitScenePath } from "./scene/props.ts";
 import type { KeyRef, PropRef } from "./view-store.ts";
 
@@ -55,7 +55,8 @@ function withProp(
   const prop = layer && propAt(layer, ref.path);
   if (!prop || prop.locked) return [];
   const next = change(animOf(prop), prop);
-  return next ? [setOp(comp, ref.layerId, ref.path, next)] : [];
+  if (!next) return [];
+  return [setOp(comp, ref.layerId, ref.path, worthKeeping(prop, next))];
 }
 
 /** A value typed or dragged: a key at `t` when the property is animated. */

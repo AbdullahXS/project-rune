@@ -37,11 +37,24 @@ describe("desktop tokens", () => {
     expect(await tokens.refreshBody()).toEqual({ client: "desktop" });
   });
 
+  it("uses the token another window has renewed, and notices when that one signed out", async () => {
+    const store = credentialStore("r0");
+    const [one, two] = [createDesktopTokens(store.call), createDesktopTokens(store.call)];
+    await two.refreshBody();
+    await one.accept({ access_token: "a1", refresh_token: "r1" });
+    expect(await two.refreshBody()).toEqual({ client: "desktop", refresh_token: "r1" });
+    await one.clear();
+    expect(await two.refreshBody()).toEqual({ client: "desktop" });
+  });
+
   it("stays signed in for this run when the credential store fails", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     const tokens = createDesktopTokens(async () => Promise.reject(new Error("locked")));
     await tokens.accept({ access_token: "a", refresh_token: "r" });
     expect(await tokens.headers("GET")).toEqual({ authorization: "Bearer a" });
+    expect(await tokens.refreshBody()).toEqual({ client: "desktop", refresh_token: "r" });
+    await tokens.clear();
+    expect(await tokens.refreshBody()).toEqual({ client: "desktop" });
     quiet.mockRestore();
   });
 });

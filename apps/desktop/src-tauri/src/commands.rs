@@ -10,7 +10,7 @@ use tauri::{
     AppHandle, State,
 };
 
-use crate::{device, secrets, store::Store};
+use crate::{device, media::disk, secrets, store::Store};
 
 const SECRET_NAMES: [&str; 1] = ["refresh-token"];
 
@@ -83,7 +83,7 @@ pub fn store_put(store: State<'_, Store>, request: Request<'_>) -> Result<()> {
     let key = header(&request, "x-key")?;
     store
         .put(collection, key, &raw_body(&request)?)
-        .map_err(text)
+        .map_err(disk)
 }
 
 #[tauri::command(async)]

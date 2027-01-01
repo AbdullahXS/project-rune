@@ -23,6 +23,19 @@ async def set_tenant(session: AsyncSession, org_id: uuid.UUID) -> None:
     await session.execute(text("SELECT set_config('app.org_id', :org, true)"), {"org": str(org_id)})
 
 
+async def enter_site(session: AsyncSession, org_id: uuid.UUID) -> None:
+    """The same for a visitor of a published site, where the login may become rune_app. The
+    publishing server's own role may not, on purpose: it has fewer rights than that."""
+    await session.execute(
+        text(
+            "SELECT set_config('app.org_id', :org, true), "
+            "CASE WHEN pg_has_role('rune_app', 'MEMBER') "
+            "THEN set_config('role', 'rune_app', true) END"
+        ),
+        {"org": str(org_id)},
+    )
+
+
 async def leave_tenant(session: AsyncSession) -> None:
     """Back to the application's own role, for account tables no tenant may read."""
     await session.execute(text("SET LOCAL ROLE NONE"))
@@ -104,6 +117,15 @@ async def active_member_ids(session: AsyncSession, org_id: uuid.UUID) -> set[uui
         Membership.org_id == org_id, Membership.status == "active"
     )
     return set((await session.scalars(stmt)).all())
+
+
+async def administrators(session: AsyncSession, org_id: uuid.UUID) -> list[uuid.UUID]:
+    stmt = select(Membership.user_id).where(
+        Membership.org_id == org_id,
+        Membership.status == "active",
+        Membership.role.in_(("owner", "admin")),
+    )
+    return list((await session.scalars(stmt)).all())
 
 
 async def count_active_owners(session: AsyncSession, org_id: uuid.UUID) -> int:

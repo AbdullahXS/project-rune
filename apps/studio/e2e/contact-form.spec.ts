@@ -2,6 +2,11 @@
 import { expect, test } from "./fixtures.ts";
 import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
 
+// A form sends only from a page that a server publishes, so it is offered where one is in use.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => localStorage.setItem("rune.business.org", "o1")),
+);
+
 test("a new contact form stands ready: named, one field under the other, wide enough to write in", async ({
   page,
 }) => {

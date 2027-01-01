@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Download, Page } from "@playwright/test";
 import { createLayer, type Layer } from "@rune/document";
-import { openFilm, threeClips } from "./film-helpers.ts";
+import { openFilm, threeClips, watch } from "./film-helpers.ts";
 import { expect, needs, test } from "./fixtures.ts";
 
 /** Exports go on in the background, one after another, whatever window is open. */
@@ -37,33 +37,6 @@ function boxes(file: Buffer): string[] {
   }
   return found;
 }
-
-/** A film as a player sees it: its length, and the middle of the picture at some seconds. */
-const watch = (page: Page, file: Buffer, seconds: number[]) =>
-  page.evaluate(
-    async ({ data, seconds }) => {
-      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-      const video = document.createElement("video");
-      video.muted = true;
-      video.src = URL.createObjectURL(new Blob([bytes]));
-      await new Promise((done, fail) => {
-        video.onloadeddata = done;
-        video.onerror = () => fail(new Error(video.error?.message));
-      });
-      const context = new OffscreenCanvas(9, 9).getContext("2d");
-      const colours: number[][] = [];
-      for (const second of seconds) {
-        video.currentTime = second;
-        await new Promise((done) => {
-          video.onseeked = done;
-        });
-        context?.drawImage(video, 0, 0, 9, 9);
-        colours.push([...(context?.getImageData(4, 4, 1, 1).data ?? [])].slice(0, 3));
-      }
-      return { duration: video.duration, colours };
-    },
-    { data: file.toString("base64"), seconds },
-  );
 
 test("two films are made one after another while the work goes on elsewhere", async ({
   page,

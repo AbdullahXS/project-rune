@@ -8,6 +8,7 @@
 import { type Asset, assetFiles, commit, loadDocument, type RuneDocument } from "@rune/document";
 import type { PlatformAdapter, VersionInfo } from "../platform/types.ts";
 import { referencedHashes } from "../platform/web-blobs.ts";
+import { namedOnDevice } from "../store/leftover.ts";
 import { whileNotOpen } from "../sync/editor-lock.ts";
 import { listedOnly } from "./old-versions.ts";
 import { removeOps, unusedAssets } from "./used.ts";
@@ -19,6 +20,7 @@ const RECORDS: Record<string, string> = {
   "shared-parts": "a shared part",
   "own-brushes": "a brush of your own",
   "own-presets": "a preset of your own",
+  exports: "the list of saved files",
 };
 
 export interface Damaged {
@@ -59,24 +61,6 @@ type Store = Pick<
   PlatformAdapter,
   "projects" | "backups" | "versions" | "kits" | "records" | "blobs"
 >;
-
-/** What this browser holds beside the stored projects: the clipboard and changes put aside. */
-export function namedOnDevice(): Map<string, string> {
-  const out = new Map<string, string>();
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i) ?? "";
-      const aside = key.startsWith("rune.leftover.");
-      if (key !== "rune.clipboard" && !aside) continue;
-      const found = new Set<string>();
-      referencedHashes(localStorage.getItem(key), found);
-      for (const sha of found) out.set(sha, aside ? "changes not saved yet" : "the clipboard");
-    }
-  } catch {
-    // No such storage: nothing is held there.
-  }
-  return out;
-}
 
 /** An editor holds one of these locks in every tab, see `holdForEditor` and `holdOpen`. */
 async function editorOpen(): Promise<boolean> {
@@ -140,6 +124,18 @@ export async function planCleanUp(
     if (Array.isArray(list) && list.every((v) => Array.isArray(v?.files))) {
       versions.push(...(list as VersionInfo[]));
     } else damaged.push({ kind: "history", id, name: title });
+  }
+  // They may come back, so they need all they have.
+  for (const { id, name: title } of await store.projects.deleted()) {
+    const parts = [
+      ["project", await ask(store.projects.get(id))],
+      ["backup", await ask(store.backups.get(id))],
+      ["history", await ask(store.versions.list(id))],
+    ] as const;
+    for (const [kind, value] of parts) {
+      if (typeof value === "object" && value !== null) name(hashes(value), `the deleted ${title}`);
+      else if (value !== undefined) damaged.push({ kind, id, name: title });
+    }
   }
   for (const kit of await store.kits.list()) name(hashes(kit), `the kit ${kit.name}`);
   for (const collection of await store.records.collections()) {

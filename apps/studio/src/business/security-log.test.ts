@@ -36,6 +36,14 @@ describe("the security log in words", () => {
     expect(sentence(entry({ actor_id: "gone", actor_name: null }))).toMatch(/^Somebody no longer/);
   });
 
+  it("says what became of the links of somebody who was removed", () => {
+    const removed = (meta: SecurityEntry["meta"]) =>
+      detail(entry({ kind: "member.removed", meta }));
+    expect(removed({ links: "kept", count: 1 })).toBe("1 link of theirs stays open");
+    expect(removed({ links: "ended", count: 3 })).toBe("3 links of theirs ended");
+    expect(removed({})).toBe("");
+  });
+
   it("names nobody when the day came for something deleted", () => {
     const erased = entry({
       kind: "project.erased",

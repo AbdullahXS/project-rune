@@ -21,6 +21,17 @@ import {
 } from "@rune/document";
 import { firstStrong, hasRtl } from "@rune/graphics";
 import { inheritedDirection } from "../direction.ts";
+import { initialNode } from "../interactive/live.ts";
+import {
+  type Band,
+  bandsOf,
+  freeStrip,
+  Places,
+  type Rect,
+  SCREEN_SIZES,
+  type ScreenSize,
+  standsInWay,
+} from "./around.ts";
 import {
   fillFields,
   fillHref,
@@ -34,6 +45,7 @@ import {
 } from "./fields.ts";
 import { type Made, madeOf, withMade } from "./made.ts";
 import {
+  advancesOf,
   firstBaseline,
   innerBox,
   measureRows,
@@ -44,7 +56,7 @@ import {
 } from "./measure.ts";
 import type { SetLine } from "./paragraph.ts";
 import { breakRows, generated, tableNodes } from "./table.ts";
-import { type SetParagraph, Typesetter } from "./typeset.ts";
+import { LEAST, type SetParagraph, Typesetter, WIDTH_KEYS } from "./typeset.ts";
 
 /** Which part of a text or table a linked box shows. */
 export interface FlowPart {
@@ -125,7 +137,7 @@ function isSpecial(node: RuneNode): boolean {
 function isEditorial(doc: RuneDocument): boolean {
   if (doc.flows) return true;
   if (Object.values(doc.pages).some((p) => p.role || p.parent)) return true;
-  return Object.values(doc.nodes).some(isSpecial);
+  return Object.values(doc.nodes).some((node) => isSpecial(node) || standsInWay(node));
 }
 
 type Filled = { text: string; runs: TextRun[] | undefined };
@@ -144,7 +156,52 @@ interface Part {
 }
 const REST = { lines: null, next: null, height: 0 };
 
+/** How the lines of a box are set. */
+interface Setting {
+  /** The text goes on in another box where this one is full. */
+  linked: boolean;
+  hyphenate: boolean | undefined;
+  grid: boolean;
+  /** What is in the way, in the box of the words. */
+  rects: readonly Rect[];
+  /** Paragraphs that nothing touches are broken as a whole, not as a browser does. */
+  whole: boolean;
+}
+/** Values of `alignContent` that leave the first line at the top. */
+const STARTS = new Set<StyleProps["alignContent"]>([
+  undefined,
+  "flex-start",
+  "stretch",
+  "space-between",
+]);
+/** What is in the way of a box on each screen size. */
+type InWay = Record<ScreenSize, Rect[]>;
+/** What decides, beside the pictures, where lines break and how high they are. */
+const LINE_KEYS = [
+  ...WIDTH_KEYS,
+  "width",
+  "height",
+  "lineHeight",
+  "textAlign",
+  "paragraphSpacing",
+  "textColumns",
+  "columnGap",
+  "gap",
+  "paddingLeft",
+  "paddingRight",
+  "borderStyle",
+  "borderWidth",
+  "whiteSpace",
+] as const;
+
 const round = (v: number) => Math.round(v * 100) / 100;
+const withFixed = (box: TextNode, known: TextNode, fixed: ("width" | "height")[]): TextNode => {
+  const base = { ...box.style.base };
+  for (const key of fixed) base[key] = known.style.base[key]!;
+  return withMade({ ...box, style: { ...box.style, base } }, { fixed });
+};
+/** The line gives way to something. */
+const gives = (l: SetLine) => Boolean(l.left || l.right || l.above);
 const firstLine = (text: string) => (text.split("\n").find((l) => l.trim()) ?? "").trim();
 const NOTE_MARK = /\{\{note:[^{}\n]*\}\}/g;
 
@@ -161,6 +218,9 @@ class Composer {
   private readonly findPicture: (name: string) => string | undefined;
   private readonly source: RuneDocument;
   private noteCount = 0;
+  private readonly places: Places;
+  /** Elements that text runs around, by the page or component they are in. */
+  private readonly inWay = new Map<string, string[]>();
 
   constructor(source: RuneDocument) {
     this.source = source;
@@ -171,6 +231,7 @@ class Composer {
       for (const id of flow.boxes) this.flows.set(id, flow);
     }
     this.findPicture = pictureFinder(source);
+    this.places = new Places(source, this.nodes);
   }
 
   run(): Composition {
@@ -182,10 +243,15 @@ class Composer {
     const trees = [...this.order, ...parents].map((pageId) => {
       const ids = this.tree(source.pages[pageId]!.rootId);
       for (const id of ids) this.pageOf.set(id, pageId);
+      this.findInWay(pageId, source.pages[pageId]!.rootId);
       return { pageId, ids };
     });
     for (const { pageId, ids } of trees) for (const id of ids) this.element(id, pageId);
     this.contents(trees);
+    for (const { id, rootId } of Object.values(source.components ?? {})) {
+      this.findInWay(id, rootId);
+      if (this.inWay.has(id)) for (const node of this.tree(rootId)) this.inComponent(node, id);
+    }
 
     const pages = Object.fromEntries(
       Object.entries(source.pages).map(([id, page]) => {
@@ -386,8 +452,8 @@ class Composer {
       this.table(node, pageId, flow);
       return;
     }
-    if (node.type === "text" && (flow || isSpecial(node))) {
-      this.story(node, pageId, flow);
+    if ((node.type === "text" && (flow || isSpecial(node))) || this.wayOf(node, pageId)) {
+      this.story(node as TextNode, pageId, flow);
       return;
     }
     if (!isSpecial(node)) return;
@@ -465,9 +531,12 @@ class Composer {
   private story(head: TextNode, pageId: string, flow: Flow | undefined): void {
     const lookup = this.lookup(pageId);
     const notes: { at: number; number: number; text: string }[] = [];
+    // A heading runs around a picture like any text, but has no notes.
+    const heading = (head as RuneNode).type === "heading";
     const filled = fillFields(head.props.text, head.props.runs, (name) => {
       const note = noteOf(name);
       if (!note) return lookup(name);
+      if (heading) return "";
       const number = ++this.noteCount;
       notes.push({ at: 0, number, text: note });
       return { text: String(number), format: { script: "super", href: `#note-${number}` } };
@@ -485,20 +554,37 @@ class Composer {
     const sets = Boolean(flow) || hyphenate !== undefined || notes.length > 0;
     let at: Place = { from: 0, rest: null };
     for (const [i, id] of boxes.entries()) {
-      const own = this.nodes[id];
-      if (own?.type !== "text") continue;
+      const own = this.nodes[id] as TextNode | undefined;
+      if (own?.type !== head.type) continue;
       const last = i === boxes.length - 1;
       const ownPage = this.pageOf.get(id) ?? pageId;
       let box = { ...own, props: { ...props, text: "" } } as TextNode;
       delete box.props.runs;
       if (onGrid) box = this.onGrid(box, ownPage) as TextNode;
-      const inner = innerBox(this.source, box);
-      const part =
-        sets && at.from < filled.text.length
-          ? this.fill(box, filled, at, inner, notes, Boolean(flow), hyphenate, Boolean(onGrid))
+      const way = this.wayOf(box, ownPage, filled.text);
+      const setting: Setting = {
+        linked: Boolean(flow),
+        hyphenate: sets ? hyphenate : false,
+        grid: Boolean(onGrid),
+        rects: way?.base ?? [],
+        whole: sets,
+      };
+      const sized = setting.rects.length > 0 ? this.sized(box, filled, setting) : null;
+      const known = sized?.known ?? box;
+      const inner = innerBox(this.source, known);
+      let part: Part =
+        (sets || sized) && at.from < filled.text.length
+          ? this.fill(known, filled, at, inner, notes, setting)
           : { ...REST, to: filled.text.length };
+      if (part.lines?.some(gives)) {
+        if (sized && sized.fixed.length > 0) box = withFixed(box, known, sized.fixed);
+      } else if (!sets) {
+        // Nothing is in the way after all: the lines stay the browser's.
+        part = { ...REST, to: filled.text.length };
+      }
       const shown = notes.filter((n) => n.at >= at.from && n.at < part.to);
-      this.slice(box, filled, at.from, part.to, part.lines, Boolean(flow));
+      const around = way ? this.around(box, filled, at.from, part, way, setting) : undefined;
+      this.slice(box, filled, at.from, part.to, part.lines, Boolean(flow), around);
       if (shown.length > 0) this.footnotes(id, shown, inner, part.height);
       const next = part.next ?? { from: filled.text.length, rest: null };
       if (flow) {
@@ -522,9 +608,7 @@ class Composer {
     at: Place,
     inner: ReturnType<typeof innerBox>,
     notes: readonly Note[],
-    linked: boolean,
-    hyphenate: boolean | undefined,
-    grid: boolean,
+    { linked, hyphenate, grid, rects, whole }: Setting,
   ): Part {
     if (inner.width === null) return { ...REST, to: story.text.length };
     const s = box.style.base;
@@ -534,8 +618,17 @@ class Composer {
     const indent = box.props.list && s.paddingLeft === undefined ? size * 1.5 : 0;
     const width = Math.max(1, (inner.width - between * (columns - 1)) / columns - indent);
     const spacing = (s.paragraphSpacing ?? 0) * size;
-    const setter = new Typesetter(this.source, box, hyphenate);
-    const room = linked && inner.height !== null ? inner.height + 0.5 : Number.POSITIVE_INFINITY;
+    const setter = new Typesetter(this.source, box, hyphenate, rects.length > 0);
+    const tall = inner.height !== null ? inner.height + 0.5 : Number.POSITIVE_INFINITY;
+    const room = linked ? tall : Number.POSITIVE_INFINITY;
+    const rtl = rects.length > 0 && this.isRtl(box, story.text);
+    /** What is in the way, as the column that is being filled sees it. */
+    const inColumn = () => {
+      const from =
+        ((rtl ? columns - column : column - 1) * ((inner.width ?? 0) + between)) / columns;
+      const x = from + (rtl ? 0 : indent);
+      return rects.map((r) => ({ ...r, left: r.left - x, right: r.right - x }));
+    };
 
     const waiting = notes.filter((n) => n.at >= at.from);
     const lines: SetLine[] = [];
@@ -545,15 +638,25 @@ class Composer {
     let total = 0;
     let from = at.from;
     let rest = at.rest?.width === width ? at.rest.paragraph : null;
-    for (;;) {
-      const paragraph = rest ?? setter.set(story, from, width);
+    let way = inColumn();
+    fill: for (;;) {
+      let paragraph = rest ?? setter.set(story, from, width);
       rest = null;
+      if (way.length > 0) {
+        const top = used + (used > 0 ? spacing : 0);
+        const height = paragraph.lines.reduce((sum, l) => sum + (grid ? step : l.height), 0);
+        const free = freeStrip(way, top, height, width, width, rtl);
+        if (!whole || !free) {
+          const lines = { width, rects: way, top, rtl, step: grid ? step : undefined };
+          paragraph = setter.around(story, from, lines);
+        }
+      }
       const own = paragraph.lines;
       const inside = from > 0 && story.text[from - 1] !== "\n";
       const before = { lines: lines.length, used, column, taken, total };
       for (let i = 0; i < own.length; i++) {
         const line = own[i]!;
-        const height = grid ? step : line.height;
+        const height = grid ? step + (line.above ?? 0) : line.height;
         const gap = i === 0 && used > 0 ? spacing : 0;
         let held = taken;
         while (waiting[0] && waiting[0].at < line.end) {
@@ -561,9 +664,17 @@ class Composer {
             this.noteHeight(box, waiting[0], inner.width) + (held === 0 ? this.noteEdge(box) : 0);
           waiting.shift();
         }
-        if (used + gap + height > room - held && column < columns && used > 0) {
+        const foot = rects.length > 0 ? tall : room;
+        if (used + gap + height > foot - held && column < columns && used > 0) {
           column++;
           used = 0;
+          if (rects.length > 0) {
+            // The next column has other pictures in its way.
+            way = inColumn();
+            taken = held;
+            from = line.start;
+            continue fill;
+          }
         }
         const above = used === 0 ? 0 : gap;
         // At least one line goes into every box that is higher than a line.
@@ -582,7 +693,10 @@ class Composer {
             to: typed ? cut - 1 : cut,
             next: {
               from: cut,
-              rest: { width, paragraph: { ...paragraph, start: cut, lines: own.slice(kept) } },
+              rest:
+                rects.length > 0
+                  ? null
+                  : { width, paragraph: { ...paragraph, start: cut, lines: own.slice(kept) } },
             },
             height: total,
           };
@@ -596,6 +710,185 @@ class Composer {
       from = paragraph.end + 1;
     }
     return { lines, to: story.text.length, next: null, height: total / columns };
+  }
+
+  // ── text around pictures (ADR-0053) ─────────────────────────────────────────
+
+  private findInWay(treeId: string, rootId: string): void {
+    const found: string[] = [];
+    const visit = (id: string, depth: number) => {
+      const node = this.nodes[id];
+      // One that shows only later is not there when the page opens.
+      if (!node || depth > 100 || initialNode(this.source, node).hidden) return;
+      if (standsInWay(node)) found.push(id);
+      for (const child of node.children) visit(child, depth + 1);
+    };
+    visit(rootId, 0);
+    if (found.length > 0) this.inWay.set(treeId, found);
+  }
+
+  /** What is in the way of a text, or null when nothing is on any screen size. */
+  private wayOf(node: RuneNode, treeId: string, words?: string): InWay | null {
+    const ids = this.inWay.get(treeId);
+    if (!ids || node.hidden || (node.type !== "text" && node.type !== "heading")) return null;
+    const linked = this.flows.has(node.id);
+    const at = (size: ScreenSize) => {
+      const seen = ids.flatMap((id) => this.places.seenFrom(node.id, id, size) ?? []);
+      if (seen.length === 0) return [];
+      const style = this.places.textStyle(node, size);
+      if (style.whiteSpace === "nowrap" || style.whiteSpace?.startsWith("pre")) return [];
+      const { width, height } = this.places.box(node, size);
+      // Words in the middle or at the foot of their box move when their lines change.
+      if (height !== null && !STARTS.has(style.alignContent)) return [];
+      const box = { ...node, style: { base: style } } as RuneNode;
+      const { top, left } = innerBox(this.source, box);
+      return seen.flatMap(({ near, own }) => {
+        // Words that lie on a picture as a whole are its caption, not text that has to give way.
+        const bottom = height ?? (words !== undefined ? this.naturalHeight(box, words) : null);
+        const on = width !== null && own.left <= 0 && own.right >= width && own.top <= 0;
+        if (!linked && on && bottom !== null && own.bottom >= bottom) return [];
+        if (near.right <= left || near.bottom <= top) return [];
+        if (width !== null && near.left >= width) return [];
+        if (height !== null && near.top >= height) return [];
+        return {
+          left: near.left - left,
+          right: near.right - left,
+          top: near.top - top,
+          bottom: near.bottom - top,
+        };
+      });
+    };
+    const way = { base: at("base"), tablet: at("tablet"), mobile: at("mobile") };
+    return SCREEN_SIZES.some((size) => way[size].length > 0) ? way : null;
+  }
+
+  private naturalHeight(box: RuneNode, text: string): number {
+    const inner = innerBox(this.source, box);
+    const width = inner.width ?? Number.POSITIVE_INFINITY;
+    const setter = new Typesetter(this.source, box, false, true);
+    return inner.top + inner.bottom + setter.height({ text, runs: undefined }, width);
+  }
+
+  private isRtl(box: RuneNode, text: string): boolean {
+    const setting = box.style.base.direction ?? inheritedDirection({ nodes: this.nodes }, box);
+    return (setting === "ltr" || setting === "rtl" ? setting : firstStrong(text)) === "rtl";
+  }
+
+  /**
+   * The box with the size its lines are set in, as far as it is known, and what of that has to be
+   * written out. A text without a width is as wide as its longest paragraph, up to the edge of its
+   * parent; columns without a height end level.
+   */
+  private sized(box: TextNode, story: Filled, setting: Setting) {
+    const { left, width, height } = this.places.box(box, "base");
+    const base = this.places.textStyle(box, "base");
+    const known = { ...box, style: { ...box.style, base } } as TextNode;
+    const fixed: ("width" | "height")[] = [];
+    if (width === null) {
+      const parent = this.places.inside(box.parentId, "base").width;
+      if (base.width !== undefined || parent === null) return { known, fixed };
+      const probe = { ...known, style: { base: { ...base, width: 1000 } } } as TextNode;
+      const edges = 1000 - innerBox(this.source, probe).width!;
+      const limit = px(this.source, base.maxWidth) ?? parent;
+      const most = Math.max(1, Math.min(limit, parent - (left ?? 0)) - edges);
+      const setter = new Typesetter(this.source, known, setting.hyphenate, true);
+      // A little more, because the browser rounds the widths of words by itself.
+      base.width = Math.min(most, Math.ceil(setter.widest(story, most)) + 1) + edges;
+      fixed.push("width");
+    }
+    if (height === null && base.height === undefined && (base.textColumns ?? 1) > 1) {
+      const { line } = typeSize(this.source, known);
+      const inner = innerBox(this.source, known);
+      const fill = (tall: number | null, linked: boolean) =>
+        this.fill(known, story, { from: 0, rest: null }, { ...inner, height: tall }, [], {
+          ...setting,
+          linked,
+        });
+      const start = Math.ceil(fill(null, false).height / line) * line;
+      for (let i = 0; i < 400; i++) {
+        const own = start + i * line;
+        if (fill(own, true).next) continue;
+        base.height = Math.ceil(own) + inner.top + inner.bottom;
+        fixed.push("height");
+        break;
+      }
+    }
+    return { known, fixed };
+  }
+
+  /** What the stylesheet has to hold free where the lines of the large screen do not apply. */
+  private around(
+    box: TextNode,
+    story: Filled,
+    from: number,
+    part: Part,
+    way: InWay,
+    setting: Setting,
+    /** Also on a large screen: these words are shown with others in their place. */
+    everywhere = false,
+  ): Made["around"] {
+    const key = (size: ScreenSize) => {
+      const style = this.places.textStyle(box, size);
+      return JSON.stringify([way[size], LINE_KEYS.map((k) => style[k] ?? null)]);
+    };
+    const words = this.cutOut(box, story, from, part.to).props;
+    const bands = (size: ScreenSize): Band[] => {
+      const style = this.places.textStyle(box, size);
+      const { width } = this.places.box(box, size);
+      // Columns cannot be held free by a stylesheet.
+      if (way[size].length === 0 || width === null || (style.textColumns ?? 1) > 1) return [];
+      const own = { ...box, style: { base: style } } as TextNode;
+      const inner = innerBox(this.source, own);
+      const told = { text: words.text, runs: words.runs };
+      const start: Place = { from: 0, rest: null };
+      const set = this.fill(own, told, start, { ...inner, height: null }, [], {
+        ...setting,
+        linked: false,
+        hyphenate: false,
+        rects: way[size],
+        whole: false,
+      });
+      if (!set.lines?.some(gives)) return [];
+      const { size: type, line } = typeSize(this.source, own);
+      const indent = box.props.list && style.paddingLeft === undefined ? type * 1.5 : 0;
+      const room = inner.width! - indent;
+      const rtl = this.isRtl(own, words.text);
+      const rects = way[size].map((r) => {
+        const x = rtl ? 0 : indent;
+        return { ...r, left: r.left - x, right: r.right - x };
+      });
+      // One line more than counted, for a browser that breaks a line earlier. What is held free
+      // makes the box higher, so it ends with the words and not with the picture.
+      const end = Math.min(inner.height ?? Number.POSITIVE_INFINITY, set.height + line);
+      return bandsOf(rects, end, room, Math.min(room, type * LEAST), rtl);
+    };
+    const out: Partial<Record<ScreenSize, Band[]>> = {};
+    if (everywhere) out.base = bands("base");
+    const [base, tablet, mobile] = [key("base"), key("tablet"), key("mobile")];
+    if (tablet !== base) out.tablet = bands("tablet");
+    if (mobile !== tablet || out.tablet) out.mobile = bands("mobile");
+    const used = Object.values(out).some((b) => b.length > 0);
+    // Lines of the browser need nothing where nothing is in the way.
+    return used || (part.lines && (out.tablet || out.mobile)) ? out : undefined;
+  }
+
+  /** Every instance may say something else, so a component's texts keep the browser's lines. */
+  private inComponent(id: string, componentId: string): void {
+    const node = this.nodes[id] as TextNode | undefined;
+    if (!node || madeOf(node)) return;
+    const way = this.wayOf(node, componentId, node.props.text);
+    if (!way) return;
+    const story: Filled = { text: node.props.text, runs: node.props.runs };
+    const around = this.around(
+      node,
+      story,
+      0,
+      { ...REST, to: story.text.length },
+      way,
+      { linked: false, hyphenate: false, grid: false, rects: [], whole: false },
+      true,
+    );
+    if (around) this.put(withMade(node, { around }));
   }
 
   private cutOut(box: TextNode, story: Filled, from: number, to: number): TextNode {
@@ -616,6 +909,7 @@ class Composer {
     to: number,
     lines: readonly SetLine[] | null,
     linked: boolean,
+    around?: Made["around"],
   ): void {
     const node = this.cutOut(box, story, from, to);
     const classes = [...(madeOf(node)?.classes ?? [])];
@@ -635,19 +929,26 @@ class Composer {
         if (!before.endsWith("\n")) classes.push("rf-i");
         if (box.props.list === "number") attrs.start = String(before.split("\n").length);
       }
+    } else if (lines && (box.style.base.textColumns ?? 1) > 1 && lines.some(gives)) {
+      // The columns were filled one after the other, not evenly.
+      classes.push("rf");
     }
     this.put(
       withMade(node, {
         ...(classes.length > 0 && { classes }),
         ...(Object.keys(attrs).length > 0 && { attrs }),
         ...(lines && {
-          lines: lines.map(({ start, end, hyphen, spacing }) => ({
+          lines: lines.map(({ start, end, hyphen, spacing, left, right, above }) => ({
             start: start - from,
             end: end - from,
             hyphen,
             spacing,
+            ...(left && { left: round(left) }),
+            ...(right && { right: round(right) }),
+            ...(above && { above: round(above) }),
           })),
         }),
+        ...(around && { around }),
       }),
     );
   }

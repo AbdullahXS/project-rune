@@ -53,6 +53,49 @@ def test_going_back_a_release_and_up_again(database_url):
         asyncio.run(run("DROP DATABASE back_and_up WITH (FORCE)"))
 
 
+def test_push_devices_come_and_go_without_touching_what_was_there(database_url):
+    base, _, query = database_url.partition("?")
+    url = f"{base.rpartition('/')[0]}/with_push?{query}"
+    user = uuid.uuid4()
+
+    async def run(sql: str, where: str = url) -> list:
+        conn = await asyncpg.connect(where.replace("+asyncpg", ""))
+        try:
+            return await conn.fetch(sql)
+        finally:
+            await conn.close()
+
+    def tables() -> set[str]:
+        found = asyncio.run(run("SELECT tablename FROM pg_tables WHERE schemaname = 'public'"))
+        return {r[0] for r in found}
+
+    asyncio.run(run("CREATE DATABASE with_push", database_url))
+    try:
+        cfg = alembic_config(url)
+        command.upgrade(cfg, "0030")
+        before = tables()
+        asyncio.run(
+            run(
+                f"INSERT INTO users (id, email, password_hash, display_name) "
+                f"VALUES ('{user}', 'a@example.com', '!', 'A')"
+            )
+        )
+        for _ in range(2):
+            command.upgrade(cfg, "0031")
+            assert tables() - before == {"push_devices"}
+            asyncio.run(
+                run(
+                    f"INSERT INTO push_devices (id, user_id, session_id, endpoint, p256dh, auth) "
+                    f"VALUES ('{uuid.uuid4()}', '{user}', '{uuid.uuid4()}', 'https://a', 'k', 'a')"
+                )
+            )
+            command.downgrade(cfg, "0030")
+            assert tables() == before
+        assert len(asyncio.run(run("SELECT id FROM users"))) == 1
+    finally:
+        asyncio.run(run("DROP DATABASE with_push WITH (FORCE)", database_url))
+
+
 def test_what_was_deleted_before_the_update_gets_thirty_days(database_url, tmp_path):
     """Nobody was told of a limit then: it begins on the day of the update."""
     base, _, query = database_url.partition("?")

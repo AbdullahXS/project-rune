@@ -27,6 +27,9 @@ const BY_CODE: Record<string, string> = {
   consent_required: "Review and accept the permissions first.",
   already_subscribed: "Change the plan from Manage billing.",
   blocked_address: "That address isn't allowed.",
+  bad_subscription: "This browser's answer can't be used. Try another browser.",
+  push_needs_session: "Sign in again in this browser, then switch it on.",
+  push_not_configured: "This server sends no notices when Rune is closed.",
   no_subscription: "There is no subscription to manage.",
   not_configured: "That isn't set up yet.",
   secret_required: "Enter the secret. It is needed the first time and when the address changes.",
@@ -79,7 +82,6 @@ const BY_CODE: Record<string, string> = {
   not_found: "That no longer exists, or you don't have access to it.",
   not_personal: "Only personal projects can be moved into a workspace.",
   payload_too_large: "The file is too large.",
-  rate_limited: "Too many requests. Wait a minute, then try again.",
   revision_conflict: "The cloud copy changed since you last synced.",
   slug_taken: "That didn't save. Try again.",
   sole_owner: "You are the only owner of an organisation. Transfer ownership or delete it first.",
@@ -105,8 +107,23 @@ function planLimit(details: unknown): string {
   } on ${plan}.`;
 }
 
+/** 402 outside an organisation: whoever runs the server set how much one account may keep. */
+function personalLimit(details: unknown): string {
+  const d = (details ?? {}) as { max?: unknown };
+  const max = typeof d.max === "number" ? ` The limit is ${Math.round(d.max / 1024 ** 2)} MB.` : "";
+  return `Your storage on this server is full.${max} Delete something for good to make room.`;
+}
+
+function tooMany(details: unknown): string {
+  const wait = Number((details as { retry_after?: unknown } | null)?.retry_after) || 60;
+  const minutes = Math.ceil(wait / 60);
+  return `Too many requests. Wait ${minutes === 1 ? "a minute" : `${minutes} minutes`}, then try again.`;
+}
+
 export function errorMessage(error: ApiError): string {
   if (error.code === "plan_limit") return planLimit(error.details);
+  if (error.code === "storage_full") return personalLimit(error.details);
+  if (error.code === "rate_limited") return tooMany(error.details);
   const known = BY_CODE[error.code];
   if (known) return known;
   switch (error.kind) {

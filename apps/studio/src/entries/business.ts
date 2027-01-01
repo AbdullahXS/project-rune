@@ -1,7 +1,11 @@
-/** What the business track adds to the shared places. Shapes and rules: types.ts. */
+/**
+ * What the business track adds to the shared places. Shapes and rules: types.ts. All of it is for
+ * working with others, so it is only there where a server reaches them.
+ */
 
 import { Link, MessageCircle, MessageCirclePlus, UsersRound } from "lucide-react";
 import { lazy } from "react";
+import { reachesOthers } from "../api/server.ts";
 import { CommentsBadge } from "../comments/CommentsBadge.tsx";
 import { writeComment } from "../comments/talk.ts";
 import { reportError } from "../engine/errors.ts";
@@ -16,6 +20,7 @@ export const business: TrackEntry = {
       menu: "insert",
       group: "Team",
       in: "both",
+      shown: reachesOthers,
       run: writeComment,
     },
     {
@@ -25,6 +30,7 @@ export const business: TrackEntry = {
       menu: "file",
       group: "Team",
       in: "both",
+      shown: reachesOthers,
       run: (store) => store.getState().openPanel("share"),
     },
   ],
@@ -59,6 +65,7 @@ export const business: TrackEntry = {
       // Its own drawer, which also opens over a film.
       full: true,
       film: true,
+      shown: reachesOthers,
     },
     {
       id: "share",
@@ -67,6 +74,7 @@ export const business: TrackEntry = {
       Component: lazy(() => import("../business/projects/ShareProject.tsx")),
       full: true,
       film: true,
+      shown: reachesOthers,
     },
     {
       id: "film-comment",
@@ -74,6 +82,7 @@ export const business: TrackEntry = {
       Component: lazy(() => import("../business/reviews/FilmCommentDialog.tsx")),
       full: true,
       film: true,
+      shown: reachesOthers,
       quiet: true,
     },
   ],

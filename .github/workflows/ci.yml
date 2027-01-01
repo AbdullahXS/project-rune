@@ -539,6 +539,10 @@ jobs:
         if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
         run: node apps/desktop/scripts/check-films.mjs --exe $env:COPY --id dev.rune.check
 
+      - name: Closing during an export, and a backup of the workspace
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        run: node apps/desktop/scripts/check-workspace.mjs --exe $env:COPY --id dev.rune.check
+
       - name: Content packs
         if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
         run: node apps/desktop/scripts/check-packs.mjs --exe $env:COPY --id dev.rune.check
@@ -557,8 +561,12 @@ jobs:
         run: |
           mkdir -p .tmp
           uv sync --locked --project backend
-          PUBLIC_APP_URL=https://studio.example.com uv run --no-sync --project backend \
-            python apps/studio/e2e/business-backend.py 8000 > .tmp/backend.log 2>&1 &
+          # Not through uv: while it runs, it keeps its cache locked, and the end of the job waits for that.
+          python=backend/.venv/Scripts/python.exe
+          PUBLIC_APP_URL=https://studio.example.com \
+            "$python" apps/studio/e2e/business-backend.py 8000 > .tmp/backend.log 2>&1 &
+          server=$!
+          trap 'kill $server || true; "$python" apps/studio/e2e/business-backend.py --stop || true' EXIT
           curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:8000/health/ready \
             || { cat .tmp/backend.log; exit 1; }
           node apps/desktop/scripts/check-sign-in.mjs --exe "$COPY" --id dev.rune.check

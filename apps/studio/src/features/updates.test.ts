@@ -54,6 +54,14 @@ describe("updates", () => {
     expect(install).toHaveBeenCalledTimes(2);
   });
 
+  it("stays offered when the person wants to finish something first", async () => {
+    const install = vi.fn(async () => false as const);
+    const updates = createUpdates(() => ({ ...source(async () => "2.0.0"), install }));
+    await updates.look();
+    await updates.install();
+    expect(updates.store.getState()).toMatchObject({ step: "found", version: "2.0.0" });
+  });
+
   it("stays offered where only its page can be opened", async () => {
     const install = vi.fn(async () => {});
     const updates = createUpdates(() => ({

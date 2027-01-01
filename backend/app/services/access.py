@@ -256,7 +256,7 @@ async def authorize_published(session: AsyncSession, name: str) -> Publication:
     if site is None:
         raise not_found("Page not found")
     if site.org_id is not None:
-        await set_tenant(session, site.org_id)
+        await org_repo.enter_site(session, site.org_id)
     return site
 
 

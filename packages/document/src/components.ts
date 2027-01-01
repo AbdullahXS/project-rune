@@ -46,7 +46,11 @@ export function applyOverride(node: RuneNode, override: InstanceOverride | undef
   if (override.href !== undefined && (node.type === "link" || node.type === "button")) {
     props.href = override.href;
   }
-  if (override.assetId !== undefined && "assetId" in node.props) props.assetId = override.assetId;
+  if (override.assetId !== undefined && "assetId" in node.props) {
+    props.assetId = override.assetId;
+    // The film belongs to the picture it stood behind.
+    delete props.film;
+  }
   if (node.type === "instance") {
     if (override.componentId !== undefined) props.componentId = override.componentId;
     if (override.parts) props.overrides = { ...node.props.overrides, ...override.parts };

@@ -1,6 +1,8 @@
 """Password hashing (argon2id), access JWTs and opaque refresh tokens."""
 
+import base64
 import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -115,6 +117,14 @@ def hash_token(token: str) -> str:
 
 def new_refresh_token() -> str:
     return secrets.token_urlsafe(48)
+
+
+def next_refresh_token(token: str, successor: uuid.UUID, secret: str) -> str:
+    """The token that follows this one. The same each time, so that it can be given again to whoever
+    did not hear it. Nobody can work it out without the old token, the database and the secret."""
+    message = b"refresh:" + successor.bytes + token.encode()
+    made = hmac.new(secret.encode(), message, hashlib.sha512).digest()[:48]
+    return base64.urlsafe_b64encode(made).decode()
 
 
 def hash_refresh_token(token: str) -> str:

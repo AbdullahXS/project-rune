@@ -29,6 +29,8 @@ export interface AudioClip {
   sound?: SoundFx;
   /** Volume at a composition time: keys, fades and nesting included. */
   gain(t: number): number;
+  /** Where it is heard at a composition time, -1 left to 1 right. Left out: as recorded. */
+  pan?: (t: number) => number;
 }
 
 type MediaLayer = LayerOf<"video"> | LayerOf<"audio">;
@@ -104,7 +106,8 @@ function join(clips: AudioClip[]): AudioClip[] {
         Boolean(a.keepPitch) === Boolean(b.keepPitch) &&
         Math.abs(speedAt(b, b.start) - speed) <= (a.place || b.place ? 0.02 : 0) &&
         Math.abs(placeAt(b, b.start) - place) < 1e-5 * Math.abs(speed) + 1e-6 &&
-        Math.abs(a.gain(a.end) - b.gain(b.start)) < 0.01,
+        Math.abs(a.gain(a.end) - b.gain(b.start)) < 0.01 &&
+        Math.abs((a.pan?.(a.end) ?? 0) - (b.pan?.(b.start) ?? 0)) < 0.01,
     );
     if (!next) continue;
     after.add(a);
@@ -144,6 +147,7 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
     if (to <= from) continue;
     if (layer.type === "video" || layer.type === "audio") {
       const { props } = layer;
+      const { pan } = props;
       const asset = doc.assets[props.assetId];
       if (asset?.kind !== layer.type || props.muted) continue;
       if (asset.kind === "video" && !asset.storage.hasAudio) continue;
@@ -152,6 +156,8 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
         assetId: asset.id,
         ...(props.sound && { sound: props.sound }),
         ...(props.keepPitch && { keepPitch: true }),
+        // A curve may swing past its keys; past the side there is nothing.
+        ...(pan && { pan: (t: number) => Math.max(-1, Math.min(1, numberAt(pan, t))) }),
         gain: (t: number) => numberAt(props.volume, t) * fade(layer, t, crossing),
       };
       if (props.time) {
@@ -202,6 +208,7 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
           spansInside(inner, from, to, Math.max(0, clip.start), last, marks).forEach(
             ([start, end], i) => {
               const place = (t: number) => placeAt(clip, inner(t));
+              const { pan } = clip;
               out.push({
                 ...clip,
                 id: `${id}/${clip.id}${i ? `#${i}` : ""}`,
@@ -211,6 +218,7 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
                 speed: 1,
                 place,
                 gain: (t) => clip.gain(inner(t)),
+                ...(pan && { pan: (t: number) => pan(inner(t)) }),
               });
             },
           );
@@ -224,6 +232,7 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
         const start = Math.max(from, outer(clip.start));
         const end = Math.min(to, outer(clip.end));
         if (end <= start) continue;
+        const { pan } = clip;
         out.push({
           ...clip,
           id: `${id}/${clip.id}`,
@@ -233,6 +242,7 @@ function collect(doc: RuneDocument, comp: Composition, depth: number): AudioClip
           speed: clip.speed * speed,
           ...(clip.place && { place: (t: number) => placeAt(clip, inner(t)) }),
           gain: (t) => clip.gain(inner(t)),
+          ...(pan && { pan: (t: number) => pan(inner(t)) }),
         });
       }
     }

@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Api } from "../api/client.ts";
 import { createWebPlatform } from "../platform/web.ts";
 import type { EditorStore } from "../store/editor-store.ts";
-import { readLeftover } from "../store/leftover.ts";
+import { readLeftover, unkept } from "../store/leftover.ts";
 import { createSyncEngine } from "../sync/engine.ts";
 import type { LiveEvent } from "../sync/live.ts";
 import { EditorRoute } from "./EditorRoute.tsx";
@@ -88,8 +88,10 @@ async function open() {
     },
   } as unknown as Api;
   const kept: string[] = [];
+  const labels: (string | undefined)[] = [];
   platform.versions.add = async (version, info) => {
     kept.push(nameOf(version));
+    labels.push(info.label);
     return { ...info, id: "v", at: "", label: "", pages: 1, size: 0, files: [] };
   };
   const engine = createSyncEngine({ api, platform, debounceMs: 5 });
@@ -137,7 +139,7 @@ async function open() {
   /** What another tab with this project has: its own engine over the same storage. */
   const otherTab = createSyncEngine({ api, platform, debounceMs: 5 });
   return {
-    ...{ id: doc.id, platform, engine, cloud, during, kept, host, store, otherTab },
+    ...{ id: doc.id, platform, engine, cloud, during, kept, labels, host, store, otherTab },
     ...{ rename, theirs, notice, settled, stored, show, close },
   };
 }
@@ -215,6 +217,10 @@ it("never stores an older design over the version another tab took from the clou
   t.rename("Mine");
   await seen(() => expect(t.kept).toContain("Mine"));
   await seen(() => expect(t.store().getState().doc.meta.name).toBe("Theirs"));
+  // It is said, and a version with a name is not thinned out.
+  expect(t.labels[t.kept.indexOf("Mine")]).toBe("Your changes, not in the design");
+  const notice = () => document.querySelector(".file-notice")?.textContent;
+  await seen(() => expect(notice()).toContain("Your changes are in the history"));
   expect([nameOf(t.cloud.document), await t.stored()]).toEqual(["Theirs", "Theirs"]);
   // From then on it is stored and sent as usual.
   t.rename("Ours");
@@ -235,6 +241,11 @@ it("puts what a closed tab left behind in the history when another took the clou
   await t.show();
   expect([t.store().getState().doc.meta.name, await t.stored()]).toEqual(["Theirs", "Theirs"]);
   expect(t.kept).toContain("Mine");
+  expect(t.labels[t.kept.indexOf("Mine")]).toBe("Your changes, not in the design");
+  const notice = () => document.querySelector<HTMLElement>(".file-notice");
+  expect(notice()?.textContent).toContain("Your changes are in the history");
+  notice()?.querySelector("button")?.click();
+  await seen(() => expect(notice()).toBeNull());
   t.close();
 });
 
@@ -254,5 +265,28 @@ it("keeps a change that could not be stored when the editor was left", async () 
   await t.show();
   expect(t.store().getState().doc.meta.name).toBe("Theirs");
   expect(t.kept).toContain("Mine");
+  t.close();
+});
+
+it("keeps a design too large for the browser's small storage, too", async () => {
+  const t = await open();
+  const { put } = t.platform.projects;
+  t.platform.projects.put = async () => {
+    throw new Error("The disk is broken");
+  };
+  const refuses = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  t.rename("Mine");
+  t.close();
+  await seen(() => expect(unkept.getState()).toEqual([{ id: t.id, name: "Mine" }]));
+  const notice = () => document.querySelector('.file-notice[role="alert"]');
+  await seen(() => expect(notice()?.textContent).toContain("changes to Mine are not saved"));
+  t.platform.projects.put = put;
+  await t.show();
+  expect([t.store().getState().doc.meta.name, await t.stored()]).toEqual(["Mine", "Mine"]);
+  expect(unkept.getState()).toEqual([]);
+  await seen(() => expect(notice()).toBeNull());
+  refuses.mockRestore();
   t.close();
 });

@@ -29,7 +29,8 @@ export async function picturesAsProject(
       }
       const made = await importImage(file);
       if (made.ok) pictures.push(made.asset);
-      else problems.push(made.message);
+      const said = made.ok ? made.note : made.message;
+      if (said) problems.push(said);
     }
     if (files.length > MOST) problems.push(`Only the first ${MOST} pictures were imported.`);
     const [first] = pictures;

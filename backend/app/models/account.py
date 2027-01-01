@@ -57,6 +57,20 @@ class SignIn(Base):
     )
 
 
+class SignInWait(Base):
+    """How often a password was guessed wrong, for one account in one place and for one account
+    from everywhere new. The key is a hash: no row says whose it is, and none is made or missing
+    because there is no such account."""
+
+    __tablename__ = "sign_in_waits"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    failures: Mapped[int]
+    wait_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    mailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class SecurityLog(Base):
     """What an owner can look up later. rune_app may add and read rows, not change them."""
 
@@ -73,6 +87,22 @@ class SecurityLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class PushDevice(Base):
+    """A browser that shows notices while Rune is closed. Ends with the session it was made in."""
+
+    __tablename__ = "push_devices"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(index=True)  # the family of its refresh tokens
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(120))
+    auth: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = created_at_col()
 
 
 class RecoveryCode(Base):

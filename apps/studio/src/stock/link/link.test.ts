@@ -7,6 +7,7 @@ import { addressOf, creditOf, fetchLink, fillIn, tableFrom, UNKNOWN } from "./li
 
 const ADDRESS = "https://pictures.example.com/a.csv";
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -39,11 +40,13 @@ describe("from a link", () => {
     await expect(tableFrom(ADDRESS)).rejects.toThrow("does not give a CSV");
   });
 
-  it("asks to sign in where the page may not read the address", async () => {
+  it("says what helps where the page may not read the address", async () => {
     vi.stubGlobal("fetch", async () => {
       throw new TypeError("Failed to fetch");
     });
     vi.spyOn(api, "isSignedIn").mockReturnValue(false);
+    await expect(fetchLink(ADDRESS, "sheet")).rejects.toThrow("Download the file");
+    vi.stubEnv("VITE_RUNE_SERVER", "1");
     await expect(fetchLink(ADDRESS, "sheet")).rejects.toThrow("Sign in");
   });
 

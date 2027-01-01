@@ -13,15 +13,23 @@ export function createDesktopTokens(
   call: Call = (command, args) => invoke(command, args),
 ): TokenStrategy {
   let access: string | null = null;
-  let refresh: string | null | undefined; // undefined = not read yet
+  // The store is read each time, because another window may have renewed the session. What is kept
+  // here counts only where the store would not take it ("" = signed out).
+  let unsaved: string | null = null;
   // Signing out is not awaited by callers; without an order, its delete could erase a newer token.
   let writes: Promise<unknown> = Promise.resolve();
   const write = (command: string, args: Record<string, unknown>) => {
     writes = writes.then(() =>
-      call(command, args).catch((error) => {
-        // The session still works until the app closes; only staying signed in is lost.
-        reportError(error, "sign-in storage");
-      }),
+      call(command, args).then(
+        () => {
+          unsaved = null;
+        },
+        (error) => {
+          // The session still works until the app closes; only staying signed in is lost.
+          unsaved = typeof args.value === "string" ? args.value : "";
+          reportError(error, "sign-in storage");
+        },
+      ),
     );
     return writes;
   };
@@ -32,23 +40,17 @@ export function createDesktopTokens(
     headers: async (): Promise<Record<string, string>> =>
       access ? { authorization: `Bearer ${access}` } : {},
     async refreshBody() {
-      if (refresh === undefined) {
-        const stored = (await call("secret_get", { name: NAME })) as string | null;
-        // A sign-in may have finished while the store was being read.
-        if (refresh === undefined) refresh = stored;
-      }
-      return { client: "desktop", ...(refresh && { refresh_token: refresh }) };
+      await writes;
+      const token = unsaved ?? ((await call("secret_get", { name: NAME })) as string | null);
+      return { client: "desktop", ...(token && { refresh_token: token }) };
     },
     async accept(issued) {
       if (issued.access_token) access = issued.access_token;
-      if (issued.refresh_token) {
-        refresh = issued.refresh_token;
-        await write("secret_set", { name: NAME, value: refresh });
-      }
+      if (issued.refresh_token)
+        await write("secret_set", { name: NAME, value: issued.refresh_token });
     },
     async clear() {
       access = null;
-      refresh = null;
       await write("secret_delete", { name: NAME });
     },
   };

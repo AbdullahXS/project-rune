@@ -145,7 +145,19 @@ export function createWebPlatform(dbName = "rune"): PlatformAdapter {
     projects: {
       async list() {
         const all = await (await db()).getAll("summaries");
-        return all.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+        return all.filter((s) => !s.deletedAt).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+      },
+      async deleted() {
+        return (await (await db()).getAll("summaries")).filter((s) => s.deletedAt);
+      },
+      async setDeleted(id, at) {
+        const tx = (await db()).transaction("summaries", "readwrite");
+        const existing = await tx.store.get(id);
+        if (existing) {
+          const { deletedAt: _was, ...rest } = existing;
+          await tx.store.put(at ? { ...rest, deletedAt: at } : rest);
+        }
+        await tx.done;
       },
       async get(id) {
         return (await db()).get("documents", id);

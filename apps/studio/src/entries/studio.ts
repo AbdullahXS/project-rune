@@ -1,5 +1,5 @@
 /** What the studio track adds to the shared places. Shapes and rules: types.ts. */
-import { Languages, Play, Replace } from "lucide-react";
+import { Languages, MonitorSmartphone, Play, Replace } from "lucide-react";
 import { lazy } from "react";
 import { beginsElsewhere } from "../editor/prototype.ts";
 import type { TrackEntry } from "./types.ts";
@@ -27,8 +27,29 @@ export const studio: TrackEntry = {
         default: (await import("../editor/replace/ReplacePanel.tsx")).ReplacePanel,
       })),
     },
+    {
+      id: "screen-sizes",
+      title: "Screen sizes",
+      icon: MonitorSmartphone,
+      full: true,
+      quiet: true,
+      Component: lazy(() => import("../editor/ScreenSizes.tsx")),
+    },
   ],
   commands: [
+    {
+      id: "screen-sizes",
+      label: "Screen sizes…",
+      icon: MonitorSmartphone,
+      menu: "view",
+      group: "View",
+      // Only responsive pages have them.
+      shown: (store) => {
+        const { doc, activePageId, componentId } = store.getState();
+        return !componentId && !doc.pages[activePageId]?.artboard;
+      },
+      run: (store) => store.getState().openPanel("screen-sizes"),
+    },
     {
       id: "languages",
       label: "Languages…",

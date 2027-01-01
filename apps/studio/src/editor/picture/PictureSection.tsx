@@ -160,6 +160,7 @@ function Picture({ node, asset }: { node: ImageNode; asset: ImageAsset }) {
     if (!file) return;
     const result = await importImage(file);
     if (!result.ok) return setProblem(result.message);
+    if (result.note) setProblem(result.note);
     // The new picture takes the place, the crop, the size and the look of the old one.
     const box = getBridge(store)?.box(node.id);
     const keepSize: StyleProps = {

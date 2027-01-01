@@ -12,13 +12,13 @@ from app.core import security
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.email.jobs import app_link, queue_email
-from app.models import EmailToken, User
+from app.models import EmailToken, RefreshToken, User
 from app.repositories import account as account_repo
 from app.repositories import base as repo
 from app.repositories import security as security_repo
 from app.repositories import tokens as token_repo
 from app.repositories import users as user_repo
-from app.services import invitation_service, security_events
+from app.services import invitation_service, security_events, sign_in_waits
 from app.services.security_events import security_event
 
 
@@ -27,6 +27,7 @@ class IssuedTokens:
     user: User
     access_token: str
     refresh_token: str
+    token_id: uuid.UUID
 
 
 def _invalid_credentials() -> AppError:
@@ -44,8 +45,14 @@ async def _issue(
     family_id: uuid.UUID,
     user_agent: str | None,
     sso_org_id: uuid.UUID | None = None,
+    replaces: str | None = None,
 ) -> IssuedTokens:
-    raw = security.new_refresh_token()
+    token_id = uuid.uuid4()
+    raw = (
+        security.next_refresh_token(replaces, token_id, settings.jwt_secret)
+        if replaces
+        else security.new_refresh_token()
+    )
     now = datetime.now(UTC)
     await token_repo.add(
         session,
@@ -55,11 +62,18 @@ async def _issue(
         expires_at=now + timedelta(seconds=settings.refresh_ttl_seconds),
         user_agent=user_agent,
         sso_org_id=sso_org_id,
+        token_id=token_id,
     )
+    return _with_access(settings, user, family_id, raw, token_id)
+
+
+def _with_access(
+    settings: Settings, user: User, family_id: uuid.UUID, raw: str, token_id: uuid.UUID
+) -> IssuedTokens:
     access = security.create_access_token(
         user.id, settings.jwt_secret, settings.access_ttl_seconds, sid=family_id
     )
-    return IssuedTokens(user, access, raw)
+    return IssuedTokens(user, access, raw, token_id)
 
 
 async def _may_sign_up(
@@ -121,6 +135,7 @@ async def login(
     password: str,
     user_agent: str | None,
 ) -> IssuedTokens:
+    attempt = await sign_in_waits.begin(session, settings, email)
     user = await user_repo.get_by_email(session, email)
     # verify_password always performs one argon2 verification (dummy hash if no user).
     ok, new_hash = security.verify_password(user.password_hash if user else None, password)
@@ -128,7 +143,10 @@ async def login(
         security_event("sign_in_failed", user_id=user.id if user else None)
         if user is not None and user.deleted_at is None:
             await security_events.sign_in_failed(session, user.id, "password", user_agent)
+        else:
+            await sign_in_waits.failed(session, attempt)
         raise _invalid_credentials()
+    await sign_in_waits.right(session, attempt)
     if new_hash:
         user.password_hash = new_hash
     if user.confirm_required and user.email_verified_at is None:
@@ -223,6 +241,37 @@ async def send_verification(session: AsyncSession, settings: Settings, user: Use
     )
 
 
+# A token is accepted for this long after it was replaced: a second tab that sent it at the same
+# moment, or a client whose answer was lost, gets the same successor. The session is not forked,
+# and its successor lives no longer for it. Whoever holds a copy could follow the owner at each
+# step this way, so it happens only so many times a day before it counts as theft (ADR-0055).
+LATE_SECONDS = 10
+LATE_A_DAY = 10
+
+
+async def _successor(
+    session: AsyncSession, settings: Settings, row: RefreshToken, raw_token: str, now: datetime
+) -> tuple[uuid.UUID, str] | None:
+    """What this replaced token was replaced by, where that may be said again."""
+    if row.replaced_by is None or row.revoked_at is None:  # signed out, not replaced
+        return None
+    if now - row.revoked_at > timedelta(seconds=LATE_SECONDS):
+        return None
+    raw = security.next_refresh_token(raw_token, row.replaced_by, settings.jwt_secret)
+    following = await token_repo.get_by_hash_for_update(session, security.hash_refresh_token(raw))
+    if following is None or following.revoked_at is not None:
+        return None
+    day = now - timedelta(days=1)
+    if await token_repo.late_uses(session, row.family_id, day) >= LATE_A_DAY:
+        return None
+    return following.id, raw
+
+
+async def session_of(session: AsyncSession, raw_token: str) -> uuid.UUID | None:
+    """Whose turn it is to be counted. Says nothing of whether the token still opens anything."""
+    return await token_repo.family_of(session, security.hash_refresh_token(raw_token))
+
+
 async def refresh(
     session: AsyncSession, settings: Settings, raw_token: str, user_agent: str | None
 ) -> IssuedTokens:
@@ -230,7 +279,10 @@ async def refresh(
     if row is None:
         raise _invalid_refresh()
     now = datetime.now(UTC)
+    late = None
     if row.revoked_at is not None:
+        late = await _successor(session, settings, row, raw_token, now)
+    if row.revoked_at is not None and late is None:
         # An already-rotated (or logged-out) token was replayed: assume theft, kill the family.
         await token_repo.revoke_family(session, row.family_id, now)
         await session.commit()  # persist the revocation even though we raise
@@ -244,14 +296,14 @@ async def refresh(
         await token_repo.revoke_family(session, row.family_id, now)
         await session.commit()
         raise _invalid_refresh()
+    if late is not None:
+        row.late_uses += 1
+        return _with_access(settings, user, row.family_id, late[1], late[0])
     issued = await _issue(
-        session, settings, user, row.family_id, user_agent, sso_org_id=row.sso_org_id
-    )
-    new_row = await token_repo.get_by_hash_for_update(
-        session, security.hash_refresh_token(issued.refresh_token)
+        session, settings, user, row.family_id, user_agent, row.sso_org_id, replaces=raw_token
     )
     row.revoked_at = now
-    row.replaced_by = new_row.id if new_row else None
+    row.replaced_by = issued.token_id
     return issued
 
 

@@ -3,15 +3,18 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { extensionFrame } from "./extension-frame-plugin.ts";
+import { licences } from "./licences-plugin.ts";
 import { serviceWorker } from "./sw-plugin.ts";
 
 const { version } = JSON.parse(
   readFileSync(new URL("../desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8"),
 );
 
+const licenceList = licences();
+
 export default defineConfig({
   define: { __RUNE_VERSION__: JSON.stringify(version) },
-  plugins: [react(), tailwindcss(), extensionFrame(), serviceWorker()],
+  plugins: [react(), tailwindcss(), extensionFrame(), licenceList.page, serviceWorker()],
   server: {
     port: 5173,
     // Same-origin API in dev, so HttpOnly cookies just work. The backend serves /auth/*, /projects/*
@@ -29,8 +32,7 @@ export default defineConfig({
   optimizeDeps: {
     entries: ["index.html", "src/**/*.worker.ts", "../../packages/*/src/**/*.worker.ts"],
   },
-  // The licences of everything in the bundle, beside it.
-  build: { license: { fileName: "licenses.md" } },
+  worker: { plugins: () => [licenceList.worker] },
   test: {
     // Whole panels are drawn in some tests, which takes a while on a busy computer.
     testTimeout: 15_000,

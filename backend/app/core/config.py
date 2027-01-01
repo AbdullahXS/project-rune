@@ -1,5 +1,6 @@
 """Application settings (pydantic-settings). All secrets come from the environment."""
 
+import os
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -18,7 +19,12 @@ EMAIL = re.compile(r"[^\s@<>:/]+@[^\s@<>:/]+")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,  # a refused start is logged, and the input holds the secrets
+    )
 
     app_env: Literal["dev", "test", "prod"] = "dev"
     database_url: str = "postgresql+asyncpg://rune:rune@localhost:5432/rune"
@@ -78,6 +84,9 @@ class Settings(BaseSettings):
     max_upload_bytes: int = Field(default=25 * 1024 * 1024, ge=1024)
     # Films, print files and other large files of an organisation arrive in pieces.
     max_large_upload_bytes: int = Field(default=2 * 1024**3, ge=1024)
+    # What one personal account may keep: files, projects and their versions. Unset: no limit.
+    # Organisations have the limit of their plan instead.
+    personal_storage_bytes: int | None = Field(default=None, ge=1024 * 1024)
     signed_url_ttl_seconds: int = Field(default=300, ge=10, le=86400)
 
     # Email: SMTP when SMTP_HOST is set.
@@ -114,6 +123,12 @@ class Settings(BaseSettings):
     security_log_days: int = Field(default=365, ge=30)
     # GET /metrics answers only when this is set.
     metrics_token: str | None = Field(default=None, repr=False, min_length=16)
+    # Where errors of the program are reported (https://key@host/project). Empty: nowhere.
+    error_report_dsn: str | None = Field(default=None, repr=False)
+    # Notices to browsers while Rune is closed: off unless a key is set. A new one comes from
+    # `python -m app.core.push_crypto`. The subject is who a push service may write to about them.
+    vapid_private_key: str | None = Field(default=None, repr=False)
+    vapid_subject: str = ""
     # Comma-separated extension identifiers switched off for everyone (kill switch).
     disabled_extensions: str = ""
     invitation_ttl_days: int = Field(default=7, ge=1, le=60)
@@ -142,12 +157,33 @@ class Settings(BaseSettings):
             raise ValueError("SIGN_UPS=domains needs SIGN_UP_DOMAINS and a way to send email")
         if self.publish_url:
             self._check_publish_url()
+        if self.vapid_private_key:
+            self._check_push()
         for name in ("privacy_url", "terms_url", "contact"):
             value = getattr(self, name)
             mailbox = name == "contact" and EMAIL.fullmatch(value)
             if value and not mailbox and not WEB_ADDRESS.fullmatch(value):
                 raise ValueError(f"{name.upper()} must be an address that begins with https://")
         return self
+
+    def _check_push(self) -> None:
+        from app.core.push_crypto import private_key
+
+        try:
+            private_key(self.vapid_private_key or "")
+        except ValueError:
+            # Not chained: the message above it could quote the key.
+            raise ValueError(
+                "VAPID_PRIVATE_KEY must be a key from `python -m app.core.push_crypto`"
+            ) from None
+        if not re.fullmatch(r"mailto:[^\s@]+@[^\s@]+|https://\S+", self.push_subject):
+            raise ValueError("VAPID_SUBJECT must be mailto:somebody@example.com or https://...")
+
+    @property
+    def push_subject(self) -> str:
+        if self.vapid_subject:
+            return self.vapid_subject
+        return f"mailto:{self.contact}" if EMAIL.fullmatch(self.contact) else self.public_app_url
 
     @property
     def sign_up_domain_set(self) -> set[str]:
@@ -214,6 +250,16 @@ class Settings(BaseSettings):
         return self.refresh_token_ttl_days * 86400
 
 
+def _from_files() -> dict[str, str]:
+    """Settings from SECRETS_DIR, one file each, named like the setting (`app/db_roles.py` writes
+    them). They come before the environment."""
+    folder = os.environ.get("SECRETS_DIR")
+    if not folder:
+        return {}
+    files = (f for f in Path(folder).iterdir() if f.name in Settings.model_fields)
+    return {f.name: f.read_text("utf-8").strip() for f in files}
+
+
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings(**_from_files())

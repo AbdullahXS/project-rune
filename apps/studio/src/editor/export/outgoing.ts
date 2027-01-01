@@ -6,6 +6,7 @@
 import { composeDocument, keepComposition, type PictureCut, withCutPictures } from "@rune/compiler";
 import { type Asset, outputPages, type RuneDocument } from "@rune/document";
 import { copyrightOf, stripPicture } from "@rune/print";
+import { fitWithin, MAX_DIMENSION } from "../../features/assets/import.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { isWideAsset } from "../../raw/wide.ts";
 import { settleMeasures } from "../editorial/measurer.ts";
@@ -47,6 +48,30 @@ export async function outgoingFile(doc: RuneDocument, asset: Asset): Promise<Uin
   );
 }
 
+/** More than a page on the web can use, and slow to load there. */
+const HEAVY = 8 * 1024 * 1024;
+
+/** A picture for a website: a very large one goes there as a smaller copy. */
+export async function webPicture(
+  doc: RuneDocument,
+  asset: ImageAsset,
+): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const bytes = await outgoingFile(doc, asset);
+  const { mime, width, height } = asset.storage;
+  const large = Math.max(width, height) > MAX_DIMENSION || (bytes?.length ?? 0) > HEAVY;
+  if (!bytes || !large || MOVING.has(mime)) return bytes && { bytes, mime };
+  // JPEG stays JPEG; everything else becomes WebP, which keeps transparency.
+  const type = mime === "image/jpeg" ? mime : "image/webp";
+  const made = await cutPicture(
+    bytes,
+    { mime, width, height },
+    whole(asset.storage),
+    isWideAsset(doc.assets, asset.id),
+    { ...fitWithin(width, height), mime: type, quality: 0.9 },
+  ).catch(() => null);
+  return made && made.bytes.length < bytes.length ? made : { bytes, mime };
+}
+
 /** For a changed copy of a document on its way out, so that its cut pictures are still found. */
 export function keepFiles(copy: RuneDocument, from: RuneDocument): RuneDocument {
   const files = made.get(from);
@@ -70,12 +95,13 @@ export async function cutPicture(
   storage: Pick<Storage, "mime" | "width" | "height">,
   region: Region,
   wide = false,
+  into: { width: number; height: number; mime?: string; quality?: number } = region,
 ): Promise<{ bytes: Uint8Array; mime: Storage["mime"] } | null> {
   const image = await createImageBitmap(
     new Blob([bytes as BlobPart], { type: storage.mime }),
   ).catch(() => null);
   if (!image) return null;
-  const canvas = new OffscreenCanvas(region.width, region.height);
+  const canvas = new OffscreenCanvas(into.width, into.height);
   const context = canvas.getContext("2d", { colorSpace: wide ? "display-p3" : "srgb" });
   if (!context) return null;
   // Stored sizes and decoded ones agree, except for files whose turn was read differently.
@@ -102,14 +128,14 @@ export async function cutPicture(
       region.height * ky,
       0,
       0,
-      region.width,
-      region.height,
+      into.width,
+      into.height,
     );
   }
   image.close();
-  const wanted = storage.mime === "image/avif" ? "image/webp" : storage.mime;
+  const wanted = into.mime ?? (storage.mime === "image/avif" ? "image/webp" : storage.mime);
   const type = ["image/jpeg", "image/webp"].includes(wanted) ? wanted : "image/png";
-  const blob = await canvas.convertToBlob({ type, quality: 0.95 });
+  const blob = await canvas.convertToBlob({ type, quality: into.quality ?? 0.95 });
   const drawn = new Uint8Array(await blob.arrayBuffer());
   // A browser that cannot write a kind of file gives a PNG instead.
   return {

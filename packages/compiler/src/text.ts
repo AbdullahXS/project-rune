@@ -15,6 +15,7 @@ import {
   textSegments,
 } from "@rune/document";
 import { type ElementNode, element, firstStrong } from "@rune/graphics";
+import type { Band, ScreenSize } from "./editorial/around.ts";
 import { madeOf } from "./editorial/made.ts";
 import type { SetLine } from "./editorial/paragraph.ts";
 import { axisSettings, weightOf } from "./font-axes.ts";
@@ -90,12 +91,31 @@ export interface TextContent {
   list?: "bullet" | "number" | undefined;
   /** Lines the text is already set in. */
   lines?: readonly SetLine[] | undefined;
+  /** What is held free beside the words where the browser breaks the lines. */
+  around?: Readonly<Partial<Record<ScreenSize, readonly Band[]>>> | undefined;
 }
 
 type Piece = ElementNode | string;
 
+/** Two empty boxes for each band, which the stylesheet makes as large as what is in the way. */
+export const bandCount = (around: TextContent["around"]): number =>
+  Math.max(0, ...Object.values(around ?? {}).map((bands) => bands.length));
+
 /** The children of a text element. Plain one-line text stays one plain string. */
 export function textChildren(content: TextContent, options: TextMarkup): Piece[] {
+  const pieces = ownChildren(content, options);
+  const held = Array.from({ length: 2 * bandCount(content.around) }, () =>
+    element("span", { class: "rw", "aria-hidden": "true" }),
+  );
+  if (held.length === 0) return pieces;
+  const first = pieces[0];
+  // Inside the first item, since a list holds nothing but items.
+  if (typeof first !== "object" || !/^rli?$/.test(String(first.attrs.class)))
+    return [...held, ...pieces];
+  return [{ ...first, children: [...held, ...first.children] }, ...pieces.slice(1)];
+}
+
+function ownChildren(content: TextContent, options: TextMarkup): Piece[] {
   const { text, runs, list } = content;
   let index = 0;
   let last: TextFormat | undefined;
@@ -141,7 +161,7 @@ function paragraphAttrs(
 
 /** Every line as its own block, inside the paragraph or item it belongs to. */
 function setLines(
-  { text, runs, list }: TextContent,
+  { text, runs, list, around: held }: TextContent,
   lines: readonly SetLine[],
   piece: (s: TextSegment) => Piece,
   around: "ltr" | "rtl" | undefined,
@@ -167,6 +187,10 @@ function setLines(
   const paragraphs: ElementNode[] = [];
   let current: ElementNode | null = null;
   let last = 0;
+  // An item moves as a whole, so that its marker stays beside its first line.
+  let moved = { left: 0, right: 0 };
+  // The lines are joined again on other screen sizes.
+  const joined = Boolean(held?.tablet || held?.mobile);
   for (const line of lines) {
     if (!current || text.slice(last, line.start).includes("\n")) {
       const stop = text.indexOf("\n", line.start);
@@ -178,8 +202,10 @@ function setLines(
         paragraphAttrs(list, words, whole ? around : undefined),
         [],
       );
+      moved = { left: (list && line.left) || 0, right: (list && line.right) || 0 };
+      if (moved.left || moved.right) current.attrs.style = itemMargins(current, moved);
       paragraphs.push(current);
-    }
+    } else if (joined && line.start > last) current.children.push(" ");
     last = line.end;
     const pieces = cut(line.start, line.end).map(piece);
     current.children.push(
@@ -187,13 +213,34 @@ function setLines(
         "span",
         {
           class: line.hyphen ? "rln rln-h" : "rln",
-          ...(line.spacing !== null && { style: `word-spacing:${line.spacing}px` }),
+          ...lineStyle(line, moved),
         },
         pieces.length > 0 ? pieces : [element("br")],
       ),
     );
   }
   return paragraphs;
+}
+
+interface Ends {
+  left: number;
+  right: number;
+}
+function lineStyle(line: SetLine, moved: Ends): { style?: string } {
+  const px = (v: number) => `${Math.round(v * 100) / 100}px`;
+  const [left, right] = [(line.left ?? 0) - moved.left, (line.right ?? 0) - moved.right];
+  const decls = [
+    ...(line.spacing !== null ? [`word-spacing:${line.spacing}px`] : []),
+    ...(left ? [`margin-left:${px(left)}`] : []),
+    ...(right ? [`margin-right:${px(right)}`] : []),
+    ...(line.above ? [`padding-top:${px(line.above)}`] : []),
+  ];
+  return decls.length > 0 ? { style: decls.join(";") } : {};
+}
+function itemMargins(item: ElementNode, { left, right }: Ends): string {
+  // One that runs the other way has the room for its marker as a margin (paragraphAttrs).
+  const room = (side: "ltr" | "rtl") => (item.attrs.dir === side ? "1.5em + " : "");
+  return `margin-left:calc(${room("ltr")}${left}px);margin-right:calc(${room("rtl")}${right}px)`;
 }
 
 export const contentOfText = (
@@ -203,6 +250,7 @@ export const contentOfText = (
   runs: node.props.runs,
   ...(node.type === "text" && { list: node.props.list }),
   lines: madeOf(node)?.lines,
+  around: madeOf(node)?.around,
 });
 
 export const textTag = (node: Extract<RuneNode, { type: "text" | "heading" }>): string =>

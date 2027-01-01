@@ -34,14 +34,15 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 const NAMES = /^(licen[cs]e|copying|copyright|notice|unlicense)/i;
 
-/** Every Rust package that ends up in rune.exe, with the licence texts it carries. */
-function rust(manifest) {
+/** Every Rust package that ends up in the app for `system`, with the licence texts it carries. */
+export function rust(root, system) {
+  const manifest = join(root, "apps/desktop/src-tauri/Cargo.toml");
   const meta = JSON.parse(
     execFileSync(
       "cargo",
       [
         ...["metadata", "--format-version", "1", "--locked"],
-        ...["--filter-platform", "x86_64-pc-windows-msvc", "--manifest-path", manifest],
+        ...["--filter-platform", system, "--manifest-path", manifest],
       ],
       { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] },
     ),
@@ -79,7 +80,7 @@ export function writeLicences(root, out) {
   const folder = join(out, "licences");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "PostgreSQL.txt"), POSTGRESQL);
-  const crates = rust(join(root, "apps/desktop/src-tauri/Cargo.toml"));
+  const crates = rust(root, "x86_64-pc-windows-msvc");
   writeFileSync(join(folder, "Rust packages.txt"), crates.text);
   copyFileSync(join(root, "THIRD_PARTY_LICENSES.md"), join(folder, "Icons and more.md"));
   return crates.count;

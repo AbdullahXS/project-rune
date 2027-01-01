@@ -1,0 +1,100 @@
+.which-drop {
+  display: contents;
+}
+.which {
+  display: grid;
+  gap: 16px;
+  width: min(440px, 100%);
+  max-height: 70dvh;
+  overflow-y: auto;
+}
+.which p,
+.which h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.which > label {
+  display: grid;
+  gap: 8px;
+  padding: 16px 0;
+  border-block: 1px solid var(--border);
+}
+/* Only its button: the name of the file stands with the answer. */
+.which input[type="file"] {
+  width: fit-content;
+  max-width: 100%;
+  font-size: 0;
+}
+.which input[type="file"]::file-selector-button {
+  height: var(--control);
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--text);
+  font: 13px var(--font-ui);
+  cursor: pointer;
+}
+.which section {
+  display: grid;
+  gap: 8px;
+}
+.which .which-name {
+  color: var(--text-muted);
+}
+.which section h3 {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.which section > ul:not([class]) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.which section > ul:not([class]) > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+}
+.which section > ul:not([class]) > li + li {
+  border-top: 1px solid var(--border);
+}
+/* The list below has a line of its own. */
+.which section > ul > li:last-child {
+  border-bottom: 0;
+}
+.which li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.which small,
+.which-list {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.which li .btn,
+.which-list .btn {
+  flex: none;
+}
+.which-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.which-list > p:first-child {
+  flex: 1 1 220px;
+}
+.which-list > span {
+  display: flex;
+  gap: 8px;
+}

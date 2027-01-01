@@ -1,5 +1,6 @@
 /** One place to find material: what is built in, and on request what open sources hold. */
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { offersServer } from "../api/server.ts";
 import { Sheet } from "../create/CreatePanel.tsx";
 import { useEditor } from "../editor/store-context.tsx";
 import { useSession } from "../sync/hooks.ts";
@@ -47,7 +48,7 @@ export default function FindPanel({ onClose }: { onClose: () => void }) {
   const filter = useDeferredValue(typed);
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const Shelf = SHELVES[kind];
-  const more = status === "signedOut" ? afterSignIn(kind).map((s) => s.name) : [];
+  const more = status === "signedOut" && offersServer() ? afterSignIn(kind).map((s) => s.name) : [];
   const fromPacks = useMemo(() => itemsFor(kind, installed), [kind, installed]);
 
   return (

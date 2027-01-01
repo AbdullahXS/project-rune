@@ -118,7 +118,10 @@ for (const [name, file] of Object.entries(LICENCE_MISSING))
       cpSync(join(root, "apps/desktop/licences", file), join(site, folder, "LICENSE"));
 requireLicences();
 run(join(python, "python.exe"), [join(root, "apps/desktop/scripts/pack-service.py"), out]);
-run(join(python, "python.exe"), ["-c", "import app.local, app.main, pgserver, uvicorn"]);
+run(join(python, "python.exe"), [
+  "-c",
+  "import app.local, app.local_backup, app.main, pgserver, uvicorn",
+]);
 
 const crates = writeLicences(root, out);
 console.log(`licences: ${crates} Rust packages, PostgreSQL, Python and its packages`);

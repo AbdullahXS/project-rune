@@ -11,6 +11,7 @@ import {
   type Restored,
   restoreBackup,
 } from "./backup.ts";
+import { type Run, WorkspaceBackup } from "./WorkspaceBackup.tsx";
 import "./backup.css";
 
 const size = (bytes: number) =>
@@ -89,7 +90,7 @@ export default function BackupDialog({
   const [problem, setProblem] = useState("");
   const job = useRef<AbortController | null>(null);
   useEffect(() => () => job.current?.abort(), []);
-  /** Somebody has clients and jobs on this computer. They are in a database that is not packed. */
+  /** Somebody has clients and jobs on this computer. They are in a database with its own backup. */
   const [workspace, setWorkspace] = useState(false);
   useEffect(() => {
     getPlatform()
@@ -97,19 +98,8 @@ export default function BackupDialog({
       .then(setWorkspace)
       .catch((error) => reportError(error, "backup"));
   }, []);
-  const showWorkspace = async () => {
-    try {
-      await getPlatform().workspaceFolder?.show();
-    } catch (error) {
-      reportError(error, "backup");
-      setProblem("The folder could not be opened.");
-    }
-  };
 
-  const run = async (
-    what: string,
-    work: (steps: { signal: AbortSignal; onStep: (share: number) => void }) => Promise<void>,
-  ) => {
+  const run: Run = async (what, work) => {
     const stop = new AbortController();
     job.current = stop;
     setProblem("");
@@ -184,15 +174,6 @@ export default function BackupDialog({
             </Button>
           )}
         </section>
-        {workspace ? (
-          <section aria-labelledby="backup-workspace">
-            <div>
-              <h3 id="backup-workspace">Clients, jobs and deliveries</h3>
-              <p>Not in the backup. Close Rune, then copy the folder "service" to another disk.</p>
-            </div>
-            <Button onPress={() => void showWorkspace()}>Show folder</Button>
-          </section>
-        ) : null}
         <section aria-labelledby="backup-restore">
           <div>
             <h3 id="backup-restore">Restore</h3>
@@ -202,6 +183,9 @@ export default function BackupDialog({
             Choose file…
           </Button>
         </section>
+        {getPlatform().workspaceFolder ? (
+          <WorkspaceBackup kept={workspace} busy={busy} run={run} />
+        ) : null}
         {working ? (
           <div className="backup-working">
             <progress aria-label={working.what} value={working.share} />

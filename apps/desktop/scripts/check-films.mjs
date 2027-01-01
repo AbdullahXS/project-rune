@@ -155,14 +155,20 @@ async function choose(of) {
   await page.evaluate(() => {
     location.hash = "#/";
   });
+  // The app speaks of servers only where one is in use (ADR-0060), so it knows this one already.
+  const again = page.waitForEvent("load");
+  await page.evaluate((address) => {
+    if (!localStorage.getItem("rune.server")) localStorage.setItem("rune.server", address);
+    location.reload();
+  }, `http://127.0.0.1:${of.port}`);
+  await again;
   await page.getByRole("button", { name: "Sign in" }).first().click();
   const dialog = page.getByRole("dialog");
-  const change = dialog.getByRole("button", { name: "Change server" });
-  if (await change.isVisible().catch(() => false)) await change.click();
+  await dialog.getByRole("button", { name: "Change server" }).click();
   await dialog.getByRole("textbox", { name: "Server address" }).fill(`http://127.0.0.1:${of.port}`);
-  const again = page.waitForEvent("load");
+  const connected = page.waitForEvent("load");
   await dialog.getByRole("button", { name: "Connect" }).click();
-  await again;
+  await connected;
   await expect(page.locator("#root")).not.toBeEmpty();
 }
 

@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api/client.ts";
 import type { Org } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
+import { copyPlace } from "../../api/server.ts";
 import { navigate } from "../../app/router.ts";
 import { KIND_LABEL, timeAgo } from "../../features/projects/format.ts";
 import { ConflictDialog } from "../../features/sync/ConflictDialog.tsx";
@@ -70,7 +72,7 @@ function Personal({ org, canMove }: { org: Org; canMove: boolean }) {
     <>
       {notice ? <Notice tone="error">{notice}</Notice> : null}
       {remote.error ? (
-        <Notice tone="error">Your cloud projects couldn't be loaded. {remote.error.message}</Notice>
+        <Notice tone="error">Your projects couldn't be loaded. {remote.error.message}</Notice>
       ) : null}
       {rows.length === 0 ? (
         <Empty title="No personal projects" />
@@ -127,7 +129,7 @@ function Personal({ org, canMove }: { org: Org; canMove: boolean }) {
                         ) : null}
                         {cloudId ? (
                           <MenuItem id="delete" onAction={() => setDeleting(row)}>
-                            Delete the cloud copy
+                            Delete the {copyPlace()} copy
                           </MenuItem>
                         ) : null}
                       </Menu>
@@ -144,16 +146,18 @@ function Personal({ org, canMove }: { org: Org; canMove: boolean }) {
       ) : null}
       {deleting ? (
         <ConfirmDialog
-          title={`Delete the cloud copy of ${deleting.name}?`}
+          title={`Delete the ${copyPlace()} copy of ${deleting.name}?`}
           body={
             <p>
               {deleting.local
-                ? "The copy in this browser stays. Your other devices can no longer get it from the cloud."
+                ? localChosen()
+                  ? "The project on your start page stays."
+                  : "The copy in this browser stays. Your other devices can no longer get it from the cloud."
                 : "There is no copy in this browser."}{" "}
               {keptFor(capabilities.data?.deleted_keep_days)}
             </p>
           }
-          confirmLabel="Delete cloud copy"
+          confirmLabel={`Delete ${copyPlace()} copy`}
           onConfirm={async () => {
             const id = deleting.local?.cloud?.remoteId ?? deleting.remote?.id;
             const r = await getSyncEngine().deleteCloudCopy(id as string);
@@ -250,7 +254,12 @@ export default function Projects({ org, id }: SectionProps) {
         <Load query={projects}>
           {(all) => {
             if (all.length === 0)
-              return <Empty title="No shared projects yet" action={<FirstWorkspace org={org} />} />;
+              return (
+                <Empty
+                  title={localChosen() ? "No projects yet" : "No shared projects yet"}
+                  action={<FirstWorkspace org={org} />}
+                />
+              );
             const needle = query.trim().toLocaleLowerCase();
             const shown = all.filter(
               (p) =>

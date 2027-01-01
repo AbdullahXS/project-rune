@@ -30,7 +30,7 @@ import "../../editor/controls/controls.css";
 import { viewRootId } from "../../editor/selection.ts";
 import { useEditorStore } from "../../editor/store-context.tsx";
 import { reportError } from "../../engine/errors.ts";
-import { getPlatform } from "../../platform/index.ts";
+import { saveExport } from "../../exports/save.ts";
 import { Button, Segmented } from "../../ui/primitives.tsx";
 import { Check, Choice, Notes, NumberInput, Pair } from "../fields.tsx";
 import { takeAsked } from "../open.ts";
@@ -157,7 +157,9 @@ export default function PackPanel({ onClose }: { onClose: () => void }) {
   const saveSheet = () => {
     if (!nested || nested.needs) return;
     const file = new Blob([nested.svg], { type: "image/svg+xml" });
-    void getPlatform().files.save(file, `${kind.label} on ${press.id.toUpperCase()}.svg`);
+    void saveExport(file, `${kind.label} on ${press.id.toUpperCase()}.svg`, {
+      doc: store.getState().doc,
+    });
   };
 
   // The artwork lies on a box of the stored sizes; for others there is none yet.
@@ -180,7 +182,9 @@ export default function PackPanel({ onClose }: { onClose: () => void }) {
         ...(artwork && withArt && { art: { doc: store.getState().doc, placed: artwork } }),
       });
       const file = new Blob([bytes as BlobPart], { type: "application/pdf" });
-      await getPlatform().files.save(file, `${kind.label} on ${press.id.toUpperCase()}.pdf`);
+      await saveExport(file, `${kind.label} on ${press.id.toUpperCase()}.pdf`, {
+        doc: store.getState().doc,
+      });
       if (said.length) setMessage(said.join(". "));
     } catch (error) {
       setMessage(reportError(error, "press sheet").message);

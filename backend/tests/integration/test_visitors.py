@@ -7,6 +7,7 @@ import io
 import json
 import re
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -21,13 +22,14 @@ from app.core import outbound
 from app.core.config import Settings
 from app.db.session import session_scope
 from app.services import document_validation, site_forms, visitor_service
-from tests.integration.biz import join, make_org, make_project, make_workspace, ok
+from tests.integration.biz import join, make_org, make_project, make_workspace, ok, run_jobs
 from tests.integration.test_publishing import (  # noqa: F401  (fixtures)
     SITE,
     owner,
     page,
     personal,
     public,
+    publish_settings,
     reachable,
     send,
     site,
@@ -258,9 +260,9 @@ async def test_an_unpublished_or_locked_site_takes_no_messages(owner, public):
     assert (await inbox(owner, project))["total"] == 0
 
 
-async def test_sending_is_limited(owner, app, db_settings):
+async def test_sending_is_limited(owner, app, publish_settings):
     await published(owner)
-    strict = publishing.create_app(db_settings.model_copy(update={"rate_limit_enabled": True}))
+    strict = publishing.create_app(publish_settings.model_copy(update={"rate_limit_enabled": True}))
     transport = httpx.ASGITransport(app=strict)
     async with httpx.AsyncClient(transport=transport, base_url=SITE) as visitor:
         codes = [
@@ -275,7 +277,7 @@ async def test_sending_is_limited(owner, app, db_settings):
         assert not [k for k in keys if "127.0.0.1" in k and k.startswith("pubform")]
 
 
-async def test_a_full_box_takes_no_more_and_the_owner_is_told(owner, public, monkeypatch):
+async def test_a_full_box_takes_no_more_and_the_owner_is_told(owner, public, app, monkeypatch):
     project = await published(owner)
     monkeypatch.setattr(visitor_service, "MAX_KEPT", 2)
     assert (await fill(public)).status_code == 303
@@ -285,6 +287,7 @@ async def test_a_full_box_takes_no_more_and_the_owner_is_told(owner, public, mon
         assert (await fill(public)).status_code == 503
     box = await inbox(owner, project)
     assert (box["total"], box["full"]) == (2, True)
+    await run_jobs(app)
     told = ok(await owner.get("/notifications"))["items"]
     assert [n["title"] for n in told if n["kind"] == "form_message"] == [
         "Message box full: Mine",
@@ -330,9 +333,9 @@ async def stamp_of(public) -> str:
 
 
 async def test_what_happens_to_the_site_while_a_message_is_on_its_way(
-    owner, public, db_settings, monkeypatch
+    owner, public, publish_settings, monkeypatch
 ):
-    monkeypatch.setattr(db_settings, "publish_form_min_seconds", 0)
+    monkeypatch.setattr(publish_settings, "publish_form_min_seconds", 0)
     project = await published(owner)
     address = f"/projects/{project}/publication"
 
@@ -360,9 +363,9 @@ async def test_what_happens_to_the_site_while_a_message_is_on_its_way(
 
 
 async def test_messages_that_arrive_together_do_not_overfill_the_box(
-    owner, public, db_settings, monkeypatch
+    owner, public, app, publish_settings, monkeypatch
 ):
-    monkeypatch.setattr(db_settings, "publish_form_min_seconds", 0)
+    monkeypatch.setattr(publish_settings, "publish_form_min_seconds", 0)
     monkeypatch.setattr(visitor_service, "MAX_KEPT", 2)
     project = await published(owner)
     stamp = await stamp_of(public)
@@ -377,6 +380,7 @@ async def test_messages_that_arrive_together_do_not_overfill_the_box(
     replies = await asyncio.gather(*(send_in_parts(public, stamp) for _ in range(4)))
     assert sorted(r.status_code for r in replies) == [303, 303, 503, 503]
     assert (await inbox(owner, project))["total"] == 2
+    await run_jobs(app)
     told = ok(await owner.get("/notifications"))["items"]
     assert sorted(n["title"] for n in told if n["kind"] == "form_message") == [
         "Message box full: Mine",
@@ -384,11 +388,28 @@ async def test_messages_that_arrive_together_do_not_overfill_the_box(
     ]
 
 
+async def test_a_site_does_not_change_hands_while_a_message_is_kept(owner, app):
+    """Else the message would belong to whoever had the site before."""
+    project = uuid.UUID(await published(owner))
+    sites, factory = visitor_service.publication_repo, app.state.session_factory
+    async with factory() as keeping, keeping.begin():
+        await sites.hold(keeping, (await sites.of_project(keeping, project)).id)
+        async with factory() as moving:
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(sites.of_project(moving, project, for_update=True), 0.5)
+    async with factory() as moving:
+        assert await asyncio.wait_for(sites.of_project(moving, project, for_update=True), 5)
+
+
+@pytest.mark.parametrize("login", ["rune_publish", "rune_app"])
 async def test_a_message_to_an_organisation_is_stored_as_that_organisation(
-    people, public, db_settings, monkeypatch
+    people, app, publish_settings, db_settings, monkeypatch, login
 ):
-    """Row security holds for the whole request, also after the body was waited for."""
-    monkeypatch.setattr(db_settings, "publish_form_min_seconds", 0)
+    """Row security holds for the whole request, also after the body was waited for. A server
+    without a role of its own, as before 0.5.0-beta.3, still steps down to rune_app."""
+    settings = publish_settings if login == "rune_publish" else db_settings
+    monkeypatch.setattr(settings, "publish_form_min_seconds", 0)
+    served = publishing.create_app(settings)
     boss = await people.make("boss")
     org = await make_org(boss, "acme")
     project = await make_project(boss, org, await make_workspace(boss, org, "Site"), "Shop")
@@ -402,8 +423,13 @@ async def test_a_message_to_an_organisation_is_stored_as_that_organisation(
         return await receive(session, *args)
 
     monkeypatch.setattr(visitor_service, "receive", seen)
-    assert (await send_in_parts(public, await stamp_of(public))).status_code == 303
-    assert roles == [("rune_app", org)]
+    transport = httpx.ASGITransport(app=served)
+    async with httpx.AsyncClient(transport=transport, base_url=SITE) as public:
+        assert (await send_in_parts(public, await stamp_of(public))).status_code == 303
+    await served.state.engine.dispose()
+    await served.state.rate_engine.dispose()
+    assert roles == [(login, org)]
+    assert (await inbox(boss, project["id"]))["total"] == 1
 
 
 # --- reading, exporting, deleting ----------------------------------------------------------------
@@ -441,7 +467,7 @@ async def test_export_delete_and_retention(owner, public, app):
     assert (await inbox(owner, project))["total"] == 0
 
 
-async def test_who_reads_messages(owner, public, people):
+async def test_who_reads_messages(owner, public, people, app):
     boss = await people.make("boss")
     org = await make_org(boss)
     workspace = await make_workspace(boss, org, "Studio")
@@ -452,6 +478,7 @@ async def test_who_reads_messages(owner, public, people):
 
     creator = await join(boss, org, await people.make("cre"), "creator", [workspace], "edit")
     assert (await inbox(creator, project))["total"] == 1
+    await run_jobs(app)
     told = ok(await boss.get("/notifications"))["items"]
     assert [n["title"] for n in told if n["kind"] == "form_message"] == ["New message: Site"]
     guest = await join(boss, org, await people.make("gus"), "guest", [workspace], "edit")
@@ -481,6 +508,7 @@ async def test_one_notification_without_the_visitors_words(owner, public, app):
     await published(owner)
     await fill(public, fmessage="SECRET WORDS")
     await fill(public, fmessage="more")
+    await run_jobs(app)
     found = ok(await owner.get("/notifications"))
     mine = [n for n in found["items"] if n["kind"] == "form_message"]
     assert len(mine) == 1 and mine[0]["title"] == "New message: Mine"
@@ -501,6 +529,7 @@ async def test_a_steady_stream_of_messages_is_still_told(owner, public, app, mon
         assert (await fill(public)).status_code == 303
         async for session in session_scope(app.state.session_factory):
             await session.execute(newest, {"at": moment})
+    await run_jobs(app)
     found = ok(await owner.get("/notifications"))["items"]
     assert len([n for n in found if n["kind"] == "form_message"]) == 9
 

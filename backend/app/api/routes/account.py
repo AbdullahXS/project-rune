@@ -21,11 +21,12 @@ from app.schemas.account import (
     EmailQueued,
     ForgotIn,
     PasswordIn,
+    PersonalStorage,
     ResetIn,
     SessionOut,
 )
 from app.schemas.org import TokenIn
-from app.services import account_service, auth_service
+from app.services import account_service, auth_service, entitlements
 
 router = APIRouter(tags=["account"])
 _sensitive = [Depends(auth_rate_limit)]
@@ -56,8 +57,9 @@ async def forgot_password(body: ForgotIn, session: SessionDep, settings: Setting
 
 
 @router.post("/auth/password/reset", status_code=204, dependencies=_sensitive)
-async def reset_password(body: ResetIn, session: SessionDep) -> Response:
-    await account_service.reset_password(session, body.token, body.password)
+async def reset_password(body: ResetIn, request: Request, session: SessionDep) -> Response:
+    agent = request.headers.get("user-agent")
+    await account_service.reset_password(session, body.token, body.password, agent)
     return Response(status_code=204)
 
 
@@ -69,6 +71,11 @@ async def change_password(
         session, user, body.current_password, body.new_password, _session_id(request)
     )
     return Response(status_code=204)
+
+
+@router.get("/auth/storage", dependencies=_default)
+async def personal_storage(user: CurrentUser, session: SessionDep) -> PersonalStorage:
+    return PersonalStorage(**await entitlements.personal_storage(session, user.id))
 
 
 @router.get("/auth/sessions", dependencies=_default)

@@ -404,6 +404,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/storage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Personal Storage */
+    get: operations["account_personal_storage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/billing/webhook": {
     parameters: {
       query?: never;
@@ -1971,7 +1988,11 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Remove Member */
+    /**
+     * Remove Member
+     * @description `links` says what becomes of the links to clients that they made. Without it they stay
+     *     open and the owners and admins are told.
+     */
     delete: operations["members_remove"];
     options?: never;
     head?: never;
@@ -1988,6 +2009,26 @@ export interface paths {
     };
     /** Onboarding */
     get: operations["plan_onboarding"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/orgs/{org_id}/open-links": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Open Links
+     * @description Every link that opens something today, with its maker. For managers and above.
+     */
+    get: operations["share links_list_open_links"];
     put?: never;
     post?: never;
     delete?: never;
@@ -3597,6 +3638,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/push/browsers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Push On */
+    post: operations["notifications_push_on"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/push/browsers/remove": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Push Off */
+    post: operations["notifications_push_off"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/relay": {
     parameters: {
       query?: never;
@@ -4486,6 +4561,8 @@ export interface components {
       max_upload_bytes: number;
       /** Publishing */
       publishing: boolean;
+      /** Push Key */
+      push_key: string | null;
       /** Sign Up Domains */
       sign_up_domains: string[];
       /**
@@ -6089,6 +6166,21 @@ export interface components {
       /** Url */
       url: string;
     };
+    /** LinkMaker */
+    LinkMaker: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "active" | "suspended" | "left";
+    };
     /** LinkOut */
     LinkOut: {
       /**
@@ -6414,6 +6506,57 @@ export interface components {
       /** You */
       you: components["schemas"]["Step"][];
     };
+    /** OpenLink */
+    OpenLink: {
+      /** Client Name */
+      client_name: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Delivery Id */
+      delivery_id: string | null;
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+      /**
+       * Has Passcode
+       * @default false
+       */
+      has_passcode: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Kind */
+      kind: string;
+      /** Last Used At */
+      last_used_at: string | null;
+      maker: components["schemas"]["LinkMaker"];
+      /** Permissions */
+      permissions: string[];
+      /** Recipient Email */
+      recipient_email: string;
+      /** Recipient Name */
+      recipient_name: string;
+      /** Review Id */
+      review_id: string | null;
+      /** Revoked At */
+      revoked_at: string | null;
+      /**
+       * Target Id
+       * Format: uuid
+       */
+      target_id: string;
+      /** Title */
+      title: string;
+      /** Workspace Name */
+      workspace_name: string;
+    };
     /** OrgCreate */
     OrgCreate: {
       /**
@@ -6594,6 +6737,16 @@ export interface components {
        * Format: uuid
        */
       user_id: string;
+    };
+    /**
+     * PersonalStorage
+     * @description What belongs to the person and to no organisation.
+     */
+    PersonalStorage: {
+      /** Max */
+      max: number | null;
+      /** Used */
+      used: number;
     };
     /** PlanOut */
     PlanOut: {
@@ -7005,6 +7158,27 @@ export interface components {
       live: boolean;
       /** Number */
       number: number;
+    };
+    /**
+     * PushBrowserIn
+     * @description What the browser's own `PushSubscription.toJSON()` gives.
+     */
+    PushBrowserIn: {
+      /** Endpoint */
+      endpoint: string;
+      keys: components["schemas"]["PushKeys"];
+    };
+    /** PushEndpointIn */
+    PushEndpointIn: {
+      /** Endpoint */
+      endpoint: string;
+    };
+    /** PushKeys */
+    PushKeys: {
+      /** Auth */
+      auth: string;
+      /** P256Dh */
+      p256dh: string;
     };
     /** ReceiptOut */
     ReceiptOut: {
@@ -10465,6 +10639,53 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SignInOut"][];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  account_personal_storage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonalStorage"];
         };
       };
       /** @description Not authenticated */
@@ -16445,7 +16666,9 @@ export interface operations {
   };
   members_remove: {
     parameters: {
-      query?: never;
+      query?: {
+        links?: ("keep" | "end") | null;
+      };
       header?: never;
       path: {
         org_id: string;
@@ -16563,6 +16786,57 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["OnboardingOut"];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  "share links_list_open_links": {
+    parameters: {
+      query?: {
+        maker?: string | null;
+      };
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenLink"][];
         };
       };
       /** @description Not authenticated */
@@ -22881,6 +23155,104 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["SnapshotOut"];
         };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  notifications_push_on: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PushBrowserIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Rate limited */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  notifications_push_off: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PushEndpointIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Not authenticated */
       401: {

@@ -113,7 +113,7 @@ describe("rune package", () => {
   });
 
   it("rejects an oversized declared document before inflating", async () => {
-    const big = new Uint8Array(21 * 1024 * 1024).fill(32);
+    const big = new Uint8Array(65 * 1024 * 1024).fill(32);
     const bytes = zipSync({
       "manifest.json": manifest({ format: "rune-package", version: 1 }),
       "document.json": big,
@@ -123,8 +123,14 @@ describe("rune package", () => {
   });
 
   it("writes no file that it could not open again", async () => {
-    const huge = { ...doc, meta: { ...doc.meta, name: "x".repeat(21 * 1024 * 1024) } };
+    const huge = { ...doc, meta: { ...doc.meta, name: "x".repeat(65 * 1024 * 1024) } };
     await expect(packRune(huge)).rejects.toThrow(/too large/);
+  });
+
+  it("holds a design as large as the apps and a backup can store", async () => {
+    const large = { ...doc, meta: { ...doc.meta, name: "x".repeat(21 * 1024 * 1024) } };
+    // Opened again it only fails for the name, which no design may have.
+    expect(await readRunePackage(await packRune(large))).toMatchObject({ reason: "invalid" });
   });
 
   it("rejects packages with too many entries", async () => {

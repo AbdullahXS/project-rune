@@ -13,7 +13,7 @@ import {
   toHtml,
   usedAxes,
 } from "@rune/compiler";
-import type { RuneDocument } from "@rune/document";
+import { isMediaAsset, type RuneDocument } from "@rune/document";
 import { installMeasurer, settleMeasures } from "../editorial/measurer.ts";
 import { directedReader, isDirected } from "./directed.ts";
 import { loadWebFonts } from "./font-cache.ts";
@@ -90,7 +90,8 @@ export async function loadResources(
   for (const id of referencedAssets(doc, pageNodeIds(doc, pageIds))) {
     signal?.throwIfAborted();
     const asset = doc.assets[id];
-    if (!asset || asset.kind === "vector") continue;
+    // What is laid out here stands still: a film is its picture.
+    if (!asset || asset.kind === "vector" || isMediaAsset(asset)) continue;
     const bytes = await outgoingFile(doc, asset);
     if (bytes) assetUrls.set(id, toDataUrl(bytes, asset.storage.mime));
     else warnings.push(`"${asset.name}" is not stored on this device and was left out.`);
@@ -351,6 +352,13 @@ interface Entry extends TextLine {
   of: Element;
 }
 
+/** The set line that holds this, unless this screen size lets lines go (ADR-0053). */
+const keptLine = (of: Element): HTMLElement | null => {
+  const line = of.closest<HTMLElement>(".rln");
+  const view = of.ownerDocument.defaultView;
+  return line && view?.getComputedStyle(line).display !== "inline" ? line : null;
+};
+
 /** The lines the browser broke each element's own text into, one entry per look on a line. */
 export function measureLines(doc: Document): Record<string, TextLine[]> {
   const out: Record<string, TextLine[]> = {};
@@ -380,7 +388,7 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
       const font = pen?.measureText("Hg");
       const ascent = font?.fontBoundingBoxAscent;
       const descent = font?.fontBoundingBoxDescent;
-      const set = of.closest<HTMLElement>(".rln");
+      const set = keptLine(of);
       // The spaces of a justified line are not those of the font, so every word gets its place.
       const spread = set ? Boolean(set.style.wordSpacing) : own.textAlign === "justify";
       const verbatim = own.whiteSpace.startsWith("pre");
@@ -435,6 +443,7 @@ export function measureLines(doc: Document): Record<string, TextLine[]> {
     }
     // The hyphen of a divided word is drawn by the stylesheet, so it is not among the words.
     for (const cut of el.querySelectorAll(".rln-h")) {
+      if (!keptLine(cut)) continue;
       const end = lines.findLast((l) => cut.contains(l.of));
       if (end) {
         end.text = `${end.text.trimEnd()}-`;

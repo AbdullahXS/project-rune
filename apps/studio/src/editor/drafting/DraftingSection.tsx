@@ -1,7 +1,7 @@
 /** A technical drawing on the page: its scale, whether it is shown at it, and the way in. */
 import type { RuneNode } from "@rune/document";
 import { formatScale, PX_PER_MM, writeDxf } from "@rune/drafting";
-import { getPlatform } from "../../platform/index.ts";
+import { saveExport } from "../../exports/save.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { getBridge } from "../bridge.ts";
 import { PanelSection, Row } from "../controls/index.tsx";
@@ -35,10 +35,9 @@ export default function DraftingSection({ node }: { node: RuneNode }) {
       { label: "Show at drawing scale" },
     );
   const save = () =>
-    getPlatform().files.save(
-      new Blob([writeDxf(d).text], { type: "image/vnd.dxf" }),
-      `${asset.name}.dxf`,
-    );
+    saveExport(new Blob([writeDxf(d).text], { type: "image/vnd.dxf" }), `${asset.name}.dxf`, {
+      doc: store.getState().doc,
+    });
   return (
     <PanelSection id="drafting" title="Technical drawing">
       <Row label="Scale">

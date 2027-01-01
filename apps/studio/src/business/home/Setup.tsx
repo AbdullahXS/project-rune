@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Check, Circle } from "lucide-react";
 import type { Org } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { endpoints, keys, unwrap } from "../query.ts";
 import { href } from "../route.ts";
 import { Section } from "../ui.tsx";
@@ -23,11 +24,15 @@ export function Setup({ org }: { org: Org }) {
   });
   const data = query.data;
   if (!data || data.complete) return null;
-  const twoStep = data.you.some((s) => s.id === "two_step" && !s.done);
+  // On one computer there is nobody to invite and no password to protect.
+  const alone = localChosen();
+  const steps = data.organisation.filter((s) => !(alone && s.id === "teammate"));
+  const twoStep = !alone && data.you.some((s) => s.id === "two_step" && !s.done);
+  if (!twoStep && steps.every((s) => s.done)) return null;
   return (
     <Section title="Getting started">
       <ul className="bz-checklist">
-        {data.organisation.map((s) => {
+        {steps.map((s) => {
           const step = STEPS[s.id];
           if (!step) return null;
           return (

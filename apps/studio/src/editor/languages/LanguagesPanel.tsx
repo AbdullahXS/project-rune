@@ -11,6 +11,7 @@ import {
 } from "@rune/document";
 import { Download, FileUp, Link, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { saveExport } from "../../exports/save.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { Button, Dialog, IconButton, Menu, MenuItem, Segmented } from "../../ui/primitives.tsx";
 import { componentOf, pageOf } from "../quality/model.ts";
@@ -167,7 +168,7 @@ export function LanguagesPanel({ onClose }: { onClose: () => void }) {
     const text = kind === "csv" ? toCsv(doc, lang) : toXliff(doc, lang);
     const type = kind === "csv" ? "text/csv" : "application/xliff+xml";
     const name = doc.meta.name.replace(/[\\/:*?"<>|]/g, "-");
-    await getPlatform().files.save(new Blob([text], { type }), `${name} ${lang}.${kind}`);
+    await saveExport(new Blob([text], { type }), `${name} ${lang}.${kind}`, { doc });
   };
   const load = async () => {
     const file = await getPlatform().files.open([".csv", ".xlf", ".xliff"]);

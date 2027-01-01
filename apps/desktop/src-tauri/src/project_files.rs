@@ -18,6 +18,7 @@ use crate::{
     commands::clean_file_name,
     device,
     media::{disk, refused, NOT_THERE},
+    store::write_atomic,
     uploads::Uploads,
 };
 
@@ -97,11 +98,16 @@ fn same_path(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 
+/// The same list once more, read when the first one is damaged.
+fn copy_of(list: &Path) -> PathBuf {
+    list.with_extension("copy.json")
+}
+
 impl ProjectFiles {
     pub fn new(list: PathBuf) -> Self {
-        let links = fs::read(&list)
-            .ok()
-            .and_then(|text| serde_json::from_slice(&text).ok())
+        let read = |path: &Path| serde_json::from_slice(&fs::read(path).ok()?).ok();
+        let links = read(&list)
+            .or_else(|| read(&copy_of(&list)))
             .unwrap_or_default();
         Self {
             list,
@@ -114,11 +120,9 @@ impl ProjectFiles {
         let mut next = links.clone();
         work(&mut next)?;
         let text = serde_json::to_vec(&next).map_err(|e| e.to_string())?;
-        // Beside it and then in its place, so that a crash leaves the old list or the new one.
-        let temp = self.list.with_extension("tmp");
-        fs::write(&temp, text)
-            .and_then(|()| fs::rename(&temp, &self.list))
-            .map_err(disk)?;
+        // One after the other: whatever happens to the disk, one of them can be read.
+        write_atomic(&self.list, &text).map_err(disk)?;
+        write_atomic(&copy_of(&self.list), &text).map_err(disk)?;
         *links = next;
         Ok(())
     }
@@ -406,7 +410,25 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_list_is_an_empty_one() {
+    fn a_damaged_list_is_read_from_its_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let list = dir.path().join("list.json");
+        let file = dir.path().join("One.rune");
+        ProjectFiles::new(list.clone())
+            .link("d_one", file.clone())
+            .unwrap();
+        fs::write(&list, b"{ half").unwrap();
+        let again = ProjectFiles::new(list.clone());
+        assert_eq!(again.get("d_one").unwrap().path, file);
+        // And the next change writes a whole list again.
+        again.link("d_two", dir.path().join("Two.rune")).unwrap();
+        fs::remove_file(copy_of(&list)).unwrap();
+        let last = ProjectFiles::new(list);
+        assert!(last.get("d_one").is_ok() && last.get("d_two").is_ok());
+    }
+
+    #[test]
+    fn a_damaged_list_without_a_copy_is_an_empty_one() {
         let dir = tempfile::tempdir().unwrap();
         let list = dir.path().join("list.json");
         fs::write(&list, b"{ half").unwrap();

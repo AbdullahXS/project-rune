@@ -3,10 +3,56 @@
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
 ## [0.5.0-beta.3]
-In development, not released yet.
+**Your work is safer, and words do more.** Rune loses less when something goes wrong, text bends, flows around pictures and turns into shapes, and films play on web pages.
+
+### Please read before you update
+- **The workspace on this computer did not start for some people.** If your Windows name has a letter such as Ö, é or ł, "Use on this computer" ended with "The service could not start". Mended.
+- **Unsaved work could be lost.** When a design could not be saved, for example because the disk was full, new pictures in it were deleted at the next start, and a design over about 5 MB was lost on leaving the editor. Rune now keeps both, and says so with a way to save or download it.
+
+### New
+- **Back up clients, jobs and deliveries.** The workspace on this computer in the Windows app goes into one file, while you work, and comes back on this computer or a new one. Open **Backup…** on the start page.
+- **Turn text into outlines.** Right-click a text and choose "Turn into outlines": every letter becomes a shape that you can edit, in the same place and with the same look.
+- **Type a change.** Press Ctrl+K and write it, such as "make all headings 48" or "buttons radius 8". The menu says what will change before you press Enter. It works by fixed rules, without AI.
+- **Text on a curve.** Right-click a text and choose "Set on a curve". Bend it from a gentle arc to a full circle, and change its words, font, size and spacing at any time.
+- **Films on web pages.** Drop an MP4 or WebM onto a page. The website and the React export play it, by itself or when pressed; everything else shows its picture. The place noted in an MP4 is taken out.
+- **The address of your website.** Export, Website: enter where the site will be, and the files get a sitemap for search engines and complete links for shared pages and their pictures.
+- **Screen sizes.** View, Screen sizes… sets up to which width a page takes its tablet and its mobile design.
+- **Text around pictures.** Select a picture or shape that lies over a text and turn on **Wrap text** under Arrange. Choose the distance; it can be off on phones. The lines are the same on the canvas, in PDFs and on the website.
+- **Which file is this?** On the start page, open More, Which file? and drop a picture, PDF, website or film you saved with Rune. It names the project, the page and the day, and says whether the design has changed since. The list stays on this device and holds the last 500 exports.
+- **Balance.** A sound or a film's sound can be placed left or right, also with keyframes: in the inspector, under Volume.
+- **Licences.** "About Rune" shows what Rune is made with, in the words of its authors. In the web version and the apps for Mac, Android and iPhone some of these notices were missing.
+
+### Mended
+- A project file is no longer replaced by one that lacks pictures or films. Rune leaves it as it was and says what is missing.
+- Placed photographs keep every pixel, up to 40 megapixels and 25 MB, so large prints stay sharp. Larger pictures are made smaller as before, and Rune says so. Websites still get lighter copies.
+- A backup with a very large design could be made but not restored. Both now take the same sizes, larger than before, and what does not fit is named when the backup is made.
+- Projects with many large photographs, or with a very large design, can be saved as a .rune file. Such a file needs this version or a newer one to be opened.
+- When a project cannot be opened, its earlier versions are offered as well, not only the last good copy.
+- When two versions of a project do not fit together and the newer one opens, Rune says that your changes are in the history, and keeps them there under a name.
+- A project deleted from this device can be brought back for 30 days, with its earlier versions: More, Recently deleted.
+- When saving fails, Rune tries again by itself, and says so when the disk is full.
+- In the apps, a damaged list of earlier versions no longer hides them: Rune finds them again. The names you gave them are lost then, the designs are not.
+- The Windows and Mac apps ask before they close while a film is being exported, a photo is open with changes, or a design could not be saved. Until now the question never appeared and Rune closed. An update saves your project first and asks the same, and no half film is left beside your files.
+- Long drags no longer fill the memory: only their beginning and end are kept for undo.
+- A website exported before its fonts had arrived has the right line breaks now.
+- After a power cut Rune still knows which projects are kept in a file of yours.
+
+### Good to know
+- A project that uses something new from this list, such as Balance or a film on a page, needs this version or a newer one to be opened. Older ones say so and change nothing.
+- The question before closing has been tried in the Windows app. The Mac app has the same code, but nobody has tried it there.
 
 ### Changed
+- **Rune shows only what works on your own device.** Signing in, organisations, sharing links and publishing need a server, so they are no longer shown. Your projects stay as they are. On Windows the private workspace is on the start page under **On this computer**. Whoever already uses a server keeps everything.
 - For developers: the test of the start page waits longer on computers without a graphics card.
+
+### For people who run their own server
+- Build Studio with `VITE_RUNE_SERVER=1`, as `infrastructure/web.Dockerfile` does; without it, Rune shows nothing that needs a server. The steps for updating are in the guide "Deployment".
+- **Staying signed in.** Several tabs, a weak connection or a busy server no longer sign people out.
+- **Guessing passwords.** Many wrong tries at one account get slower and slower, also from many addresses. The owner is not shut out and gets an email.
+- **Links for clients.** Managers see every open link and can end it. Removing somebody asks what happens to the links they made.
+- **Notices when Rune is closed**, for each device, once you have set them up. Off until somebody chooses them.
+- A limit for each personal account (`PERSONAL_STORAGE_BYTES`, off by default), a dashboard and alert rules, and reports of errors to a service of your choice. The dashboard, the rules and real push services have not been tried yet.
+- The server for published websites has a database role and a secret of its own. No log line holds the token of a link. Work that takes long is not started twice.
 
 ## [0.5.0-beta.2]
 **Rune for Android, Mac, iPhone and iPad.** The same Rune as on Windows, as an app for each of them. How to install each one is in the guide "Rune on Android, Mac and iPhone".

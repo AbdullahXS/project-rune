@@ -9,6 +9,7 @@ import asyncio
 import sys
 from datetime import UTC, datetime
 
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -57,6 +58,11 @@ async def run(argv: list[str]) -> int:
                     print(USAGE)
                     return 2
         return 0
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) != "42501":
+            raise
+        print("The publishing server may not do this. Run it in the service `api`.")
+        return 1
     finally:
         await engine.dispose()
 

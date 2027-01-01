@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { Org } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { visit } from "../../api/server.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { endpoints, keys, unwrap, useAction } from "../query.ts";
@@ -70,7 +71,9 @@ export default function Plan({ org }: { org: Org }) {
               </Notice>
             ) : null}
             {!billing.configured ? (
-              <p className="hint">Billing isn't set up on this server.</p>
+              localChosen() ? null : (
+                <p className="hint">Billing isn't set up on this server.</p>
+              )
             ) : billing.can_manage ? (
               <div className="bz-row">
                 {billing.status ? (

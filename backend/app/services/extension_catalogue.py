@@ -11,7 +11,8 @@ from app.core.config import Settings
 from app.schemas.extension import Manifest
 
 ROOT = Path(__file__).resolve().parents[1] / "extensions"
-APP_VERSION = "0.1.0"
+# The version of the app, without what stands behind the dash.
+APP_VERSION = "0.5.0"
 
 
 @dataclass(frozen=True)

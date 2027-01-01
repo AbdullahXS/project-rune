@@ -42,7 +42,7 @@ export function MediaSection({
       />
     </Line>
   );
-  const volume = layerProps(layer).find((p) => p.path === "props.volume");
+  const levels = layerProps(layer).filter((p) => p.group === "Sound");
   return (
     <>
       <Section label="Source" title="Source">
@@ -85,7 +85,9 @@ export function MediaSection({
       <SpeedSection doc={doc} layer={layer} heard={heard} />
       {heard ? (
         <Section label="Sound" title="Sound">
-          {volume ? <PropLine layerId={layer.id} prop={volume} /> : null}
+          {levels.map((prop) => (
+            <PropLine key={prop.path} layerId={layer.id} prop={prop} />
+          ))}
           {seconds("fadeIn", "Fade in", "Fade in")}
           {seconds("fadeOut", "Fade out", "Fade out")}
           <Line label="Mute">

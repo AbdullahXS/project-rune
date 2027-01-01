@@ -43,7 +43,7 @@ import {
   useState,
 } from "react";
 import { Button as RacButton } from "react-aria-components";
-import { getPlatform } from "../../platform/index.ts";
+import { saveExport } from "../../exports/save.ts";
 import { Button, IconButton, Menu, MenuItem } from "../../ui/primitives.tsx";
 import { isTypingTarget } from "../shortcuts.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
@@ -289,7 +289,9 @@ function Open({
     const { writeDxf } = await import("@rune/drafting");
     const { text } = writeDxf(session.stored);
     const file = `${name.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "Drawing"}.dxf`;
-    await getPlatform().files.save(new Blob([text], { type: "image/vnd.dxf" }), file);
+    await saveExport(new Blob([text], { type: "image/vnd.dxf" }), file, {
+      doc: store.getState().doc,
+    });
   };
 
   const selectAll = () => {

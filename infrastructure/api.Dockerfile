@@ -8,7 +8,8 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY backend/alembic.ini ./
 COPY backend/migrations ./migrations
 COPY backend/app ./app
-RUN useradd --system --uid 10001 rune && mkdir -p /data && chown rune /data
+RUN useradd --system --uid 10001 rune && mkdir -p /data /secrets/api /secrets/publish \
+  && chown -R rune /data /secrets
 USER rune
 ENV APP_ENV=prod VAR_DIR=/data
 EXPOSE 8000

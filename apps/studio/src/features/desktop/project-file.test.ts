@@ -12,7 +12,7 @@ async function device() {
   const doc = createDocument({ name: "Coffee shop" });
   const files: Record<string, ProjectFile> = {};
   const written: { id: string; version: string; over: boolean }[] = [];
-  const disk = { answer: "Coffee-shop.rune" as string | null, fails: "" };
+  const disk = { answer: "Coffee-shop.rune" as string | null, fails: "", missing: 0 };
   const platform = {
     ...createWebPlatform(`project-file-${++n}`),
     projectFiles: {
@@ -37,7 +37,7 @@ async function device() {
   await platform.projects.put(doc);
   const keeper = createFileKeeper(
     () => platform,
-    async () => ({ file: new Blob(["x"]), missing: 0 }),
+    async () => ({ file: new Blob(["x"]), missing: disk.missing }),
   );
   return { doc, platform, files, written, disk, keeper };
 }
@@ -78,6 +78,22 @@ describe("a project in a file of one's choice", () => {
     expect(keeper.store.getState().problems[doc.id]).toBe("The file was changed outside Rune.");
     await keeper.save(doc.id);
     expect(written.at(-1)?.over).toBe(true);
+    expect(keeper.store.getState().problems).toEqual({});
+  });
+
+  it("never puts a project that lacks files in the place of a whole one", async () => {
+    const { doc, platform, written, disk, keeper } = await device();
+    await keeper.choose(doc.id);
+    disk.missing = 2;
+    vi.setSystemTime(Date.now() + 60_000);
+    await platform.projects.put(doc);
+    await keeper.catchUp(false);
+    await expect(keeper.save(doc.id)).rejects.toThrow("2 files of this project");
+    expect(written).toHaveLength(1);
+    expect(keeper.store.getState().problems[doc.id]).toContain("not on this device");
+    disk.missing = 0;
+    await keeper.save(doc.id);
+    expect(written).toHaveLength(2);
     expect(keeper.store.getState().problems).toEqual({});
   });
 

@@ -4,7 +4,7 @@ import { Form } from "react-aria-components";
 import { api } from "../../api/client.ts";
 import { enterLocal, localChosen, takeEnter } from "../../api/local.ts";
 import { errorMessage } from "../../api/messages.ts";
-import { apiBase } from "../../api/server.ts";
+import { apiBase, offersServer } from "../../api/server.ts";
 import { Button, Dialog, TextField } from "../../ui/primitives.tsx";
 import { useAuthDialog } from "./auth-dialog-store.ts";
 import { type AuthFeedback, authFeedback } from "./messages.ts";
@@ -93,7 +93,7 @@ export function AuthDialog() {
     } else setFeedback(authFeedback(result.error, mode));
   };
 
-  if (!open) return <SsoDialog />;
+  if (!open) return offersServer() ? <SsoDialog /> : null;
 
   if (mfaToken)
     return (
@@ -128,18 +128,23 @@ export function AuthDialog() {
       </Dialog>
     );
 
-  // In the Windows app: this computer, or a server whose address comes first.
+  // In the Windows app: this computer, or where there is one a server whose address comes first.
   if (isTauri() && (apiBase() === null || localChosen()))
     return (
-      <Dialog title="Workspace" isOpen onOpenChange={(o) => !o && !busy && close()}>
+      <Dialog
+        title={offersServer() ? "Workspace" : "Workspace on this computer"}
+        isOpen
+        onOpenChange={(o) => !o && !busy && close()}
+      >
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {feedback.form ? (
             <div className="notice" role="alert" style={{ marginBottom: 0 }}>
               {feedback.form}
             </div>
           ) : null}
+          {offersServer() ? null : <p>Clients, jobs and deliveries, kept on this computer.</p>}
           <LocalWorkspace onEnter={() => void openLocal()} busy={busy} />
-          <ServerSetting />
+          {offersServer() ? <ServerSetting /> : null}
         </div>
       </Dialog>
     );

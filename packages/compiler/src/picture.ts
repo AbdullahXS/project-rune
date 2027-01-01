@@ -89,7 +89,8 @@ export const pictureBox = (picture: PictureGeometry): string[] => [
 ];
 
 /** Rules for the parts inside the wrapper: the placed picture, its turn and the crop. */
-export function pictureRules(selector: string, picture: PictureGeometry): string {
+/** `plays`: a film may stand in the place of the picture. */
+export function pictureRules(selector: string, picture: PictureGeometry, plays = false): string {
   const { crop, turn } = picture;
   const sideways = turn === 90 || turn === 270;
   const percent = (value: number) => `${n(value * 100)}%`;
@@ -108,7 +109,7 @@ export function pictureRules(selector: string, picture: PictureGeometry): string
   return [
     `${selector} .rp-v{position:absolute;overflow:hidden;container-type:size;width:var(--rp-pw);height:var(--rp-ph);left:calc((100cqw - var(--rp-pw)) * var(--rp-x));top:calc((100cqh - var(--rp-ph)) * var(--rp-y));}`,
     `${selector} .rp-t{position:absolute;overflow:hidden;left:50%;top:50%;${sideways ? "width:100cqh;height:100cqw" : "width:100%;height:100%"};transform:${transform};}`,
-    `${selector} img{position:absolute;max-width:none;width:${percent(1 / crop.width)};height:${percent(1 / crop.height)};left:${percent(-crop.x / crop.width)};top:${percent(-crop.y / crop.height)};${tilted}}`,
+    `${selector} ${plays ? ":is(img,video)" : "img"}{position:absolute;max-width:none;width:${percent(1 / crop.width)};height:${percent(1 / crop.height)};left:${percent(-crop.x / crop.width)};top:${percent(-crop.y / crop.height)};${tilted}}`,
   ].join("\n");
 }
 

@@ -1,4 +1,5 @@
 import type { RuneNode } from "@rune/document";
+import type { Band, ScreenSize } from "./around.ts";
 import type { SetLine } from "./paragraph.ts";
 
 /**
@@ -12,6 +13,14 @@ export interface Made {
   attrs?: Readonly<Record<string, string>>;
   /** Lines a text was set in, as offsets into it. They are never broken again. */
   lines?: readonly SetLine[];
+  /**
+   * Screen sizes at which the text runs around something and its lines are the browser's: what is
+   * held free on each height. Lines set above are let go there. Nothing in the list: nothing is in
+   * the way at this size, but the text or its pictures lie otherwise than on a large screen.
+   */
+  around?: Readonly<Partial<Record<ScreenSize, readonly Band[]>>>;
+  /** Sizes that composing worked out and that hold on a large screen only. */
+  fixed?: readonly ("width" | "height")[];
   /** Class shared with every element that looks the same, instead of one per element. */
   look?: string;
 }

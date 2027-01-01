@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.org import FromRow
 
@@ -62,3 +62,20 @@ class Capabilities(BaseModel):
     sign_up_domains: list[str]
     legal: Legal
     app_url: str  # where people open the app; links made in the Windows app need it
+    # What a browser needs to show notices while Rune is closed; null: this server sends none.
+    push_key: str | None
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=120)
+    auth: str = Field(max_length=40)
+
+
+class PushEndpointIn(BaseModel):
+    endpoint: str = Field(max_length=2000)
+
+
+class PushBrowserIn(PushEndpointIn):
+    """What the browser's own `PushSubscription.toJSON()` gives."""
+
+    keys: PushKeys

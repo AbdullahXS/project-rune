@@ -67,8 +67,8 @@ export function createUpdates(source: () => PlatformAdapter["updates"]) {
       if (!updates || !store.getState().version || busy()) return;
       store.setState({ step: "fetching", percent: 0 });
       try {
-        await updates.install((percent) => store.setState({ percent }));
-        if (updates.byHand) store.setState({ step: "found" });
+        const gone = await updates.install((percent) => store.setState({ percent }));
+        if (updates.byHand || gone === false) store.setState({ step: "found" });
       } catch {
         store.setState({ step: "failed" });
       }

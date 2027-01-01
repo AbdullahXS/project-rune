@@ -20,7 +20,7 @@ import { ToggleButton } from "react-aria-components";
 import { flushSync } from "react-dom";
 import { Region } from "../../engine/Region.tsx";
 import { useAssetUrls } from "../../features/assets/asset-urls.ts";
-import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
+import { viewportWidth } from "../../store/editor-store.ts";
 import { COARSE, matches } from "../../touch/media.ts";
 import type { Surface } from "../../touch/surface.ts";
 import { TouchBar } from "../../touch/TouchBar.tsx";
@@ -165,7 +165,7 @@ export function Canvas() {
     const size = component ? undefined : doc.pages[id]?.artboard;
     if (resized?.id === id) return { w: resized.w, h: resized.h };
     return {
-      w: size?.width ?? VIEWPORT_WIDTH[viewport],
+      w: size?.width ?? viewportWidth(doc, viewport),
       h: size?.height ?? heights[id] ?? DEFAULT_HEIGHT,
     };
   };

@@ -71,6 +71,11 @@ const METHOD: Record<string, string> = {
   sso: "through your sign-in service",
   register: "with a new account",
 };
+/** The links for clients made by somebody who is no longer here. */
+const LEFT_LINKS: Record<string, (n: number) => string> = {
+  kept: (n) => (n === 1 ? "1 link of theirs stays open" : `${n} links of theirs stay open`),
+  ended: (n) => (n === 1 ? "1 link of theirs ended" : `${n} links of theirs ended`),
+};
 const LEVEL: Record<string, string> = { view: "to view", comment: "to comment", edit: "to edit" };
 
 /** Who, what they did, to whom. Erasing by the day has no person behind it. */
@@ -94,6 +99,7 @@ export function detail(e: SecurityEntry): string {
     role ? (ROLE_LABEL[role as keyof typeof ROLE_LABEL] ?? role) : "",
     LEVEL[text("level")] ?? text("level"),
     e.kind === "member.signed_in" ? (METHOD[text("method")] ?? text("method")) : "",
+    text("links") ? LEFT_LINKS[text("links")]?.(Number(e.meta.count)) : "",
     e.kind.endsWith(".erased") && e.actor_id === null ? "Its days were over" : "",
   ]
     .filter(Boolean)

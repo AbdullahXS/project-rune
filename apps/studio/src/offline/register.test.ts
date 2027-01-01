@@ -10,7 +10,8 @@ afterEach(() => {
 it.each(["complete", "interactive"] as const)("registers once when the page is %s", (state) => {
   vi.stubEnv("PROD", true);
   const register = vi.fn(async () => undefined);
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { register } });
+  const container = Object.assign(new EventTarget(), { register });
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
   vi.spyOn(document, "readyState", "get").mockReturnValue(state);
   registerServiceWorker();
   expect(register).toHaveBeenCalledTimes(state === "complete" ? 1 : 0);

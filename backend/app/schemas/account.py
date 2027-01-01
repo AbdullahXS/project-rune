@@ -48,6 +48,13 @@ class SessionOut(BaseModel):
     current: bool
 
 
+class PersonalStorage(BaseModel):
+    """What belongs to the person and to no organisation."""
+
+    used: int
+    max: int | None  # null: no limit
+
+
 class MfaStatus(BaseModel):
     enabled: bool
     recovery_codes_left: int

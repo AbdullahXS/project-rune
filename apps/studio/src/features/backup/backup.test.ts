@@ -296,6 +296,32 @@ describe("a backup of everything", () => {
     expect(result).toMatchObject({ ok: true, added: ["Shop"], damaged: ["Broken"] });
   });
 
+  it("never makes a backup that cannot be restored, however large a design is", async () => {
+    const from = device();
+    await filled(from);
+    const sized = (name: string, megabytes: number) =>
+      ({ ...createDocument({ name }), pages: "x".repeat(megabytes * 1024 ** 2) }) as never;
+    await from.projects.put(sized("Large", 45));
+    await from.projects.put(sized("Huge", 70));
+    const backup = await makeBackup(from);
+    expect(backup.projects).toBe(2);
+    expect(backup.missing.toSorted()).toEqual([
+      "Huge: too large for a backup",
+      "Large: kept as it is, but damaged",
+    ]);
+    const result = await restoreBackup(device(), backup.file);
+    expect(result).toMatchObject({ ok: true, added: ["Shop"], damaged: ["Large"] });
+  });
+
+  it("brings back a project that lies among the deleted ones", async () => {
+    const from = device();
+    const { doc } = await filled(from);
+    const backup = await makeBackup(from);
+    await from.projects.setDeleted(doc.id, "2026-01-01T00:00:00.000Z");
+    expect(await restoreBackup(from, backup.file)).toMatchObject({ ok: true, stayed: ["Shop"] });
+    expect(await from.projects.list()).toMatchObject([{ id: doc.id, name: "Shop" }]);
+  });
+
   it("names what cannot be read, and packs the rest", async () => {
     const from = device();
     const { doc } = await filled(from);

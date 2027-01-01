@@ -108,6 +108,8 @@ const playback = {
   keepPitch: z.boolean().optional(),
   /** 1 is the volume of the file. */
   volume: animated(z.number().min(0).max(8)),
+  /** Where it is heard: -1 left, 1 right. Left out: as it was recorded. */
+  pan: animated(z.number().min(-1).max(1)).optional(),
   muted: z.boolean().optional(),
   /** Seconds, inside the layer's own start and end. */
   fadeIn: z.number().min(0).max(3600),

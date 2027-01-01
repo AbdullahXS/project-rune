@@ -1,16 +1,19 @@
 import uuid
 from collections.abc import Collection
 from datetime import date, datetime
+from typing import Any
 
-from sqlalchemy import delete, exists, select, tuple_, update
+from sqlalchemy import delete, exists, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.models import (
     Blob,
+    Client,
     CommentChange,
     Delivery,
+    Membership,
     Notification,
     Project,
     ProjectSnapshot,
@@ -21,6 +24,7 @@ from app.models import (
     ReviewView,
     ReviewViewFile,
     ShareLink,
+    User,
     Workspace,
 )
 
@@ -226,3 +230,74 @@ async def links_for(
     where = ShareLink.review_id == review_id if review_id else ShareLink.delivery_id == delivery_id
     stmt = select(ShareLink).where(ShareLink.org_id == org_id, where)
     return list((await session.scalars(stmt.order_by(ShareLink.created_at, ShareLink.id))).all())
+
+
+def _opens(now: datetime):
+    """A link that leads somewhere today: deleting a project withdraws its reviews."""
+    withdrawn = (
+        select(Review.id)
+        .join(Project, Project.id == Review.project_id)
+        .where(Project.deleted_at.is_not(None))
+    )
+    return (
+        ShareLink.revoked_at.is_(None),
+        ShareLink.expires_at > now,
+        or_(ShareLink.review_id.is_(None), ShareLink.review_id.not_in(withdrawn)),
+    )
+
+
+async def open_links(
+    session: AsyncSession, org_id: uuid.UUID, now: datetime, maker: uuid.UUID | None = None
+) -> list[Any]:
+    """Every open link with what it leads to and who made it, newest first."""
+    stmt = (
+        select(
+            ShareLink,
+            func.coalesce(Review.title, Delivery.title).label("title"),
+            Workspace.name.label("workspace_name"),
+            Client.name.label("client_name"),
+            User.display_name.label("maker_name"),
+            func.coalesce(Membership.status, "left").label("maker_status"),
+        )
+        .join(Workspace, Workspace.id == ShareLink.workspace_id)
+        .join(User, User.id == ShareLink.created_by)
+        .outerjoin(Client, Client.id == Workspace.client_id)
+        .outerjoin(Review, Review.id == ShareLink.review_id)
+        .outerjoin(Delivery, Delivery.id == ShareLink.delivery_id)
+        .outerjoin(
+            Membership,
+            (Membership.org_id == ShareLink.org_id) & (Membership.user_id == ShareLink.created_by),
+        )
+        .where(ShareLink.org_id == org_id, *_opens(now))
+        .order_by(ShareLink.created_at.desc(), ShareLink.id.desc())
+    )
+    if maker is not None:
+        stmt = stmt.where(ShareLink.created_by == maker)
+    return list((await session.execute(stmt)).all())
+
+
+async def count_open_links(
+    session: AsyncSession, org_id: uuid.UUID, now: datetime, maker: uuid.UUID
+) -> int:
+    stmt = select(func.count()).where(
+        ShareLink.org_id == org_id, ShareLink.created_by == maker, *_opens(now)
+    )
+    return await session.scalar(stmt) or 0
+
+
+async def end_links_of(
+    session: AsyncSession, org_id: uuid.UUID, now: datetime, maker: uuid.UUID
+) -> list[uuid.UUID]:
+    """Also those that open nothing at the moment: a deleted project can be brought back."""
+    stmt = (
+        update(ShareLink)
+        .where(
+            ShareLink.org_id == org_id,
+            ShareLink.created_by == maker,
+            ShareLink.revoked_at.is_(None),
+            ShareLink.expires_at > now,
+        )
+        .values(revoked_at=now)
+        .returning(ShareLink.id)
+    )
+    return list((await session.scalars(stmt)).all())

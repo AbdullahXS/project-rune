@@ -413,3 +413,28 @@ export function jpegFacts(
   }
   return facts;
 }
+
+const FILM_NOTES = new Set(["udta", "meta", "uuid", "free", "skip"]);
+
+/**
+ * An MP4 without what a phone writes into it: place, device, time, title. The boxes that hold it
+ * are blanked where they stand, because the film is found by its position in the file. The same
+ * rules as `strip_film` in backend/app/services/picture_notes.py. Null: it cannot be read.
+ */
+export function stripFilm(source: Uint8Array): Uint8Array | null {
+  if (text(source, 4, 4) !== "ftyp") return null;
+  const bytes = source.slice();
+  const blank = (from: number, to: number, depth: number): boolean => {
+    const boxes = isoBoxes(bytes, from, to);
+    if (!boxes) return false;
+    return boxes.every(({ type, start, body, end }) => {
+      if (FILM_NOTES.has(type)) {
+        for (let i = 0; i < 4; i++) bytes[start + 4 + i] = "free".charCodeAt(i);
+        bytes.fill(0, body, end);
+        return true;
+      }
+      return (type !== "moov" && type !== "trak") || depth > 1 || blank(body, end, depth + 1);
+    });
+  };
+  return blank(0, bytes.length, 0) ? bytes : null;
+}

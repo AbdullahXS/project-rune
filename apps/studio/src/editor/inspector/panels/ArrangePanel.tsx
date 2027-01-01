@@ -1,4 +1,5 @@
 /** Align, place, size, turn and mirror; and how a free element follows its parent. */
+import { textCanRunAround } from "@rune/compiler";
 import type { StyleProps } from "@rune/document";
 import {
   AlignCenterHorizontal,
@@ -21,7 +22,7 @@ import {
   Link2,
   Unlink2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button as RacButton } from "react-aria-components";
 import { Menu, MenuItem } from "../../../ui/primitives.tsx";
 import { reorderZ } from "../../commands.ts";
@@ -36,7 +37,7 @@ import {
 import type { AlignMode } from "../../geometry/align.ts";
 import { keysNow } from "../../own-keys.ts";
 import { isFree } from "../../selection.ts";
-import { useEditorStore } from "../../store-context.tsx";
+import { useEditor, useEditorStore } from "../../store-context.tsx";
 import {
   type Against,
   alignTo,
@@ -51,7 +52,8 @@ import {
   sizeTo,
   spread,
 } from "../arrange.ts";
-import { SIZE_RULES } from "../fields.tsx";
+import { DraftInput } from "../DraftInput.tsx";
+import { PropRow, SIZE_RULES } from "../fields.tsx";
 import { useStyleCtx } from "../style-context.tsx";
 import {
   formatLength,
@@ -331,7 +333,62 @@ export function ArrangePanel() {
         ) : null}
       </div>
       {free ? <Pins /> : null}
+      <TextAround />
     </PanelSection>
+  );
+}
+
+// ── text around it ────────────────────────────────────────────────────────────
+
+const DISTANCE = { min: 0, max: 500 };
+const SURROUNDED = new Set(["image", "vector", "icon", "frame", "instance"]);
+
+/** Text that lies free keeps away from this element. Shown where there is such a text. */
+function TextAround() {
+  const { nodes, viewport, state, resolve } = useStyleCtx();
+  const size = viewport === "desktop" ? "base" : viewport;
+  const now = resolve("flowAround");
+  const doc = useEditor((s) => s.doc);
+  const useful = useMemo(
+    () => nodes.every((n) => SURROUNDED.has(n.type) && textCanRunAround(doc, n.id, size)),
+    [doc, nodes, size],
+  );
+  if (state !== null || (now.state === "unset" && !useful)) return null;
+  const value = now.value as StyleProps["flowAround"];
+  const on = typeof value === "object";
+  // Off on this screen size only, where a larger one has it on.
+  const off =
+    size === "base" ? { unset: ["flowAround" as const] } : { set: { flowAround: "none" as const } };
+  return (
+    <PropRow label="Wrap text" keys={["flowAround"]}>
+      {({ run, setError }) => (
+        <div className="si-pair">
+          <input
+            type="checkbox"
+            className="sw"
+            aria-label="Wrap text"
+            checked={on}
+            onChange={() => run(on ? off : { set: { flowAround: { distance: 16 } } })}
+          />
+          {on ? (
+            <>
+              <DraftInput<number>
+                label="Distance to text"
+                value={now.state === "set" ? value.distance : undefined}
+                placeholder={String(value.distance)}
+                inputMode="decimal"
+                toText={String}
+                parse={(t) => parseNumber(t, DISTANCE)}
+                step={(t, d, s) => stepNumber(t || String(value.distance), d, s, 1, DISTANCE)}
+                onCommit={(v) => run({ set: { flowAround: { distance: v ?? 0 } } })}
+                onError={setError}
+              />
+              <span className="si-unit">px</span>
+            </>
+          ) : null}
+        </div>
+      )}
+    </PropRow>
   );
 }
 

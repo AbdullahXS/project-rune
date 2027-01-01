@@ -30,7 +30,7 @@ import { useTableFile } from "../../editor/editorial/SheetDialog.tsx";
 import { centrePlacement, insertNode } from "../../editor/insert.ts";
 import { useEditor, useEditorStore } from "../../editor/store-context.tsx";
 import { reportError } from "../../engine/errors.ts";
-import { getPlatform } from "../../platform/index.ts";
+import { saveExport } from "../../exports/save.ts";
 import { Button } from "../../ui/primitives.tsx";
 import { Check, Choice, Notes, NumberInput, Pair, TextInput } from "../fields.tsx";
 import { type Letters, loadLetters } from "../lettering.ts";
@@ -207,9 +207,10 @@ export default function ChartPanel({ onClose }: { onClose: () => void }) {
     }
   };
   const save = () =>
-    getPlatform().files.save(
+    saveExport(
       new Blob(["\uFEFF", csvOf(chart.table)], { type: "text/csv" }),
       `${(chart.title || "chart").replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "chart"}.csv`,
+      { doc: store.getState().doc },
     );
 
   const make = () => (letters ? drawChart(chart, letters.write, resolve) : null);

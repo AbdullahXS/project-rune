@@ -1,4 +1,5 @@
 import { createId, type RuneDocument } from "@rune/document";
+import { saveExport } from "../exports/save.ts";
 import { getPlatform } from "../platform/index.ts";
 import { StorageFullError } from "../platform/types.ts";
 import { documentBlobs, packRune, readRunePackage, runeFileName } from "./rune-file.ts";
@@ -19,7 +20,7 @@ export async function runeFileOf(doc: RuneDocument): Promise<{ file: Blob; missi
 /** Saves the project, with its images, fonts and media, as a .rune file. */
 export async function exportProject(doc: RuneDocument): Promise<{ missing: number }> {
   const { file, missing } = await runeFileOf(doc);
-  await getPlatform().files.save(file, runeFileName(doc.meta.name));
+  await saveExport(file, runeFileName(doc.meta.name), { doc });
   return { missing };
 }
 

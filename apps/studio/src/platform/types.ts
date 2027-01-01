@@ -36,6 +36,8 @@ export interface ProjectSummary {
   copy?: string;
   /** The open editor that wrote it last, when it was one. */
   by?: string;
+  /** ISO time. It lies among the deleted projects, whole, until it is brought back or removed. */
+  deletedAt?: string;
 }
 
 /**
@@ -188,6 +190,12 @@ export interface RecordStore {
   remove(collection: string, key: string): Promise<void>;
 }
 
+export interface Steps {
+  signal: AbortSignal;
+  /** Between 0 and 1. */
+  onStep: (share: number) => void;
+}
+
 export interface PlatformAdapter {
   blobs: BlobStore;
   storage: {
@@ -196,7 +204,12 @@ export interface PlatformAdapter {
     persist(): Promise<boolean>;
   };
   projects: {
+    /** Without the deleted ones. */
     list(): Promise<ProjectSummary[]>;
+    /** Those with `deletedAt`. Writing one with `put` brings it back. */
+    deleted(): Promise<ProjectSummary[]>;
+    /** `null` brings it back. No-op for unknown projects. */
+    setDeleted(id: string, at: string | null): Promise<void>;
     /** Raw stored value (unvalidated) so a damaged project can still be offered for recovery. */
     get(id: string): Promise<unknown | undefined>;
     /**
@@ -221,6 +234,7 @@ export interface PlatformAdapter {
       id: string,
       update: (summary: ProjectSummary) => CloudLink | null | undefined,
     ): Promise<ProjectSummary | undefined>;
+    /** For good, with everything that belongs to it. */
     remove(id: string): Promise<void>;
   };
   /** One earlier version per project, the last that opened without problems. Goes with the project. */
@@ -247,17 +261,24 @@ export interface PlatformAdapter {
     current(): Promise<string>;
     /** The newer version, or null. */
     check(): Promise<string | null>;
-    /** Fetches and installs what `check` found. The app closes and opens again. */
-    install(onPercent: (percent: number) => void): Promise<void>;
+    /**
+     * Fetches and installs what `check` found. The app closes and opens again. False: the person
+     * wants to finish something first.
+     */
+    install(onPercent: (percent: number) => void): Promise<void | false>;
     /** `install` only opens the page of the new version; the person installs it. */
     byHand?: boolean;
   };
-  /** The workspace on this computer, which no backup of `platform` holds. Only in the Windows app. */
+  /** The workspace on this computer, with a backup of its own. Only in the Windows app. */
   workspaceFolder?: {
     /** Whether somebody ever opened it here. */
     kept(): Promise<boolean>;
     /** Shows its folder in the Explorer. */
     show(): Promise<void>;
+    /** Asks for a file and writes all of it there. How many files were missing; null: cancelled. */
+    backup(suggestedName: string, steps: Steps): Promise<number | null>;
+    /** Asks for such a file. It takes the place of this workspace, which is put aside. False: cancelled. */
+    restore(steps: Steps): Promise<boolean>;
   };
   /** Projects in `.rune` files of the person's choice. Only where the app may write one again unasked. */
   projectFiles?: {

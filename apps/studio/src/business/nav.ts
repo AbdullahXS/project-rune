@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, type LazyExoticComponent, lazy } from "react";
 import type { Org, Role } from "../api/endpoints.ts";
+import { localChosen } from "../api/local.ts";
 import { atLeast } from "./permissions.ts";
 
 export interface SectionProps {
@@ -92,7 +93,8 @@ export const SECTIONS: BusinessSection[] = [
     id: "team",
     label: "Team",
     icon: UsersRound,
-    visible: members,
+    // On one computer there is one person: an invitation could be opened nowhere else.
+    visible: (role) => members(role) && !localChosen(),
     Component: lazy(() => import("./team/Team.tsx")),
   },
   {

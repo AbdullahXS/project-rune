@@ -1,4 +1,4 @@
-import { createId, type LoadResult, loadDocument, type RuneDocument } from "@rune/document";
+import { type LoadResult, loadDocument, type RuneDocument } from "@rune/document";
 import { withRetry } from "@rune/engine/errors";
 import { useCallback, useEffect, useState } from "react";
 import { navigate } from "../app/router.ts";
@@ -8,15 +8,18 @@ import { createKeeper } from "../features/history/keeper.ts";
 import { getPlatform } from "../platform/index.ts";
 import { bindPageLifecycle, createEditorStore, type EditorStore } from "../store/editor-store.ts";
 import { currentGesture, pointerDown, typing } from "../store/gesture.ts";
-import { dropLeftover, fitsOver, type Known, putAside, readLeftover } from "../store/leftover.ts";
+import { type Known, keepUnsaved } from "../store/leftover.ts";
 import { createSaver } from "../store/saver.ts";
 import { holdOpen } from "../sync/editor-lock.ts";
 import { getSyncEngine } from "../sync/instance.ts";
 import { Button } from "../ui/primitives.tsx";
 import { openInWorkspace } from "../workspaces/opening.ts";
 import { Editor } from "./Editor.tsx";
+import { Recovery } from "./Recovery.tsx";
 import { ReopenEditorContext } from "./reopen-context.tsx";
 import { EditorStoreContext } from "./store-context.tsx";
+import { NOT_IN_DESIGN, withLeftover } from "./with-leftover.ts";
+import "../features/desktop/project-file.css";
 
 type State =
   | { status: "loading" }
@@ -30,82 +33,17 @@ type State =
       backup: RuneDocument | undefined;
     };
 
-/**
- * The document with the changes that were not stored when the page last closed. When it was changed
- * elsewhere since, that newer one opens and the older changes go to the history.
- */
-async function withLeftover(doc: RuneDocument): Promise<RuneDocument> {
-  const left = readLeftover(doc.id);
-  if (!left) return doc;
-  const platform = getPlatform();
-  try {
-    const newer = await withRetry(() =>
-      platform.projects.put(left.doc, { when: (stored) => fitsOver(left, stored) }),
-    );
-    if (!newer && JSON.stringify(left.doc) !== JSON.stringify(doc)) {
-      await platform.versions.add(left.doc, { reason: "auto", at: left.at });
-    }
-    dropLeftover(doc.id);
-    return newer ? left.doc : doc;
-  } catch (error) {
-    // It stays aside for the next time.
-    reportError(error, "unsaved changes");
-    return doc;
-  }
-}
-
-function Recovery({
-  id,
-  raw,
-  failure,
-  backup,
-}: {
-  id: string;
-  raw: unknown;
-  failure: { reason: string; message: string };
-  backup: RuneDocument | undefined;
-}) {
-  const [problem, setProblem] = useState<string | null>(null);
-  /** As a project of its own: the damaged data stays where it is. */
-  const restore = async (doc: RuneDocument) => {
-    setProblem(null);
-    const copy = {
-      ...doc,
-      id: createId("d"),
-      meta: { ...doc.meta, name: `${doc.meta.name.slice(0, 180)} (restored)` },
-    };
-    try {
-      await withRetry(() => getPlatform().projects.put(copy));
-      navigate({ name: "editor", id: copy.id });
-    } catch (error) {
-      setProblem(reportError(error, "restore project").message);
-    }
-  };
-  const download = () => {
-    const blob = new Blob([JSON.stringify(raw, null, 2)], { type: "application/json" });
-    void getPlatform().files.save(blob, `${id}-recovered.json`);
-  };
+function ReplacedNotice({ onClose }: { onClose: () => void }) {
   return (
-    <div className="screen-center" role="alert">
-      <div className="screen-card">
-        <h1>This project could not be opened</h1>
-        <p>
-          {failure.message.replace(/\.$/, "")}. Your stored data has not been changed or
-          overwritten.
-        </p>
-        {problem ? <p role="alert">{problem}</p> : null}
-        <div className="row">
-          {backup ? (
-            <Button variant="primary" onPress={() => void restore(backup)}>
-              Restore copy from {new Date(backup.meta.updatedAt).toLocaleString()}
-            </Button>
-          ) : null}
-          <Button variant={backup ? "default" : "primary"} onPress={download}>
-            Download raw data
-          </Button>
-          <Button onPress={() => navigate({ name: "home" })}>Back to projects</Button>
-        </div>
-      </div>
+    <div className="file-notice" role="alert">
+      <p>
+        <strong>Your changes are in the history</strong>
+        <span>
+          This project was changed elsewhere at the same time, and the two did not fit together.
+          Look for “{NOT_IN_DESIGN}”.
+        </span>
+      </p>
+      <Button onPress={onClose}>Close</Button>
     </div>
   );
 }
@@ -116,6 +54,8 @@ const BUSY_MS = 1500;
 export function EditorRoute({ id }: { id: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [epoch, setEpoch] = useState(0);
+  /** The project in which changes went to the history, as another version took their place. */
+  const [replaced, setReplaced] = useState<string | null>(null);
   const reopen = useCallback(() => setEpoch((e) => e + 1), []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: epoch forces a reload from storage
@@ -151,7 +91,9 @@ export function EditorRoute({ id }: { id: string }) {
         const backup = kept.ok ? kept.doc : undefined;
         return setState({ status: "recovery", raw, failure: loaded, backup });
       }
-      const doc = await withLeftover(loaded.doc);
+      // Opened by its address or its file: then it is wanted again.
+      if (summary?.deletedAt) await platform.projects.setDeleted(id, null);
+      const doc = await withLeftover(loaded.doc, () => setReplaced(id));
       if (cancelled) return;
       const opened =
         doc === loaded.doc ? summary : await withRetry(() => platform.projects.getSummary(id));
@@ -182,7 +124,8 @@ export function EditorRoute({ id }: { id: string }) {
         save: async (doc) => {
           if (!(await withRetry(() => saver.save(doc)))) {
             // Something else took its place meanwhile. This goes to the history, not over it.
-            await platform.versions.add(doc, { reason: "auto" });
+            await platform.versions.add(doc, { reason: "auto", label: NOT_IN_DESIGN });
+            setReplaced(id);
             if (!cancelled) reopen();
             return;
           }
@@ -242,7 +185,8 @@ export function EditorRoute({ id }: { id: string }) {
         const left = new Date();
         const settled = () => {
           // Nobody is there to try again: it waits for the next opening.
-          if (getState().saveState !== "saved") putAside(getState().doc, known?.(), left);
+          if (getState().saveState !== "saved" && !keepUnsaved(getState().doc, known?.(), left))
+            void import("./UnsavedNotice.tsx").then((m) => m.showUnsavedNotice());
           close?.();
         };
         // Still open until the last change is stored.
@@ -301,6 +245,7 @@ export function EditorRoute({ id }: { id: string }) {
         <ReopenEditorContext.Provider value={reopen}>
           <EditorStoreContext.Provider value={state.store}>
             <Editor />
+            {replaced === id ? <ReplacedNotice onClose={() => setReplaced(null)} /> : null}
           </EditorStoreContext.Provider>
         </ReopenEditorContext.Provider>
       );

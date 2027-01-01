@@ -22,6 +22,7 @@ import { join } from "node:path";
 
 process.argv.push("--id", "dev.rune.check");
 const { attach, createApp, data, expect, root } = await import("./app-window.mjs");
+const { answerQuestion } = await import("./save-dialog.mjs");
 
 const desktop = join(root, "apps/desktop");
 const built = join(root, ".tmp/check");
@@ -175,6 +176,18 @@ try {
   await page.reload();
   await expect(update).toBeVisible();
   fetched.length = 0;
+  // Something is unfinished, as during an export: Rune asks, and stays when told to. What it fetched
+  // is not fetched again.
+  await page.evaluate(() => {
+    window.unfinished = (event) => event.preventDefault();
+    window.addEventListener("beforeunload", window.unfinished);
+  });
+  await update.click();
+  await answerQuestion(join(home, "rune.exe"), "Update anyway?", false);
+  await expect(update).toBeVisible();
+  if (statSync(list).mtimeMs !== before) throw new Error("Rune updated although told not to");
+  await page.evaluate(() => window.removeEventListener("beforeunload", window.unfinished));
+  console.log("asks before an update that would lose something");
   const started = Date.now();
   await update.click();
   await current.left;

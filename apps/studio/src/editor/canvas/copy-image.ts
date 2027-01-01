@@ -2,7 +2,7 @@
 import { composeDocument, type ExportAsset, exportPageSvg } from "@rune/compiler";
 import type { RuneDocument } from "@rune/document";
 import type { EditorStore } from "../../store/editor-store.ts";
-import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
+import { VIEWPORT_WIDTH, viewportWidth } from "../../store/editor-store.ts";
 import { targetsOf } from "../commands.ts";
 import {
   layoutPage,
@@ -121,5 +121,5 @@ export async function copyAsImage(store: EditorStore, format: "png" | "svg"): Pr
       svg(doc, activePageId, ids).then((text) => new Blob([text], { type })),
     );
   }
-  return put("image/png", png(doc, activePageId, ids, VIEWPORT_WIDTH[viewport]));
+  return put("image/png", png(doc, activePageId, ids, viewportWidth(doc, viewport)));
 }

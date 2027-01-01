@@ -90,6 +90,8 @@ export interface EntryPanel {
   film?: boolean;
   /** No button and no menu item: only commands open it. */
   quiet?: boolean;
+  /** Not there at all while this is false. */
+  shown?(): boolean;
 }
 
 /** A section of the inspector. */

@@ -92,6 +92,42 @@ test("a delivered file is recorded, found again, made again and followed up", as
   await expect(result).toContainText("Poster files");
   await expect(result).toContainText("To Sam Rivera");
   await expect(result).toContainText("From Poster");
+  // The list on this device answers beside it: not of this file yet, then of the same bytes saved here.
+  await expect(result).toContainText("Not known here");
+  await page.evaluate(
+    async (bytes) => {
+      const load = (path: string) => import(/* @vite-ignore */ path);
+      const { printsHere, short } = await load("/src/exports/prints.ts");
+      const { keepExport } = await load("/src/exports/record.ts");
+      const { sha256 } = await printsHere(new Blob([Uint8Array.from(bytes)]), false);
+      const hash = short(sha256);
+      await keepExport({
+        v: 1,
+        hash,
+        name: "from-here.png",
+        size: bytes.length,
+        format: "PNG",
+        at: new Date().toISOString(),
+        project: { id: "d_elsewhere1", name: "Kept here" },
+        parts: [],
+        mark: hash,
+        whole: true,
+      });
+    },
+    [...delivered],
+  );
+  await choose.setInputFiles({ name: "both.png", mimeType: "image/png", buffer: delivered });
+  await expect(result).toContainText("Kept here");
+  await expect(result).toContainText("To Sam Rivera");
+  await expect(dialog).toContainText("where the last file you saved came from");
+  await page.screenshot({ path: "../../.tmp/which-file-both.png" });
+  // Without the server the device still answers.
+  await page.route("**/deliveries/by-hash/**", (route) => route.abort());
+  await choose.setInputFiles({ name: "offline.png", mimeType: "image/png", buffer: delivered });
+  await expect(result).toContainText("Kept here");
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(result).not.toContainText("To Sam Rivera");
+  await page.unroute("**/deliveries/by-hash/**");
   await choose.setInputFiles({
     name: "other.png",
     mimeType: "image/png",

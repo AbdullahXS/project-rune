@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { commit, createDocument, createId } from "@rune/document";
 import { packRune } from "../src/features/rune-file.ts";
-import { expect, test } from "./fixtures.ts";
+import { BUILT, expect, NEEDS_SOURCES, test } from "./fixtures.ts";
 import { canvas, createProject, insertSection, PATTERNS, undo, waitSaved } from "./helpers.ts";
+
+const ROOT = resolve(fileURLToPath(new URL("../../..", import.meta.url))).replaceAll("\\", "/");
 
 const disablePickers = () => {
   const w = window as unknown as { showSaveFilePicker?: unknown; showOpenFilePicker?: unknown };
@@ -269,4 +273,36 @@ test("large pictures are in the exported image, in the page and as a background"
     const far = Math.max(...want.map((v, c) => Math.abs(v - colours[i]![c]!)));
     expect(far, `${i ? "background" : "photo"} is ${colours[i]}`).toBeLessThan(25);
   }
+});
+
+test("a photograph keeps its pixels in the project, and a website gets a lighter copy", async ({
+  page,
+}) => {
+  test.skip(BUILT, NEEDS_SOURCES);
+  await page.goto("/#/none");
+  const sizes = await page.evaluate(async (root) => {
+    const load = (path: string) =>
+      import(/* @vite-ignore */ `/@fs/${root}/apps/studio/src/${path}`);
+    const { importImage } = await load("features/assets/import.ts");
+    const { webPicture } = await load("editor/export/outgoing.ts");
+    const { getPlatform } = await load("platform/index.ts");
+    const c = document.createElement("canvas");
+    c.width = 5000;
+    c.height = 3000;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#2a9d8f";
+    g.fillRect(0, 0, 5000, 3000);
+    const photo = await new Promise<Blob>((done) => c.toBlob((b) => done(b!), "image/jpeg"));
+    const { asset } = await importImage(new File([photo], "photo.jpg", { type: "image/jpeg" }));
+    const seen = async (file: Blob) => {
+      const { width, height } = await createImageBitmap(file);
+      return [width, height, file.type];
+    };
+    const web = await webPicture({ assets: { [asset.id]: asset } }, asset);
+    return {
+      kept: await seen(await getPlatform().blobs.getFile(asset.storage.sha256)),
+      web: await seen(new Blob([web.bytes], { type: web.mime })),
+    };
+  }, ROOT);
+  expect(sizes).toEqual({ kept: [5000, 3000, "image/jpeg"], web: [4096, 2458, "image/jpeg"] });
 });

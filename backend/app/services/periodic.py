@@ -23,6 +23,7 @@ from app.services import (
     procedure_service,
     recurrence,
     security_events,
+    sign_in_waits,
     takeout_service,
     upload_service,
     visitor_service,
@@ -140,6 +141,7 @@ async def tick(
         await takeout_service.purge(session, create_storage(settings), now)
         await platform_repo.purge(session, now, now - timedelta(hours=24), now - timedelta(days=30))
         await rate_repo.purge(session, int(now.timestamp()) - 3600)
+        await sign_in_waits.purge(session)
         await visitor_service.purge(session, now)
         await security_events.purge(settings, session, now)
         await upload_service.purge(session, now)

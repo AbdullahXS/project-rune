@@ -31,7 +31,7 @@ Secrets live only in local `.env` files, which are git-ignored. Example files ar
 
 ```bash
 cp backend/.env.example backend/.env                # DATABASE_URL, JWT_SECRET, STORAGE_*
-cp apps/studio/.env.example apps/studio/.env        # VITE_API_URL only; never put secrets here
+cp apps/studio/.env.example apps/studio/.env        # what needs a server; never put secrets here
 ```
 
 Rune has no AI features and needs no AI keys.
@@ -61,6 +61,12 @@ pnpm api:dev
 ```
 
 `pnpm api:dev` runs `uv run python -m app.dev` in `backend/`: it needs no `.env` and no installed PostgreSQL. It starts an embedded Postgres in `backend/.devdb/` (or uses `DATABASE_URL` if set), generates a local `JWT_SECRET` there if none is set, applies migrations and serves with reload. After changing API routes or schemas, run `cd backend && uv run python -m app.openapi_export` and commit `backend/openapi.json` (a unit test fails on drift).
+
+### Work on what needs a server
+
+As people get it, Studio shows nothing that needs a server: no signing in, teams, links or publishing, and no request to `/api`. `VITE_RUNE_SERVER=1` turns it on, in `apps/studio/.env` for `pnpm dev`, or in the environment of a build. A set `VITE_API_URL` does the same. The files in `infrastructure` and the end-to-end tests of these parts (`business*.spec.ts`) set it themselves.
+
+`src/api/server.ts` answers what is offered: `offersServer()`, `hasWorkspace()` and `reachesOthers()`. A new command, panel or menu entry that needs a server gets one of them as its condition; `src/api/quiet.test.tsx` fails otherwise.
 
 ## Quality gates
 

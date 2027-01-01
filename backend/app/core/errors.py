@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core.logging import get_logger
+from app.core.logging import get_logger, safe_path
 
 _STATUS_CODES = {
     400: "bad_request",
@@ -83,7 +83,7 @@ def register_error_handlers(app: FastAPI) -> None:
     async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
         get_logger().error(
             "unhandled_exception",
-            path=request.url.path,
+            path=safe_path(request.url.path),
             error_type=type(exc).__name__,
             exc_info=exc,
         )

@@ -178,11 +178,14 @@ export function MenuItem({
   icon: Icon,
   children,
   hint,
+  note,
   ...props
 }: Omit<MenuItemProps, "children"> & {
   icon?: LucideIcon;
   children: ReactNode;
   hint?: string;
+  /** A second line below the name. */
+  note?: string;
 }) {
   return (
     <RacMenuItem
@@ -191,7 +194,10 @@ export function MenuItem({
       textValue={typeof children === "string" ? children : undefined}
     >
       {Icon ? <Icon size={15} strokeWidth={1.5} aria-hidden /> : null}
-      <span>{children}</span>
+      <span>
+        {children}
+        {note ? <span className="menu-note">{note}</span> : null}
+      </span>
       {hint ? <small>{writtenKeys(hint)}</small> : null}
     </RacMenuItem>
   );

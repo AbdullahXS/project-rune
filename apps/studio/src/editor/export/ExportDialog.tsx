@@ -2,8 +2,8 @@ import { languagesOf, outputPages } from "@rune/document";
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportError } from "../../engine/errors.ts";
-import { getPlatform } from "../../platform/index.ts";
-import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
+import { saveExport } from "../../exports/save.ts";
+import { viewportWidth } from "../../store/editor-store.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 import { languageName } from "../languages/names.ts";
 import { useEditor, useEditorStore } from "../store-context.tsx";
@@ -12,7 +12,14 @@ import { FormatList } from "./FormatList.tsx";
 import { Check } from "./fields.tsx";
 import { buildExport, type ExportOutcome } from "./formats.ts";
 import { PrintPanel } from "./PrintPanel.tsx";
-import { type ExportPreset, loadPresets, removePreset, savePreset } from "./presets.ts";
+import {
+  type ExportPreset,
+  keepAddress,
+  keptAddress,
+  loadPresets,
+  removePreset,
+  savePreset,
+} from "./presets.ts";
 import { DEFAULT_PRINT } from "./print-settings.ts";
 import { SettingsPanel } from "./SettingsPanel.tsx";
 import {
@@ -22,8 +29,10 @@ import {
   FORMATS,
   holdsLanguages,
   isRaster,
+  makesSite,
   parseRange,
   quickExports,
+  siteAddress,
   suitedTo,
   usesPages,
   writable,
@@ -69,6 +78,7 @@ export function ExportDialog({
     const usual = {
       ...defaultSettings(doc, activePageId),
       languages: [store.getState().lang ?? doc.meta.lang],
+      address: keptAddress(doc.id),
     };
     return only ? { ...usual, format: "png", scales: [1], pageIds: [...only] } : usual;
   });
@@ -116,17 +126,19 @@ export function ExportDialog({
   const mute = !holdsLanguages(format) && spoken.length === 0;
   const blocked = mute
     ? "Choose at least one language."
-    : !paged
-      ? null
-      : format === "svg" && pages.length === 0
-        ? "SVG export works for artboards. This project has none; choose an image format instead."
-        : range && !ranged
-          ? "Write the pages as 1-3, 5."
-          : chosen.length === 0
-            ? "Choose at least one page."
-            : isRaster(format) && !custom && settings.scales.length === 0
-              ? "Choose at least one size."
-              : null;
+    : makesSite(settings) && siteAddress(settings.address ?? "") === null
+      ? "Write the address of the site as https://example.com."
+      : !paged
+        ? null
+        : format === "svg" && pages.length === 0
+          ? "SVG export works for artboards. This project has none; choose an image format instead."
+          : range && !ranged
+            ? "Write the pages as 1-3, 5."
+            : chosen.length === 0
+              ? "Choose at least one page."
+              : isRaster(format) && !custom && settings.scales.length === 0
+                ? "Choose at least one size."
+                : null;
   const working = run.state === "working";
   const noun = doc.meta.kind === "website" ? "page" : "frame";
   const one = ["pdf", "print", "pptx", "contact", "icons", "sprite"].includes(format);
@@ -145,7 +157,7 @@ export function ExportDialog({
         : `${count} ${count === 1 ? "file" : "files"}${count > 1 || settings.also?.length ? " in a ZIP" : ""}`;
 
   const save = async (outcome: ExportOutcome) => {
-    await getPlatform().files.save(outcome.blob, outcome.fileName);
+    await saveExport(outcome.blob, outcome.fileName, outcome.from);
   };
 
   /** Builds the files; `saving` false only works out how large they are. */
@@ -159,6 +171,7 @@ export function ExportDialog({
     controller.current = abort;
     setRun({ state: "working", done: 0, total: 1, label: "", saving });
     try {
+      if (makesSite(settings)) keepAddress(doc.id, settings.address);
       await store.getState().flush();
       const outcome = await buildExport(
         store.getState().doc,
@@ -354,9 +367,11 @@ export function ExportDialog({
                       value={settings.viewportWidth}
                       onChange={(e) => set({ viewportWidth: Number(e.target.value) })}
                     >
-                      <option value={VIEWPORT_WIDTH.desktop}>Desktop (1440)</option>
-                      <option value={VIEWPORT_WIDTH.tablet}>Tablet (834)</option>
-                      <option value={VIEWPORT_WIDTH.mobile}>Phone (390)</option>
+                      {(["desktop", "tablet", "mobile"] as const).map((v) => (
+                        <option key={v} value={viewportWidth(doc, v)}>
+                          {`${{ desktop: "Desktop", tablet: "Tablet", mobile: "Phone" }[v]} (${viewportWidth(doc, v)})`}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   {isRaster(format) || format === "svg" ? (

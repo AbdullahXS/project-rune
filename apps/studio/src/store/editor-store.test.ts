@@ -1,4 +1,4 @@
-import { createDocument, sequentialIds } from "@rune/document";
+import { createDocument, type RuneDocument, sequentialIds } from "@rune/document";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEditorStore, type EditorStore } from "./editor-store.ts";
 
@@ -146,6 +146,41 @@ describe("editor store", () => {
     insertSection(store);
     await store.getState().flush();
     expect(store.getState().saveState).toBe("error");
+    err.mockRestore();
+  });
+
+  it("tries a failed save again by itself, less and less often, until it works or the editor closes", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const doc = createDocument({ name: "T", ids: sequentialIds() });
+    const save = vi.fn(
+      async (_: RuneDocument): Promise<void> => Promise.reject(new Error("in use")),
+    );
+    const store = createEditorStore({ doc, save });
+    const states = new Set<string>();
+    insertSection(store);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(store.getState().saveState).toBe("error");
+    store.subscribe((s) => states.add(s.saveState));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(save).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(save).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(save).toHaveBeenCalledTimes(3);
+    // Nothing is said again and again while it goes on.
+    expect([...states]).toEqual(["error"]);
+    save.mockImplementation(async () => {});
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(save.mock.lastCall?.[0]).toBe(store.getState().doc);
+    expect(store.getState().saveState).toBe("saved");
+
+    save.mockRejectedValue(new Error("in use"));
+    insertSection(store);
+    void store.getState().flush();
+    store.dispose();
+    const calls = save.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(save.mock.calls.length).toBeLessThanOrEqual(calls + 1);
     err.mockRestore();
   });
 });

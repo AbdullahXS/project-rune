@@ -152,3 +152,43 @@ test("sound and footage from import to export", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("footage.png") });
   await expect(page.locator(".comp-notice")).toHaveCount(0);
 });
+
+test("a sound placed on the right is silent on the left, in the file too", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => {
+    (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = undefined;
+  });
+  await createProject(page, "Balance");
+  await page
+    .getByRole("region", { name: "Compositions" })
+    .getByRole("button", { name: "New composition" })
+    .click();
+  await page.getByRole("textbox", { name: "Seconds" }).fill("3");
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+  await page.getByRole("button", { name: "Add layer" }).click();
+  await page.getByRole("menuitem", { name: "Sound…" }).click();
+  await page
+    .getByLabel("Sound file")
+    .setInputFiles({ name: "Swell.wav", mimeType: "audio/wav", buffer: wav() });
+  await expect(page.getByTestId("bar-Swell")).toBeVisible();
+
+  const balance = page
+    .getByRole("complementary", { name: "Inspector" })
+    .getByRole("textbox", { name: "Balance" });
+  await expect(balance).toHaveValue("0");
+  await balance.fill("100");
+  await balance.press("Enter");
+  await expect(balance).toHaveValue("100");
+  await page.screenshot({ path: info.outputPath("balance.png") });
+
+  const { bytes } = await exportAs(page, "Sound");
+  const most = [0, 0];
+  for (let at = 44; at + 3 < bytes.length; at += 4) {
+    for (const side of [0, 1]) {
+      most[side] = Math.max(most[side] as number, Math.abs(bytes.readInt16LE(at + side * 2)));
+    }
+  }
+  expect(most[0]).toBeLessThan(3);
+  expect(most[1]).toBeGreaterThan(20000);
+});

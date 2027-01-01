@@ -48,6 +48,7 @@ const ContentsSection = lazy(() => import("./editorial/ContentsSection.tsx"));
 const FormSection = lazy(() => import("../publish/FormSection.tsx"));
 const PageSection = lazy(() => import("./editorial/PageSection.tsx"));
 const FindPanel = lazy(() => import("../stock/FindPanel.tsx"));
+const BendSection = lazy(() => import("./text/BendSection.tsx"));
 const DraftingSection = lazy(() => import("./drafting/DraftingSection.tsx"));
 const HistoryPanel = lazy(() => import("./history/HistoryPanel.tsx"));
 const Matches = lazy(() => import("./generate/Matches.tsx"));
@@ -55,6 +56,7 @@ const MotionSection = lazy(() => import("./motion/MotionSection.tsx"));
 const SeveralPictures = lazy(() => import("../local-ai/SeveralPictures.tsx"));
 const PictureTools = lazy(() => import("../local-ai/PictureTools.tsx"));
 const PictureSection = lazy(() => import("./picture/PictureSection.tsx"));
+const FilmSection = lazy(() => import("./picture/FilmSection.tsx"));
 const QualityPanel = lazy(() => import("./quality/QualityPanel.tsx"));
 const ShapeSection = lazy(() => import("./vector/ShapeSection.tsx"));
 const PatternSection = lazy(() => import("./vector/PatternSection.tsx"));
@@ -166,9 +168,19 @@ export const editorExtensions: EditorExtensions = {
       Component: lazily(PictureSection),
     },
     {
+      id: "film",
+      applies: (node) => node.type === "image" && Boolean(node.props.assetId),
+      Component: lazily(FilmSection),
+    },
+    {
       id: "local-ai",
       applies: (node) => node.type === "image" && Boolean(node.props.assetId),
       Component: lazily(PictureTools),
+    },
+    {
+      id: "bent-text",
+      applies: (node) => node.type === "vector" && Boolean(node.props.assetId),
+      Component: lazily(BendSection),
     },
     {
       id: "shape",
@@ -254,8 +266,9 @@ export const editorExtensions: EditorExtensions = {
   vectorEditor: VectorOrDrafting,
 };
 
-/** The panels above and those of the entry files. */
-export const allPanels = (): EntryPanel[] => [...editorExtensions.panels, ...entriesOf("panels")];
+/** The panels above and those of the entry files, as far as they are offered. */
+export const allPanels = (): EntryPanel[] =>
+  [...editorExtensions.panels, ...entriesOf("panels")].filter((p) => p.shown?.() ?? true);
 
 /** The sections above and those of the entry files. */
 export const allInspector = (): EntryInspector[] => [

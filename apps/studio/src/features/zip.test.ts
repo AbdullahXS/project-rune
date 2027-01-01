@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { createDocument, sequentialIds } from "@rune/document";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
@@ -141,6 +142,40 @@ describe("rune packages with media", () => {
     });
     expect(await readRunePackage(squeezed)).toMatchObject({ ok: false, reason: "bad-asset" });
   });
+
+  it("carries more pictures than memory should hold, and opens them again", async () => {
+    // Four of 46 MB. Made of one small piece, so that the test itself holds next to nothing.
+    const piece = new Uint8Array(1024 * 1024).fill(7);
+    const part = new Blob([piece]);
+    const files = new Map<string, Blob>();
+    const assets = Object.fromEntries(
+      [1, 2, 3, 4].map((i) => {
+        const hash = createHash("sha256");
+        for (let n = 0; n < 46; n++) hash.update(piece);
+        const sha256 = hash.update(new Uint8Array([i])).digest("hex");
+        const file = new Blob([...Array<Blob>(46).fill(part), new Uint8Array([i])]);
+        files.set(sha256, file);
+        const id = `a_photo00000${i}`;
+        const storage = {
+          key: `local/${sha256}`,
+          mime: "image/jpeg" as const,
+          bytes: file.size,
+          width: 8000,
+          height: 5000,
+          sha256,
+        };
+        return [id, { id, kind: "image" as const, name: id, origin: "upload" as const, storage }];
+      }),
+    );
+    const doc = { ...createDocument({ name: "Photos", ids: sequentialIds() }), assets };
+    const result = await readRunePackage(await packRune(doc, files));
+    if (!result.ok) throw new Error(result.message);
+    const back = new Map<string, Blob | Uint8Array>([...result.blobs, ...result.media]);
+    expect([...back.keys()].sort()).toEqual([...files.keys()].sort());
+    let held = 0;
+    for (const data of result.blobs.values()) held += data.byteLength;
+    expect(held).toBeLessThan(180 * 1024 * 1024);
+  }, 60_000);
 
   it("keeps the old limit for a large file the document does not declare as media", async () => {
     const big = new Uint8Array(MAX_ASSET_BYTES + 1);

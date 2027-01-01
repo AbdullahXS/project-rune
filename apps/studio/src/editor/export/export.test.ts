@@ -1,4 +1,5 @@
 import { commit, createDocument, type Operation, sequentialIds } from "@rune/document";
+import { unzipSync } from "fflate";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   buildExport,
@@ -7,10 +8,18 @@ import {
   filePath,
   parseRange,
   quickExports,
+  siteAddress,
   suitedTo,
   uniquePath,
 } from "./formats.ts";
-import { loadPresets, parsePresets, removePreset, savePreset } from "./presets.ts";
+import {
+  keepAddress,
+  keptAddress,
+  loadPresets,
+  parsePresets,
+  removePreset,
+  savePreset,
+} from "./presets.ts";
 import { outputSize, unionBox } from "./raster.ts";
 import { tokenFiles } from "./tokens.ts";
 
@@ -208,4 +217,61 @@ it("exports the languages that are chosen, each in its own folder", async () => 
     expect.arrayContaining(["index.html", "de.html"]),
   );
   expect((await run("tokens", ["en", "de"])).files).toEqual((await run("tokens", undefined)).files);
+});
+
+describe("the address of a site", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("is read as people write it, and refused when it is none", () => {
+    expect(siteAddress("  ")).toBe("");
+    expect(siteAddress("shop.example")).toBe("https://shop.example/");
+    expect(siteAddress(" http://shop.example/spring ")).toBe("http://shop.example/spring");
+    expect(siteAddress("bäcker.example")).toBe("https://xn--bcker-gra.example/");
+    for (const wrong of [
+      "shop",
+      "ftp://shop.example",
+      "shop.example/?a=1",
+      "shop.example/#a",
+      "a b",
+    ]) {
+      expect(siteAddress(wrong), wrong).toBeNull();
+    }
+  });
+
+  it("goes into every page and the sitemap, and nothing of it is there without one", async () => {
+    const doc = createDocument({ name: "Shop", kind: "website", ids: sequentialIds() });
+    const files = async (address?: string) => {
+      const settings = { ...defaultSettings(doc, doc.pageOrder[0]!), address };
+      const made = await buildExport(doc, settings, { selection: [] });
+      // The test browser has no Blob.arrayBuffer.
+      const bytes = await new Promise<ArrayBuffer>((done) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result as ArrayBuffer);
+        reader.readAsArrayBuffer(made.blob);
+      });
+      const zip = unzipSync(new Uint8Array(bytes));
+      const text = (name: string) => zip[name] && new TextDecoder().decode(zip[name]);
+      return { page: text("index.html"), map: text("sitemap.xml") };
+    };
+    const at = await files("shop.example/spring");
+    expect(at.page).toContain('<link rel="canonical" href="https://shop.example/spring/">');
+    expect(at.map).toContain("<loc>https://shop.example/spring/</loc>");
+    const without = await files();
+    expect(without.page).not.toContain("canonical");
+    expect(without.map).toBeUndefined();
+  });
+
+  it("is remembered for its own project, and never goes into a saved setting", () => {
+    keepAddress("d_one", "shop.example");
+    expect(keptAddress("d_one")).toBe("shop.example");
+    expect(keptAddress("d_two")).toBeUndefined();
+    keepAddress("d_one", "");
+    expect(keptAddress("d_one")).toBeUndefined();
+    const doc = createDocument({ name: "Shop", kind: "website" });
+    const [saved] = savePreset("Site", {
+      ...defaultSettings(doc, doc.pageOrder[0]!),
+      address: "shop.example",
+    });
+    expect(saved?.settings).not.toHaveProperty("address");
+  });
 });

@@ -118,7 +118,7 @@
   justify-content: start;
   gap: 8px;
 }
-.xp-group label:has(> span:first-child) > select {
+.xp-group label:has(> span:first-child) > :is(select, input[type="text"]) {
   width: 240px;
   max-width: 100%;
 }

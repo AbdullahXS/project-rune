@@ -117,6 +117,31 @@ export interface Api {
  */
 const withBody = (body: unknown) => ({ body }) as { body?: never };
 
+type Renewal = "here" | "elsewhere" | "refused";
+
+/** How long to wait for a tab that holds the turn and does not finish. */
+const TURN_MS = 20_000;
+
+/**
+ * One tab or window after the other. Without this ability (an address without https, an old browser)
+ * or when a turn never ends, it goes ahead: the server gives tabs that ask within a few seconds of
+ * each other the same tokens (ADR-0055).
+ */
+async function inTurn<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return work();
+  let begun = false;
+  try {
+    return await locks.request(name, { signal: AbortSignal.timeout(TURN_MS) }, () => {
+      begun = true;
+      return work();
+    });
+  } catch (error) {
+    if (begun) throw error;
+    return work();
+  }
+}
+
 export function createApi(options: ApiOptions): Api {
   const tokens = options.tokens ?? cookieTokens;
   const baseUrl = options.baseUrl.replace(/\/$/, "");
@@ -129,10 +154,13 @@ export function createApi(options: ApiOptions): Api {
   };
 
   // Single-flight: concurrent 401s share one refresh round-trip (refresh tokens rotate; a second
-  // parallel refresh would look like token reuse to the server).
-  let refreshing: Promise<boolean> | undefined;
-  const refresh = (): Promise<boolean> => {
-    refreshing ??= (async () => {
+  // parallel refresh would look like token reuse to the server). Other tabs and windows hold the
+  // same tokens, so they take turns, and whoever waited looks first whether it is done already.
+  let refreshing: Promise<Renewal> | undefined;
+  /** `sent`: when the request went out that was refused; nothing if another tab's did not help. */
+  const refresh = (sent?: number): Promise<Renewal> => {
+    refreshing ??= inTurn(`rune-session:${baseUrl}`, async (): Promise<Renewal> => {
+      if (sent !== undefined && tokens.renewedSince?.(sent)) return "elsewhere";
       // A network failure here rejects on purpose: we keep the session state and let the caller
       // treat it as offline instead of signing the user out.
       const body = await tokens.refreshBody();
@@ -151,12 +179,14 @@ export function createApi(options: ApiOptions): Api {
           | null;
         if (issued) await tokens.accept(issued);
         if (issued?.user) setUser(issued.user);
-        return true;
+        return "here";
       }
-      if (res.status >= 500) throw new Error(`Refresh failed (${res.status})`);
+      // Only this says that the session is over. Too many requests, a server that is starting or
+      // something in between is trouble on the way, and the tokens are kept.
+      if (res.status !== 401) throw new Error(`Refresh failed (${res.status})`);
       setSignedOut();
-      return false;
-    })().finally(() => {
+      return "refused";
+    }).finally(() => {
       refreshing = undefined;
     });
     return refreshing;
@@ -169,14 +199,29 @@ export function createApi(options: ApiOptions): Api {
   };
 
   const authFetch = async (request: Request): Promise<Response> => {
-    const retry = request.clone();
-    const res = await rawFetch(await withAuth(request));
-    if (res.status !== 401 || NO_REFRESH.test(new URL(request.url).pathname)) return res;
-    if (!(await refresh())) return res;
-    const second = await rawFetch(await withAuth(retry));
-    if (second.status === 401) setSignedOut();
-    return second;
+    if (NO_REFRESH.test(new URL(request.url).pathname)) return rawFetch(await withAuth(request));
+    return renewing(
+      async () => rawFetch(await withAuth(request.clone())),
+      (res) => res.status,
+    );
   };
+
+  /** Sends, and sends again with new tokens where the old ones were refused. */
+  async function renewing<R>(send: () => Promise<R>, status: (r: R) => number): Promise<R> {
+    const sent = Date.now();
+    let res = await send();
+    if (status(res) !== 401) return res;
+    let renewal = await refresh(sent);
+    if (renewal === "elsewhere") {
+      res = await send();
+      if (status(res) !== 401) return res;
+      renewal = await refresh();
+    }
+    if (renewal === "refused") return res;
+    res = await send();
+    if (status(res) === 401 && renewal === "here") setSignedOut();
+    return res;
+  }
 
   const client = createClient<paths>({
     baseUrl,
@@ -213,11 +258,7 @@ export function createApi(options: ApiOptions): Api {
     const send = async () =>
       sendForm(`${baseUrl}${path}`, form, await tokens.headers("POST"), opts);
     try {
-      let res = await send();
-      if (res.status === 401 && (await refresh())) {
-        res = await send();
-        if (res.status === 401) setSignedOut();
-      }
+      const res = await renewing(send, (r) => r.status);
       if (res.status >= 200 && res.status < 300) return { ok: true, data: res.body as T };
       return { ok: false, error: toApiError(res.status, res.body) };
     } catch (cause) {

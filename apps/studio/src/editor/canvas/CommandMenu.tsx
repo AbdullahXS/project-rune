@@ -1,4 +1,4 @@
-/** Every action by name. Type, arrow to it, Enter. */
+/** Every action by name, and changes in plain words. Type, arrow to it, Enter. */
 import {
   CircleHelp,
   Columns3,
@@ -13,6 +13,7 @@ import {
   Play,
   Redo2,
   Search,
+  TextCursorInput,
   Undo2,
   Wand2,
   ZoomIn,
@@ -35,6 +36,7 @@ import type { EditorStore } from "../../store/editor-store.ts";
 import { MenuItem } from "../../ui/primitives.tsx";
 import { workspaceOf } from "../../workspaces/registry.ts";
 import { getBridge } from "../bridge.ts";
+import { run } from "../commands.ts";
 import { tidyFrames } from "../frames/frame-commands.ts";
 import { startDrawing } from "../insert.ts";
 import { nodeActions } from "../node-actions.ts";
@@ -42,6 +44,7 @@ import { keysNow } from "../own-keys.ts";
 import { previewStart } from "../prototype.ts";
 import { viewArtboard } from "../selection.ts";
 import { useEditorStore } from "../store-context.tsx";
+import { typedEdit } from "../typed/typed-edit.ts";
 import { actionsFor } from "./tool-actions.ts";
 import { toolState, useToolState } from "./tool-state.ts";
 import { TOOLS } from "./tools.ts";
@@ -149,9 +152,16 @@ export function CommandMenu() {
   );
 }
 
+const TYPED = "typed";
+
 function Commands({ store }: { store: EditorStore }) {
   // Read once: the list must not change under the pointer.
   const [commands] = useState(() => commandList(store));
+  const [typed, setTyped] = useState("");
+  // Shown before it is done: nothing changes until it is chosen.
+  const asked = typedEdit(store.getState(), typed);
+  const change = asked && "ops" in asked ? asked : null;
+  const problem = asked && "problem" in asked ? asked.problem : null;
   const close = () => toolState.setState({ commands: false });
   return (
     <ModalOverlay
@@ -162,10 +172,14 @@ function Commands({ store }: { store: EditorStore }) {
     >
       <Modal className="pop command-menu">
         <Dialog aria-label="Commands">
-          <Autocomplete filter={(text, input) => matchCommand(text, input)}>
+          <Autocomplete
+            inputValue={typed}
+            onInputChange={setTyped}
+            filter={(text, input) => text === change?.title || matchCommand(text, input)}
+          >
             <SearchField aria-label="Search commands" autoFocus className="command-search">
               <Search size={16} strokeWidth={1.5} aria-hidden />
-              <Input placeholder="Search commands" />
+              <Input placeholder="Search, or type a change such as “headings 48”" />
             </SearchField>
             <Menu
               className="command-list"
@@ -173,10 +187,21 @@ function Commands({ store }: { store: EditorStore }) {
               onAction={(key) => {
                 close();
                 // After the dialog gave the focus back.
-                setTimeout(() => commands.find((c) => c.id === key)?.run());
+                setTimeout(() =>
+                  key === TYPED && change
+                    ? run(store, change.ops, change.title)
+                    : commands.find((c) => c.id === key)?.run(),
+                );
               }}
-              renderEmptyState={() => <p className="hint menu-empty">No command by that name.</p>}
+              renderEmptyState={() => (
+                <p className="hint menu-empty">{problem ?? "No command by that name."}</p>
+              )}
             >
+              {change ? (
+                <MenuItem key={TYPED} id={TYPED} icon={TextCursorInput} note={change.detail}>
+                  {change.title}
+                </MenuItem>
+              ) : null}
               {commands.map((c) => (
                 <MenuItem key={c.id} id={c.id} icon={c.icon} {...(c.hint ? { hint: c.hint } : {})}>
                   {c.label}

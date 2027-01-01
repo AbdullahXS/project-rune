@@ -45,6 +45,8 @@ async def store_blob(
     existing = await asset_repo.touch(session, org_id, tenant_user, file.sha256)
     if existing is None and org_id is not None:
         await entitlements.require_room(session, org_id, "storage_bytes", file.bytes)
+    elif existing is None and user_id is not None:
+        await entitlements.require_personal_room(session, user_id, file.bytes)
     key = blob_key(org_id=org_id, user_id=tenant_user, sha256=file.sha256)
     thumb_key = f"{key}.thumb.webp" if file.thumbnail else None
     # Written even when the row exists (a no-op if the object is there): restores a lost object.

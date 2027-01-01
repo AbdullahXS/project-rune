@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import RefreshToken
+from app.models import PushDevice, RefreshToken
 
 
 async def add(
@@ -16,8 +16,10 @@ async def add(
     expires_at: datetime,
     user_agent: str | None,
     sso_org_id: uuid.UUID | None = None,
+    token_id: uuid.UUID | None = None,
 ) -> RefreshToken:
     row = RefreshToken(
+        id=token_id or uuid.uuid4(),
         user_id=user_id,
         token_hash=token_hash,
         family_id=family_id,
@@ -37,7 +39,22 @@ async def get_by_hash_for_update(session: AsyncSession, token_hash: str) -> Refr
     )
 
 
+async def family_of(session: AsyncSession, token_hash: str) -> uuid.UUID | None:
+    return await session.scalar(
+        select(RefreshToken.family_id).where(RefreshToken.token_hash == token_hash)
+    )
+
+
+async def late_uses(session: AsyncSession, family_id: uuid.UUID, since: datetime) -> int:
+    stmt = select(func.coalesce(func.sum(RefreshToken.late_uses), 0)).where(
+        RefreshToken.family_id == family_id, RefreshToken.revoked_at > since
+    )
+    return await session.scalar(stmt) or 0
+
+
 async def revoke_family(session: AsyncSession, family_id: uuid.UUID, now: datetime) -> None:
+    """Notices with Rune closed end with the session, here and in `revoke_user`."""
+    await session.execute(delete(PushDevice).where(PushDevice.session_id == family_id))
     await session.execute(
         update(RefreshToken)
         .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
@@ -86,9 +103,12 @@ async def revoke_user(
     stmt = update(RefreshToken).where(
         RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
     )
+    notices = delete(PushDevice).where(PushDevice.user_id == user_id)
     if keep is not None:
         stmt = stmt.where(RefreshToken.family_id != keep)
+        notices = notices.where(PushDevice.session_id != keep)
     await session.execute(stmt.values(revoked_at=now))
+    await session.execute(notices)
 
 
 async def delete_for_user(session: AsyncSession, user_id: uuid.UUID) -> None:

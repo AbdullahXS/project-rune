@@ -56,7 +56,10 @@ function Row({ job }: { job: Job }) {
   const { order, state } = job;
   const again = state === "done" ? saveAgain(job.id) : undefined;
   const retry = async () => {
-    const file = await chooseFile(order.name);
+    const file = await chooseFile(order.name, {
+      doc: order.doc,
+      parts: [order.compositionId],
+    });
     if (!file) return;
     dismiss(job.id);
     enqueue(order, file);

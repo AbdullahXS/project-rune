@@ -1,8 +1,9 @@
-/** Routes under `#/b/`: `new`, `account/<tab>` or `<orgId>/<section>/<id>`. */
+/** Routes under `#/b/`: `new`, `account/<tab>`, `notice/<id>` or `<orgId>/<section>/<id>`. */
 export type BusinessPath =
   | { view: "root" }
   | { view: "new" }
   | { view: "account"; tab: string }
+  | { view: "notice"; id: string }
   | { view: "org"; orgId: string; section: string; id: string | undefined };
 
 export function parsePath(path: string): BusinessPath {
@@ -10,6 +11,7 @@ export function parsePath(path: string): BusinessPath {
   if (!first) return { view: "root" };
   if (first === "new") return { view: "new" };
   if (first === "account") return { view: "account", tab: second ?? "profile" };
+  if (first === "notice") return { view: "notice", id: second ?? "" };
   return { view: "org", orgId: first, section: second ?? "home", id: third };
 }
 

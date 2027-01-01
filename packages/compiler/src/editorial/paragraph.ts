@@ -23,6 +23,10 @@ export interface SetLine {
   hyphen: boolean;
   /** Pixels to add to every space. Null where a line is not stretched. */
   spacing: number | null;
+  /** Pixels kept free for what stands in the way: at both ends of the line, and above it. */
+  left?: number;
+  right?: number;
+  above?: number;
 }
 
 export interface Setting {
@@ -103,22 +107,23 @@ function ratioOf(natural: number, spaceWidth: number, s: Setting): number {
 }
 const fitness = (r: number) => (r < -0.5 ? 0 : r <= 0.5 ? 1 : r <= 1 ? 2 : 3);
 
+/** Where a line begins. After a break at a space that space belongs to neither line. */
+function afterBreak(points: readonly BreakPoint[], i: number) {
+  const p = points[i];
+  if (!p) return { next: 0, xNext: 0, spaces: 0, spaceWidth: 0 };
+  const gap = p.next > p.end ? 1 : 0;
+  return {
+    next: p.next,
+    xNext: p.xNext,
+    spaces: p.spaces + gap,
+    spaceWidth: p.spaceWidth + (gap ? p.xNext - p.xEnd : 0),
+  };
+}
+
 export function breakParagraph(points: readonly BreakPoint[], s: Setting): SetLine[] {
   if (points.length === 0) return [];
   const last = points.length - 1;
-  const origin = { next: 0, xNext: 0, spaces: 0, spaceWidth: 0 };
-  // After a break at a space that space belongs to neither line.
-  const after = (i: number) => {
-    if (i < 0) return origin;
-    const p = points[i]!;
-    const gap = p.next > p.end ? 1 : 0;
-    return {
-      next: p.next,
-      xNext: p.xNext,
-      spaces: p.spaces + gap,
-      spaceWidth: p.spaceWidth + (gap ? p.xNext - p.xEnd : 0),
-    };
-  };
+  const after = (i: number) => afterBreak(points, i);
   const natural = (from: ReturnType<typeof after>, p: BreakPoint) =>
     p.xEnd - from.xNext + (p.hyphen ? s.hyphen : 0);
 
@@ -189,6 +194,33 @@ function setLine(
     // Rounded down, so that a line never becomes wider than its box.
     spacing: stretched ? Math.floor((slack / gaps) * 1000) / 1000 : null,
   };
+}
+
+/**
+ * The line after break `at` (-1 for the first), as full as it goes: for lines that each have a room
+ * of their own, which is only known once the line before is set. `fits` is false for a word wider
+ * than the line. A word is divided only where the line would be left with a wide gap.
+ */
+export function fillLine(
+  points: readonly BreakPoint[],
+  at: number,
+  s: Setting,
+): { to: number; line: SetLine; fits: boolean } {
+  const from = afterBreak(points, at);
+  const wide = (p: BreakPoint) => p.xEnd - from.xNext;
+  let to = -1;
+  let whole = -1;
+  for (let k = at + 1; k < points.length; k++) {
+    const p = points[k]!;
+    if (wide(p) + (p.hyphen ? s.hyphen : 0) <= s.width + 0.01) {
+      to = k;
+      if (!p.hyphen) whole = k;
+    } else if (wide(p) > s.width + 0.01) break;
+  }
+  const fits = to >= 0;
+  if (!fits) to = at + 1;
+  else if (whole >= 0 && s.width - wide(points[whole]!) < s.size * 2) to = whole;
+  return { to, line: setLine(points, to, s, from, points.length - 1), fits };
 }
 
 /** One line after the other, each as full as it goes. Only for comparison. */

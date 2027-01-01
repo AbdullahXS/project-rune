@@ -18,7 +18,6 @@ from app.core.crypto import derive_key
 from app.core.errors import AppError
 from app.core.security import verify_password
 from app.models import Publication, PublicationReport
-from app.repositories import base as repo
 from app.repositories import publications as publication_repo
 from app.services import access, site_files, site_forms
 from app.services.security_events import security_event
@@ -34,6 +33,8 @@ class Page:
     mime: str
     etag: str
     path: str
+    # A film is not read here but sent from its place in the storage, whole or in parts.
+    stored: tuple[str, int] | None = None
 
 
 def address_key(settings: Settings, address: str) -> str:
@@ -72,8 +73,10 @@ async def read(
         raise access.not_found("Page not found")
     blob, _ = found
     mime = site_files.TYPES[path.rsplit(".", 1)[-1]]
-    data = await storage.get(blob.storage_key)
     etag = blob.sha256[:32]
+    if mime.startswith("video/"):
+        return Page(b"", mime, f'"{etag}"', path, (blob.storage_key, blob.bytes))
+    data = await storage.get(blob.storage_key)
     if mime.startswith("text/html"):
         full = site_files.with_address(data, f"{origin}/{site.name}/")
         if full != data:
@@ -108,10 +111,11 @@ async def report(session: AsyncSession, site: Publication, reason: str) -> None:
         raise AppError(422, "empty_report", "Say what is wrong")
     if await publication_repo.open_reports(session, site.id) >= MAX_OPEN_REPORTS:
         return  # already plainly waiting for the operator
-    await repo.add(
-        session,
+    # Not read back: the publishing server may leave a report, not read what is in one.
+    session.add(
         PublicationReport(
             id=uuid.uuid4(), org_id=site.org_id, publication_id=site.id, reason=reason[:1000]
-        ),
+        )
     )
+    await session.flush()
     security_event("publication_reported", publication_id=site.id)

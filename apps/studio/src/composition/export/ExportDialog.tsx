@@ -330,7 +330,10 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     };
     setAsking(true);
     try {
-      const file = await chooseFile(order.name);
+      const file = await chooseFile(order.name, {
+        doc: order.doc,
+        parts: [order.compositionId],
+      });
       if (!file) return;
       last = {
         kind,
@@ -641,7 +644,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         ) : kind === "picture" ? (
           <p className="comp-loses">Only the frame at the playhead.</p>
         ) : null}
-        {kind === "sound" ? null : <SubtitlesApart comp={comp} disabled={asking} />}
+        {kind === "sound" ? null : (
+          <SubtitlesApart doc={session.editor.getState().doc} comp={comp} disabled={asking} />
+        )}
         {sound && (kind === "sequence" || kind === "animation" || kind === "lottie") ? (
           <p className="comp-loses">No sound.</p>
         ) : null}

@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.deps import SessionDep, SettingsDep
+from app.core.push_crypto import public_key
 from app.repositories import security as security_repo
 from app.schemas.activity import Capabilities, Legal
 
@@ -26,4 +27,5 @@ async def get_capabilities(settings: SettingsDep, session: SessionDep) -> Capabi
             privacy=settings.privacy_url, terms=settings.terms_url, contact=settings.contact
         ),
         app_url=settings.public_app_url.rstrip("/"),
+        push_key=public_key(settings.vapid_private_key) if settings.vapid_private_key else None,
     )

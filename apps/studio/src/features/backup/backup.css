@@ -26,6 +26,9 @@
 .backup section .btn {
   flex: none;
 }
+.backup section .row {
+  margin-top: 8px;
+}
 .backup-working {
   display: flex;
   align-items: center;

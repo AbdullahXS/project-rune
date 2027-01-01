@@ -10,6 +10,7 @@ import { BUILT, expect, NEEDS_SOURCES, test } from "./fixtures.ts";
 import { canvas, createProject, insertSection, PATTERNS, waitSaved } from "./helpers.ts";
 import { LETTERS } from "./pdf-designs.ts";
 import { exported } from "./pdf-tools.ts";
+import { difference } from "./pixels.ts";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -49,40 +50,6 @@ async function serve(page: Page, base: string, files: Record<string, Uint8Array>
   });
 }
 
-/** Share of pixels that visibly differ between two PNGs, and the mean channel difference. */
-function difference(page: Page, a: Buffer, b: Buffer) {
-  return page.evaluate(
-    async ([x, y]) => {
-      const load = async (data: string) =>
-        createImageBitmap(
-          new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: "image/png" }),
-        );
-      const [one, two] = await Promise.all([load(x!), load(y!)]);
-      const pixels = (image: ImageBitmap) => {
-        const c = new OffscreenCanvas(one.width, one.height);
-        const ctx = c.getContext("2d")!;
-        ctx.drawImage(image, 0, 0);
-        return ctx.getImageData(0, 0, one.width, one.height).data;
-      };
-      const p = pixels(one);
-      const q = pixels(two);
-      let differing = 0;
-      let total = 0;
-      for (let i = 0; i < p.length; i += 4) {
-        const d = [0, 1, 2].map((k) => Math.abs(p[i + k]! - q[i + k]!));
-        total += d[0]! + d[1]! + d[2]!;
-        if (Math.max(...d) > 32) differing++;
-      }
-      return {
-        sizes: [one.width, one.height, two.width, two.height],
-        differing: differing / (p.length / 4),
-        mean: total / (p.length / 4) / 3,
-      };
-    },
-    [a.toString("base64"), b.toString("base64")] as const,
-  );
-}
-
 test("website ZIP opens as built and the PNG matches it", async ({ page, baseURL }, testInfo) => {
   await createProject(page, "Export me");
   for (const name of [PATTERNS.nav, PATTERNS.hero, PATTERNS.features, PATTERNS.footer]) {
@@ -95,9 +62,16 @@ test("website ZIP opens as built and the PNG matches it", async ({ page, baseURL
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: "test-results/export-dark.png" });
 
+  const address = page.getByRole("textbox", { name: "Site address" });
+  await address.fill("shop");
+  await expect(page.getByRole("button", { name: "Export file" })).toBeDisabled();
+  await address.fill("shop.example");
   const site = await exportFile(page);
   expect(site.name).toBe("export-me-website.zip");
   const files = unzipSync(site.bytes);
+  expect(Buffer.from(files["sitemap.xml"]!).toString()).toContain(
+    "<loc>https://shop.example/</loc>",
+  );
   expect(Object.keys(files)).toEqual(expect.arrayContaining(["index.html", "styles.css"]));
   await expect(page.getByText("is ready")).toBeVisible();
   // The fonts travel with the site, and the published pages ask Google for nothing.

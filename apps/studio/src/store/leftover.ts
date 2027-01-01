@@ -3,9 +3,12 @@
  * write is done; this storage writes at once, so the change is there when the project opens again.
  */
 import { loadDocument, type RuneDocument } from "@rune/document";
+import { createStore } from "zustand/vanilla";
 import { type ProjectSummary, sameCopy } from "../platform/types.ts";
+import { referencedHashes } from "../platform/web-blobs.ts";
 
-const key = (id: string) => `rune.leftover.${id}`;
+const KEY = "rune.leftover.";
+const key = (id: string) => `${KEY}${id}`;
 
 export interface Leftover {
   /** When it was put aside, as an ISO time. */
@@ -39,7 +42,32 @@ export function putAside(doc: RuneDocument, known: Known = {}, now = new Date())
   }
 }
 
+/** What the browser refused to keep: it is here as long as the page lives. */
+const held = new Map<string, Leftover>();
+/** The projects of which work is kept nowhere else than in this page. */
+export const unkept = createStore<readonly { id: string; name: string }[]>(() => []);
+const askBeforeClosing = (e: BeforeUnloadEvent) => e.preventDefault();
+
+function holdHere(id: string, left: Leftover | null) {
+  if (left) held.set(id, left);
+  else if (!held.delete(id)) return;
+  unkept.setState(
+    [...held.values()].map(({ doc }) => ({ id: doc.id, name: doc.meta.name })),
+    true,
+  );
+  if (held.size > 0) window.addEventListener("beforeunload", askBeforeClosing);
+  else window.removeEventListener("beforeunload", askBeforeClosing);
+}
+
+/** For an editor that is gone. False when the browser refused: then this page holds it. */
+export function keepUnsaved(doc: RuneDocument, known: Known = {}, now = new Date()): boolean {
+  const kept = putAside(doc, known, now);
+  holdHere(doc.id, kept ? null : { at: now.toISOString(), ...known, doc });
+  return kept;
+}
+
 export function dropLeftover(id: string): void {
+  holdHere(id, null);
   try {
     localStorage.removeItem(key(id));
   } catch {
@@ -48,6 +76,8 @@ export function dropLeftover(id: string): void {
 }
 
 export function readLeftover(id: string): Leftover | null {
+  const here = held.get(id);
+  if (here) return here;
   try {
     const raw = JSON.parse(localStorage.getItem(key(id)) ?? "null") as Partial<Leftover> | null;
     if (typeof raw?.at !== "string") return null;
@@ -64,4 +94,26 @@ export function readLeftover(id: string): Leftover | null {
   } catch {
     return null;
   }
+}
+
+/** The files that work beside the stored projects needs: what is above, and the clipboard. */
+export function namedOnDevice(): Map<string, string> {
+  const out = new Map<string, string>();
+  const name = (value: unknown, who: string) => {
+    const found = new Set<string>();
+    referencedHashes(value, found);
+    for (const sha of found) out.set(sha, who);
+  };
+  for (const { doc } of held.values()) name(doc, "changes not saved yet");
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const stored = localStorage.key(i) ?? "";
+      const aside = stored.startsWith(KEY);
+      if (stored !== "rune.clipboard" && !aside) continue;
+      name(localStorage.getItem(stored), aside ? "changes not saved yet" : "the clipboard");
+    }
+  } catch {
+    // No such storage: nothing is held there.
+  }
+  return out;
 }

@@ -101,5 +101,10 @@ describe("where a comment belongs, and going there", () => {
       "comment",
       "c",
     ]);
+    const left = { org_id: "o", kind: "member.links_open", object_type: "user", object_id: "u" };
+    expect(notificationTarget(left as Parameters<typeof notificationTarget>[0])).toEqual([
+      "o",
+      "team",
+    ]);
   });
 });

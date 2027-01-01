@@ -11,9 +11,15 @@ from contextlib import asynccontextmanager
 from html import escape
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import (
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    StreamingResponse,
+)
 
 from app.api.deps import SessionDep, StorageDep, client_ip
+from app.api.files import wanted_range
 from app.core.body_limit import BodyLimit
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
@@ -36,8 +42,8 @@ COOKIE = "rune_site"
 # Nothing is loaded from anywhere else, and the only scripts are the server's own files.
 SITE_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data:; font-src 'self' data:; form-action 'none'; base-uri 'none'; "
-    "frame-ancestors 'none'; object-src 'none'"
+    "img-src 'self' data:; font-src 'self' data:; media-src 'self'; "
+    "form-action 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
 )
 # A page the server wrote a form into may send it to this origin, and nowhere else.
 SITE_FORM_CSP = SITE_CSP.replace("form-action 'none'", "form-action 'self'")
@@ -381,6 +387,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return Response(data, media_type=page.mime, headers=headers)
         if not site.password_hash and request.headers.get("if-none-match") == page.etag:
             return Response(status_code=304, headers=headers)
+        if page.stored:
+            key, size = page.stored
+            headers["Accept-Ranges"] = "bytes"
+            try:
+                part = wanted_range(request.headers.get("range"), size)
+            except AppError as exc:
+                return Response(
+                    status_code=exc.status_code, headers={**headers, **(exc.headers or {})}
+                )
+            start, end = part or (0, size - 1)
+            headers["Content-Length"] = str(end - start + 1)
+            if part:
+                headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+            status = 206 if part else 200
+            if request.method == "HEAD":
+                return Response(status_code=status, media_type=page.mime, headers=headers)
+            return StreamingResponse(
+                storage.stream(key, start, end), status, headers=headers, media_type=page.mime
+            )
         return Response(page.data, media_type=page.mime, headers=headers)
 
     return app

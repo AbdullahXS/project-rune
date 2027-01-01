@@ -24,6 +24,7 @@ export function notificationTarget(n: Notification): string[] | null {
   if (n.object_type === "delivery" && n.object_id) return [n.org_id, "deliveries", n.object_id];
   if (n.object_type === "request" && n.object_id)
     return [n.org_id, "production", `request-${n.object_id}`];
+  if (n.kind === "member.links_open") return [n.org_id, "team"];
   return [n.org_id, "home"];
 }
 

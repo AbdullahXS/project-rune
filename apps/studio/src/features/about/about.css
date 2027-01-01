@@ -67,3 +67,11 @@
 .about-news li {
   margin-bottom: 6px;
 }
+.about-news pre {
+  margin: 8px 2px;
+  color: var(--text-muted);
+  font: 12px / 18px var(--font-mono, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

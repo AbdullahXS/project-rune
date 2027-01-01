@@ -116,6 +116,20 @@ describe("clean-up", () => {
     expect(((await platform.projects.get(doc.id)) as RuneDocument).assets[a.id]).toBeDefined();
   });
 
+  it("keeps the files of a deleted project that may come back", async () => {
+    const [shown, old] = [await picture("shown"), await picture("old")];
+    const bin = await save(project("Bin", [], [shown]));
+    await platform.versions.add(
+      { ...project("Before", [], [old]), id: bin.id },
+      { reason: "auto" },
+    );
+    await platform.projects.setDeleted(bin.id, "2026-01-01T00:00:00.000Z");
+    const doc = await save(project("Mine", [shown, old]));
+    expect(await offered()).toEqual([]);
+    await runCleanUp(platform, everything(doc), nothing);
+    expect([await has(shown), await has(old)]).toEqual([true, true]);
+  });
+
   it("frees a file two projects hold unused only when both let go", async () => {
     const a = await picture("twice");
     const one = await save(project("One", [a]));

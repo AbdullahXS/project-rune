@@ -4,12 +4,39 @@ Never log passwords, tokens, cookies or document bodies. Log ids and sizes inste
 """
 
 import logging
+import re
 import sys
 import traceback
 
 import structlog
 
 _SENSITIVE = {"password", "token", "access_token", "refresh_token", "authorization", "document"}
+
+
+# A share token and a play ticket stand in the path, and whoever has one gets in. Found anywhere in
+# a text, and also where somebody typed one "/" too many.
+_SECRET_PATH = re.compile(r"/(share|play)/+[^/\s?#\"']+")
+
+
+def safe_path(text: str) -> str:
+    """The path without what opens a door. Every path that is written down goes through here."""
+    return _SECRET_PATH.sub(r"/\1/[token]", text)
+
+
+class _Cleaned(logging.Filter):
+    """For what the web server and the event loop write themselves: no link, and of an error only
+    where it happened and what kind it was."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        text = safe_path(record.getMessage())
+        error = record.exc_info[1] if record.exc_info else None
+        if error is not None:
+            text = f"{text.rstrip()}\n{_describe(error, set())}"
+        record.msg, record.args, record.exc_info, record.exc_text = text, (), None, None
+        return True
+
+
+_cleaned = _Cleaned()
 
 
 def _redact(_logger: object, _method: str, event_dict: dict) -> dict:
@@ -49,6 +76,8 @@ def configure_logging(app_env: str) -> None:
     # Its own lines carry whole addresses, and with them what somebody searched for.
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
+    for name in ("uvicorn.error", "asyncio"):
+        logging.getLogger(name).addFilter(_cleaned)  # added once, however often this is called
     processors: list = [
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,

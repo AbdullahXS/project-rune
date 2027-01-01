@@ -1,4 +1,6 @@
 import { CURRENT_SCHEMA_VERSION } from "@rune/document";
+import { offersServer } from "../../api/server.ts";
+import { SERVER_WORDS } from "../../help/words.ts";
 import { appName } from "../../platform/device.ts";
 
 /** One number for the whole product, from apps/desktop/src-tauri/tauri.conf.json (vite.config.ts). */
@@ -52,6 +54,20 @@ export function parseChangelog(text: string): Release[] {
     } else if (line.trim() && at.groups.length === 0 && !at.intro) at.intro = newsLine(line);
   }
   return releases;
+}
+
+/** The news without what needs a server, for an app that has none (ADR-0060). */
+export function newsFor(releases: readonly Release[]): Release[] {
+  if (offersServer()) return [...releases];
+  const told = (line: NewsLine) => !SERVER_WORDS.test(`${line.lead} ${line.text}`);
+  return releases.map(({ intro, groups, ...release }) => ({
+    ...release,
+    ...(intro && told(intro) && { intro }),
+    groups: groups
+      .filter((g) => !SERVER_WORDS.test(g.title))
+      .map((g) => ({ ...g, items: g.items.filter(told) }))
+      .filter((g) => g.items.length > 0),
+  }));
 }
 
 export interface Fact {

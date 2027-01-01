@@ -46,6 +46,7 @@ describe("routes and sections", () => {
     expect(parsePath("")).toEqual({ view: "root" });
     expect(parsePath("new")).toEqual({ view: "new" });
     expect(parsePath("account/security")).toEqual({ view: "account", tab: "security" });
+    expect(parsePath("notice/n1")).toEqual({ view: "notice", id: "n1" });
     expect(parsePath("o1/clients/c9")).toEqual({
       view: "org",
       orgId: "o1",

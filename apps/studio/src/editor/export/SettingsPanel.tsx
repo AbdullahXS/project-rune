@@ -1,7 +1,7 @@
 /** Only the settings that the chosen format's writer obeys. */
 import type { Chroma } from "@rune/print";
 import { Amount, Check, Choice } from "./fields.tsx";
-import { type ExportSettings, isRaster } from "./settings.ts";
+import { type ExportSettings, isRaster, makesSite } from "./settings.ts";
 
 const whole = (text: string) => {
   const n = Math.round(Number(text));
@@ -188,6 +188,30 @@ export function SettingsPanel({
               onChange={(tiffColour) => onChange({ tiffColour })}
             />
           ) : null}
+        </fieldset>
+      ) : null}
+
+      {makesSite(settings) ? (
+        <fieldset className="xp-group">
+          <legend>Website</legend>
+          <label>
+            <span>Site address</span>
+            <input
+              className="input"
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={2000}
+              placeholder="https://example.com"
+              aria-describedby="xp-address-help"
+              value={settings.address ?? ""}
+              onChange={(e) => onChange({ address: e.target.value })}
+            />
+          </label>
+          <p id="xp-address-help" className="xp-note">
+            For the sitemap and for the pictures of shared links.
+          </p>
         </fieldset>
       ) : null}
 

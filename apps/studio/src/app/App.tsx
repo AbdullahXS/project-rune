@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { hasWorkspace, useOffer } from "../api/server.ts";
 import { AuthDialog } from "../features/auth/AuthDialog.tsx";
 import { OpenedFiles } from "../features/desktop/OpenedFiles.tsx";
 import { ProjectsHome } from "../features/projects/ProjectsHome.tsx";
@@ -14,14 +15,15 @@ function Screen({ route }: { route: Route }) {
   if (route.name === "editor") return <EditorRoute key={route.id} id={route.id} />;
   if (route.name === "extra") {
     const extra = extraRoutes().find((r) => r.prefix === route.prefix);
-    if (extra) return <extra.Component path={route.path} />;
+    if (extra && (extra.offered?.() ?? true)) return <extra.Component path={route.path} />;
   }
   return <ProjectsHome />;
 }
 
 export function App() {
   const route = useRoute();
-  useSyncLifecycle();
+  const workspace = useOffer(hasWorkspace);
+  useSyncLifecycle(workspace);
   return (
     <ErrorBoundary>
       <Suspense

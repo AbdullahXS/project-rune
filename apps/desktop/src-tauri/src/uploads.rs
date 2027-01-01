@@ -126,6 +126,14 @@ impl Uploads {
         result.map(|()| target)
     }
 
+    /// Rune ends. What it was writing lies beside the file the person chose, where nobody would look
+    /// for it at the next start.
+    pub fn abort_all(&self) {
+        for (_, upload) in self.open.lock().unwrap().drain() {
+            discard(upload);
+        }
+    }
+
     pub fn abort(&self, id: u64) {
         if let Some(upload) = self.open.lock().unwrap().remove(&id) {
             discard(upload);
@@ -288,6 +296,11 @@ mod tests {
         let id = uploads.begin(dir.path(), None).unwrap();
         uploads.append(id, b"x").unwrap();
         uploads.abort(id);
+        assert_eq!(entries(dir.path()), 0);
+        for _ in 0..2 {
+            uploads.begin(dir.path(), None).unwrap();
+        }
+        uploads.abort_all();
         assert_eq!(entries(dir.path()), 0);
         uploads.begin(dir.path(), None).unwrap();
         remove_abandoned(dir.path());

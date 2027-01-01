@@ -5,14 +5,16 @@ import { Button } from "../../ui/primitives.tsx";
 import type { SectionProps } from "../nav.ts";
 import { assignableRoles, atLeast, canManageMember, ROLE_LABEL } from "../permissions.ts";
 import { endpoints, keys, useAction, useMembers } from "../query.ts";
-import { ConfirmDialog, Load, Notice, Page, Section, Select } from "../ui.tsx";
+import { Load, Notice, Page, Section, Select } from "../ui.tsx";
 import { Invitations, InviteDialog } from "./Invitations.tsx";
+import { OpenLinks, openLinksKey } from "./OpenLinks.tsx";
+import { RemoveMember } from "./RemoveMember.tsx";
 import { Teams } from "./Teams.tsx";
 
 function Members({ org }: { org: Org }) {
   const me = useSession().user?.id;
   const members = useMembers(org.id);
-  const change = useAction(keys.of(org.id, "members"), keys.orgs);
+  const change = useAction(keys.of(org.id, "members"), openLinksKey(org.id), keys.orgs);
   const [removing, setRemoving] = useState<Member | null>(null);
 
   return (
@@ -103,14 +105,10 @@ function Members({ org }: { org: Org }) {
         )}
       </Load>
       {removing ? (
-        <ConfirmDialog
-          title={`Remove ${removing.display_name || removing.email}?`}
-          body={<p>They lose access to {org.name}. What they made stays with the organisation.</p>}
-          confirmLabel="Remove"
-          onConfirm={async () => {
-            await change.run(() => endpoints.members.remove(org.id, removing.user_id));
-            return null;
-          }}
+        <RemoveMember
+          org={org}
+          member={removing}
+          change={change}
           onClose={() => setRemoving(null)}
         />
       ) : null}
@@ -141,6 +139,11 @@ export default function Team({ org }: SectionProps) {
         </Section>
       ) : null}
       <Teams org={org} />
+      {manager ? (
+        <Section title="Open links">
+          <OpenLinks org={org} />
+        </Section>
+      ) : null}
       {inviting ? <InviteDialog org={org} onClose={() => setInviting(false)} /> : null}
     </Page>
   );

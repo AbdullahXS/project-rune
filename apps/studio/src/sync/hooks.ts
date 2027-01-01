@@ -20,9 +20,13 @@ export function useLinks(): number {
   return useSyncExternalStore(engine.subscribe, engine.links);
 }
 
-/** Mount once: restore the session, and push waiting edits on sign-in / when the browser is back online. */
-export function useSyncLifecycle(): void {
+/**
+ * Mount once: restore the session, and push waiting edits on sign-in / when the browser is back
+ * online. `on`: there is somewhere to ask; until then no request is made at all.
+ */
+export function useSyncLifecycle(on: boolean): void {
   useEffect(() => {
+    if (!on) return;
     const engine = getSyncEngine();
     void api.restore();
     let wasSignedIn = false;
@@ -67,5 +71,5 @@ export function useSyncLifecycle(): void {
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, []);
+  }, [on]);
 }

@@ -5,7 +5,7 @@ import type { Folder, Resource, ResourceKind, ResourceQuery } from "../../api/en
 import { TagDialog } from "../../assets/TagDialog.tsx";
 import { Button, IconButton, Segmented } from "../../ui/primitives.tsx";
 import type { SectionProps } from "../nav.ts";
-import { atLeast, canEditLibrary, editableWorkspaces } from "../permissions.ts";
+import { atLeast, canEditLibrary, editableWorkspaces, everywhere } from "../permissions.ts";
 import { endpoints, keys, unwrap, useAction, useCapabilities, useWorkspaces } from "../query.ts";
 import { Empty, Notice, Page, Select, Tools } from "../ui.tsx";
 import { Detail } from "./Detail.tsx";
@@ -189,7 +189,7 @@ export default function Library({ org, id }: SectionProps) {
   const canUpload =
     workspaces.data !== undefined && canEditLibrary(org.role, target, allWorkspaces);
   const targetName = [
-    target ? allWorkspaces.find((w) => w.id === target)?.name : "Organisation-wide",
+    target ? allWorkspaces.find((w) => w.id === target)?.name : everywhere(),
     folder?.name,
   ]
     .filter(Boolean)

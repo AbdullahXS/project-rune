@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Response
 
 from app.api.deps import CurrentUser, SessionDep, SettingsDep, default_rate_limit
 from app.core.config import Settings
-from app.schemas.review import LinkCreate, LinkCreated, LinkOut
+from app.schemas.review import LinkCreate, LinkCreated, LinkOut, OpenLink
 from app.services import link_service
 
 router = APIRouter(
@@ -77,6 +77,15 @@ async def list_delivery_links(
 ) -> list[LinkOut]:
     rows = await link_service.list_links(session, user.id, org_id, "delivery", delivery_id)
     return [LinkOut.model_validate(link_service.link_fields(r)) for r in rows]
+
+
+@router.get("/open-links")
+async def list_open_links(
+    org_id: uuid.UUID, user: CurrentUser, session: SessionDep, maker: uuid.UUID | None = None
+) -> list[OpenLink]:
+    """Every link that opens something today, with its maker. For managers and above."""
+    rows = await link_service.list_open(session, user.id, org_id, maker)
+    return [OpenLink.model_validate(r) for r in rows]
 
 
 @router.delete("/share-links/{link_id}", status_code=204)

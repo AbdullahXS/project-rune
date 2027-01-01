@@ -53,7 +53,14 @@ export function createFileKeeper(
     store.setState({ writing: id });
     try {
       if (!loaded.ok) throw new Error(loaded.message);
-      const { file } = await pack(loaded.doc);
+      const { file, missing } = await pack(loaded.doc);
+      // The file there may be whole. "Save a copy" makes one without them, and says so.
+      if (missing > 0) {
+        const files = missing === 1 ? "1 file" : `${missing} files`;
+        throw new Error(
+          `${files} of this project ${missing === 1 ? "is" : "are"} not on this device. The project file stays as it was.`,
+        );
+      }
       await projectFiles.write(id, file, summary.updatedAt, over);
       failed.delete(id);
       store.setState(({ problems: { [id]: _, ...problems } }) => ({ problems }));

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { copyPlace } from "../../api/server.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 
@@ -24,6 +25,7 @@ export function ConflictDialog({
 }) {
   const [stage, setStage] = useState<Stage>("choose");
   const [message, setMessage] = useState("");
+  const place = copyPlace();
   useEffect(() => {
     if (isOpen) setStage("choose");
   }, [isOpen]);
@@ -48,15 +50,15 @@ export function ConflictDialog({
 
   return (
     <Dialog
-      title="This project changed in the cloud"
+      title={`This project changed in the ${place}`}
       isOpen={isOpen}
       onOpenChange={(o) => !o && stage !== "working" && onClose()}
     >
       {stage === "choose" || stage === "working" ? (
         <>
           <p>
-            "{projectName}" has changes on this device and a newer version in the cloud. Nothing has
-            been overwritten. Choose what to keep.
+            "{projectName}" has changes on this device and a newer version in the {place}. Nothing
+            has been overwritten. Choose what to keep.
           </p>
           <div className="dialog-actions" style={{ flexWrap: "wrap" }}>
             <Button onPress={onClose} isDisabled={stage === "working"}>
@@ -67,7 +69,7 @@ export function ConflictDialog({
               onPress={() => setStage("confirm-cloud")}
               isDisabled={stage === "working"}
             >
-              Use cloud version
+              Use {place} version
             </Button>
             <Button
               variant="primary"
@@ -79,14 +81,14 @@ export function ConflictDialog({
           </div>
           <p className="hint" style={{ marginTop: 12 }}>
             Keep both saves your version as a new project ("my changes") and replaces this one with
-            the cloud version.
+            the {place} version.
           </p>
         </>
       ) : null}
       {stage === "confirm-cloud" ? (
         <>
           <p>
-            Your changes on this device will be discarded and replaced by the cloud version. This
+            Your changes on this device will be discarded and replaced by the {place} version. This
             cannot be undone.
           </p>
           <div className="dialog-actions">
@@ -101,7 +103,7 @@ export function ConflictDialog({
         <>
           <p>
             Done. Your version was saved as a separate project named "{projectName} (my changes)",
-            and this project now matches the cloud.
+            and this project now matches the {place}.
           </p>
           <div className="dialog-actions">
             <Button

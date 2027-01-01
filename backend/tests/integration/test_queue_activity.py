@@ -154,6 +154,7 @@ async def test_capabilities(people):
         "publishing": False,
         "legal": {"privacy": "", "terms": "", "contact": ""},
         "app_url": "http://localhost:5173",
+        "push_key": None,
     }
 
 

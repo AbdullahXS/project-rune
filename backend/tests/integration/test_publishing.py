@@ -27,6 +27,12 @@ def db_settings(db_settings) -> Settings:
     return db_settings.model_copy(update={"publish_url": SITE, "publish_versions_kept": 3})
 
 
+@pytest.fixture
+def publish_settings(db_settings, role_urls) -> Settings:
+    """Of the publishing server, which has a role of its own in the database."""
+    return db_settings.model_copy(update={"database_url": role_urls["publish"]})
+
+
 @pytest.fixture(autouse=True)
 def reachable(monkeypatch):
     async def yes(_):
@@ -36,9 +42,9 @@ def reachable(monkeypatch):
 
 
 @pytest.fixture
-async def public(app, db_settings):
+async def public(app, publish_settings):
     """A visitor: no account, at the publishing origin."""
-    served = publishing.create_app(db_settings)
+    served = publishing.create_app(publish_settings)
     transport = httpx.ASGITransport(app=served)
     async with httpx.AsyncClient(transport=transport, base_url=SITE) as client:
         yield client
@@ -326,6 +332,52 @@ async def test_pictures_are_served_and_unknown_kinds_left_out(owner, public):
     assert (await public.get("/pictures/assets/drawing-ff.bin")).status_code == 404
     for path in ("..%2F..%2Fsecret", "%2e%2e/styles.css", "assets/", "nothing.html"):
         assert (await public.get(f"/pictures/{path}")).status_code == 404, path
+
+
+def box(kind: bytes, *inside: bytes) -> bytes:
+    data = b"".join(inside)
+    return (len(data) + 8).to_bytes(4, "big") + kind + data
+
+
+PLACE = b"\x00\x12\x15\xc7+48.8584+002.2945/"
+FILM = (
+    box(b"ftyp", b"isom\x00\x00\x02\x00isomavc1")
+    + box(b"moov", box(b"mvhd", b"\x00" * 100), box(b"udta", box(b"\xa9xyz", PLACE)))
+    + box(b"mdat", bytes(range(256)))
+)
+
+
+async def test_a_film_is_served_in_parts_without_its_place(owner, public):
+    project = await personal(owner)
+    source = '<source src="assets/tour-0a1b.mp4" type="video/mp4">'
+    body = f'<video poster="assets/dot-0a1b.png" muted loop>{source}</video>'
+    files = {"index.html": page(body), "assets/tour-0a1b.mp4": FILM, "assets/dot-0a1b.png": png()}
+    await send(owner, project, site(files), name="films")
+    home = await public.get("/films/")
+    assert source in home.text and "</source>" not in home.text
+    assert "media-src 'self'" in home.headers["content-security-policy"]
+    whole = await public.get("/films/assets/tour-0a1b.mp4")
+    assert whole.headers["content-type"] == "video/mp4"
+    assert whole.headers["accept-ranges"] == "bytes"
+    # Where it was filmed is gone, and nothing else has moved.
+    assert b"48.8584" not in whole.content and len(whole.content) == len(FILM)
+    assert whole.content[-256:] == FILM[-256:]
+    # Safari plays nothing from a server that cannot do this.
+    part = await public.get("/films/assets/tour-0a1b.mp4", headers={"Range": "bytes=4-7"})
+    assert part.status_code == 206 and part.content == b"ftyp"
+    assert part.headers["content-range"] == f"bytes 4-7/{len(FILM)}"
+    beyond = await public.get("/films/assets/tour-0a1b.mp4", headers={"Range": "bytes=99999-"})
+    assert beyond.status_code == 416
+    seen = {"If-None-Match": whole.headers["etag"]}
+    assert (await public.get("/films/assets/tour-0a1b.mp4", headers=seen)).status_code == 304
+
+
+async def test_a_film_must_be_one_and_come_from_the_site(owner):
+    project = await personal(owner)
+    await send(owner, project, site({"assets/x-1.mp4": b"<html>"}), status=422)
+    for src in ("https://example.com/a.mp4", "/other/assets/a.mp4", "../other/a.mp4"):
+        for body in (f'<video src="{src}"></video>', f'<video><source src="{src}"></video>'):
+            await send(owner, project, site({"index.html": page(body)}), status=422)
 
 
 # --- password -----------------------------------------------------------------------------------

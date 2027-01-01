@@ -48,6 +48,7 @@ from app.api.routes import (
     project_comments,
     projects,
     publications,
+    push,
     relay,
     requests,
     resources,
@@ -67,8 +68,9 @@ from app.api.routes import (
 from app.api.v1 import routes as v1_routes
 from app.core.body_limit import BodyLimit
 from app.core.config import Settings, get_settings
+from app.core.error_reports import ErrorReports
 from app.core.errors import error_body, register_error_handlers
-from app.core.logging import configure_logging, get_logger
+from app.core.logging import configure_logging, get_logger, safe_path
 from app.core.metrics import Metrics
 from app.core.openapi import AUTHED_ERRORS, COMMON_ERRORS, unique_id
 from app.core.rate_limit import SlidingWindowLimiter
@@ -85,8 +87,6 @@ _UPLOAD_PATH_RE = re.compile(
     r"|deliveries/[^/]+/items)|v1/resources)$"
 )
 _PART_PATH_RE = re.compile(r"^/orgs/[^/]+/uploads/[^/]+/parts/\d{1,5}$")
-# A share token and a play ticket are credentials: they must never reach the logs.
-_SECRET_PATH_RE = re.compile(r"^/(share|play)/[^/]+")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -106,6 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        await app.state.errors.finished()
         await engine.dispose()
         await app.state.rate_engine.dispose()
 
@@ -122,6 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.live = Hub(engine, app.state.session_factory)
     app.state.limiter = SlidingWindowLimiter()
     app.state.metrics = Metrics()
+    app.state.errors = ErrorReports(settings.error_report_dsn)
     app.state.storage = create_storage(settings)
 
     register_error_handlers(app)
@@ -143,7 +145,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         structlog.contextvars.bind_contextvars(request_id=request_id)
         start = time.perf_counter()
         shared = request.url.path.startswith(("/share/", "/play/"))
-        safe_path = _SECRET_PATH_RE.sub(r"/\1/[token]", request.url.path)
         try:
             declared = request.headers.get("content-length", "")
             if request.headers.get("host", "").lower() == settings.publish_host:
@@ -166,10 +167,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as exc:
             get_logger().error(
                 "unhandled_exception",
-                path=safe_path,
+                path=safe_path(request.url.path),
                 error_type=type(exc).__name__,
                 exc_info=exc,
             )
+            pattern = getattr(request.scope.get("route"), "path", "unmatched")
+            app.state.errors.tell(exc, f"{request.method} {pattern}")
             response = JSONResponse(
                 error_body("internal_error", "Internal server error"), status_code=500
             )
@@ -184,7 +187,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         get_logger().info(
             "request",
             method=request.method,
-            path=safe_path,
+            path=safe_path(request.url.path),
             status=response.status_code,
             duration_ms=round((time.perf_counter() - start) * 1000, 1),
         )
@@ -244,6 +247,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         procedures,
         project_comments,
         publications,
+        push,
         relay,
         requests,
         resources,

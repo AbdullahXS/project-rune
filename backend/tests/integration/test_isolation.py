@@ -311,6 +311,7 @@ async def test_row_level_security_blocks_unfiltered_queries(people, app):
             "SELECT password_hash FROM users",
             "SELECT * FROM refresh_tokens",
             "SELECT * FROM user_mfa",
+            "SELECT * FROM push_devices",
         ):
             async with conn.begin():
                 await conn.execute(text("SET LOCAL ROLE rune_app"))

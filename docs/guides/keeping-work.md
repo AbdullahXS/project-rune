@@ -15,8 +15,7 @@ The file ends in `.runebackup`. It holds your projects with their earlier versio
 It leaves out:
 
 - sign-ins and keys for online AI
-- the workspace on this computer in the Windows app, with its clients, jobs and deliveries. See the next section
-- what is on a server. Whoever runs the server backs it up
+- the workspace on this computer in the Windows app, with its clients, jobs and deliveries. It has a backup of its own, see the next section
 
 The file is not encrypted. Anyone who has it can open your projects.
 
@@ -29,19 +28,29 @@ Restoring only adds. A project you already have stays as it is. If the one in th
 
 You can restore on another computer, and from the browser into the Windows app or the other way round.
 
+## Bring back a project you deleted
+
+A project deleted from this device is kept for 30 days, with its earlier versions and its files. On the start page open the **…** menu and choose **Recently deleted**. **Bring back** puts it in your list again; **Delete for good** frees its space at once. After 30 days Rune removes it the next time you open the start page.
+
+The backup file leaves deleted projects out.
+
 ## Clients, jobs and deliveries on this computer
 
-Only if you use the workspace on this computer in the Windows app. It is a database of its own, and no part of the backup file.
+Only if you use the workspace on this computer in the Windows app. It is a database with a backup of its own.
 
 To save it:
 
-1. Open **Backup…** and choose **Show folder**. The Explorer shows a folder named `service`.
-2. **Close Rune.** A copy made while Rune is open can be useless.
-3. Copy the whole `service` folder to another disk.
+1. Open **Backup…** on the start page.
+2. Under **Clients, jobs and deliveries** choose **Back up…** and pick a place on another disk or a stick. You can go on working meanwhile.
 
-To bring it back, install the same version of Rune or a newer one and open it once. Close Rune, then put the folder in the same place, `%LOCALAPPDATA%\dev.rune.desktop\service`. If there is one already, rename it first: Rune uses one or the other and cannot join them.
+The file ends in `.runeworkspace`. **It is not encrypted, and it holds what opens the workspace.** Keep it as safe as the clients' files themselves.
 
-Keep the copy as safe as the clients' files themselves. It is not encrypted, and it holds what opens the workspace.
+To bring it back, on this computer or a new one:
+
+1. Install the same version of Rune or a newer one.
+2. Open **Backup…** Under **Clients, jobs and deliveries** choose **Restore…** and then the file.
+
+Rune opens the workspace of the file and starts again. The workspace you had before is not deleted, and the two are not joined. It is put aside as a folder named `service-before-restore`; **Show folder** leads there. Delete it when you are sure you no longer need it. If the file is damaged, Rune says so and changes nothing.
 
 An owner can also make an archive: in the settings of the organisation, **Take everything out**, **Make an archive**. It is for reading and handing on: the projects in it open in Rune, but clients, jobs, reviews and deliveries are lists and files. **Rune cannot read them back in.**
 
@@ -64,7 +73,7 @@ The project is still saved in Rune as well. The file is a copy, so nothing is lo
 | There is not enough free space | Make room, then **Try again** |
 | The file was changed outside Rune | Somebody else wrote it. To see their version first, open a copy of the file in Rune. **Replace it** overwrites their version with yours |
 
-Two people cannot work on one file at the same time: Rune merges changes only in projects that are in the cloud (see "Working together"). A file can belong to one project only.
+Two people cannot work on one file at the same time. A file can belong to one project only.
 
 To give a project to somebody once, use **Export** instead.
 
@@ -90,4 +99,4 @@ Who may change a project is set by the roles in Team. Whoever may only view gets
 - Fonts you have already used on this device work. A font you choose for the first time needs the internet; until then the design shows another one.
 - Your projects are in this browser only. Clearing its data deletes them, so make a backup first.
 
-These always need the internet: signing in to a server, sharing links, publishing, online AI, the search for pictures and new downloads.
+These always need the internet: online AI, the search for pictures and new downloads.

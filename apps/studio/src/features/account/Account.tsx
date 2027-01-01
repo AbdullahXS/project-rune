@@ -8,7 +8,15 @@ import { errorMessage } from "../../api/messages.ts";
 import { MyDeleted } from "../../business/deleted/Deleted.tsx";
 import { endpoints, keys, unwrap, useAction, useCapabilities } from "../../business/query.ts";
 import { go, href } from "../../business/route.ts";
-import { ConfirmDialog, formatDate, Load, Notice, Page, Section } from "../../business/ui.tsx";
+import {
+  ConfirmDialog,
+  formatBytes,
+  formatDate,
+  Load,
+  Notice,
+  Page,
+  Section,
+} from "../../business/ui.tsx";
 import { getPlatform } from "../../platform/index.ts";
 import { useSession } from "../../sync/hooks.ts";
 import { Button, TextField } from "../../ui/primitives.tsx";
@@ -210,12 +218,35 @@ function Sessions() {
   );
 }
 
+function Storage() {
+  const query = useQuery({
+    queryKey: ["personal-storage"],
+    queryFn: () => unwrap(endpoints.account.storage()),
+  });
+  return (
+    <Load query={query}>
+      {({ used, max }) => (
+        <p>
+          {max === null
+            ? `${formatBytes(used)} used by your personal cloud projects and files.`
+            : `${formatBytes(used)} of ${formatBytes(max)} used by your personal cloud projects and files. Recently deleted ones count until they are erased.`}
+        </p>
+      )}
+    </Load>
+  );
+}
+
 function Data() {
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState("");
   const exporting = useAction();
   return (
     <>
+      {localChosen() ? null : (
+        <Section title="Storage">
+          <Storage />
+        </Section>
+      )}
       <Section title="Export">
         <p>
           Your profile, organisation memberships, personal projects, sessions and notifications, as
@@ -293,7 +324,7 @@ export default function Account({ tab }: { tab: string }) {
   const current = shownTabs().find((t) => t.id === tab)?.id ?? "profile";
   return (
     <Page
-      title="Account"
+      title={localChosen() ? "Your details" : "Account"}
       views={
         <nav className="bz-tabs" aria-label="Account">
           {shownTabs().map((t) => (
@@ -309,7 +340,7 @@ export default function Account({ tab }: { tab: string }) {
       }
       actions={
         <Button variant="ghost" onPress={() => go()}>
-          Back to organisation
+          {localChosen() ? "Back to workspace" : "Back to organisation"}
         </Button>
       }
     >

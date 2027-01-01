@@ -42,11 +42,19 @@ export interface Prop {
   unit?: string;
   /** One press of an arrow key, in shown units. */
   step?: number;
+  /** An optional value that comes to this, still and without a formula, is taken out again. */
+  unset?: number;
   /** Names of the numbers of a pair or a place in space. */
   axes?: [string, string] | [string, string, string];
   /** The object it belongs to is locked. */
   locked?: boolean;
 }
+
+/** What to store: nothing for an optional value that is back at what it is without being set. */
+export const worthKeeping = (prop: Prop, anim: Animated<unknown>) =>
+  prop.unset !== undefined && anim.v === prop.unset && !anim.keys?.length && !anim.expr
+    ? undefined
+    : anim;
 
 /** A property's name as said aloud: its group first, unless the label says enough. */
 export const propName = (p: Prop) =>
@@ -56,7 +64,7 @@ export const propName = (p: Prop) =>
     : `${p.group} ${p.label}`;
 
 type Extra = Partial<
-  Pick<Prop, "min" | "max" | "scale" | "unit" | "step" | "axes" | "fallback" | "group">
+  Pick<Prop, "min" | "max" | "scale" | "unit" | "step" | "unset" | "axes" | "fallback" | "group">
 >;
 
 const XY: [string, string] = ["X", "Y"];
@@ -127,6 +135,14 @@ function typeProps(layer: Layer): Prop[] {
     return [
       ...timeProps(layer.props.time),
       prop("props.volume", "Volume", "number", layer.props.volume, extra),
+      prop("props.pan", "Balance", "number", layer.props.pan ?? { v: 0 }, {
+        group: "Sound",
+        min: -1,
+        max: 1,
+        scale: 100,
+        unit: "%",
+        unset: 0,
+      }),
     ];
   }
   if (layer.type === "comp" || layer.type === "scene") return timeProps(layer.props.time);

@@ -1,9 +1,18 @@
 /** What the output track adds to the shared places. Shapes and rules: types.ts. */
-import { Printer } from "lucide-react";
+import { FileSearch, Printer } from "lucide-react";
 import { lazy } from "react";
 import type { TrackEntry } from "./types.ts";
 
 export const output: TrackEntry = {
+  start: [
+    {
+      id: "output.which-file",
+      label: "Which file?",
+      icon: FileSearch,
+      small: true,
+      Dialog: lazy(() => import("../exports/WhichFile.tsx")),
+    },
+  ],
   panels: [
     {
       id: "print-preview",

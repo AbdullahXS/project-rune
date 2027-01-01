@@ -7,6 +7,7 @@ import { reportError } from "../engine/errors.ts";
 import { createMediaFiles, receivedFile, saveInPieces, writeProjectFile } from "./desktop-media.ts";
 import { device, isPhone } from "./device.ts";
 import { sha256Hex } from "./hash.ts";
+import { createLeaving } from "./leaving.ts";
 import { assertValue, collectionsOf, keyIn, recordKey } from "./records.ts";
 import { newerRelease } from "./releases.ts";
 import type {
@@ -14,13 +15,30 @@ import type {
   PlatformAdapter,
   ProjectFile,
   ProjectSummary,
+  Steps,
   VersionInfo,
 } from "./types.ts";
-import { createVersionStore, versionKey } from "./versions.ts";
+import { createVersionStore, listAgain, versionKey } from "./versions.ts";
 import { openFile } from "./web.ts";
 import { FILE_USERS, isWhole, keptBy } from "./web-blobs.ts";
 
 type Args = Record<string, unknown>;
+
+/** Told to stop, it still answers: with an error, once nothing half made is left. */
+async function copyWorkspace(call: Call, command: string, args: Args, steps: Steps) {
+  const share = new Channel<number>();
+  share.onmessage = steps.onStep;
+  const stop = () => void call("service_copy_stop");
+  steps.signal.addEventListener("abort", stop);
+  try {
+    return await call(command, { ...args, share });
+  } catch (error) {
+    throw new Error(String(error));
+  } finally {
+    steps.signal.removeEventListener("abort", stop);
+  }
+}
+
 /** The Rust commands in apps/desktop/src-tauri/src/commands.rs. Injectable for tests. */
 export type Call = (
   command: string,
@@ -95,7 +113,14 @@ function releasePage(call: Call): NonNullable<PlatformAdapter["updates"]> {
   };
 }
 
+const UNFINISHED = "Something is not finished, or could not be saved.";
+
 export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
+  const leaving = createLeaving(async () => {
+    const { projectFiles } = await import("../features/desktop/project-file.ts");
+    await projectFiles.catchUp(false);
+  });
+  let closing: Promise<unknown> | undefined;
   const get = async (collection: string, key: string) =>
     optional(await call("store_get", { collection, key }));
   const put = (collection: string, key: string, bytes: Uint8Array) =>
@@ -163,6 +188,22 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
   const mediaRecord = async (sha256: string) => {
     const file = await media.get(sha256);
     return file && packBlob(new Uint8Array(await file.arrayBuffer()), file.type);
+  };
+
+  /** Every project there is, the deleted ones too. */
+  const summariesOf = async () => {
+    const [documents, summaries] = await Promise.all([keys("documents"), keys("summaries")]);
+    const known = new Set(summaries);
+    const all = await Promise.all(
+      documents.map(async (id) => {
+        const summary = known.has(id) ? await getJson<ProjectSummary>("summaries", id) : undefined;
+        if (summary) return summary;
+        // A crash between the two writes, or a damaged summary: rebuild from the document.
+        const doc = await getJson<RuneDocument>("documents", id);
+        return doc?.meta && Array.isArray(doc.pageOrder) ? { ...summarise(doc), id } : undefined;
+      }),
+    );
+    return all.filter((s) => s !== undefined).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   };
 
   return {
@@ -234,26 +275,15 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
       persist: async () => true,
     },
     projects: {
-      async list() {
-        const [documents, summaries] = await Promise.all([keys("documents"), keys("summaries")]);
-        const known = new Set(summaries);
-        const all = await Promise.all(
-          documents.map(async (id) => {
-            const summary = known.has(id)
-              ? await getJson<ProjectSummary>("summaries", id)
-              : undefined;
-            if (summary) return summary;
-            // A crash between the two writes, or a damaged summary: rebuild from the document.
-            const doc = await getJson<RuneDocument>("documents", id);
-            return doc?.meta && Array.isArray(doc.pageOrder)
-              ? { ...summarise(doc), id }
-              : undefined;
-          }),
-        );
-        return all
-          .filter((s) => s !== undefined)
-          .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-      },
+      list: async () => (await summariesOf()).filter((s) => !s.deletedAt),
+      deleted: async () => (await summariesOf()).filter((s) => s.deletedAt),
+      setDeleted: (id, at) =>
+        exclusive(async () => {
+          const existing = (await summariesOf()).find((s) => s.id === id);
+          if (!existing) return;
+          const { deletedAt: _was, ...rest } = existing;
+          await putJson("summaries", id, at ? { ...rest, deletedAt: at } : rest);
+        }),
       async get(id) {
         const bytes = await get("documents", id);
         if (!bytes) return undefined;
@@ -325,7 +355,9 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
       },
     },
     versions: createVersionStore({
-      readList: (id) => getJson<VersionInfo[]>("history", id),
+      readList: async (id) =>
+        (await getJson<VersionInfo[]>("history", id)) ??
+        listAgain(id, await keys("versions"), (key) => get("versions", key)),
       writeList: async (id, list) => void (await putJson("history", id, list)),
       readDocument: async (key) => (await get("versions", key))?.slice(),
       writeDocument: async (key, bytes) => void (await put("versions", key, bytes)),
@@ -375,22 +407,11 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
     beforeClose(ready) {
       // A phone puts Rune away without asking; what is written by then is saved.
       if (isPhone()) return () => {};
-      const listening = getCurrentWindow().onCloseRequested(async (event) => {
-        if (await ready()) {
-          // In time or not: what is left behind is written at the next start.
-          await Promise.race([
-            import("../features/desktop/project-file.ts").then((m) =>
-              m.projectFiles.catchUp(false),
-            ),
-            new Promise((done) => setTimeout(done, 5000)),
-          ]).catch(() => {});
-          return;
-        }
-        if (!window.confirm("The last changes could not be saved. Close anyway?")) {
-          event.preventDefault();
-        }
+      // From the first editor on: a film may still be exported when that one is gone.
+      closing ??= getCurrentWindow().onCloseRequested(async (event) => {
+        if (!(await leaving.may(`${UNFINISHED} Close anyway?`))) event.preventDefault();
       });
-      return () => void listening.then((stop) => stop());
+      return leaving.add(ready);
     },
     ...(device()?.updates === false &&
       ["android", "macos"].includes(device()?.system ?? "") && {
@@ -403,7 +424,10 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
         async install(onPercent: (percent: number) => void) {
           const percent = new Channel<number>();
           percent.onmessage = onPercent;
-          await call("update_install", { percent });
+          await call("update_fetch", { percent });
+          // The installer ends Rune at once.
+          if (!(await leaving.may(`${UNFINISHED} Update anyway?`))) return false;
+          await call("update_install");
         },
       },
     }),
@@ -421,6 +445,10 @@ export function createDesktopPlatform(call: Call = tauriCall): PlatformAdapter {
       workspaceFolder: {
         kept: async () => (await call("service_kept")) === true,
         show: async () => void (await call("service_show")),
+        backup: async (name, steps) =>
+          (await copyWorkspace(call, "service_backup", { name }, steps)) as number | null,
+        restore: async (steps) =>
+          (await copyWorkspace(call, "service_restore", {}, steps)) === true,
       },
     }),
     files: {

@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useMemo, useState } from "react";
 import { api } from "../../api/client.ts";
 import type { Org } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { Review, ReviewCreated, ReviewDetail } from "../../api/production.ts";
 import { apiBase } from "../../api/server.ts";
@@ -541,7 +542,7 @@ function ReviewPage({ org, reviewId }: { org: Org; reviewId: string }) {
               )}
               <p className="hint">Started by {memberName(members.data, r.created_by)}.</p>
             </Section>
-            {manage ? (
+            {manage && !localChosen() ? (
               <Section title="Client links">
                 <Sharing org={org} target={{ kind: "review", id: r.id }} />
               </Section>

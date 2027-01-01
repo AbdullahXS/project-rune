@@ -1,8 +1,11 @@
 """Real-PostgreSQL fixtures. TEST_DATABASE_URL if set, else a throwaway embedded server (pgserver).
 
-Tables are created by running Alembic `upgrade head`, so migrations are exercised.
+Tables are created by running Alembic `upgrade head`, so migrations are exercised. The app under
+test signs in as rune_api and the publishing server as rune_publish (`app/db_roles.py`), as in
+production: a right that is missing fails here. Only fixtures use the owner, `database_url`.
 """
 
+import asyncio
 import os
 import re
 import tempfile
@@ -13,7 +16,10 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import NullPool, text
+from sqlalchemy.ext.asyncio import create_async_engine
 
+from app import db_roles
 from app.core.config import Settings
 from app.main import create_app
 from tests.conftest import TEST_SECRET
@@ -58,14 +64,21 @@ def database_url() -> Iterator[str]:
             server.cleanup()
 
 
+@pytest.fixture(scope="session")
+def role_urls(database_url, tmp_path_factory) -> dict[str, str]:
+    folder = tmp_path_factory.mktemp("access")
+    asyncio.run(db_roles.apply(database_url, folder))
+    return {n: (folder / n / "database_url").read_text("utf-8") for n in ("api", "publish")}
+
+
 @pytest.fixture
-def db_settings(database_url, tmp_path) -> Settings:
+def db_settings(role_urls, tmp_path) -> Settings:
     return Settings(
         var_dir=tmp_path / "var",
         app_env="test",
         jwt_secret=TEST_SECRET,
         cookie_secure=False,
-        database_url=database_url,
+        database_url=role_urls["api"],
         rate_limit_auth_per_minute=1000,
         rate_limit_default_per_minute=100000,
         rate_limit_projects_per_minute=100000,
@@ -75,12 +88,13 @@ def db_settings(database_url, tmp_path) -> Settings:
 
 
 @pytest.fixture
-async def app(db_settings):
+async def app(db_settings, database_url):
     app = create_app(db_settings)
-    async with app.state.engine.begin() as conn:
-        from sqlalchemy import text
-
-        await conn.execute(text("TRUNCATE users, jobs_queue, billing_events, rate_windows CASCADE"))
+    owner = create_async_engine(database_url, poolclass=NullPool)
+    async with owner.begin() as conn:
+        await conn.execute(
+            text("TRUNCATE users, jobs_queue, billing_events, rate_windows, sign_in_waits CASCADE")
+        )
     yield app
     await app.state.engine.dispose()
 

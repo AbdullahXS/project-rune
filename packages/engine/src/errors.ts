@@ -87,7 +87,10 @@ function read(error: unknown): ErrorLike {
 /** By error name first; messages differ between browsers and are only a fallback. */
 export function classify(error: unknown): Problem {
   const { name, message } = read(error);
-  if (name === "QuotaExceededError" || /quota.*exceeded|no space left/i.test(message)) {
+  if (
+    name === "QuotaExceededError" ||
+    /quota.*exceeded|no space left|not enough free space/i.test(message)
+  ) {
     return problem("storage-full");
   }
   // A lazy chunk of an older version that the server no longer has.

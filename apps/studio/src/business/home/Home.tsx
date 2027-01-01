@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { copyPlace } from "../../api/server.ts";
 import { useSession } from "../../sync/hooks.ts";
 import type { SectionProps } from "../nav.ts";
 import { atLeast } from "../permissions.ts";
@@ -49,7 +50,7 @@ function useAttention({ org }: SectionProps): Step[] {
       steps.push({
         id: p.id,
         title: `"${p.name}" has a sync conflict`,
-        detail: "Your copy and the cloud copy both changed.",
+        detail: `Your copy and the ${copyPlace()} copy both changed.`,
         link: href(org.id, "projects"),
         action: "Resolve",
       });

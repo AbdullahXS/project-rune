@@ -1,6 +1,6 @@
-import type { CaptionCue, Composition, Layer } from "@rune/document";
+import type { CaptionCue, Composition, Layer, RuneDocument } from "@rune/document";
 import { writeSubtitles } from "@rune/motion";
-import { getPlatform } from "../../platform/index.ts";
+import { saveExport } from "../../exports/save.ts";
 import { nextName } from "../edits.ts";
 import type { Session } from "../session.ts";
 import { type CaptionLayer, captionLayer, cuesForFile } from "./captions.ts";
@@ -19,11 +19,16 @@ export function addCaptions(s: Session, cues: readonly CaptionCue[] = []): strin
 }
 
 /** Subtitles as a file beside the film, for players and video sites. */
-export async function saveSubtitles(comp: Composition, layer: CaptionLayer, format: "srt" | "vtt") {
+export async function saveSubtitles(
+  doc: RuneDocument,
+  comp: Composition,
+  layer: CaptionLayer,
+  format: "srt" | "vtt",
+) {
   const { language } = layer.props;
   const words = writeSubtitles(cuesForFile(comp, layer), format, language);
   // Players expect UTF-8; without the mark some still read .srt in an old code page.
   const blob = new Blob([format === "srt" ? "\ufeff" : "", words], { type: "text/plain" });
   const name = `${comp.name}${language ? `.${language}` : ""}.${format}`;
-  await getPlatform().files.save(blob, name.replace(/[\\/:*?"<>|]/g, "-"));
+  await saveExport(blob, name.replace(/[\\/:*?"<>|]/g, "-"), { doc, parts: [comp.id] });
 }

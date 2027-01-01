@@ -420,8 +420,9 @@ export function PictureFill({
     const added = store
       .getState()
       .dispatch([{ type: "asset.add", params: { asset: result.asset } }], { label: "Add asset" });
-    if (added.ok) write({ assetId: result.asset.id });
-    else onError(added.error.message);
+    if (!added.ok) return onError(added.error.message);
+    write({ assetId: result.asset.id });
+    if (result.note) onError(result.note);
   };
   return (
     <>

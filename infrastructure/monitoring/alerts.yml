@@ -1,0 +1,49 @@
+# Alert rules for Prometheus. Add this file under rule_files. How to set it up: docs/guides/deployment.md.
+groups:
+  - name: rune
+    rules:
+      - alert: RuneDown
+        expr: up{job="rune"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: Rune does not answer
+          description: The API at {{ $labels.instance }} has not answered for two minutes.
+
+      - alert: RuneErrors
+        # At least ten, so that one failure in a quiet night wakes nobody.
+        expr: |
+          sum(rate(rune_http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(rune_http_requests_total[5m])) > 0.02
+          and sum(increase(rune_http_requests_total{status=~"5.."}[5m])) > 10
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: More than 2 % of requests fail
+          description: "{{ $value | humanizePercentage }} of all requests in the last five minutes ended with an error."
+
+      - alert: RuneSlow
+        expr: |
+          sum by (route) (rate(rune_http_request_seconds_total{route!="/live"}[10m]))
+            / sum by (route) (rate(rune_http_requests_total{route!="/live"}[10m])) > 2
+          and sum by (route) (increase(rune_http_requests_total[10m])) > 20
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: "{{ $labels.route }} is slow"
+          description: Requests take {{ $value | humanizeDuration }} on average.
+
+      - alert: RuneWorkWaits
+        expr: max(rune_queue_oldest_seconds) > 600
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: Background work stands still
+          description: The oldest job has been due for {{ $value | humanizeDuration }}. Mail, archives and notices wait. Is the worker running?
+
+      - alert: RuneWorkFails
+        expr: max(delta(rune_queue_failed_jobs[1h])) > 0
+        labels: { severity: warn }
+        annotations:
+          summary: A background job was given up
+          description: "{{ $value }} jobs failed for good in the last hour. The table jobs_queue says which kind."

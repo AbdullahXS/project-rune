@@ -110,6 +110,12 @@ pub fn run() {
             service::service_kept,
             #[cfg(windows)]
             service::service_show,
+            #[cfg(windows)]
+            service::backup::service_backup,
+            #[cfg(windows)]
+            service::backup::service_restore,
+            #[cfg(windows)]
+            service::backup::service_copy_stop,
             downloads::download_fetch,
             downloads::download_stop,
             downloads::download_list,
@@ -119,6 +125,7 @@ pub fn run() {
             #[cfg(windows)]
             update::update_check,
             #[cfg(windows)]
+            update::update_fetch,
             update::update_install,
             films::films_from,
             ai::ai_connect,
@@ -129,5 +136,10 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while running Rune")
-        .run(device::on_event);
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<Uploads>().abort_all();
+            }
+            device::on_event(app, event);
+        });
 }

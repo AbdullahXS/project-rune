@@ -8,7 +8,8 @@ import {
 } from "@rune/document";
 import { audioClips, mediaTime } from "@rune/motion";
 import { describe, expect, it } from "vitest";
-import { setOp, splitLayers, trimLayers } from "./edits.ts";
+import { setOp, splitLayers, toggleAnimation, trimLayers, writeValue } from "./edits.ts";
+import { writeFormula } from "./film/expression.ts";
 import { layerProps } from "./properties.ts";
 import { sample } from "./testing.ts";
 import { waveColumns } from "./Waveform.tsx";
@@ -110,7 +111,25 @@ describe("cutting footage and sound", () => {
 
 describe("sound in the timeline", () => {
   it("offers its volume, and no place in the picture", () => {
-    expect(layerProps(setup().get()).map((p) => p.path)).toEqual(["props.volume"]);
+    expect(layerProps(setup().get()).map((p) => p.path)).toEqual(["props.volume", "props.pan"]);
+  });
+
+  it("places a sound left or right, and leaves nothing behind once it is back in the middle", () => {
+    const { id, comp, run, get } = setup();
+    const ref = { layerId: id, path: "props.pan" };
+    run(writeValue(comp(), ref, 1, -0.4));
+    expect(get().props.pan).toEqual({ v: -0.4 });
+    run(writeValue(comp(), ref, 1, 0));
+    expect(get().props).not.toHaveProperty("pan");
+    // With keys it stays, whatever it is just now.
+    run(toggleAnimation(comp(), ref, 1, 0));
+    expect(get().props.pan?.keys).toHaveLength(1);
+    run(toggleAnimation(comp(), ref, 1, 0));
+    expect(get().props).not.toHaveProperty("pan");
+    run(writeFormula(comp(), get(), ref.path, "value + 10"));
+    expect(get().props.pan).toEqual({ v: 0, expr: "value + 10" });
+    run(writeFormula(comp(), get(), ref.path, null));
+    expect(get().props).not.toHaveProperty("pan");
   });
 
   it("draws what is heard: cut, looped and at its volume", () => {

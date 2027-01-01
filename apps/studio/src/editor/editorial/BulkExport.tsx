@@ -4,7 +4,7 @@ import { outputPages } from "@rune/document";
 import { PAPERS, pxToPt, toPt } from "@rune/print";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportError } from "../../engine/errors.ts";
-import { getPlatform } from "../../platform/index.ts";
+import { saveExport } from "../../exports/save.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
 import { addFiles } from "../assets/asset-commands.ts";
 import { Choice } from "../export/fields.tsx";
@@ -138,7 +138,9 @@ export function BulkExport({ onClose }: { onClose: () => void }) {
         },
       );
       signal.throwIfAborted();
-      await getPlatform().files.save(outcome.blob, outcome.fileName);
+      // Its pages were made from the rows; the project has only these.
+      const from = { ...outcome.from, doc, parts: pages };
+      await saveExport(outcome.blob, outcome.fileName, from);
       setRun({ state: "done", warnings: outcome.warnings, name: outcome.fileName });
     } catch (error) {
       if (signal.aborted) return setRun({ state: "idle" });

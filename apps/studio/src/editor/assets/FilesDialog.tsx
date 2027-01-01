@@ -1,6 +1,7 @@
 /** Missing files of the project, and files that are there more than once. */
 import { type Asset, assetFiles } from "@rune/document";
 import { useEffect, useMemo, useState } from "react";
+import { offersServer } from "../../api/server.ts";
 import { AssetPicture } from "../../assets/AssetPicture.tsx";
 import { alike, mergeOps, type Seen, sameFiles } from "../../assets/duplicates.ts";
 import { recallLooks } from "../../assets/index-db.ts";
@@ -104,9 +105,11 @@ export default function FilesDialog({ onClose }: { onClose: () => void }) {
         <section className="fd" aria-label="Missing">
           <header>
             <h3>Missing</h3>
-            <Button isDisabled={busy} onPress={() => void server()}>
-              {busy ? "Getting them…" : "Get from the server"}
-            </Button>
+            {offersServer() ? (
+              <Button isDisabled={busy} onPress={() => void server()}>
+                {busy ? "Getting them…" : "Get from the server"}
+              </Button>
+            ) : null}
           </header>
           <ul>
             {gone.map((asset) => (

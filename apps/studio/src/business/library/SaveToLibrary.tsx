@@ -5,7 +5,7 @@ import type { Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
 import { reportError } from "../../engine/errors.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
-import { atLeast, editableWorkspaces } from "../permissions.ts";
+import { atLeast, editableWorkspaces, everywhere } from "../permissions.ts";
 import { endpoints, keys, queryClient, unwrap, useWorkspaces } from "../query.ts";
 import { Load, Select } from "../ui.tsx";
 import { folderOptions } from "./organise.tsx";
@@ -44,11 +44,11 @@ function Into({
   );
   const [busy, setBusy] = useState(false);
   const places = [
-    ...(everyone ? [{ value: ":", label: "Organisation-wide" }] : []),
+    ...(everyone ? [{ value: ":", label: everywhere() }] : []),
     ...(everyone
       ? folderOptions((folders.data ?? []).filter((f) => !f.workspace_id)).map((f) => ({
           value: `:${f.value}`,
-          label: `Organisation-wide / ${f.label}`,
+          label: `${everywhere()} / ${f.label}`,
         }))
       : []),
     ...own.flatMap((w) => [

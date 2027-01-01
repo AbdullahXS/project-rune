@@ -5,6 +5,7 @@ import { useStore } from "zustand";
 import { api } from "../../api/client.ts";
 import { createEndpoints, type Org } from "../../api/endpoints.ts";
 import { errorMessage } from "../../api/messages.ts";
+import { copyPlace } from "../../api/server.ts";
 import { useEditor } from "../../editor/store-context.tsx";
 import { getPlatform } from "../../platform/index.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
@@ -22,7 +23,7 @@ async function prepare(localId: string): Promise<Ready | string> {
   await getSyncEngine().pushNow(localId);
   const after = (await getPlatform().projects.getSummary(localId))?.cloud;
   if (!after || after.dirtySinceSync)
-    return "The latest changes haven't reached the cloud. Check the sync status and try again.";
+    return `The latest changes haven't reached the ${copyPlace()}. Check the sync status and try again.`;
   const remote = await api.projects.get(after.remoteId);
   if (!remote.ok) return errorMessage(remote.error);
   const orgs = await createEndpoints(api).orgs.list();

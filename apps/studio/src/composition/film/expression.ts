@@ -1,7 +1,7 @@
 import type { Animated, Composition, Layer, Operation, RuneDocument, Vec2 } from "@rune/document";
 import { isAnimated, snapToFrame, tryExpression } from "@rune/motion";
 import { setOp } from "../edits.ts";
-import { animOf, type Prop, propAt } from "../properties.ts";
+import { animOf, type Prop, propAt, worthKeeping } from "../properties.ts";
 
 /** Whether a property can have a formula: numbers and pairs of a layer that is not simulated. */
 export function canHaveFormula(layer: Layer, prop: Prop): boolean {
@@ -54,7 +54,9 @@ export function writeFormula(
   const prop = propAt(layer, path);
   if (!prop || layer.locked || prop.locked) return [];
   const { expr: _, ...rest } = animOf(prop);
-  return [setOp(comp, layer.id, path, source ? { ...rest, expr: source } : rest)];
+  return [
+    setOp(comp, layer.id, path, source ? { ...rest, expr: source } : worthKeeping(prop, rest)),
+  ];
 }
 
 const MOST_KEYS = 5000;

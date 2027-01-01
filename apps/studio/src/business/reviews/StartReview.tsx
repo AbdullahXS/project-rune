@@ -5,6 +5,7 @@
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Org } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { errorMessage } from "../../api/messages.ts";
 import type { ReviewCreated } from "../../api/production.ts";
 import { TextField } from "../../ui/primitives.tsx";
@@ -143,12 +144,15 @@ function Form({ org, projectId, jobId, defaultTitle, onClose, onStarted }: Props
             ))}
         </div>
       </fieldset>
-      <TextField
-        label="Clients (Name <email>, one per line)"
-        multiline
-        value={outside}
-        onChange={setOutside}
-      />
+      {/* Nobody else can open a link to this computer. */}
+      {localChosen() ? null : (
+        <TextField
+          label="Clients (Name <email>, one per line)"
+          multiline
+          value={outside}
+          onChange={setOutside}
+        />
+      )}
       {bad.length ? <p className="field-error">Not an email address: {bad.join(", ")}</p> : null}
       <Select
         label="Approved when"

@@ -5,7 +5,7 @@
 import { compileNodeCss, renderPage, type StyleContext, toHtml } from "@rune/compiler";
 import type { RuneDocument, RuneNode } from "@rune/document";
 import type { LayoutInput, Viewport } from "@rune/quality";
-import { VIEWPORT_WIDTH } from "../../store/editor-store.ts";
+import { viewportWidth } from "../../store/editor-store.ts";
 import {
   type Box,
   exportStyles,
@@ -19,8 +19,8 @@ import { slicer } from "./slices.ts";
 const VIEWPORT_HEIGHT = 900;
 /** The design scores are worked out on a 1280 px desktop page, so it is measured at that width. */
 const SCORED_WIDTH = 1280;
-const widthOf = (viewport: Viewport) =>
-  viewport === "desktop" ? SCORED_WIDTH : VIEWPORT_WIDTH[viewport];
+const widthOf = (doc: RuneDocument, viewport: Viewport) =>
+  viewport === "desktop" ? SCORED_WIDTH : viewportWidth(doc, viewport);
 const fixedViewportUnits = (css: string) =>
   css.replace(
     /(-?\d*\.?\d+)(?:s|l|d)?vh\b/g,
@@ -114,7 +114,7 @@ export function createMeasurer() {
       sheets = viewports.map((viewport) =>
         createSheet(
           viewport,
-          page.artboard?.width ?? widthOf(viewport),
+          page.artboard?.width ?? widthOf(doc, viewport),
           page.artboard?.height ?? VIEWPORT_HEIGHT,
         ),
       );
@@ -224,7 +224,7 @@ export function createMeasurer() {
     for (const sheet of sheets) {
       await sheet.doc.fonts.ready;
       await step();
-      const width = page.artboard?.width ?? widthOf(sheet.viewport);
+      const width = page.artboard?.width ?? widthOf(doc, sheet.viewport);
       const boxes: Record<string, Box> = {};
       for (const { element } of sheet.shown.values()) {
         if (!element) continue;

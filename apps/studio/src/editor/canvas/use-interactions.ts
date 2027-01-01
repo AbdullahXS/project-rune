@@ -290,9 +290,11 @@ export function useInteractions(options: Options) {
   );
 
   const dropFiles = useCallback(
-    async (files: File[], point: Point | null) => {
+    async (dropped: File[], point: Point | null) => {
       const env = latest.current.env();
-      if (files.length === 0) return;
+      if (dropped.length === 0) return;
+      // The page is a frame, and a file dropped or pasted there is no `File` of this window.
+      const files = dropped.map((f) => new File([f], f.name, f));
       let place: Placement = centrePlacement(store, "image");
       if (point && env) {
         const containerId = containerAt(env, point, ["image"]);

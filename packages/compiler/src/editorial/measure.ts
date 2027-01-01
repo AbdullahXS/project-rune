@@ -2,7 +2,13 @@
  * How tall text and tables become. The Studio measures with the browser that also draws them;
  * without one (tests, workers) sizes are estimated.
  */
-import { isTokenRef, parseTokenPath, type RuneDocument, type RuneNode } from "@rune/document";
+import {
+  isTokenRef,
+  parseTokenPath,
+  type RuneDocument,
+  type RuneNode,
+  type StyleProps,
+} from "@rune/document";
 
 export interface Advances {
   /** Distance of each offset from the start, with the text set on one endless line. */
@@ -15,7 +21,16 @@ export interface Advances {
 
 export interface Measurer {
   /** Offsets rise. Only the element's own text is measured, without its box. */
-  advances(doc: RuneDocument, node: RuneNode, offsets: readonly number[]): Advances | null;
+  /**
+   * With `anyDirection` the widths of words are added up, so that they are right for text that runs
+   * from right to left as well.
+   */
+  advances(
+    doc: RuneDocument,
+    node: RuneNode,
+    offsets: readonly number[],
+    anyDirection: boolean,
+  ): Advances | null;
   /** Heights of the rows of a composed table in `width` pixels. */
   rows(doc: RuneDocument, tableId: string, width: number): number[] | null;
 }
@@ -67,14 +82,29 @@ export interface Inner {
   left: number;
   bottom: number;
 }
+/** Borders and padding of a box, in pixels as far as they are known. */
+export function edgesOf(doc: RuneDocument, s: StyleProps) {
+  type Side = "Top" | "Right" | "Bottom" | "Left";
+  const border = (side: Side) =>
+    (s[`border${side}Style`] ?? s.borderStyle ?? "none") === "none"
+      ? 0
+      : (s[`border${side}Width`] ?? s.borderWidth ?? 0);
+  const padding = (side: Side) => px(doc, s[`padding${side}`]) ?? 0;
+  const all = (of: (side: Side) => number) => ({
+    top: of("Top"),
+    right: of("Right"),
+    bottom: of("Bottom"),
+    left: of("Left"),
+  });
+  return { border: all(border), padding: all(padding) };
+}
 export function innerBox(doc: RuneDocument, node: RuneNode): Inner {
   const s = node.style.base;
-  const edge = (side: "Top" | "Right" | "Bottom" | "Left") => {
-    const style = s[`border${side}Style`] ?? s.borderStyle ?? "none";
-    const line = style === "none" ? 0 : (s[`border${side}Width`] ?? s.borderWidth ?? 0);
-    return line + (px(doc, s[`padding${side}`]) ?? 0);
-  };
-  const [top, right, bottom, left] = [edge("Top"), edge("Right"), edge("Bottom"), edge("Left")];
+  const { border, padding } = edgesOf(doc, s);
+  const top = border.top + padding.top;
+  const right = border.right + padding.right;
+  const bottom = border.bottom + padding.bottom;
+  const left = border.left + padding.left;
   const width = px(doc, s.width);
   const height = px(doc, s.height);
   return {
@@ -100,7 +130,8 @@ export const advancesOf = (
   doc: RuneDocument,
   node: RuneNode,
   offsets: readonly number[],
-): Advances => measurer?.advances(doc, node, offsets) ?? estimate(doc, node, offsets);
+  anyDirection = false,
+): Advances => measurer?.advances(doc, node, offsets, anyDirection) ?? estimate(doc, node, offsets);
 
 /** Baseline of an element's first line, from the top of its text. */
 export function firstBaseline(doc: RuneDocument, node: RuneNode): number {

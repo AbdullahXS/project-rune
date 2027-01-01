@@ -39,7 +39,15 @@ try {
   let { page } = current;
   const dialog = page.getByRole("dialog");
   const start = page.getByRole("button", { name: "Sign in", exact: true });
+  // People get the app without a word of a server (ADR-0060). It speaks of one where one is in use.
+  await expect(page.getByRole("button", { name: "New project" }).first()).toBeVisible();
+  await expect(start).toBeHidden();
+  await page.evaluate((address) => {
+    localStorage.setItem("rune.server", address);
+    location.reload();
+  }, SERVER);
   await start.click();
+  await dialog.getByRole("button", { name: "Change server" }).click();
   const address = dialog.getByRole("textbox", { name: "Server address" });
   await address.fill("http://studio.example.com");
   await dialog.getByRole("button", { name: "Connect" }).click();

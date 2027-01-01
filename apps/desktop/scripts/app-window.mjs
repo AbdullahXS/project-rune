@@ -132,21 +132,23 @@ export function createApp(exe, work) {
         app.kill();
         await new Promise((ok) => setTimeout(ok, 1500));
       };
-      /** As with the button in the corner: Rune may finish its work first. */
-      const closeWindow = async () => {
-        const left = new Promise((ok) => app.once("exit", () => ok(true)));
+      /** The button in the corner. Rune may finish its work first, or ask. */
+      const pressClose = () =>
         execFileSync("powershell", [
           "-NoProfile",
           "-Command",
           `exit [int](-not (Get-Process -Id ${app.pid}).CloseMainWindow())`,
         ]);
+      const closeWindow = async () => {
+        const left = new Promise((ok) => app.once("exit", () => ok(true)));
+        pressClose();
         const late = new Promise((ok) => setTimeout(() => ok(false), 15_000));
         if (!(await Promise.race([left, late]))) throw new Error("The window did not close.");
         await browser.close().catch(() => {});
         await new Promise((ok) => setTimeout(ok, 1500));
       };
       const left = new Promise((ok) => app.once("exit", ok));
-      return { page, close, closeWindow, left };
+      return { page, close, closeWindow, pressClose, left };
     } catch (error) {
       describeFailure(work);
       app.kill();

@@ -1,7 +1,7 @@
 import { createDocument, sequentialIds } from "@rune/document";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindPageLifecycle, createEditorStore } from "./editor-store.ts";
-import { dropLeftover, putAside, readLeftover } from "./leftover.ts";
+import { dropLeftover, keepUnsaved, putAside, readLeftover, unkept } from "./leftover.ts";
 
 const open = (save: () => Promise<void>) => {
   const doc = createDocument({ name: "Harbor", ids: sequentialIds() });
@@ -53,6 +53,23 @@ describe("work not stored when the page closes", () => {
     });
     expect(t.leave()).toBe(true);
     t.unbind();
+  });
+
+  it("stays while the page lives when the browser refuses it, and then asks before closing", () => {
+    const t = open(() => new Promise(() => {}));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    t.unbind();
+    expect(t.leave()).toBe(false);
+    expect(keepUnsaved(t.doc)).toBe(false);
+    expect(readLeftover(t.doc.id)?.doc).toEqual(t.doc);
+    expect(unkept.getState()).toEqual([{ id: t.doc.id, name: "Harbor" }]);
+    expect(t.leave()).toBe(true);
+    dropLeftover(t.doc.id);
+    expect(readLeftover(t.doc.id)).toBeNull();
+    expect(unkept.getState()).toEqual([]);
+    expect(t.leave()).toBe(false);
   });
 
   it("the app's window waits for the write, and is told when nothing kept the work", async () => {

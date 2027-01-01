@@ -34,11 +34,11 @@ It drafts pages, rewrites, shortens and translates text, describes pictures, sug
 
 Each request sends your words and the elements, texts or pictures it is about, never the whole project. The key is kept in the Windows Credential Manager; **Remove** deletes it.
 
-## Clients, jobs, reviews and deliveries
+## Clients, jobs and deliveries
 
-**Sign in**, then **Use on this computer**. Rune starts a private workspace of its own: no account, no password, no server. It runs only while Rune is open and is reachable only from this computer. Its database has a random password of its own, so other programs and Windows accounts cannot read it.
+On the start page, **On this computer**, then **Open**. Rune starts a private workspace of its own: no account, no password, no server. It runs only while Rune is open and is reachable only from this computer. Its database has a random password of its own, so other programs and Windows accounts cannot read it.
 
-Links for clients need a Rune server they can reach. To work with others, choose **Sign in** and enter the server's address; see [Deployment](deployment.md). Email, card payments and company sign-in also need a server. If your organisation signs in through its own provider, use Rune in the browser: the app cannot do that yet.
+Deliveries are files that you hand over yourself. For people who run a Rune server of their own, see [Deployment](deployment.md).
 
 ## Where things are
 
@@ -48,7 +48,7 @@ Links for clients need a Rune server they can reach. To work with others, choose
 | The key for online AI | Windows Credential Manager, `online-ai.dev.rune.desktop` |
 | The workspace on this computer | `%LOCALAPPDATA%\dev.rune.desktop\service` |
 
-**Backup…** saves your projects in one file, see [Keep your work safe](keeping-work.md). It leaves out the workspace on this computer, with its clients, jobs and deliveries. To save that too, close Rune and copy the folder `service`. Removing Rune leaves it in place unless you tick **Delete my projects too**.
+**Backup…** saves your projects in one file, see [Keep your work safe](keeping-work.md). The workspace on this computer, with its clients, jobs and deliveries, has a file of its own in the same dialog. Removing Rune leaves it in place unless you tick **Delete my projects too**.
 
 ## When something is wrong
 

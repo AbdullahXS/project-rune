@@ -12,7 +12,14 @@ import sys
 import threading
 from pathlib import Path
 
-from app.embedded import asyncpg_url, create_with_password, jwt_secret, migrate, recover_if_unclean
+from app.embedded import (
+    asyncpg_url,
+    create_with_password,
+    jwt_secret,
+    migrate,
+    recover_if_unclean,
+    start,
+)
 
 OWNER_EMAIL = "you@this-computer.local"
 APP_ORIGIN = "http://tauri.localhost"
@@ -54,7 +61,6 @@ def main() -> int:
     os.chdir(folder)  # a stray .env elsewhere must not be read
 
     import email_validator
-    import pgserver
     import uvicorn
 
     from app.core.config import Settings
@@ -69,7 +75,7 @@ def main() -> int:
 
     password = create_with_password(folder / "pgdata")
     recover_if_unclean(folder / "pgdata")
-    database = pgserver.get_server(folder / "pgdata", cleanup_mode="stop")
+    database = start(folder / "pgdata")
     url = asyncpg_url(database.get_uri()).replace("postgres:@", f"postgres:{password}@", 1)
     os.environ["DATABASE_URL"] = url
     migrate(url)

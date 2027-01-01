@@ -1,10 +1,12 @@
 /** Asks before a project goes: from this device, from the cloud, or from both. */
 import { useState } from "react";
+import { copyPlace } from "../../api/server.ts";
 import { getPlatform } from "../../platform/index.ts";
 import { dropLeftover } from "../../store/leftover.ts";
 import { getSyncEngine } from "../../sync/instance.ts";
 import type { ProjectRow } from "../../sync/status.ts";
 import { Button, Dialog } from "../../ui/primitives.tsx";
+import { KEPT_DAYS } from "./DeletedProjects.tsx";
 
 export function DeleteProject({
   row,
@@ -20,6 +22,7 @@ export function DeleteProject({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cloud = remote && (both || !local);
+  const place = `the ${copyPlace()}`;
 
   const remove = async () => {
     setBusy(true);
@@ -34,8 +37,15 @@ export function DeleteProject({
         }
       }
       if (local) {
-        await getPlatform().projects.remove(local.id);
-        dropLeftover(local.id);
+        const { projects } = getPlatform();
+        if (local.cloud && !local.cloud.dirtySinceSync) {
+          await projects.remove(local.id);
+          dropLeftover(local.id);
+        } else {
+          // Something of it is nowhere else.
+          if (local.cloud) await projects.updateCloud(local.id, () => null);
+          await projects.setDeleted(local.id, new Date().toISOString());
+        }
       }
       onClose();
     } catch {
@@ -49,13 +59,13 @@ export function DeleteProject({
   return (
     <Dialog title="Delete project?" isOpen onOpenChange={(open) => !open && !busy && onClose()}>
       <p>
-        “{row.name}” will be deleted from {local ? "this device" : "the cloud"}
-        {local && cloud ? " and the cloud" : ""}.
+        “{row.name}” will be deleted from {local ? "this device" : place}
+        {local && cloud ? ` and ${place}` : ""}.
         {cloud
           ? " You can bring it back from Recently deleted. If it is published, its address goes offline."
           : local?.cloud
-            ? " The cloud copy stays."
-            : " This cannot be undone."}
+            ? ` The ${copyPlace()} copy stays.`
+            : ` You can bring it back from Recently deleted for ${KEPT_DAYS} days.`}
       </p>
       {local && remote ? (
         <label className="check-row">

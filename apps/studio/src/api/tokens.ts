@@ -16,6 +16,8 @@ export interface TokenStrategy {
   headers(method: string): Promise<Record<string, string>>;
   /** Body of `/auth/refresh` and `/auth/logout`; undefined sends none. */
   refreshBody(): Promise<{ client: "web" | "desktop"; refresh_token?: string } | undefined>;
+  /** Whether another tab got new tokens after this moment, so that asking again is enough. */
+  renewedSince?(moment: number): boolean;
   /** Keeps the tokens of a successful sign-in or refresh. */
   accept(issued: IssuedTokens): Promise<void>;
   clear(): Promise<void>;
@@ -24,12 +26,28 @@ export interface TokenStrategy {
 export const CSRF_HEADER = "X-Rune-CSRF";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** All tabs share the cookies. When they were renewed is kept beside them; the tokens never are. */
+const RENEWED = "rune.session-renewed";
+
 export const cookieTokens: TokenStrategy = {
   client: "web",
   credentials: "include",
   headers: async (method): Promise<Record<string, string>> =>
     SAFE_METHODS.has(method.toUpperCase()) ? {} : { [CSRF_HEADER]: "1" },
   refreshBody: async () => undefined,
-  accept: async () => {},
+  renewedSince: (moment) => {
+    try {
+      return Number(localStorage.getItem(RENEWED)) > moment;
+    } catch {
+      return false; // no storage: this tab asks for itself
+    }
+  },
+  accept: async () => {
+    try {
+      localStorage.setItem(RENEWED, String(Date.now()));
+    } catch {
+      // The same.
+    }
+  },
   clear: async () => {},
 };

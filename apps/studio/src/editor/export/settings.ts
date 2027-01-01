@@ -135,6 +135,8 @@ export interface ExportSettings {
   print?: PrintSettings;
   /** Each in its own folder when there are several; none means the language of the design. */
   languages?: string[] | undefined;
+  /** Websites only: where the site will be, as it was typed. */
+  address?: string | undefined;
 }
 
 export const DEFAULT_PATTERN = "{project}/{page}@{scale}x";
@@ -145,6 +147,23 @@ export const usesPages = (f: ExportFormat) => !["website", "react", "tokens", "r
 
 /** Formats that hold every language of a design at once, or no words at all. */
 export const holdsLanguages = (f: ExportFormat) => ["website", "tokens", "rune"].includes(f);
+
+/** A typed site address in full, "" for none, or null when it is not one. */
+export function siteAddress(typed: string): string | null {
+  const text = typed.trim();
+  if (!text) return "";
+  try {
+    const url = new URL(text.includes("://") ? text : `https://${text}`);
+    const plain = /^https?:$/.test(url.protocol) && !/[?#'@]/.test(url.href);
+    return plain && /\.|^localhost$/.test(url.hostname) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a website is among the files to make. */
+export const makesSite = (s: ExportSettings) =>
+  s.format === "website" || (s.also ?? []).includes("website");
 
 /** `1-3, 5` as positions from zero, in order and without repeats. Null when it cannot be read. */
 export function parseRange(text: string, count: number): number[] | null {

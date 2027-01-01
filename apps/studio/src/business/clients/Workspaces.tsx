@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Level, Org, Workspace } from "../../api/endpoints.ts";
+import { localChosen } from "../../api/local.ts";
 import { errorMessage } from "../../api/messages.ts";
 import { Button, Dialog, Menu, MenuItem, TextField } from "../../ui/primitives.tsx";
 import { atLeast, LEVEL_LABEL, ROLE_LABEL } from "../permissions.ts";
@@ -46,7 +47,9 @@ function WorkspaceDialog({
       }}
     >
       <TextField label="Name" value={name} onChange={setName} autoFocus maxLength={200} />
-      <Check label="Restricted" checked={restricted} onChange={setRestricted} />
+      {localChosen() ? null : (
+        <Check label="Restricted" checked={restricted} onChange={setRestricted} />
+      )}
     </FormDialog>
   );
 }
@@ -254,14 +257,16 @@ export function Workspaces({
                     <td className="bz-cell-actions">
                       {manager ? (
                         <>
-                          <Button
-                            variant="ghost"
-                            aria-label={`Manage access to ${w.name}`}
-                            isDisabled={Boolean(w.archived_at)}
-                            onPress={() => setAccess(w)}
-                          >
-                            Access
-                          </Button>
+                          {localChosen() ? null : (
+                            <Button
+                              variant="ghost"
+                              aria-label={`Manage access to ${w.name}`}
+                              isDisabled={Boolean(w.archived_at)}
+                              onPress={() => setAccess(w)}
+                            >
+                              Access
+                            </Button>
+                          )}
                           <Menu
                             trigger={
                               <Button variant="ghost" aria-label={`More for ${w.name}`}>
@@ -270,7 +275,7 @@ export function Workspaces({
                             }
                           >
                             <MenuItem id="edit" onAction={() => setEditing(w)}>
-                              Rename or restrict
+                              {localChosen() ? "Rename" : "Rename or restrict"}
                             </MenuItem>
                             <MenuItem
                               id="archive"

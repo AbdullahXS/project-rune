@@ -1,4 +1,6 @@
 /** What the menu bar offers right now. Read afresh each time a menu opens. */
+import { localBase, localChosen } from "../../api/local.ts";
+import { offersServer, reachesOthers } from "../../api/server.ts";
 import { engineSettings } from "../../engine/settings.ts";
 import { commandsNow } from "../../entries/commands.ts";
 import { openHelp } from "../../help/HelpHost.tsx";
@@ -77,6 +79,13 @@ export interface MenuHost {
 }
 
 export const isSubmenu = (entry: Entry): entry is Submenu => "items" in entry;
+
+/** Nothing where there is neither a server nor a workspace on this computer. */
+function accountLabel(signedIn: boolean): string | null {
+  if (signedIn) return localChosen() ? "Your workspace…" : "Account settings";
+  if (offersServer()) return "Sign in…";
+  return localBase() === null ? null : "Workspace on this computer…";
+}
 
 /** Below this the side panels are drawers. */
 const narrow = () => globalThis.matchMedia?.("(max-width: 899px)").matches ?? false;
@@ -164,7 +173,8 @@ function ownSections(id: MenuId, store: EditorStore, host: MenuHost): Section[] 
       }));
 
   switch (id) {
-    case "rune":
+    case "rune": {
+      const account = accountLabel(host.signedIn);
       return [
         [{ id: "about", label: "About Rune", run: host.about }],
         [
@@ -175,14 +185,9 @@ function ownSections(id: MenuId, store: EditorStore, host: MenuHost): Section[] 
             run: host.toggleTheme,
           },
         ],
-        [
-          {
-            id: "account",
-            label: host.signedIn ? "Account settings" : "Sign in…",
-            run: host.account,
-          },
-        ],
+        ...(account ? [[{ id: "account", label: account, run: host.account }]] : []),
       ];
+    }
     case "file": {
       const pages: Command[] = s.doc.pageOrder.flatMap((key) => {
         const page = s.doc.pages[key];
@@ -211,7 +216,9 @@ function ownSections(id: MenuId, store: EditorStore, host: MenuHost): Section[] 
             hint: "Ctrl+Shift+S",
             run: host.exportRune,
           },
-          { id: "publish", label: "Publish…", disabled: composing, run: host.publish },
+          ...(reachesOthers()
+            ? [{ id: "publish", label: "Publish…", disabled: composing, run: host.publish }]
+            : []),
         ],
         [{ id: "back", label: "Close project", run: host.back }],
       ];
@@ -247,7 +254,7 @@ function ownSections(id: MenuId, store: EditorStore, host: MenuHost): Section[] 
           node("paste-style", "Paste style", "Ctrl+Alt+V"),
         ],
         [
-          ...maybe("edit-text", "edit-shape", "edit-photo"),
+          ...maybe("edit-text", "bend-text", "outline-text", "edit-shape", "edit-photo"),
           node("duplicate", "Duplicate", "Ctrl+D"),
           node("repeat", "Repeat…"),
           node("delete", "Delete", "Del"),
@@ -326,7 +333,8 @@ function ownSections(id: MenuId, store: EditorStore, host: MenuHost): Section[] 
           ...tool("image"),
           ...tool("button"),
           ...tool("divider"),
-          ...(s.doc.meta.kind === "website"
+          // It sends only from a page that a server publishes.
+          ...(s.doc.meta.kind === "website" && reachesOthers()
             ? [
                 {
                   id: "contact-form",
