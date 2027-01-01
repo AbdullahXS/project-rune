@@ -2,6 +2,9 @@
 
 All notable changes to Project Rune. Format based on Keep a Changelog; versions follow SemVer once releases begin.
 
+## [0.5.0-beta.4]
+In development, not released yet.
+
 ## [0.5.0-beta.3]
 **Your work is safer, and words do more.** Rune loses less when something goes wrong, text bends, flows around pictures and turns into shapes, and films play on web pages.
 

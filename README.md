@@ -18,15 +18,15 @@ An app for Windows, Mac, Android, iPhone and iPad, and in the browser. No accoun
 
 ## Download
 
-Version 0.5.0-beta.2:
+Version 0.5.0-beta.3:
 
 | Your device | Download | Then |
 |---|---|---|
-| **Windows** 10 or 11, 64-bit | [Installer, 89 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_x64-setup.exe) | [Open it](#install-on-windows) |
-| **Windows** without internet | [Offline installer, 382 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_x64-offline-setup.exe) | [Open it](#install-on-windows) |
-| **Android** 8 or later | [APK, 71 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_android.apk) | [Open it on the device](docs/guides/other-devices.md#android) |
-| **Mac**, macOS 13.3 or later | [Disk image, 55 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_macos.dmg) | [Drag Rune into Applications and allow it once](docs/guides/other-devices.md#mac) |
-| **iPhone and iPad**, iOS 16.4 or later | [IPA, 31 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.2/Rune_0.5.0-beta.2_ios_unsigned.ipa) | [Sign it with your own Apple ID first](docs/guides/other-devices.md#iphone-and-ipad). It does not install directly |
+| **Windows** 10 or 11, 64-bit | [Installer, 89 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.3/Rune_0.5.0-beta.3_x64-setup.exe) | [Open it](#install-on-windows) |
+| **Windows** without internet | [Offline installer, 382 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.3/Rune_0.5.0-beta.3_x64-offline-setup.exe) | [Open it](#install-on-windows) |
+| **Android** 8 or later | [APK, 71 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.3/Rune_0.5.0-beta.3_android.apk) | [Open it on the device](docs/guides/other-devices.md#android) |
+| **Mac**, macOS 13.3 or later | [Disk image, 55 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.3/Rune_0.5.0-beta.3_macos.dmg) | [Drag Rune into Applications and allow it once](docs/guides/other-devices.md#mac) |
+| **iPhone and iPad**, iOS 16.4 or later | [IPA, 31 MB](https://github.com/AbdullahXS/project-rune/releases/download/v0.5.0-beta.3/Rune_0.5.0-beta.3_ios_unsigned.ipa) | [Sign it with your own Apple ID first](docs/guides/other-devices.md#iphone-and-ipad). It does not install directly |
 
 The apps for Android, Mac, iPhone and iPad are new and have been tried by automatic tests only. Checksums and older versions are on the [Releases](https://github.com/AbdullahXS/project-rune/releases) page.
 
