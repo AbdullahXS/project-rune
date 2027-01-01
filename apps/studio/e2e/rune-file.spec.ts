@@ -16,16 +16,17 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-/** Raw stored document from IndexedDB (the persistence boundary), minus fields that legitimately change. */
+/** The open project as IndexedDB holds it. Deleted ones lie beside it for 30 days. */
 async function storedDoc(page: import("@playwright/test").Page) {
   return page.evaluate(
     () =>
-      new Promise<unknown[]>((resolve, reject) => {
+      new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
         const open = indexedDB.open("rune");
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
           const all = open.result.transaction("documents").objectStore("documents").getAll();
-          all.onsuccess = () => resolve(all.result);
+          all.onsuccess = () =>
+            resolve(all.result.find((d) => d.id === location.hash.slice("#/p/".length)));
           all.onerror = () => reject(all.error);
         };
       }),
@@ -43,7 +44,7 @@ test(".rune export, delete, import round-trips the project", async ({ page }, te
   await expect(frame.locator("h1").first()).toHaveText("Round-trip headline");
   await waitSaved(page);
   const signatures = await sectionSignatures(page);
-  const [original] = (await storedDoc(page)) as Record<string, unknown>[];
+  const original = await storedDoc(page);
 
   // Export
   const downloadPromise = page.waitForEvent("download");
@@ -73,11 +74,13 @@ test(".rune export, delete, import round-trips the project", async ({ page }, te
 
   // The stored document matches apart from the fresh project id.
   await waitSaved(page);
-  const [imported] = (await storedDoc(page)) as Record<string, unknown>[];
+  const imported = await storedDoc(page);
   const strip = (d: Record<string, unknown> | undefined) => {
     const { id: _id, ...rest } = d ?? {};
     return rest;
   };
+  expect(original).toBeDefined();
+  expect(imported).toBeDefined();
   expect(imported?.id).not.toBe(original?.id);
   expect(strip(imported)).toEqual(strip(original));
 });

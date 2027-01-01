@@ -7,6 +7,7 @@
  *
  * All of Rune's data lies in a folder with letters such as Ö in its name, as with some Windows names.
  */
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -18,7 +19,7 @@ import {
   unlinkSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { createApp, data, exe, expect, root } from "./app-window.mjs";
+import { createApp, data, exe, expect, id, root } from "./app-window.mjs";
 import { answerQuestion, openFrom, saveAs } from "./save-dialog.mjs";
 
 if (existsSync(data)) throw new Error(`${data} is there already. Use a copy with data of its own.`);
@@ -165,4 +166,9 @@ try {
   // Only what this run made: neither was there when it started.
   unlinkSync(data);
   rmSync(named, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+  // The app keeps its place in the workspace in the key store of Windows.
+  const key = `refresh-token.${id}`;
+  if (execFileSync("cmdkey", ["/list"], { encoding: "utf8" }).includes(key)) {
+    execFileSync("cmdkey", [`/delete:${key}`]);
+  }
 }
