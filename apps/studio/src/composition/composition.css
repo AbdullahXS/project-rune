@@ -938,6 +938,8 @@
 
 /* ── inspector ── */
 .comp-inspector {
+  /* Holds the hidden names of its controls, which would make the window scroll otherwise. */
+  position: relative;
   font-size: 12px;
 }
 .ci-section {

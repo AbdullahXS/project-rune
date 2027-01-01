@@ -126,6 +126,7 @@ pub fn run() {
             update::update_check,
             #[cfg(windows)]
             update::update_fetch,
+            #[cfg(windows)]
             update::update_install,
             films::films_from,
             ai::ai_connect,

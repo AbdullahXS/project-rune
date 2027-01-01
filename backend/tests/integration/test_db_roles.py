@@ -2,6 +2,7 @@
 """The roles of the API and of the publishing server, on a database that asks for passwords."""
 
 import asyncio
+import os
 import shutil
 import subprocess
 import tempfile
@@ -244,7 +245,8 @@ def test_a_backup_comes_back_with_roles_and_rights(updated, server, tmp_path):
     """The two steps of infrastructure/scripts, with its statements, then `migrate`."""
     dump = tmp_path / "rune.dump"
     plain = updated["owner"].replace("+asyncpg", "")
-    program = lambda name: str(next(pg_bin().glob(f"{name}*")))  # noqa: E731
+    suffix = ".exe" if os.name == "nt" else ""
+    program = lambda name: str(pg_bin() / f"{name}{suffix}")  # noqa: E731
     subprocess.run(
         [program("pg_dump"), "--format=custom", "--no-owner", f"--file={dump}", plain], check=True
     )

@@ -581,6 +581,7 @@ jobs:
             .tmp/studios-check/*.txt
             .tmp/project-file-check/*.png
             .tmp/films-check/*.png
+            .tmp/workspace-check/*.png
             .tmp/desktop-sign-in/*.png
             .tmp/update check/*.png
           include-hidden-files: true

@@ -17,15 +17,18 @@ import {
   symlinkSync,
   unlinkSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createApp, data, exe, expect, root } from "./app-window.mjs";
 import { answerQuestion, openFrom, saveAs } from "./save-dialog.mjs";
 
 if (existsSync(data)) throw new Error(`${data} is there already. Use a copy with data of its own.`);
 const work = join(root, ".tmp/workspace-check");
 rmSync(work, { recursive: true, force: true });
-const named = join(work, "Örjan Łęcki's data");
+// Beside the app's own data: PostgreSQL gives up the rights of an administrator, and in other places
+// the rest may not be enough to write.
+const named = join(dirname(data), "Örjan Łęcki's dev.rune.check");
 const files = join(work, "files of Örjan");
+if (existsSync(named)) throw new Error(`${named} is there already, from a run that was stopped.`);
 for (const folder of [named, files]) mkdirSync(folder, { recursive: true });
 // The service follows the link, so it and its database see the real name.
 symlinkSync(named, data, "junction");
@@ -145,18 +148,21 @@ try {
   step("still so after a restart");
 
   // The browser logs these by itself: being signed out, and the open connection to the service that a
-  // restore stops.
+  // restore stops, which tries again at once.
   const real = errors.filter(
-    (e) => !/status of 401|ERR_INCOMPLETE_CHUNKED_ENCODING .*\/live$/.test(e),
+    (e) => !/status of 401|ERR_(INCOMPLETE_CHUNKED_ENCODING|CONNECTION_REFUSED) .*\/live$/.test(e),
   );
   if (real.length) throw new Error(`Errors in the app:\n${real.join("\n")}`);
   console.log("PASSED");
 } catch (error) {
   await current?.page.screenshot({ path: join(work, "failed.png") }).catch(() => {});
+  const log = join(named, "service/service.log");
+  if (existsSync(log)) console.error(readFileSync(log, "utf8").slice(-4000));
   console.error("FAILED:", error.message, errors);
   process.exitCode = 1;
 } finally {
   await current?.close();
-  // Only what this run made: the link, which did not exist when it started. The rest is in .tmp.
+  // Only what this run made: neither was there when it started.
   unlinkSync(data);
+  rmSync(named, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
 }
